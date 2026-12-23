@@ -14,6 +14,11 @@
     <artifactId>DriftingLeaves-server</artifactId>
 
     <dependencies>
+        <dependency>
+            <groupId>org.projectlombok</groupId>
+            <artifactId>lombok</artifactId>
+            <scope>provided</scope>
+        </dependency>
         <!-- 复用统一响应类型和公共工具。 -->
         <dependency>
             <groupId>com.xuan</groupId>
@@ -30,6 +35,11 @@
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-webmvc</artifactId>
+        </dependency>
+        <!-- 由 Spring AOP 在调用控制器方法前执行限流切面。 -->
+        <dependency>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-aspectj</artifactId>
         </dependency>
         <!-- 自动配置同步 HTTP 客户端，支持注入 RestClient.Builder。 -->
         <dependency>

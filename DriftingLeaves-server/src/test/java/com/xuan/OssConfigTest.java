@@ -2,7 +2,7 @@ package com.xuan;
 
 import com.aliyun.oss.ClientException;
 import com.aliyun.oss.OSS;
-import com.xuan.config.OssConfiguration;
+import com.xuan.config.OssConfig;
 import com.xuan.properties.AliOssProperties;
 import com.xuan.utils.AliOssUtil;
 import org.junit.jupiter.api.Test;
@@ -14,9 +14,9 @@ import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
 
 /** 使用测试配置和模拟客户端检查 OSS 装配及上传行为，不写入云端。 */
-class OssConfigurationTest {
+class OssConfigTest {
     private final ApplicationContextRunner runner = new ApplicationContextRunner()
-            .withUserConfiguration(OssConfiguration.class)
+            .withUserConfiguration(OssConfig.class)
             .withPropertyValues("alioss.endpoint=https://oss-cn-hangzhou.aliyuncs.com/",
                     "alioss.access-key-id=test-id", "alioss.access-key-secret=test-secret",
                     "alioss.bucket-name=test-bucket", "alioss.region=", "alioss.cdn-domain=");

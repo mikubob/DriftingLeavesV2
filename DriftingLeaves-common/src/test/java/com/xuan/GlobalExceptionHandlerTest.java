@@ -3,6 +3,7 @@ package com.xuan;
 import cn.dev33.satoken.exception.NotLoginException;
 import cn.dev33.satoken.exception.NotPermissionException;
 import com.xuan.exception.BaseException;
+import com.xuan.exception.RateLimitException;
 import com.xuan.handle.GlobalExceptionHandler;
 import com.xuan.result.Result;
 import jakarta.validation.Valid;
@@ -57,6 +58,9 @@ class GlobalExceptionHandlerTest {
 
     @Test
     void handlesExceptionsWithoutExposingInternals() throws Exception {
+        mvc.perform(get("/failure/rate-limit")).andExpect(status().isServiceUnavailable())
+                .andExpect(header().doesNotExist("Retry-After"))
+                .andExpect(jsonPath("$.code").value("SERVICE_UNAVAILABLE"));
         mvc.perform(get("/failure/business")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.code").value("BUSINESS_ERROR"));
         mvc.perform(get("/failure/login").accept(MediaType.TEXT_HTML)).andExpect(status().isUnauthorized())
@@ -90,6 +94,7 @@ class GlobalExceptionHandlerTest {
         @GetMapping("/failure/{type}")
         public void fail(@PathVariable String type) {
             throw switch (type) {
+                case "rate-limit" -> RateLimitException.unavailable();
                 case "business" -> new BaseException("测试提示");
                 case "login" -> new NotLoginException("test", "login", "internal details");
                 case "permission" -> new NotPermissionException("test");

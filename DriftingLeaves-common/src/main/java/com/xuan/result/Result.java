@@ -21,7 +21,7 @@ public record Result<T>(String code, String msg, T data, List<FieldError> errors
      * @return 包含业务数据的成功响应
      */
     public static <T> Result<T> ok(T data) {
-        return new Result<>("OK", "操作成功", data, List.of());
+        return new Result<>("OK", "成功", data, List.of());
     }
 
     /**

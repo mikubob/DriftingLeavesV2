@@ -4,8 +4,8 @@ import com.baomidou.mybatisplus.core.handlers.MetaObjectHandler;
 import org.apache.ibatis.reflection.MetaObject;
 import org.springframework.stereotype.Component;
 
+import java.time.Clock;
 import java.time.LocalDateTime;
-import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 
 /**
@@ -13,14 +13,19 @@ import java.time.temporal.ChronoUnit;
  */
 @Component
 public class MyMetaObjectHandler implements MetaObjectHandler {
+    private final Clock databaseClock;
+
+    public MyMetaObjectHandler(Clock databaseClock) {
+        this.databaseClock = databaseClock;
+    }
 
     /**
      * 按默认数据库连接时区取当前时间，精度与 DATETIME(3) 一致。
      *
-     * @return 上海时区下精确到毫秒的时间
+     * @return 数据库时区下精确到毫秒的时间
      */
-    private static LocalDateTime now() {
-        return LocalDateTime.now(ZoneId.of("Asia/Shanghai")).truncatedTo(ChronoUnit.MILLIS);
+    private LocalDateTime now() {
+        return LocalDateTime.now(databaseClock).truncatedTo(ChronoUnit.MILLIS);
     }
 
     /**

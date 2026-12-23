@@ -7,7 +7,7 @@ import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 import java.util.concurrent.TimeUnit;
 
-/** 在 MVC 控制器方法上配置 Redis 令牌桶，每次请求消耗一个令牌。 */
+/** 在可被 Spring AOP 代理的控制器方法上配置 Redis 令牌桶，每次放行消耗一个令牌。 */
 @Documented
 @Target(ElementType.METHOD)
 @Retention(RetentionPolicy.RUNTIME)
@@ -32,6 +32,7 @@ public @interface RateLimit {
 
     enum Type {
         IP,       // 每个接口按客户端 IP 分桶
+        USER,     // 每个接口按 Sa-Token 账号分桶，未登录时按 IP 分桶
         ENDPOINT, // 同一接口的所有客户端共享
         GLOBAL    // 所有标注 GLOBAL 的接口共享
     }

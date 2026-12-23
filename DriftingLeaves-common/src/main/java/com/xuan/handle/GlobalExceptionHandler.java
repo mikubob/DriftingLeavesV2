@@ -5,6 +5,7 @@ import cn.dev33.satoken.exception.NotLoginException;
 import cn.dev33.satoken.exception.NotPermissionException;
 import cn.dev33.satoken.exception.NotRoleException;
 import com.xuan.exception.BaseException;
+import com.xuan.exception.RateLimitException;
 import com.xuan.result.Result;
 import jakarta.validation.ConstraintViolationException;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -37,6 +38,18 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     @ExceptionHandler(BaseException.class)
     public ResponseEntity<Object> business(BaseException ex) {
         return json(HttpStatus.OK, HttpHeaders.EMPTY, Result.error("BUSINESS_ERROR", ex.getMessage()));
+    }
+
+    /** 仅在令牌不足时提示重试秒数，限流服务故障单独返回 503。 */
+    @ExceptionHandler(RateLimitException.class)
+    public ResponseEntity<Object> rateLimited(RateLimitException ex) {
+        if (ex.getRetryAfterSeconds() == null) {
+            return error(HttpStatus.SERVICE_UNAVAILABLE, ex.getMessage());
+        }
+        HttpHeaders headers = new HttpHeaders();
+        headers.set(HttpHeaders.RETRY_AFTER, ex.getRetryAfterSeconds().toString());
+        HttpStatus status = HttpStatus.TOO_MANY_REQUESTS;
+        return json(status, headers, Result.error(status.name(), ex.getMessage()));
     }
 
     /** 将缺失、过期和无效的令牌统一处理，避免在响应中暴露令牌内容。 */

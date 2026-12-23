@@ -4,13 +4,24 @@ server:
   servlet:
     context-path: /api/v1
 
+app:
+  database-zone: ${DB_TIME_ZONE:Asia/Shanghai}
+
 spring:
+  mvc:
+    format:
+      date-time: "yyyy-MM-dd HH:mm"
+      date: "yyyy-MM-dd"
+      time: "HH:mm:ss"
+  jackson:
+    time-zone: ${app.database-zone}
+    date-format: ${spring.mvc.format.date-time}
   application:
     name: drifting-leaves-backend
   # MySQL 连接信息，部署时通过环境变量提供账号和密码。
   datasource:
     type: com.alibaba.druid.pool.DruidDataSource
-    url: ${DB_URL:jdbc:mysql://localhost:3306/driftingleaves?serverTimezone=Asia/Shanghai}
+    url: ${DB_URL:jdbc:mysql://localhost:3306/driftingleaves?serverTimezone=${app.database-zone}}
     username: ${DB_USERNAME:driftingleaves}
     password: ${DB_PASSWORD:}
     # 启动时不预建连接，首次访问数据库时再申请连接。
@@ -25,20 +36,31 @@ spring:
       password: ${REDIS_PASSWORD:}
       database: ${REDIS_DATABASE:0}
 
-# 直接传 Authorization: <token>，Redis 保存会话。超时单位为秒。
+# 授权缓存独立过期，避免遗漏主动失效时长期保留旧权限。
+authorization:
+  cache-ttl: ${AUTHORIZATION_CACHE_TTL:5m}
+
+# Sa-Token 会话配置，登录状态存储在 Redis 中。
 sa-token:
+  # 1. 客户端直接发送 Authorization: <token>，只从请求头读取令牌。
   token-name: Authorization
   token-style: random-64
-  timeout: ${SA_TOKEN_TIMEOUT:86400}
-  active-timeout: -1
-  auto-renew: false
-  is-concurrent: true
-  is-share: false
-  max-login-count: ${SA_TOKEN_MAX_LOGIN_COUNT:-1}
   is-read-header: true
   is-read-body: false
   is-read-cookie: false
   is-write-header: false
+
+  # 2. 有效期单位为秒，默认 24 小时。关闭空闲超时和自动续期。
+  timeout: ${SA_TOKEN_TIMEOUT:86400}
+  active-timeout: -1
+  auto-renew: false
+
+  # 3. 支持多端登录，每次登录使用独立令牌，-1 表示不限制登录数量。
+  is-concurrent: true
+  is-share: false
+  max-login-count: ${SA_TOKEN_MAX_LOGIN_COUNT:-1}
+
+  # 4. 关闭 Sa-Token 启动横幅和操作日志。
   is-print: false
   is-log: false
 

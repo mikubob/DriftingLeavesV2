@@ -15,9 +15,9 @@ import org.springframework.util.StringUtils;
 
 /** 配置 Endpoint 后启用，整个应用共享一个 OSS 客户端。 */
 @Configuration(proxyBeanMethods = false)
-@Conditional(OssConfiguration.EndpointConfigured.class)
+@Conditional(OssConfig.EndpointConfigured.class)
 @EnableConfigurationProperties(AliOssProperties.class)
-public class OssConfiguration {
+public class OssConfig {
     /** 未设置 Endpoint 或只填入空白字符时，跳过配置绑定和客户端初始化。 */
     static class EndpointConfigured implements Condition {
         @Override

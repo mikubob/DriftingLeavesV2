@@ -427,7 +427,7 @@ CREATE TABLE blog_audio_metadata (
   parse_status VARCHAR(20) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '解析状态：READY/PARTIAL/EMPTY/UNSUPPORTED/FAILED',
   parser_version VARCHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '解析器及规则版本',
   error_code VARCHAR(50) CHARACTER SET ascii COLLATE ascii_bin DEFAULT NULL COMMENT '可安全展示的解析失败分类码',
-  parsed_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '最近解析时间（UTC）',
+  parsed_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '最近解析时间（数据库本地时间）',
   PRIMARY KEY (audio_file_id),
   CONSTRAINT ck_audio_metadata_status CHECK (parse_status IN ('READY', 'PARTIAL', 'EMPTY', 'UNSUPPORTED', 'FAILED')),
   CONSTRAINT ck_audio_metadata_lyric CHECK (

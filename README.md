@@ -2,7 +2,7 @@
 
 项目使用 Java 21、Maven 和 Spring Boot 4.1.2。默认启动无需数据库或 Redis。
 
-- `DriftingLeaves-common` 提供统一响应类型和公共工具。
+- `DriftingLeaves-common` 提供统一响应类型、业务异常、全局异常处理器和公共工具。
 - `DriftingLeaves-domain` 存放 `com.xuan.entity` 下的 MyBatis-Plus 实体和接口数据模型。
 - `DriftingLeaves-server` 提供 Spring MVC 接口和应用入口。
 
@@ -40,9 +40,11 @@ Invoke-RestMethod http://localhost:5922/api/v1/health
 
 单列主键使用 `@TableId`。复合主键表须使用包含全部键列的条件或自定义 SQL，不可直接调用 `selectById`、`updateById` 或 `deleteById`。
 
-## 时间自动填充
+## 时间处理
 
-MyBatis-Plus 插入实体时自动补齐空的 `createTime` 和 `updateTime`。调用 `updateById(entity)` 或 `update(entity, wrapper)` 时，数据库中的创建时间保持不变，更新时间自动刷新。时间采用上海时区，精度为毫秒。
+MyBatis-Plus 插入实体时自动补齐空的 `createTime` 和 `updateTime`。调用 `updateById(entity)` 或 `update(entity, wrapper)` 时，数据库中的创建时间保持不变，更新时间自动刷新。时间精确到毫秒。
+
+数据库时区由 `DB_TIME_ZONE` 统一指定，默认 `Asia/Shanghai`。自定义 `DB_URL` 时请保持连接时区与已有数据一致。DTO 和 VO 中的时间点直接使用 `LocalDateTime`，JSON 和查询参数统一使用本地时间，格式为 `yyyy-MM-dd HH:mm`（如 `2026-10-29 10:00`）。`LocalDate` 使用 `yyyy-MM-dd`，`LocalTime` 使用 `HH:mm:ss`。格式集中在 `application.yml` 的 `spring.mvc.format` 中配置。
 
 仅使用 Wrapper 且不传实体时不会触发实体填充。对于直接执行的 SQL，建表脚本中的 MySQL 默认值和 `ON UPDATE` 规则仍然有效。
 
@@ -69,9 +71,37 @@ Spring MVC 通过 `GlobalExceptionHandler` 统一返回 JSON，使用 `Result` �
 - 允许多端登录，每次生成独立的 64 位随机字符串。`SA_TOKEN_MAX_LOGIN_COUNT` 默认 -1，表示不限制登录数量。
 - 本项目使用 Redis 7 及以上版本。Sa-Token 默认的 Redis 存储实现通过 `SET ... XX KEEPTTL` 更新已有会话并保留到期时间。运行 `SaTokenRedisTest` 时，通过 `TEST_REDIS_PORT` 指定本机独立、无密码的测试实例。
 
-管理端 `/api/v1/admin/**` 默认要求登录并拥有 `admin:access`。预留 `/api/v1/admin/admin/login`、`/api/v1/admin/admin/sendCode` 供匿名访问，`/api/v1/admin/admin/logout` 只校验登录。以上为拦截规则，业务控制器需单独实现。未登录返回 HTTP 401，权限不足返回 HTTP 403。
+### 路径与操作权限
 
-已启用 `@SaCheckLogin`、`@SaCheckRole` 和 `@SaCheckPermission` 注解拦截。当前仅配置鉴权规则，尚未通过 `StpInterface` 接入数据库角色和权限。接入前，登录用户也无法通过 `admin:access` 校验。
+`config` 包中的 Spring 配置类统一以 `Config` 结尾。鉴权逻辑放在 `security.authorization`，授权缓存放在 `security.cache`，两者共用的 `Grants` 和 `DataScope` 放在 `security.model`。
+
+`SecurityConst` 集中维护路径和后台入口权限码，`SaTokenConfig` 按前台登录、后台入口、退出和注解四个步骤注册拦截器。下表省略应用前缀 `/api/v1`，各路径为预留规则，配置本身不创建业务接口。
+
+| 路径 | 访问要求 |
+| --- | --- |
+| `/admin/admin/login`、`/admin/admin/sendCode` | 允许匿名访问 |
+| `/user/logout`、`/admin/admin/logout` | 持有有效会话，允许已失去后台权限的用户退出 |
+| `/*/auth/**`、`/blog/*/auth/**` | 登录且账号启用，例如 `/article/auth/me` |
+| `/admin/**`、`/sys/**`、`/menu/**`、`/role/**`、`/permission/**` | 除上述例外外，账号须启用且拥有 `admin:access` |
+| 其他路径 | 默认公开，仍执行控制器上的鉴权注解 |
+
+登录校验使用 `@SaCheckLogin`，角色校验使用 `@SaCheckRole("author")`。具体操作需显式标注权限，例如编辑文章使用 `@SaCheckPermission("blog:article:update")`。后台入口和操作权限须同时满足。无有效会话返回 HTTP 401，账号停用或授权不足返回 HTTP 403。
+
+### 授权数据来源
+
+1. 登录成功时，`SaTokenAuthorization.doLogin` 触发缓存加载，按本站 `sys_user.user_id` 执行 `sql/sa_token_grants.sql`，把账号状态、角色码及每项权限的数据范围写入 Redis 中的账号级 SaSession。多端共享授权，各自保留独立的令牌。
+2. `SaTokenAuthorization` 实现 `StpInterface`。首次鉴权读取账号会话并核对 Redis 授权版本，同一请求内复用结果。命中缓存时无需查询 MySQL。角色码不加 `ROLE_` 前缀，菜单可见性和管理员角色名均不直接授予操作权限。
+3. 授权版本有效期由 `AUTHORIZATION_CACHE_TTL` 控制，默认 `5m`。版本过期、被清除或旧会话没有缓存时，下次鉴权重新查库。刷新授权不会延长登录时间。
+
+### 授权变更的接入方式
+
+- 分配用户角色、变更权限、停用角色或修改数据范围时，在写入事务内调用 `saTokenGrantCache.invalidateAfterCommit(affectedUserIds)`。删除关联前先收集受影响的用户 ID。提交后批量清除授权版本，回滚时保留原缓存，无事务时立即清除。
+- 禁用或删除账号时调用 `saTokenGrantCache.revokeAccount(userId)`，立即注销该用户的全部终端并清理授权版本。已撤销的令牌不会因数据库回滚而恢复。
+- 以上两个方法由后续管理业务调用。直接修改数据库不会触发通知，旧权限可能保留至版本过期，直接改库也不会主动注销会话。
+
+涉及数据归属时，调用 `saTokenAuthorization.dataScope("blog:article:update")`。只有明确授予该操作的角色具有 `ALL` 范围时，才可操作全部数据。返回 `SELF` 时，业务查询和写入条件还需按当前用户 ID 限制数据。此配置不会自动改写 SQL。
+
+`SaTokenAuthorizationTest` 使用 H2 和独立 Redis 测试实例，端口通过 `TEST_REDIS_PORT` 指定。
 
 ## 阿里云 OSS
 
@@ -92,7 +122,7 @@ Spring MVC 通过 `GlobalExceptionHandler` 统一返回 JSON，使用 `Result` �
 
 ## Redis 令牌桶限流
 
-在 Spring MVC 控制器方法上使用 `com.xuan.annotation.RateLimit`。未标注的方法不参与限流。以下示例允许每个 IP 在该接口突发请求 8 次，随后每 12 秒恢复 1 次额度。
+在 Spring MVC 控制器的公开、非 `final` 方法上使用 `com.xuan.annotation.RateLimit`。MVC 完成鉴权和参数解析后，Spring AOP 切面在方法执行前扣减令牌。未标注的方法和类内直接调用不触发切面。以下示例允许每个 IP 在该接口突发请求 8 次，随后每 12 秒恢复 1 次额度。
 
 ```java
 @GetMapping("/articles")
@@ -103,6 +133,7 @@ public Result<?> articles() {
 ```
 
 - `IP` 按控制器方法和客户端 IP 分桶，默认使用此模式。代理部署参见下方 IP 配置。
+- `USER` 按控制器方法和 Sa-Token 登录账号分桶，同一账号跨设备、跨 IP 共享额度。公开接口未识别到登录账号时按 IP 限流。仅允许登录访问的接口还需配置登录校验，例如同时添加 `@SaCheckLogin` 和 `@RateLimit(type = RateLimit.Type.USER)`。
 - `ENDPOINT` 让同一控制器方法的所有客户端共享额度。
 - `GLOBAL` 让所有标注该模式的方法共用一个桶，请使用相同的容量与补充速率。
 
