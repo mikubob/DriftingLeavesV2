@@ -5,6 +5,7 @@ import cn.dev33.satoken.dao.SaTokenDaoForRedisTemplate;
 import com.alibaba.druid.pool.DruidDataSource;
 import com.baomidou.mybatisplus.extension.plugins.MybatisPlusInterceptor;
 import com.xuan.utils.IpUtil;
+import org.apache.ibatis.session.Configuration;
 import org.apache.ibatis.session.SqlSessionFactory;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -40,7 +41,7 @@ class InfrastructureTest {
      */
     @Test
     void usesDruidAndMybatisPlus(@Autowired SqlSessionFactory factory) {
-        var configuration = factory.getConfiguration();
+        Configuration configuration = factory.getConfiguration();
         assertThat(configuration.getEnvironment().getDataSource()).isInstanceOf(DruidDataSource.class);
         assertThat(configuration.getInterceptors()).hasAtLeastOneElementOfType(MybatisPlusInterceptor.class);
     }

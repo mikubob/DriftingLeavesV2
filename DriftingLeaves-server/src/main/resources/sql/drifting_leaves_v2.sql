@@ -564,12 +564,11 @@ INSERT INTO sys_role (role_id, role_code, role_name, description, data_scope) VA
   (2, 'author', '作者', '后台写作、管理本人文章与上传文件', 'SELF'),
   (3, 'member', '注册用户', '前台评论、点赞、本人留言及邮件订阅，无后台菜单', 'SELF');
 
--- 在同一 MySQL 会话中先设置 @initial_admin_password_hash 为自有 BCrypt 哈希。
--- 未设置时密码为 NULL，管理员无法使用密码登录。
+-- 初始管理员的密码使用项目 BCrypt 编码器按成本 12 生成。
 INSERT INTO sys_user (username, password_hash, nickname) VALUES
-  ('admin', @initial_admin_password_hash, 'admin');
+  ('yyzytx5201314', '$2a$12$9FfGVxieqB9LJNDF1bOIWOopsNDJsoCHsXwvVBjIW.dgGtfKy3ZF6', 'yyzytx5201314');
 INSERT INTO sys_user_role (user_id, role_id)
-  SELECT user_id, 1 FROM sys_user WHERE username = 'admin';
+  SELECT user_id, 1 FROM sys_user WHERE username = 'yyzytx5201314';
 
 INSERT INTO sys_permission (permission_id, permission_code, permission_name, module) VALUES
   (1, 'admin:access', '进入管理后台', 'admin'),

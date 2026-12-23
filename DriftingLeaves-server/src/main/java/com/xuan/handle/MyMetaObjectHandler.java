@@ -30,7 +30,7 @@ public class MyMetaObjectHandler implements MetaObjectHandler {
      */
     @Override
     public void insertFill(MetaObject metaObject) {
-        var time = now();
+        LocalDateTime time = now();
         strictInsertFill(metaObject, "createTime", LocalDateTime.class, time);
         strictInsertFill(metaObject, "updateTime", LocalDateTime.class, time);
     }

@@ -7,6 +7,8 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.io.Resource;
 
+import java.io.InputStream;
+
 /**
  * IP 归属地配置类 - 启动时加载两份离线地址库，容器关闭时释放查询资源。
  */
@@ -24,7 +26,7 @@ public class Ip2RegionConfig {
     @Bean(destroyMethod = "close")
     Ip2Region ip2Region(@Value("${ip2region.ipv4}") Resource ipv4,
                         @Value("${ip2region.ipv6}") Resource ipv6) throws Exception {
-        try (var v4 = ipv4.getInputStream(); var v6 = ipv6.getInputStream()) {
+        try (InputStream v4 = ipv4.getInputStream(); InputStream v6 = ipv6.getInputStream()) {
             return Ip2Region.create(
                     Config.custom().setCachePolicy(Config.BufferCache).setXdbInputStream(v4).asV4(),
                     Config.custom().setCachePolicy(Config.BufferCache).setXdbInputStream(v6).asV6());

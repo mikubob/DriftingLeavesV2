@@ -5,6 +5,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.client.RestClient;
 import tools.jackson.databind.JsonNode;
 
@@ -24,13 +25,13 @@ class HealthControllerTest {
      */
     @Test
     void healthReturnsSuccess(@LocalServerPort int port, @Autowired RestClient.Builder builder) {
-        var response = builder.build().get()
+        ResponseEntity<JsonNode> response = builder.build().get()
                 .uri("http://localhost:{port}/api/v1/health", port)
                 .retrieve()
                 .toEntity(JsonNode.class);
 
         assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
-        var body = response.getBody();
+        JsonNode body = response.getBody();
         assertThat(body).isNotNull();
         assertThat(body.path("code").asString()).isEqualTo("OK");
         assertThat(body.at("/data/status").asString()).isEqualTo("UP");

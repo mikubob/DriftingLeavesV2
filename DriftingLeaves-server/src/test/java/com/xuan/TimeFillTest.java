@@ -2,6 +2,7 @@ package com.xuan;
 
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.xuan.entity.BlogTag;
+import org.apache.ibatis.session.SqlSession;
 import org.apache.ibatis.session.SqlSessionFactory;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -43,24 +44,24 @@ class TimeFillTest {
                     create_time TIMESTAMP(3) NOT NULL, update_time TIMESTAMP(3) NOT NULL)
                 """);
         factory.getConfiguration().addMapper(TagMapper.class);
-        try (var session = factory.openSession(true)) {
-            var mapper = session.getMapper(TagMapper.class);
+        try (SqlSession session = factory.openSession(true)) {
+            TagMapper mapper = session.getMapper(TagMapper.class);
             // 2. 新增时省略时间字段，再回读核对写入结果。
-            var tag = BlogTag.builder().tagName("Java").slug("java").build();
+            BlogTag tag = BlogTag.builder().tagName("Java").slug("java").build();
             mapper.insert(tag);
-            var created = tag.getCreateTime();
+            LocalDateTime created = tag.getCreateTime();
             assertThat(created).isNotNull().isEqualTo(tag.getUpdateTime());
-            var loaded = mapper.selectById(tag.getTagId());
+            BlogTag loaded = mapper.selectById(tag.getTagId());
             assertThat(loaded.getCreateTime()).isEqualTo(created);
             assertThat(loaded.getUpdateTime()).isEqualTo(created);
 
             // 3. 模拟携带旧时间的更新请求，核对两个字段各自的更新策略。
-            var old = LocalDateTime.of(2000, 1, 1, 0, 0);
+            LocalDateTime old = LocalDateTime.of(2000, 1, 1, 0, 0);
             loaded.setCreateTime(old);
             loaded.setUpdateTime(old);
             loaded.setTagName("Java 21");
             mapper.updateById(loaded);
-            var updated = mapper.selectById(tag.getTagId());
+            BlogTag updated = mapper.selectById(tag.getTagId());
             assertThat(updated.getCreateTime()).isEqualTo(created);
             assertThat(updated.getUpdateTime()).isEqualTo(loaded.getUpdateTime()).isAfter(old);
         }

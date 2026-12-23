@@ -25,6 +25,32 @@ spring:
       password: ${REDIS_PASSWORD:}
       database: ${REDIS_DATABASE:0}
 
+# 直接传 Authorization: <token>，Redis 保存会话。超时单位为秒。
+sa-token:
+  token-name: Authorization
+  token-style: random-64
+  timeout: ${SA_TOKEN_TIMEOUT:86400}
+  active-timeout: -1
+  auto-renew: false
+  is-concurrent: true
+  is-share: false
+  max-login-count: ${SA_TOKEN_MAX_LOGIN_COUNT:-1}
+  is-read-header: true
+  is-read-body: false
+  is-read-cookie: false
+  is-write-header: false
+  is-print: false
+  is-log: false
+
+# 填写 Endpoint 后启用 OSS。标准地域域名可自动推导签名地域。
+alioss:
+  endpoint: ${ALIOSS_ENDPOINT:}
+  region: ${ALIOSS_REGION:}
+  access-key-id: ${ALIOSS_ACCESS_KEY_ID:}
+  access-key-secret: ${ALIOSS_ACCESS_KEY_SECRET:}
+  bucket-name: ${ALIOSS_BUCKET_NAME:}
+  cdn-domain: ${ALIOSS_CDN_DOMAIN:}
+
 # 默认读取应用内的离线地址库，也可通过环境变量指定 file: 开头的外部路径。
 ip2region:
   ipv4: ${IP2REGION_IPV4:classpath:ip2region_v4.xdb}

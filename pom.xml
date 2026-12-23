@@ -31,5 +31,6 @@
         <druid.version>1.2.28</druid.version>
         <hutool.version>5.8.48</hutool.version>
         <ip2region.version>3.3.7</ip2region.version>
+        <aliyun-sdk-oss.version>3.18.5</aliyun-sdk-oss.version>
     </properties>
 </project>

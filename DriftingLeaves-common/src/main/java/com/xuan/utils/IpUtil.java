@@ -56,13 +56,13 @@ public class IpUtil {
      */
     public String getIpLocation(String ip) {
         // 1. 先处理无效地址和本地地址，避免无意义的查询。
-        var address = parse(ip);
+        InetAddress address = parse(ip);
         if (address == null) return "未知";
         if (address.isLoopbackAddress()) return "本地";
         if (isLocal(address)) return "内网";
         // 2. 合并有效的省市名称，缺少省市时使用国家名称。
-        var geo = lookup(address);
-        var location = Stream.of(geo.get("province"), geo.get("city"))
+        Map<String, String> geo = lookup(address);
+        String location = Stream.of(geo.get("province"), geo.get("city"))
                 .filter(part -> !part.isBlank()).distinct().collect(joining(" "));
         if (!location.isEmpty()) return location;
         return geo.get("country").isEmpty() ? "未知" : geo.get("country");
@@ -75,7 +75,7 @@ public class IpUtil {
      * @return 包含 country、province、city 的映射，缺失字段为空字符串
      */
     public Map<String, String> getGeoInfo(String ip) {
-        var address = parse(ip);
+        InetAddress address = parse(ip);
         return address == null || isLocal(address) ? UNKNOWN : lookup(address);
     }
 
