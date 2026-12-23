@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <!-- 继承 Spring Boot 的依赖版本管理和 Maven 插件配置。 -->
+    <parent>
+        <groupId>org.springframework.boot</groupId>
+        <artifactId>spring-boot-starter-parent</artifactId>
+        <version>4.1.2</version>
+        <relativePath/>
+    </parent>
+
+    <groupId>com.xuan</groupId>
+    <artifactId>DriftingLeavesBackend</artifactId>
+    <version>0.0.1-SNAPSHOT</version>
+    <packaging>pom</packaging>
+
+    <modules>
+        <module>DriftingLeaves-common</module>
+        <module>DriftingLeaves-domain</module>
+        <module>DriftingLeaves-server</module>
+    </modules>
+
+    <!-- 统一指定 Java 和第三方组件版本，子模块按需引入。 -->
+    <properties>
+        <java.version>21</java.version>
+        <mybatis-plus.version>3.5.17</mybatis-plus.version>
+        <sa-token.version>1.46.0</sa-token.version>
+        <druid.version>1.2.28</druid.version>
+        <hutool.version>5.8.48</hutool.version>
+        <ip2region.version>3.3.7</ip2region.version>
+    </properties>
+</project>

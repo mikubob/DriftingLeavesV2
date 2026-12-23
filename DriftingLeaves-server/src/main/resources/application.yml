@@ -1,0 +1,31 @@
+# 服务监听端口和所有接口共用的访问前缀。
+server:
+  port: ${SERVER_PORT:5922}
+  servlet:
+    context-path: /api/v1
+
+spring:
+  application:
+    name: drifting-leaves-backend
+  # MySQL 连接信息，部署时通过环境变量提供账号和密码。
+  datasource:
+    type: com.alibaba.druid.pool.DruidDataSource
+    url: ${DB_URL:jdbc:mysql://localhost:3306/driftingleaves?serverTimezone=Asia/Shanghai}
+    username: ${DB_USERNAME:driftingleaves}
+    password: ${DB_PASSWORD:}
+    # 启动时不预建连接，首次访问数据库时再申请连接。
+    druid:
+      initial-size: 0
+      min-idle: 0
+  data:
+    # Sa-Token 会话存储使用的 Redis 实例和逻辑数据库。
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:}
+      database: ${REDIS_DATABASE:0}
+
+# 默认读取应用内的离线地址库，也可通过环境变量指定 file: 开头的外部路径。
+ip2region:
+  ipv4: ${IP2REGION_IPV4:classpath:ip2region_v4.xdb}
+  ipv6: ${IP2REGION_IPV6:classpath:ip2region_v6.xdb}
