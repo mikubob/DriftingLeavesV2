@@ -1,8 +1,10 @@
 package com.xuan.service;
 
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.spring.service.IService;
+import com.xuan.dto.TagDTO;
+import com.xuan.dto.TagPageQueryDTO;
 import com.xuan.entity.BlogTag;
-import com.xuan.vo.AdminTagVO;
 
 import java.util.List;
 
@@ -12,9 +14,42 @@ import java.util.List;
 public interface ITagService extends IService<BlogTag> {
 
     /**
-     * 查询全部标签
+     * 分页查询后台标签
      *
-     * @return 标签列表
+     * @param queryDTO 标签分页查询参数
+     * @return 标签分页结果
      */
-    List<AdminTagVO> listTags();
+    Page<BlogTag> pageTags(TagPageQueryDTO queryDTO);
+
+    /**
+     * 查询标签详情
+     *
+     * @param tagId 标签 ID
+     * @return 标签详情
+     */
+    BlogTag getTagById(Long tagId);
+
+    /**
+     * 新增标签
+     *
+     * @param tagDTO 新增标签参数
+     * @return 新增的标签
+     */
+    BlogTag addTag(TagDTO tagDTO);
+
+    /**
+     * 修改标签
+     *
+     * @param tagId 标签 ID
+     * @param tagDTO 标签资料
+     * @return 修改后的标签
+     */
+    BlogTag updateTag(Long tagId, TagDTO tagDTO);
+
+    /**
+     * 批量删除标签
+     *
+     * @param ids 标签 ID 列表
+     */
+    void batchDeleteTags(List<Long> ids);
 }

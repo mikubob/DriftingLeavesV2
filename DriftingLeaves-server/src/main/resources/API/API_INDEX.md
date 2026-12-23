@@ -142,13 +142,13 @@
 
 | 接口 | 方法与完整路径 |
 | --- | --- |
-| [查询后台分类](API_ADMIN.md#api-48) | `GET /api/v1/admin/categories` |
+| [分页查询后台分类](API_ADMIN.md#api-48) | `GET /api/v1/admin/categories` |
 | [查询分类详情](API_ADMIN.md#api-49) | `GET /api/v1/admin/categories/detail/{categoryId}` |
 | [创建分类](API_ADMIN.md#api-50) | `POST /api/v1/admin/categories/add` |
 | [修改分类](API_ADMIN.md#api-51) | `PUT /api/v1/admin/categories/update/{categoryId}` |
 | [批量切换分类状态（支持单个分类）](API_ADMIN.md#batch-category-status) | `PUT /api/v1/admin/categories/BatchUpdateStatus` |
 | [批量删除分类](API_ADMIN.md#batch-category-delete) | `POST /api/v1/admin/categories/BatchDelete` |
-| [查询后台标签](API_ADMIN.md#api-54) | `GET /api/v1/admin/tags` |
+| [分页查询后台标签](API_ADMIN.md#api-54) | `GET /api/v1/admin/tags` |
 | [查询标签详情](API_ADMIN.md#api-55) | `GET /api/v1/admin/tags/detail/{tagId}` |
 | [创建标签](API_ADMIN.md#api-56) | `POST /api/v1/admin/tags/add` |
 | [修改标签](API_ADMIN.md#api-57) | `PUT /api/v1/admin/tags/update/{tagId}` |

@@ -3,5 +3,6 @@ target/
 *.iml
 .vscode/
 *.log
+logs/
 .env
 /config/application-local.*

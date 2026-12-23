@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.xuan.mapper.OperationLogMapper">
+    <resultMap id="BaseResultMap" type="com.xuan.entity.SysOperationLog">
+        <id column="log_id" property="logId"/>
+        <result column="user_id" property="userId"/>
+        <result column="operation_type" property="operationType"/>
+        <result column="operation_target" property="operationTarget"/>
+        <result column="target_id" property="targetId"/>
+        <result column="permission_code" property="permissionCode"/>
+        <result column="operation_data" property="operationData"/>
+        <result column="result" property="result"/>
+        <result column="error_message" property="errorMessage"/>
+        <result column="ip_address" property="ipAddress"/>
+        <result column="operation_time" property="operationTime"/>
+    </resultMap>
+
+    <insert id="insertLog" parameterType="com.xuan.entity.SysOperationLog">
+        INSERT INTO sys_operation_log
+            (user_id, operation_type, operation_target, target_id, permission_code,
+             operation_data, result, error_message, ip_address, operation_time)
+        VALUES
+            (#{userId}, #{operationType}, #{operationTarget}, #{targetId}, #{permissionCode},
+             #{operationData}, #{result}, #{errorMessage}, #{ipAddress}, #{operationTime})
+    </insert>
+</mapper>

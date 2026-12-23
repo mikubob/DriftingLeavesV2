@@ -4,7 +4,7 @@
 
 所有接口的根路径都是 `/api/v1`，点击端名查看完整路径、参数和响应示例。
 
-资源操作路径区分大小写。新增用 `/add`，修改用 `/update`，删除用 `/delete`，分页查询用 `/page`。单条修改或删除的目标 ID 放在操作名后，例如 `PUT /api/v1/admin/tags/update/{tagId}`。按标识查询详情统一用 `/detail/{标识}`，例如 `GET /api/v1/admin/tags/detail/{tagId}` 和 `GET /api/v1/blog/tags/detail/{slug}`。
+资源操作路径区分大小写。新增用 `/add`，修改用 `/update`，删除用 `/delete`，分页查询通常用 `/page`，后台分类和标签直接在资源路径上分页。单条修改或删除的目标 ID 放在操作名后，例如 `PUT /api/v1/admin/tags/update/{tagId}`。按标识查询详情统一用 `/detail/{标识}`，例如 `GET /api/v1/admin/tags/detail/{tagId}` 和 `GET /api/v1/blog/tags/detail/{slug}`。
 
 批量操作以 `Batch` 开头，例如 `BatchAdd`、`BatchUpdate`、`BatchDelete`。修改特定字段时补充字段名，例如 `BatchUpdateStatus`。支持单个目标的批量接口仍使用批量路径。
 
@@ -56,7 +56,7 @@
 
 ### 1.2 统一响应与分页格式
 
-普通 JSON 接口返回 `Result<T>`。查询、更新和删除通常返回 HTTP `200`，创建通常返回 `201`。文件、XML 和 OAuth 跳转见各接口说明。
+普通 JSON 接口统一返回 `Result<T>`。查询、新增、修改和删除成功时均返回 HTTP `200`，业务码为 `OK`。新增成功后直接从 `data` 读取返回值，无需读取 `Location` 响应头。文件传输、XML、重定向和 WebSocket 见各接口说明。
 
 | 字段 | 类型 | 说明 |
 | --- | --- | --- |
@@ -87,7 +87,7 @@
 }
 ```
 
-全量列表直接返回 `data` 数组，空列表为 `[]`。分类、标签、公开简历经历与技能、公开歌单均一次返回。客户端按需在本地筛选、分页，无需逐页请求或额外查询总数。
+全量列表直接返回 `data` 数组，空列表为 `[]`。公开分类、公开标签、公开简历经历与技能、公开歌单均一次返回。客户端按需在本地筛选、分页，无需逐页请求或额外查询总数。
 
 分页接口的 `data` 是 `Page<T>`，列表取 `data.records`。
 
@@ -322,7 +322,6 @@ HTTP 超限返回 `429/RATE_LIMITED`，读取响应头 `Retry-After`，等待指
 | HTTP | 业务码 | 发生了什么 | 前端建议处理 |
 | --- | --- | --- | --- |
 | 200 | `OK` | 操作成功 | 读取 `data` 或更新页面状态 |
-| 201 | `OK` | 创建成功 | 显示新记录，避免重复提交 |
 | 303 | `OAUTH_BIND_CONFLICT` | 第三方账号已被占用，或本站账号已绑定同平台的其他账号 | 查看已有绑定，确认所选账号 |
 | 303 | `OAUTH_DENIED` | 用户取消授权 | 返回登录页或绑定页 |
 | 303 | `OAUTH_NOT_BOUND` | 第三方账号尚未绑定 | 先登录本站再绑定，没有账号时先注册 |

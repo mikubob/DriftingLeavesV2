@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
+import com.fasterxml.jackson.annotation.JsonFormat;
 import com.xuan.entity.base.BaseEntity;
 import java.io.Serial;
 import lombok.AllArgsConstructor;
@@ -32,6 +33,7 @@ public class BlogCategory extends BaseEntity {
     /**
      * 主键，分类ID
      */
+    @JsonFormat(shape = JsonFormat.Shape.STRING)
     @TableId(value = "category_id", type = IdType.AUTO)
     private Long categoryId;
 

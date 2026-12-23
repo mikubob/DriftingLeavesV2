@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
+import com.fasterxml.jackson.annotation.JsonFormat;
 import com.xuan.entity.base.BaseEntity;
 import java.io.Serial;
 import lombok.AllArgsConstructor;
@@ -32,6 +33,7 @@ public class BlogTag extends BaseEntity {
     /**
      * 主键，标签ID
      */
+    @JsonFormat(shape = JsonFormat.Shape.STRING)// 标签ID格式化为字符串
     @TableId(value = "tag_id", type = IdType.AUTO)
     private Long tagId;
 

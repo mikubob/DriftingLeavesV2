@@ -112,6 +112,9 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
                 default -> status.is5xxServerError() ? SERVER_ERROR : "请求处理失败";
             };
         };
+        if (ex instanceof HttpMessageNotReadableException) {
+            return json(status, headers, Result.error("VALIDATION_ERROR", message));
+        }
         HttpStatus code = HttpStatus.resolve(status.value());
         return json(status, headers, Result.error(code == null ? "HTTP_" + status.value() : code.name(), message));
     }
@@ -123,7 +126,21 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         boolean constraint = false;
         Throwable cause = ex;
         for (int depth = 0; cause != null && depth < 10; depth++, cause = cause.getCause()) {
-            if (cause instanceof DuplicateKeyException) {
+            if (cause instanceof DuplicateKeyException duplicate) {
+                String detail = String.valueOf(duplicate.getMostSpecificCause().getMessage()).toLowerCase(java.util.Locale.ROOT);
+                String field = null;
+                if (detail.contains("uk_category_name")) {
+                    field = "categoryName";
+                } else if (detail.contains("uk_tag_name")) {
+                    field = "tagName";
+                } else if (detail.contains("uk_category_slug") || detail.contains("uk_tag_slug")) {
+                    field = "slug";
+                }
+                if (field != null) {
+                    String message = "slug".equals(field) ? "URL 别名已被使用" : "名称已被使用";
+                    return json(HttpStatus.CONFLICT, HttpHeaders.EMPTY, new Result<Void>("UNIQUE_CONFLICT",
+                            message, null, List.of(new Result.FieldError(field, message))));
+                }
                 return error(HttpStatus.BAD_REQUEST, "数据已存在");
             }
             if (cause instanceof SQLIntegrityConstraintViolationException sql) {

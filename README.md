@@ -149,3 +149,9 @@ public Result<?> articles() {
 - `ipUtil.getGeoInfo(ip)` 返回包含 `country`、`province`、`city` 的 Map，缺失字段为空字符串。
 
 默认将 common 模块中的 IPv4、IPv6 地址库加载到内存。可用环境变量 `IP2REGION_IPV4` 和 `IP2REGION_IPV6` 指定相同格式的外部库，例如 `file:D:/data/ip2region_v4.xdb`，替换后重启服务。归属地是地址库中的近似区域，无法定位到街道或门牌号。
+
+## 运行日志
+
+默认在控制台输出日志，控制器的查询日志为 DEBUG，写操作成功日志为 INFO。业务日志只记录 ID、数量、状态等摘要。操作审计由独立的异步服务保存到 `sys_operation_log`。
+
+启用 `prod` 环境后，控制台和 `application.log` 输出 INFO 及以上级别的日志，`error.log` 单独保存 ERROR 日志。日志目录默认为工作目录下的 `logs`，可通过环境变量 `LOGGING_FILE_PATH` 修改。每天或单个文件达到 10 MB 时滚动压缩，最多保留 30 天。应用和错误归档分别限制为 1 GB 和 500 MB。

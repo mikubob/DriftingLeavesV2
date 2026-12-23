@@ -9,4 +9,18 @@
         <result column="create_time" property="createTime"/>
         <result column="update_time" property="updateTime"/>
     </resultMap>
+
+    <select id="selectIdsForUpdate" resultType="java.lang.Long">
+        SELECT tag_id FROM blog_tag
+        WHERE tag_id IN
+        <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+        ORDER BY tag_id
+        FOR UPDATE
+    </select>
+
+    <delete id="deleteArticleTagRelations">
+        DELETE FROM blog_article_tag
+        WHERE tag_id IN
+        <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+    </delete>
 </mapper>

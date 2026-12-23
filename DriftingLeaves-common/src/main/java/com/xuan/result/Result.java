@@ -1,17 +1,31 @@
 package com.xuan.result;
 
+import lombok.AllArgsConstructor;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+import lombok.experimental.SuperBuilder;
+
 import java.util.List;
 
 /**
  * 统一响应类 - 封装接口的业务状态、提示信息、返回数据和字段错误。
  *
  * @param <T> 业务数据类型
- * @param code 业务状态码，成功时为 {@code OK}
- * @param msg 面向调用方的提示信息
- * @param data 请求成功时返回的业务数据
- * @param errors 字段错误列表，无错误时为空列表
  */
-public record Result<T>(String code, String msg, T data, List<FieldError> errors) {
+@Data
+@SuperBuilder
+@NoArgsConstructor
+@AllArgsConstructor
+public class Result<T> {
+
+    /** 业务状态码，成功时为 {@code OK} */
+    private String code;
+    /** 面向调用方的提示信息 */
+    private String msg;
+    /** 返回给调用方的数据 */
+    private T data;
+    /** 字段错误列表，无错误时为空列表 */
+    private List<FieldError> errors;
 
     /**
      * 创建成功响应。
@@ -37,9 +51,16 @@ public record Result<T>(String code, String msg, T data, List<FieldError> errors
 
     /**
      * 字段错误信息 - 标明校验失败的字段及原因。
-     *
-     * @param field 请求字段名
-     * @param message 该字段的校验提示
      */
-    public record FieldError(String field, String message) {}
+    @Data
+    @SuperBuilder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    public static class FieldError {
+
+        /** 请求字段名 */
+        private String field;
+        /** 该字段的校验提示 */
+        private String message;
+    }
 }

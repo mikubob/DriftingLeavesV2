@@ -1,5 +1,9 @@
 package com.xuan.config;
 
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.fasterxml.jackson.annotation.JsonFormat;
+import com.fasterxml.jackson.annotation.JsonIncludeProperties;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -19,10 +23,35 @@ import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 
 /**
- * JSON 与 MVC 请求参数共用日期和时间格式。
+ * Jackson 全局配置，统一分页响应和日期时间格式。
  */
 @Configuration(proxyBeanMethods = false)
 public class JacksonConfig {
+
+    /**
+     * 直接返回 MyBatis-Plus 的 Page，按接口约定输出分页字段。
+     */
+    @Bean
+    SimpleModule pageModule() {
+        return new SimpleModule("api-page").setMixInAnnotation(Page.class, PageMixin.class);
+    }
+
+    @JsonIncludeProperties({"page", "pageSize", "total", "totalPages", "records"})
+    private interface PageMixin {
+
+        @JsonProperty("page")
+        long getCurrent();
+
+        @JsonProperty("pageSize")
+        long getSize();
+
+        @JsonFormat(shape = JsonFormat.Shape.STRING)
+        long getTotal();
+
+        @JsonProperty("totalPages")
+        @JsonFormat(shape = JsonFormat.Shape.STRING)
+        long getPages();
+    }
 
     @Bean
     Clock databaseClock(@Value("${app.database-zone}") ZoneId zone) {
