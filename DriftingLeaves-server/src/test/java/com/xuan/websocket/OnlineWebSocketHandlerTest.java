@@ -1,0 +1,65 @@
+package com.xuan.websocket;
+
+import com.xuan.service.stats.OnlineService;
+import org.junit.jupiter.api.Test;
+import org.springframework.http.HttpHeaders;
+import org.springframework.web.socket.CloseStatus;
+import org.springframework.web.socket.TextMessage;
+import org.springframework.web.socket.WebSocketSession;
+import tools.jackson.databind.json.JsonMapper;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.util.Map;
+import java.util.UUID;
+
+import static org.mockito.Mockito.*;
+
+/**
+ * 使用可控时钟验证入场和心跳边界，无需等待完整的 75 秒。
+ */
+class OnlineWebSocketHandlerTest {
+
+    private final Clock clock = mock(Clock.class);
+    private final OnlineService service = mock(OnlineService.class);
+    private final OnlineWebSocketHandler handler = new OnlineWebSocketHandler(service, JsonMapper.builder().build(), clock);
+    private final WebSocketSession session = mock(WebSocketSession.class);
+
+    @Test
+    void heartbeatRenewsDeadlineAndCleanupRunsOnce() throws Exception {
+        HttpHeaders headers = new HttpHeaders();
+        headers.setOrigin("https://home.test");
+        when(session.getId()).thenReturn("test");
+        when(session.getHandshakeHeaders()).thenReturn(headers);
+        when(session.getAttributes()).thenReturn(Map.of());
+        when(clock.instant()).thenReturn(Instant.EPOCH);
+        var connection = new OnlineService.Connection(UUID.randomUUID(), "browser", null);
+        when(service.join("ticket", headers.getOrigin(), null)).thenReturn(connection);
+        when(service.counts()).thenReturn(new OnlineService.Counts(0, 1));
+        handler.afterConnectionEstablished(session);
+        handler.handleTextMessage(session, new TextMessage("{\"type\":\"join\",\"ticket\":\"ticket\"}"));
+
+        // 25 秒时收到心跳，下一次超时应为第 100 秒。
+        when(clock.millis()).thenReturn(25_000L);
+        handler.handleTextMessage(session, new TextMessage("{\"type\":\"ping\"}"));
+        verify(service).ping(connection, null);
+        when(clock.millis()).thenReturn(99_999L);
+        handler.checkTimeouts();
+        verify(service, never()).leave(any());
+        when(clock.millis()).thenReturn(100_000L);
+        handler.checkTimeouts();
+        handler.afterConnectionClosed(session, CloseStatus.NORMAL);
+        verify(service).leave(connection);
+        verify(session).close(CloseStatus.POLICY_VIOLATION);
+    }
+
+    @Test
+    void rejectsLateJoinBeforeConsumingTicket() throws Exception {
+        when(session.getId()).thenReturn("pending");
+        handler.afterConnectionEstablished(session);
+        when(clock.millis()).thenReturn(5000L);
+        handler.handleTextMessage(session, new TextMessage("{\"type\":\"join\",\"ticket\":\"ticket\"}"));
+        verifyNoInteractions(service);
+        verify(session).close(CloseStatus.POLICY_VIOLATION);
+    }
+}

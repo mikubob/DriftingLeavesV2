@@ -8,7 +8,7 @@
 
 ## 构建和启动
 
-在项目根目录执行以下命令。第一条命令会运行 HTTP 集成测试并生成可执行 JAR。
+在项目根目录执行以下命令。第一条命令会运行回归测试，通过后生成可执行 JAR。
 
 ```powershell
 mvn verify
@@ -19,19 +19,60 @@ java -jar DriftingLeaves-server/target/DriftingLeaves-server-0.0.1-SNAPSHOT.jar
 
 默认端口为 5922。如需修改，可在启动前设置环境变量 `$env:SERVER_PORT = "8080"`。
 
-## 健康检查
+## 接口地址
 
-使用默认端口启动后，在另一个 PowerShell 窗口执行以下命令。
+HTTP 和 WebSocket 共用 `/api` 前缀。前端 HTTP 客户端使用 `baseURL: '/api'`，业务方法只传 `/site` 等相对路径。开发代理应把 `/api` 原样转发到 `http://127.0.0.1:5922`，并开启 WebSocket 转发。
+
+`GET /api/health` 检查应用能否响应 HTTP，正常返回 `data.status="UP"`。此检查不访问 MySQL 或 Redis。
+
+<a id="taxonomy"></a>
+
+### 分类与标签管理
+
+分类的根路径为 `/api/admin/categories`，标签为 `/api/admin/tags`。表中后缀接在对应的根路径之后。请求需要后台入口权限及相应操作权限。
+
+| 操作 | 分类 | 标签 |
+| --- | --- | --- |
+| 分页查询 | GET 根路径 | GET 根路径 |
+| 查询详情 | `GET /detail/{categoryId}` | `GET /detail/{tagId}` |
+| 新增 | `POST /add` | `POST /add` |
+| 修改 | `PUT /update/{categoryId}` | `PUT /update/{tagId}` |
+| 批量删除 | `POST /BatchDelete` | `POST /BatchDelete` |
+| 批量显隐 | `PUT /BatchUpdateStatus` | — |
+| 读取排序 | `GET /sort-order` | — |
+| 保存排序 | `PUT /BatchUpdateSortOrder` | — |
+
+### Home 与三站公共接口
+
+公共接口需要 MySQL 和 Redis，默认前端基址可通过环境变量覆盖。
+
+| 站点 | 环境变量 | 本地默认基址 |
+| --- | --- | --- |
+| 主页 | `HOME_BASE_URL` | `http://127.0.0.1:5173` |
+| 博客 | `BLOG_BASE_URL` | `http://127.0.0.1:5174` |
+| 简历 | `CV_BASE_URL` | `http://127.0.0.1:5175` |
+
+三个来源须独立，基址可含部署路径。浏览器的 `Origin` 须与配置的协议、主机和端口一致，GET 未带来源时使用 `Referer`。反向代理须保留来源并支持 WebSocket 升级。应用以容器识别的远端 IP 做封禁和限流，使用代理时请在容器中配置可信代理。
+
+- [公共资料](DriftingLeaves-server/src/main/resources/API/API_SITE.md#public)使用 `GET /api/site`，简历站的 `site` 始终为空。
+- [浏览采集](DriftingLeaves-server/src/main/resources/API/API_STATS.md#views)使用 `POST /api/analytics/page-views`。主页和简历匿名记录。博客仅识别 `__Host-dl-blog-session` Cookie 中终端类型为 `blog` 的有效 Sa-Token 会话。博客文章路径为博客基址下的 `/articles/{slug}`。
+- [实时在线](DriftingLeaves-server/src/main/resources/API/API_STATS.md#online)使用 `POST /api/analytics/online-tickets` 取得 30 秒票据。连接 `/api/ws/online` 后 5 秒内发送 `{"type":"join","ticket":"..."}`，每 25 秒发送 `{"type":"ping"}`。连接 75 秒没有心跳会被移除。
+
+使用默认端口和已初始化的数据库验证主页资料。
 
 ```powershell
-Invoke-RestMethod http://localhost:5922/api/v1/health
+Invoke-RestMethod http://127.0.0.1:5922/api/site -Headers @{Origin='http://127.0.0.1:5173'}
 ```
 
-正常情况下返回 HTTP 200，响应中的 `code` 为 `OK`，`data.status` 为 `UP`。
+运行真实 HTTP 和 WebSocket 测试时，将 `TEST_REDIS_PORT` 设为本机独立无密码测试 Redis 的端口，测试会写入该实例的 0 号库。业务表使用 H2 内存库。
+
+```powershell
+mvn test "-Dtest=HomeApiTest,OnlineWebSocketHandlerTest" "-Dsurefire.failIfNoSpecifiedTests=false"
+```
 
 ## MySQL 和 Redis
 
-健康检查不访问外部服务。使用持久化或会话功能前，请配置以下环境变量。
+使用持久化或会话功能前，请配置以下环境变量。
 
 - MySQL 使用 `DB_URL`、`DB_USERNAME`、`DB_PASSWORD`，默认连接本机 3306 的 `driftingleaves` 库。
 - Sa-Token 使用 Redis 保存会话。通过 `REDIS_HOST`、`REDIS_PORT`、`REDIS_DATABASE`、`REDIS_PASSWORD` 配置，默认连接本机 6379 的 0 号库。
@@ -65,7 +106,7 @@ Spring MVC 通过 `GlobalExceptionHandler` 统一返回 JSON，使用 `Result` �
 
 ## Sa-Token 会话与权限
 
-客户端发送 `Authorization: <token>`，无需 Bearer 前缀。服务端只从请求头读取 Token。
+分类和标签管理通过 `Authorization: <token>` 请求头读取令牌，无需 Bearer 前缀。
 
 - `SA_TOKEN_TIMEOUT` 默认 86400 秒，固定有效期，不随访问续期。
 - 允许多端登录，每次生成独立的 64 位随机字符串。`SA_TOKEN_MAX_LOGIN_COUNT` 默认 -1，表示不限制登录数量。
@@ -75,7 +116,7 @@ Spring MVC 通过 `GlobalExceptionHandler` 统一返回 JSON，使用 `Result` �
 
 `config` 包中的 Spring 配置类统一以 `Config` 结尾。鉴权逻辑放在 `security.authorization`，授权缓存放在 `security.cache`，两者共用的 `Grants` 和 `DataScope` 放在 `security.model`。
 
-`SecurityConst` 集中维护路径和后台入口权限码，`SaTokenConfig` 按前台登录、后台入口、退出和注解四个步骤注册拦截器。下表省略应用前缀 `/api/v1`，各路径为预留规则，配置本身不创建业务接口。
+`SecurityConst` 集中维护路径和后台入口权限码，`SaTokenConfig` 按前台登录、后台入口、退出和注解四个步骤注册拦截器。下表省略应用前缀 `/api`，各路径为预留规则，配置本身不创建业务接口。
 
 | 路径 | 访问要求 |
 | --- | --- |

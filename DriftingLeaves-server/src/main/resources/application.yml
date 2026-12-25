@@ -2,10 +2,15 @@
 server:
   port: ${SERVER_PORT:5922}
   servlet:
-    context-path: /api/v1
+    context-path: /api
 
 app:
   database-zone: ${DB_TIME_ZONE:Asia/Shanghai}
+  # 每个公开站点使用独立来源，基址可包含部署子路径。
+  sites:
+    home-base-url: ${HOME_BASE_URL:http://127.0.0.1:5173}
+    blog-base-url: ${BLOG_BASE_URL:http://127.0.0.1:5174}
+    cv-base-url: ${CV_BASE_URL:http://127.0.0.1:5175}
 
 spring:
   mvc:

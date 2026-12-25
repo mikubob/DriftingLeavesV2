@@ -12,6 +12,9 @@ import com.xuan.mapper.CategoryMapper;
 import com.xuan.service.ICategoryService;
 import com.xuan.utils.LikeUtils;
 import com.xuan.vo.CategorySortVO;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Cacheable;
+import org.springframework.cache.annotation.Caching;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -33,6 +36,8 @@ public class CategoryServiceImpl extends ServiceImpl<CategoryMapper, BlogCategor
      * @return 分类分页结果
      */
     @Override
+    @Cacheable(value = "articleCategories",
+            key = "'page:' + #queryDTO.page + ':' + #queryDTO.pageSize + ':' + (#queryDTO.keyword == null ? '' : #queryDTO.keyword) + ':' + (#queryDTO.status == null ? '' : #queryDTO.status)")
     public Page<BlogCategory> pageCategories(CategoryPageQueryDTO queryDTO) {
         // 1. 按分类名称做字面包含匹配，% 和 _ 均按普通字符处理。
         LambdaQueryWrapper<BlogCategory> queryWrapper = new LambdaQueryWrapper<>();
@@ -53,6 +58,7 @@ public class CategoryServiceImpl extends ServiceImpl<CategoryMapper, BlogCategor
      * @return 分类详情
      */
     @Override
+    @Cacheable(value = "articleCategories", key = "'detail:' + #categoryId")
     public BlogCategory getCategoryById(Long categoryId) {
         BlogCategory category = baseMapper.selectById(categoryId);
         if (category == null) {
@@ -68,6 +74,11 @@ public class CategoryServiceImpl extends ServiceImpl<CategoryMapper, BlogCategor
      * @return 新增的分类
      */
     @Override
+    @Caching(evict = {
+            @CacheEvict(value = "articleCategories", allEntries = true),
+            @CacheEvict(value = "articleList", allEntries = true),
+            @CacheEvict(value = "blogReport", allEntries = true)
+    })
     public BlogCategory addCategory(CategoryAddDTO categoryAddDTO) {
         // 1. 将新增参数转换为分类实体。
         BlogCategory category = BlogCategory.builder()
@@ -92,6 +103,11 @@ public class CategoryServiceImpl extends ServiceImpl<CategoryMapper, BlogCategor
      */
     @Override
     @Transactional
+    @Caching(evict = {
+            @CacheEvict(value = "articleCategories", allEntries = true),
+            @CacheEvict(value = "articleList", allEntries = true),
+            @CacheEvict(value = "blogReport", allEntries = true)
+    })
     public BlogCategory updateCategory(Long categoryId, CategoryDTO categoryDTO) {
         // 1. 仅更新分类资料，保留展示状态和文章关联。
         LambdaUpdateWrapper<BlogCategory> updateWrapper = new LambdaUpdateWrapper<>();
@@ -113,6 +129,11 @@ public class CategoryServiceImpl extends ServiceImpl<CategoryMapper, BlogCategor
      */
     @Override
     @Transactional
+    @Caching(evict = {
+            @CacheEvict(value = "articleCategories", allEntries = true),
+            @CacheEvict(value = "articleList", allEntries = true),
+            @CacheEvict(value = "blogReport", allEntries = true)
+    })
     public void batchDeleteCategories(List<Long> ids) {
         // 1. 检查所选分类是否全部存在。
         checkCategoryIds(ids);
@@ -132,6 +153,11 @@ public class CategoryServiceImpl extends ServiceImpl<CategoryMapper, BlogCategor
      */
     @Override
     @Transactional
+    @Caching(evict = {
+            @CacheEvict(value = "articleCategories", allEntries = true),
+            @CacheEvict(value = "articleList", allEntries = true),
+            @CacheEvict(value = "blogReport", allEntries = true)
+    })
     public void batchUpdateStatus(List<Long> ids, Integer status) {
         // 1. 检查所选分类是否全部存在。
         checkCategoryIds(ids);
@@ -150,6 +176,7 @@ public class CategoryServiceImpl extends ServiceImpl<CategoryMapper, BlogCategor
      * @return 包含隐藏分类的完整排序列表
      */
     @Override
+    @Cacheable(value = "articleCategories", key = "'sortOrder'")
     public List<CategorySortVO> listCategorySortOrder() {
         return baseMapper.listCategorySortOrder();
     }
@@ -161,6 +188,11 @@ public class CategoryServiceImpl extends ServiceImpl<CategoryMapper, BlogCategor
      */
     @Override
     @Transactional
+    @Caching(evict = {
+            @CacheEvict(value = "articleCategories", allEntries = true),
+            @CacheEvict(value = "articleList", allEntries = true),
+            @CacheEvict(value = "blogReport", allEntries = true)
+    })
     public void batchUpdateSortOrder(List<Long> ids) {
         // 1. 按当前顺序查询全部分类，包含隐藏分类。
         List<Long> currentIds = baseMapper.selectOrderedIdsForUpdate();

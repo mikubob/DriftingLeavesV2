@@ -1,353 +1,107 @@
-# DriftingLeavesV2 接口总览与调用指南
+# DriftingLeaves API
 
-[完整接口索引](API_INDEX.md) · [调用须知](#common) · [通用接口](#common-apis) · [限流规则](#request-protection) · [错误码](#errors) · [后端开发约定](API_CONTRACT.md)
+**统一前缀 `/api`**　七份业务分册规划了 172 个 HTTP 操作和 1 个 WebSocket 入口。分册表格使用相对路径，前端将请求基址设为 `/api`，调用 `/site` 时实际请求 `/api/site`。代理转发时保留完整路径。
 
-所有接口的根路径都是 `/api/v1`，点击端名查看完整路径、参数和响应示例。
+**已接入**　三站[公共资料](API_SITE.md#public)、[页面浏览采集](API_STATS.md#views)、[在线票据和 WebSocket](API_STATS.md#online)、[分类和标签管理](../../../../../README.md#taxonomy)。应用存活检查 `GET /api/health` 返回 `data.status="UP"`，独立于业务接口。
 
-资源操作路径区分大小写。新增用 `/add`，修改用 `/update`，删除用 `/delete`，分页查询通常用 `/page`，后台分类和标签直接在资源路径上分页。单条修改或删除的目标 ID 放在操作名后，例如 `PUT /api/v1/admin/tags/update/{tagId}`。按标识查询详情统一用 `/detail/{标识}`，例如 `GET /api/v1/admin/tags/detail/{tagId}` 和 `GET /api/v1/blog/tags/detail/{slug}`。
+| 按业务查找 | HTTP 数 | 常用入口 |
+| --- | ---: | --- |
+| [账号与登录](API_ACCESS.md) | 16 | [数据库角色](API_ACCESS.md#roles) · [注册和登录](API_ACCESS.md#login) · [OAuth](API_ACCESS.md#oauth) · [资料和密码](API_ACCESS.md#profile) |
+| [博客与互动](API_BLOG.md) | 25 | [文章](API_BLOG.md#articles) · [点赞](API_BLOG.md#likes) · [讨论](API_BLOG.md#discussion) · [个人记录](API_BLOG.md#mine) · [订阅](API_BLOG.md#subscription) |
+| [写作与审核](API_ADMIN.md) | 30 | [编辑器](API_ADMIN.md#articles) · [分类与标签](API_ADMIN.md#taxonomy) · [对话审核](API_ADMIN.md#review) · [订阅管理](API_ADMIN.md#subscriptions) |
+| [文件与音乐](API_MEDIA.md) | 18 | [上传](API_MEDIA.md#files) · [下载](API_MEDIA.md#read) · [曲库](API_MEDIA.md#music) · [音频识别](API_MEDIA.md#metadata) |
+| [站点与简历](API_SITE.md) | 37 | [公开页面](API_SITE.md#public) · [配置](API_SITE.md#site) · [展示列表](API_SITE.md#catalogs) · [友链](API_SITE.md#links) |
+| [工作台与统计](API_STATS.md) | 16 | [移动提醒](API_STATS.md#dashboard) · [报表](API_STATS.md#reports) · [访客](API_STATS.md#visitors) · [实时在线](API_STATS.md#online) |
+| [用户与系统](API_SYSTEM.md) | 30 | [用户与设备](API_SYSTEM.md#users) · [角色授权](API_SYSTEM.md#roles) · [权限](API_SYSTEM.md#permissions) · [菜单](API_SYSTEM.md#menus) · [日志](API_SYSTEM.md#logs) |
 
-批量操作以 `Batch` 开头，例如 `BatchAdd`、`BatchUpdate`、`BatchDelete`。修改特定字段时补充字段名，例如 `BatchUpdateStatus`。支持单个目标的批量接口仍使用批量路径。
+[请求与响应](#request) · [状态码与错误处理](#status) · [通用操作](#forms) · [业务边界](#ownership)
 
-| 端 | 路径前缀 | 用途 | HTTP 路由数 |
-| --- | --- | --- | ---: |
-| [Admin 管理端](API_ADMIN.md#client-admin) | `/api/v1/admin` | 管理内容、用户、权限和站点设置 | 157 |
-| [Blog 博客端](API_BLOG.md#client-blog) | `/api/v1/blog` | 阅读文章、评论、留言、订阅和账号设置 | 62 |
-| [Home 主页端](API_HOME.md#client-home) | `/api/v1/home` | 展示站长资料和社交链接，记录访问 | 5 |
-| [Cv 简历端](API_CV.md#client-cv) | `/api/v1/cv` | 展示资料、经历和技能，记录访问 | 6 |
-| [Android 手机后台](API_MOBILE_ADMIN.md) | `/api/v1/mobile-admin` | 登录、退出、查看工作台和待审队列 | 8 |
+**后端实现定位**　[包与类放置图](../../../../../docs/architecture/README.md) · [接口和类检索](../../../../../docs/architecture/index.html) · [表与 Mapper](../../../../../docs/architecture/storage.md) · [开发与测试检查](../../../../../docs/architecture/changes.md)
 
-路由按各端文档中的请求方法和路径去重统计（Admin 含 7 类资源的 GET/PUT 手动排序接口，Android 含手机图形验证码接口）。网页端通用图形验证码、未知路由上报和 WebSocket 入口另列。
+<a id="request"></a>
 
-<a id="common"></a>
+## 第一次调用
 
-## 1. 调用须知（通用协议）
+以下示例使用默认主页来源，站点设置未公开，未填写名片和社交链接。
 
-<a id="路径与鉴权"></a>
-
-### 1.1 登录态与权限说明
-
-网页登录成功后，服务端设置 Cookie，浏览器自动保存并随请求发送。Cookie 只对当前域名生效，前端 JavaScript 无法读取。各端登录凭据不能混用，访问或刷新页面不会延长有效期。
-
-| 端 | 登录后如何发送凭据 | 固定有效期 |
-| --- | --- | --- |
-| Admin | 浏览器发送 `__Host-dl-admin-session` Cookie | 7 天 |
-| Blog | 浏览器发送 `__Host-dl-blog-session` Cookie | 3 天 |
-| Android | 取登录响应的 `data.token`，设置请求头 `Authorization: Bearer <token>` | 7 天 |
-
-| 接口权限 | 谁可以调用 |
-| --- | --- |
-| 公开 | 无需登录 |
-| 登录本人 | 已登录且账号未被禁用，只操作当前账号 |
-| 后台权限 | 账号已启用，具有 `admin:access` 和接口列出的业务权限。`ALL` 可操作全部数据，`SELF` 只能操作本人数据 |
-
-未登录返回 `401`，缺少权限返回 `403`。已有业务权限但目标超出可操作范围时，统一返回 `404`。
-
-**防止切换账号后误提交。** 需要登录的写操作、退出有效会话、发起和完成 OAuth 绑定时，必须在 `X-Expected-User-Id` 请求头传页面当前用户的 ID。漏传或账号不符会返回 `409/SESSION_ACCOUNT_CHANGED`，此时重新读取本端 `/me`，让用户确认账号后再操作，避免自动重发。
-
-读取需要登录的数据时，该请求头可选，传入后会核对账号。Blog 读取讨论、上报访问或申请在线票据时，省略该头就按匿名处理，即使浏览器已有 Cookie。
-
-<a id="oauth-flow"></a>
-
-**安全操作。** 改密码、清除密码、发起第三方账号绑定或解绑，要求最近 5 分钟内成功登录过。收到 `403/REAUTH_REQUIRED` 时先重新登录。OAuth 授权和兑换须在同一浏览器完成，具体步骤见[开发约定](API_CONTRACT.md#oauth-flow)。
-
-**请求来源。** Admin 和 Blog 的网页写请求须来自该端配置的同源站点，Home 和 Cv 的公开接口允许配置范围内的跨域请求。邮件退订和未知路由上报按各自接口要求处理。
-
-<a id="pagination"></a>
-
-### 1.2 统一响应与分页格式
-
-普通 JSON 接口统一返回 `Result<T>`。查询、新增、修改和删除成功时均返回 HTTP `200`，业务码为 `OK`。新增成功后直接从 `data` 读取返回值，无需读取 `Location` 响应头。文件传输、XML、重定向和 WebSocket 见各接口说明。
-
-| 字段 | 类型 | 说明 |
-| --- | --- | --- |
-| `code` | string | 成功为 `OK`，失败时按[错误码](#errors)处理 |
-| `msg` | string | 可直接展示的提示 |
-| `data` | T 或 null | 接口返回的数据。失败或无返回值时为 `null` |
-| `errors` | array | 用 `field` 定位输入项，用 `message` 显示原因。没有字段错误时为 `[]` |
-
-**成功示例**（查询结果为空）
+```http
+GET /api/site HTTP/1.1
+Host: 127.0.0.1:5922
+Origin: http://127.0.0.1:5173
+```
 
 ```json
 {
   "code": "OK",
   "msg": "成功",
-  "data": {"page": 1, "pageSize": 10, "total": "0", "totalPages": "0", "records": []},
+  "data": {"site": null, "profile": null, "socials": []},
   "errors": []
 }
 ```
 
-**失败示例**（HTTP 400）
+JSON 接口先看 HTTP 状态。成功时 `code="OK"`，表中列出 `data` 的内容。多字段组成对象，`T[]` 直接取数组，`Page<T>` 取 `records`。空列表返回 `[]`。文件、跳转、XML 和实时消息按各自说明处理。
 
-```json
-{
-  "code": "CAPTCHA_INVALID",
-  "msg": "验证码错误或已失效，请重新获取",
-  "data": null,
-  "errors": []
-}
-```
+- **200**　默认成功。查询、登录、签发票据、编辑、点赞、删除等均使用此格式。无返回值时仍发送 JSON，`data=null`。
+- **201**　创建了可独立管理的新记录，例如注册账号、新建文章、上传文件、发表评论。表中用 `201` 标注，返回新记录和 ID。发布已有草稿是修改，返回 200。
 
-全量列表直接返回 `data` 数组，空列表为 `[]`。公开分类、公开标签、公开简历经历与技能、公开歌单均一次返回。客户端按需在本地筛选、分页，无需逐页请求或额外查询总数。
+<a id="fields"></a>
+<a id="forms"></a>
 
-分页接口的 `data` 是 `Page<T>`，列表取 `data.records`。
+## 表单和列表
 
-| 字段 | 类型 | 说明 |
-| --- | --- | --- |
-| `page` | integer | 当前页码，默认 1，可选 1 至 100000 |
-| `pageSize` | integer | 每页条数，默认 10，通常为 1 至 100。评论和留言以各自接口为准 |
-| `total` | string | 符合筛选条件的总条数 |
-| `totalPages` | string | 总页数，无记录时为 `"0"` |
-| `records` | array | 当前页列表，超过末页时返回 `[]`，保留请求页码 |
+路径省略 `/api`，花括号表示变量，`?` 表示可省略，`—` 表示无额外参数。GET 和 DELETE 默认用查询串，其他请求默认用 JSON。Web 与 Android 使用同一组业务地址，凭据见[账号与登录](API_ACCESS.md#login)。
 
-### 1.3 数据类型与传参规则
-
-| 项目 | 如何传参和读取 |
+| 场景 | 调用方式 |
 | --- | --- |
-| ID 和大整数 | 业务 ID、大整数计数和文件字节数均用**十进制字符串**，避免 JavaScript 丢失精度。ID 范围为 `"1"` 至 `"9223372036854775807"`，不能补前导零 |
-| 时间 | JSON 和查询参数使用服务端本地时间（默认 `Asia/Shanghai`），格式为 `yyyy-MM-dd HH:mm`，如 `2026-10-29 10:00`。查询串中的空格编码为 `%20`。日期用 `yyyy-MM-dd`，单独的时间用 `HH:mm:ss`，年月等特殊字段按接口说明填写 |
-| 请求格式 | GET 参数放在查询串中。JSON 用 `application/json`，上传用 `multipart/form-data`。标明无请求体时不要传 `{}` |
-| 字段校验 | 仅发送已声明的字段，每项只传一次。参数绑定失败或违反字段约束时返回 `400` |
-| 更新 | PUT 全量更新，可空字段也要传。PATCH 只修改传入字段，传 `null` 可清空允许为空的字段 |
-| 大小限制 | JSON 请求体大小受部署入口限制，解码后的 Markdown 正文最多 1 MiB。文件大小见上传接口 |
+| 编辑表单 | 新增用 POST，完整编辑用 PUT。只发送表单字段。PATCH 只改提交的字段，至少一项。可空字段传 `null` 清空。一次保存全部生效或全部回滚 |
+| 小列表 | 管理数组按表中声明的条件筛选。支持 `id` 时可精确选中一条，找不到返回空数组。按 `sortOrder`、ID 升序，无排序值时按 ID 升序 |
+| 分页查询 | `page` 默认 1、范围 1～100000，`pageSize` 默认 10、范围 1～100，超末页返回空列表。支持 `id` 的分页接口按 ID 查询仍返回一页，记录不在范围内时不暴露数据 |
+| 批量状态 | JSON 示例 `{"ids":["7","12"],"status":1}`。除另有定义外，1 表示启用或展示，0 表示停用或隐藏 |
+| 删除 | 单条用 `?ids=7`，多条用 `?ids=7,12`。显式路径 ID 和清除密码按各自表格处理 |
+| 读取顺序 | 分类、社交、技能和菜单复用未筛选列表或树。曲库、经历、友链仅打开排序时调用 `GET …/order`，返回 `OrderItem[]`，每项仅 `id, label, sortOrder`，按排序值、ID 升序，包含隐藏项 |
+| 保存顺序 | `PUT …/order` 提交完整有序 `ids`，菜单限同一父级。每项恰好一次，缺项、重复或多项均不写入，成功后从 0 重排。不要拿当前分页或筛选结果覆盖整组 |
+| 批量边界 | 除完整排序外，`ids` 为 1～100 个不同 ID。先核对整批目标及权限，再一次写入。文件删除按项报告 |
 
-<a id="group-11"></a>
-<a id="file-consistency"></a>
+- **类型**　ID 是无前导零的正整数十进制字符串，计数、字节数、`total` 和 `totalPages` 也是十进制字符串。页码、排序值、状态和 0/1 开关为整数。`liked, isOwn, replyable, hasChildren, canReview, articleAuthor, siteAuthor, siteAdmin, secret, recorded, hasPassword, publicImage` 为布尔值。
+- **时间**　维护时间指 `createTime, updateTime`。时间点使用 UTC，格式 `2026-10-29T02:00:00.000Z`，日期用 `yyyy-MM-dd`。日期区间和月份默认按 UTC，友链限额按上海自然日。
+- **链接**　`slug` 由英文字母、数字组成，可用单个连字符连接词段，同类唯一且区分大小写。外链为 HTTP(S) 绝对地址，最多 2048 字符。本站附件地址见[文件读取](API_MEDIA.md#read)。Markdown 渲染后过滤不安全的 HTML。
 
-公开端优先使用返回的[固定 CDN 直链](API_CONTRACT.md#public-cdn)，本站附件请使用接口返回的访问路径，文章附件需带上所属文章 ID。公开音乐文件接口在启用 CDN 时可返回 302，客户端应跟随跳转。后端文件流响应带 `Accept-Ranges: bytes`，单区间读取返回 206，无法满足的区间返回 416 和空正文。详见[文件引用与访问](API_CONTRACT.md#file-consistency)。
+<a id="ownership"></a>
 
-### 1.4 写入与重试
+## 业务边界
 
-<a id="transactions"></a>
-
-[后台批量操作](API_ADMIN.md#admin-batch)每次提交 1 至 100 项，单条也用数组。普通批量请求提交 `ids` 和接口要求的业务字段，无需逐条读取详情。批量请求不允许附加查询参数。创建请求超时时先查询是否已创建，防止重复提交。哪些改动会一起保存或回滚，见[后端开发约定](API_CONTRACT.md#transactions)。
-
-<a id="common-apis"></a>
-
-## 2. 通用接口与实时在线
-
-<a id="邮箱验证与登录方式"></a>
-
-### 2.1 邮箱登录与验证码
-
-以下网页接口均为公开 POST 请求。先获取[图形验证码](#captcha)，再把图片标识和答案放进请求头。
-
-| 接口 | JSON 请求体示例 | 成功后 |
+| 场景 | 负责决定的模块 | 调用方直接使用的结果 |
 | --- | --- | --- |
-| `/api/v1/blog/auth/email-code` | `{"email":"leaf@example.test","purpose":"LOGIN"}` | 发送登录码，注册时将 `purpose` 改为 `REGISTER` |
-| `/api/v1/blog/auth/email-login` | `{"email":"leaf@example.test","emailCode":"012345"}` | 设置 Blog Cookie，返回 `expiresIn` 和 `user` |
-| `/api/v1/admin/auth/email-code` | `{"email":"leaf@example.test"}` | 核对账号状态及 `admin:access` 后发送后台登录码 |
-| `/api/v1/admin/auth/email-login` | `{"email":"leaf@example.test","emailCode":"012345"}` | 设置 Admin Cookie，返回 `expiresIn` 和 `user` |
+| 登录、管理账号、分配权限 | 认证处理登录方式与会话，授权读取角色和菜单，用户管理只改账号资料与角色关联 | 当前身份由会话提供。授权检查无需再调用用户管理流程 |
+| 阅读与点赞 | 公开正文和阅读量归文章，个人点赞状态归互动，访问统计单独采集 | 换号只刷新个人状态，不再加载正文或重复统计浏览 |
+| 发布文章 | 文章模块一次校验正文、权限、关联和状态。附件模块只核对文件和引用 | 保存后的完整文章。邮件、审计和缓存刷新不要求页面追加请求 |
+| 评论与留言 | 共用父链遍历和回复定位。文章决定是否开放评论，评论按文章归属审核。留言独立处理私密范围、审核与回复通知 | 仅返回当前人可看的内容、计数和回复对象 |
+| 移动待审 | 工作台负责提醒和预览，评论、留言各自校验归属、审核和删除 | 通过发言 ID 定位对话，队列不另设审核写入口 |
+| 编辑音乐 | 文件模块识别音频，曲库合并默认值和手改值 | Web 和 Android 只记录手改项，显示保存后的生效值 |
 
-- **选登录方式。** 账密登录需要已设置密码。邮箱登录和已绑定的第三方登录无需本站密码，第三方登录也无需图形验证码。登录或发登录码时，邮箱尚未注册时，接口返回 `401/AUTH_FAILED`。
-- **发码后换图。** 邮件码是 6 位数字字符串，5 分钟内有效，校验一次就失效。注册、博客登录、后台登录的邮件码不能混用。发送失败返回 `503` 时请稍后重新申请。
-- **注册和换邮箱。** 仅[博客端](API_BLOG.md#api-1)提供公开注册，须提交 `email` 和 `emailCode`，注册只获得普通会员身份。更换邮箱时先登录，向新邮箱发送验证码，再带上 `emailCode` 保存。
+## 权限
 
-<a id="captcha"></a>
+所有 `/admin` 操作先查后台入口，再查对应权限。读取本人互动、友链申请及订阅需博客会话。文档给出权限组时，读取、新增、编辑、删除默认依次使用 `:query, :create, :update, :delete`，状态与排序默认用 `:update`。专用的排序读取同时查 `:query` 和 `:update`。审核、发布、授权等专门操作按各节标注。权限范围、菜单和角色由[数据库授权](API_ACCESS.md#roles)决定。
 
-### 2.2 获取图形验证码
+<a id="status"></a>
 
-| 端 | 方法与路径 | 权限 | 请求参数 |
-| --- | --- | --- | --- |
-| Admin | `GET /api/v1/admin/auth/captcha` | 公开 | 无 |
-| Blog | `GET /api/v1/blog/auth/captcha` | 公开 | 无 |
-| [Android](API_MOBILE_ADMIN.md#mobile-captcha) | `GET /api/v1/mobile-admin/auth/captcha` | 公开 | 无 |
+## 状态码与错误处理
 
-| `data` 字段 | 类型 | 必返 | 用途 |
-| --- | --- | --- | --- |
-| `captchaId` | string | 是 | 43 位验证码标识，提交时传给 `X-Captcha-Id` |
-| `imageBase64` | string | 是 | 200 × 80 的 PNG 图片，可直接赋给 `img.src` |
-| `expiresIn` | integer | 是 | 有效秒数，固定为 120 |
+请求失败使用 4xx 或 5xx，`data=null`。前端按 HTTP 状态处理通用问题，只有需要不同操作时才判断 `code`。`msg` 用于展示，`errors` 中的 `field, message` 用于标记输入项。
 
 ```json
-{
-  "code": "OK",
-  "msg": "成功",
-  "data": {
-    "captchaId": "d681988a-cbd0-4ef6-bdec-f84bfa234e16AbCdEfg",
-    "imageBase64": "data:image/png;base64,<省略图片内容>",
-    "expiresIn": 120
-  },
-  "errors": []
-}
+{"code":"VALIDATION_ERROR","msg":"请检查输入","data":null,"errors":[{"field":"status","message":"审核仅支持通过或驳回"}]}
 ```
 
-注册、账密登录、发送登录或注册邮件码、邮箱登录时，带上 `X-Captcha-Id` 和 `X-Captcha-Code` 两个请求头。后者填图中 6 位数字，保留开头的零。手机验证码和网页验证码不能互用。
-
-<a id="评论和留言的数字题目验证"></a>
-
-### 2.3 获取评论或留言数学题
-
-| 方法与路径 | 权限 | 请求参数 |
-| --- | --- | --- |
-| `GET /api/v1/blog/auth/math-captcha` | 公开 | 无 |
-
-| `data` 字段 | 类型 | 必返 | 用途 |
-| --- | --- | --- | --- |
-| `captchaId` | string | 是 | 43 位题目标识，提交时传给 `X-Captcha-Id` |
-| `question` | string | 是 | 显示给用户的加、减或乘法题，结果非负 |
-| `expiresIn` | integer | 是 | 有效秒数，固定为 120 |
-
-```json
-{
-  "code": "OK",
-  "msg": "成功",
-  "data": {
-    "captchaId": "b712338a-dbd0-4ef6-cdec-a84bfa234e16HiJkLmo",
-    "question": "9 × 9 = ?",
-    "expiresIn": 120
-  },
-  "errors": []
-}
-```
-
-| 需要答题的接口 | 操作 |
+| HTTP | 含义与处理 |
 | --- | --- |
-| `POST /api/v1/blog/articles/{articleId}/comments/add` | 发表评论或回复评论 |
-| `POST /api/v1/blog/messages/add` | 发表留言或回复留言 |
+| 400 | 缺少必填项、格式或取值错误、表单验证码无效。修正输入 |
+| 401 | 登录凭据错误时在登录页提示。受保护接口缺少有效会话时重新登录 |
+| 403 | 已登录但无权、账号停用、来源被拒或封禁。保留当前会话，仅 `REAUTH_REQUIRED` 需要再次验证身份 |
+| 404 | 路径指向的资源不存在或当前人不可见。列表筛选无匹配仍返回 200 和空结果 |
+| 409 | 输入合法，但与当前数据冲突，如别名重复、存在引用、账号切换或状态不允许。核对当前状态后再操作 |
+| 413 / 415 / 416 | 分别表示请求过大、媒体类型不支持、文件读取范围无法满足 |
+| 429 | 请求频率或当日次数超限，按 `Retry-After` 指定的秒数等待 |
+| 500 / 503 | 分别表示未预期的服务端错误、服务暂时不可用。写入结果不明时先核对记录，避免重复创建 |
 
-把题目标识和答案放入请求头，正文照常提交。上例的 `X-Captcha-Code` 填 `81`，允许 0 至 81 的整数，不补零。后台回复留言无需答题。
-
-**图片和数学题都只能校验一次。** 答错或后续保存失败也要换图、换题。收到 `400/CAPTCHA_INVALID` 时保留已填内容，清空答案并重新获取验证码。
-
-<a id="not-found-protection"></a>
-
-### 2.4 上报未知路由与 IP 自动封禁
-
-| 方法与路径 | 权限 | 请求头 | 请求参数 | 成功响应 |
-| --- | --- | --- | --- | --- |
-| `POST /api/v1/blog/security/not-found` | 公开 | `Origin` 必须匹配 Blog 来源 | 无查询参数和请求体 | `200`，`data` 为 `null` |
-| `POST /api/v1/admin/security/not-found` | 公开 | `Origin` 必须匹配 Admin 来源 | 无查询参数和请求体 | `200`，`data` 为 `null` |
-
-只有前端路由找不到页面时才上报一次，不重试，不传 IP 或网址。未登录跳转无需上报，接口返回的 404 已由服务端计数。来源不符返回 `403/FORBIDDEN`。
-
-同一 IP 在 60 秒内最多累计 20 次，**第 21 次封禁 24 小时**。触发封禁的接口 404 改为 `429/RATE_LIMITED`，主动上报触发封禁和封禁期间的请求返回 `403/ACCESS_BLOCKED`。封禁期间拒绝新的 API 请求和 WebSocket 握手，已建立的连接不受影响。按 `Retry-After` 提示剩余秒数，再次访问不会延长封禁。后台手动封禁只限制公开站点的接口和握手。
-
-<a id="group-23"></a>
-
-### 2.5 实时在线人数（WebSocket）
-
-Blog、Home、Cv 合计在线人数，Admin 不参与。下表的 `{site}` 分别替换为 `blog`、`home` 或 `cv`，申请票据和建连必须使用同一站点。
-
-| 步骤 | 客户端操作 |
-| --- | --- |
-| 1. 申请票据 | `POST /api/v1/{site}/analytics/online/tickets`，提交 `fingerprint`、`siteCode`、`pagePath`，可带 `browserId`。取 `data.ticket`，30 秒内使用一次 |
-| 2. 建连并加入 | 连接 `/api/v1/{site}/ws/online`，建连后立即发送 `{"type":"join","ticket":"<本次票据>"}`，须在 5 秒内完成。票据放在消息里，网址不带参数 |
-| 3. 保持连接 | 每 25 秒发送 `{"type":"ping"}`。若 10 秒内未收到 `type` 为 `pong` 的回复，关闭连接并重新申请票据 |
-| 4. 显示人数 | 加入成功后立即收到 `online.count`，以后每次人数变化都用新数据替换旧值。`onlineCount` 为总人数，等于登录人数 `userCount` 加访客人数 `guestCount` |
-| 5. 断线重连 | 每次重连都重新申请票据。普通故障依次等待 1、2、5、10、30 秒并加少量随机延迟。消息超限至少等 60 秒，HTTP 429 按 `Retry-After` 等待。协议错误先修正消息，停止自动重连 |
-
-**人数变化示例**
-
-```json
-{
-  "type": "online.count",
-  "code": "OK",
-  "msg": "成功",
-  "data": {
-    "onlineCount": "8",
-    "userCount": "3",
-    "guestCount": "5",
-    "serverTime": "2026-11-01 10:00"
-  },
-  "errors": []
-}
-```
-
-只发送不超过 1 KiB 的 JSON 文本，每条连接只发一次 `join`。登录或退出后重新建连。断线时显示连接状态，避免把旧人数或零当成实时值。收到 `type` 为 `error` 的消息时查看 `code`，详见[错误码](#errors)。
-
-<a id="request-protection"></a>
-
-## 3. 接口限流规则
-
-下表省略根路径 `/api/v1`，列出**每 60 秒**的默认上限。IP、用户和浏览器分别计数，任一达到上限后就会拒绝下一次请求。例如“IP、用户各 10 次”表示同一 IP 最多 10 次，同一用户换 IP 后也仍受用户限额约束。OPTIONS 不计数。
-
-| 接口/场景 | 限流阈值 | 说明 |
-| --- | --- | --- |
-| 获取图形验证码或数学题 | 每 IP 30 次 | 网页、手机和数学题共用，刷新也计数 |
-| 账密登录、邮箱登录、后台发送登录码 | 每 IP 30 次 | 网页和手机共用，检查图形验证码前就计数 |
-| 上述登录接口的失败限制 | 每 IP 10 次，每个 IP 与登录名或邮箱组合 10 次 | 密码或登录邮件码错误计入，图形验证码错误不计。后台发登录码也检查失败次数 |
-| 发送注册、登录或更换邮箱验证码 | 每邮箱 1 次，每 IP 5 次 | 各用途共用，公开发码先通过图形验证 |
-| Blog 注册 | IP、浏览器各 5 次 | 无浏览器标识时只按 IP 计 |
-| OAuth 发起登录 `LOGIN` | IP、浏览器各 3 次 | 两端及所有第三方平台共用 |
-| OAuth 发起绑定 `BIND` 和兑换 `/auth/oauth/exchange` | IP、浏览器各 20 次 | 绑定和兑换共用，无浏览器标识时只按 IP 计 |
-| OAuth 回调 `/auth/oauth/{source}/callback` | 每 IP 30 次 | 所有平台共用，跨端转发的两次回调分别计数 |
-| 本端 `PUT /me/password/update` 或 `DELETE /me/password/delete` | IP、用户各 10 次 | Admin 和 Blog 修改、清除密码共用 |
-| `POST /blog/articles/{articleId}/comments/add` | IP、用户各 10 次 | 评论和回复共用 |
-| `PUT /blog/articles/{articleId}/like/add` 或 `DELETE /blog/articles/{articleId}/like/delete` | IP、用户各 60 次 | 所有文章的点赞和取消点赞共用 |
-| `POST /blog/messages/add` | IP、用户各 10 次 | 留言和回复共用 |
-| `POST /admin/messages/{id}/replies/add` | IP、用户各 10 次 | 回复不同留言也累计 |
-| `POST /admin/files/add`、`POST /admin/files/display-images/add` | IP、用户各 10 次 | 两个上传入口共用 |
-| `PUT /blog/me/rss-subscription/update` | IP、用户各 5 次 | 申请和重发共用 |
-| `POST /blog/rss-subscriptions/confirm`、`GET /blog/rss-subscriptions/confirm` | IP、用户各 10 次 | 超限不消耗确认票据 |
-| `POST /blog/rss-subscriptions/unsubscribe` | 每 IP 30 次 | 不同退订链接共用 |
-| 三站申请在线票据 `/analytics/online/tickets` | 每 IP 120 次，每浏览器 30 次 | 优先用三站共用的 `browserId` 识别浏览器 |
-| WebSocket 握手和消息 | 每 IP 120 次握手，每连接 30 条消息 | 消息超限时以 `1008` 关闭连接 |
-| 三站上报访问 `/analytics/page-views/add` | 每 IP 60 次，每 `fingerprint` 30 次 | 三站共用。Blog 按登录身份上报时另限每用户 60 次 |
-| 三站公开内容 GET | 每 IP 120 次 | 文章、归档、热门榜、分类、标签、作者、评论、留言、友链、音乐、统计、RSS、站点地图、资料、社交链接、配置、经历和技能共用 |
-| `GET /blog/articles/page` 带 `keyword` | 每 IP 另限 10 次 | 换关键词、翻页或修改筛选条件也累计 |
-| `GET /blog/articles/detail/{slug}` | 每 IP 另限 60 次 | 查看不同文章也累计 |
-| `GET /blog/rss.xml`、`GET /blog/sitemap.xml` | 每 IP 另限 30 次 | RSS 和全部站点地图页共用 |
-| `GET /blog/articles/{articleId}/files/{fileId}/content` | 每 IP 120 次 | 文章附件单独计数，所有文章和文件共用 |
-| `/blog/display-images/{fileId}` | 每 IP 120 次 | 所有展示图片共用，含 HEAD |
-| `GET /admin/statistics/` 下的六类报表 | IP、用户各 30 次 | `overview`、`page-views`、`visitors`、`provinces`、`articles`、`referers` 共用，换日期或站点也累计 |
-
-HTTP 超限返回 `429/RATE_LIMITED`，读取响应头 `Retry-After`，等待指定秒数后再请求。
-
-<a id="errors"></a>
-
-## 4. 错误码参考
-
-<a id="user-unique-conflict"></a>
-
-### 4.1 用户名或邮箱已被使用
-
-注册、新建用户或修改资料时，用户名和邮箱不能与其他账号重复，大小写不同也算重复。冲突时返回 HTTP `409`，本次修改不会保存。用 `msg` 显示整体提示，用 `errors` 标记对应输入框。只重复一项时仅返回该项，注册重试前需重新获取验证码。
-
-```json
-{
-  "code": "UNIQUE_CONFLICT",
-  "msg": "用户名和邮箱均已被使用",
-  "data": null,
-  "errors": [
-    {"field": "username", "message": "用户名已被使用"},
-    {"field": "email", "message": "邮箱已被使用"}
-  ]
-}
-```
-
-### 4.2 状态码与处理建议
-
-普通接口读取 JSON 的 `code`。OAuth 回调跳转到完成页时，从网址 `#` 后读取 `error`。WebSocket 出错时读取 `type` 为 `error` 的消息。网关或 CORS 过滤器直接拒绝的请求可能没有 JSON 响应体。
-
-| HTTP | 业务码 | 发生了什么 | 前端建议处理 |
-| --- | --- | --- | --- |
-| 200 | `OK` | 操作成功 | 读取 `data` 或更新页面状态 |
-| 303 | `OAUTH_BIND_CONFLICT` | 第三方账号已被占用，或本站账号已绑定同平台的其他账号 | 查看已有绑定，确认所选账号 |
-| 303 | `OAUTH_DENIED` | 用户取消授权 | 返回登录页或绑定页 |
-| 303 | `OAUTH_NOT_BOUND` | 第三方账号尚未绑定 | 先登录本站再绑定，没有账号时先注册 |
-| 303 | `OAUTH_UPSTREAM_ERROR` | 第三方平台未能完成授权或返回身份信息 | 稍后重新发起授权 |
-| 400 | `CAPTCHA_INVALID` | 图片或数学题答案缺失、错误、过期或已用过 | 保留表单，换图或换题 |
-| 400 | `EMAIL_CODE_INVALID` | 邮件码错误、过期、已用过或用途不符 | 按当前用途重新发码 |
-| 400 | `OAUTH_STATE_INVALID` | 授权已过期、已用过或浏览器不匹配 | 在同一浏览器重新授权 |
-| 400 | `SUBSCRIPTION_TICKET_INVALID` | 订阅确认或退订链接失效，或与账号、邮箱不符 | 检查当前账号并使用最新邮件链接 |
-| 400 | `VALIDATION_ERROR` | 参数、分页条件或 JSON 格式有误 | 按 `errors` 标出错误字段，没有字段时展示 `msg` |
-| 401 | `AUTH_FAILED` | 账号或密码错误，或登录邮箱未注册 | 展示 `msg`，请用户核对登录信息 |
-| 401 | `UNAUTHENTICATED` | 未登录或登录已失效 | 清除页面登录状态，受保护页面引导登录 |
-| 403 | `ACCESS_BLOCKED` | 当前 IP 已被封禁 | 停止请求，有 `Retry-After` 时展示剩余时间 |
-| 403 | `ACCOUNT_DISABLED` | 账号已被禁用 | 提示联系管理员，停止自动登录 |
-| 403 | `FORBIDDEN` | 缺少权限或请求来源不允许 | 核对权限和站点来源，隐藏无权操作的入口 |
-| 403 | `REAUTH_REQUIRED` | 安全操作需要最近 5 分钟内登录过 | 重新登录后让用户确认操作 |
-| 404 | `NOT_FOUND` | 目标不存在、未公开或超出本人权限范围 | 提示内容不可用，提供返回入口 |
-| 405 | `METHOD_NOT_ALLOWED` | 请求方法不支持 | 核对接口使用的 HTTP 方法 |
-| 409 | `LAST_ADMIN` | 操作会使最后一个有效管理员失去权限 | 先确保另有可用管理员 |
-| 409 | `LAST_LOGIN_METHOD` | 清除密码或解绑后将无法登录 | 先添加其他登录方式 |
-| 409 | `RESOURCE_IN_USE` | 仍有子菜单、关联权限或文件引用等 | 先解除引用或处理子项 |
-| 409 | `SESSION_ACCOUNT_CHANGED` | 缺少预期用户 ID 或页面与当前账号不符 | 重新查询 `/me`，不要自动重发 |
-| 409 | `STATE_CONFLICT` | 当前状态不允许操作，例如文章已进回收站 | 保留输入，刷新详情后重新选择操作 |
-| 409 | `UNIQUE_CONFLICT` | 用户名、邮箱、网址标识或编码等已被使用 | 按 `msg` 修改，参见[账号冲突示例](#user-unique-conflict) |
-| 413 | `PAYLOAD_TOO_LARGE` | 请求体、正文或文件过大 | 缩短正文或减小文件 |
-| 415 | `UNSUPPORTED_MEDIA_TYPE` | 请求格式或文件类型不支持 | 检查 `Content-Type` 和允许上传的格式 |
-| 429 | `RATE_LIMITED` | 请求过于频繁 | 按 `Retry-After` 秒数倒计时 |
-| 500 | `INTERNAL_ERROR` | 服务端发生意外错误 | 保留输入，确认操作结果后再决定是否重试 |
-| 503 | `SERVICE_UNAVAILABLE` | 数据库、邮件或存储等服务暂不可用 | 提示稍后再试，写入前先确认上次结果 |
-| WebSocket | `ONLINE_TICKET_INVALID` | 在线票据无效、过期、已使用或站点不符 | 核对站点，重新申请票据并建连 |
+[文件批量删除](API_MEDIA.md#files)逐项报告结果。[订阅申请](API_BLOG.md#subscription)分别说明保存和发信结果。两者都不能仅凭 200 提示全部成功。

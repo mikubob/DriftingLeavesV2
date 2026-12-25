@@ -26,7 +26,7 @@ class HealthControllerTest {
     @Test
     void healthReturnsSuccess(@LocalServerPort int port, @Autowired RestClient.Builder builder) {
         ResponseEntity<JsonNode> response = builder.build().get()
-                .uri("http://localhost:{port}/api/v1/health", port)
+                .uri("http://localhost:{port}/api/health", port)
                 .retrieve()
                 .toEntity(JsonNode.class);
 

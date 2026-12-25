@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.xuan.mapper.OwnerProfileMapper">
+    <select id="selectPublicProfile" resultType="com.xuan.vo.site.ProfileVO">
+        SELECT nickname, tagline, description, avatar, website, public_email, github_url, location
+        FROM site_owner_profile WHERE profile_id = 1
+    </select>
+</mapper>

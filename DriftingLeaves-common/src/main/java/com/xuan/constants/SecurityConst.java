@@ -3,7 +3,7 @@ package com.xuan.constants;
 import java.util.List;
 
 /**
- * 鉴权路径常量。Spring MVC 匹配时已去掉应用前缀 /api/v1。
+ * 鉴权路径常量。Spring MVC 匹配时已去掉应用前缀 /api。
  */
 public final class SecurityConst {
 

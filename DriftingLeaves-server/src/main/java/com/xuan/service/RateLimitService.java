@@ -4,6 +4,7 @@ import com.xuan.annotation.RateLimit;
 import com.xuan.exception.RateLimitException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.core.io.ClassPathResource;
+import org.springframework.dao.DataAccessException;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.RedisScript;
 import org.springframework.stereotype.Service;
@@ -22,12 +23,28 @@ public class RateLimitService {
 
     /** 脚本返回 0 表示放行，正数表示下一枚令牌可用前的等待毫秒数。 */
     public void consume(String bucket, RateLimit rateLimit) {
-        long windowMs = rateLimit.timeUnit().toMillis(rateLimit.timeWindow());
-        int capacity = rateLimit.burstCapacity();
-        double tokens = rateLimit.tokens();
+        consume(bucket, rateLimit.timeUnit().toMillis(rateLimit.timeWindow()), rateLimit.burstCapacity(),
+                rateLimit.tokens(), rateLimit.message());
+    }
+
+    /**
+     * 按统计指纹、浏览器或握手 IP 单独限制每分钟请求数。
+     *
+     * @param bucket 限流键
+     * @param limit 每分钟补充的令牌数及桶容量
+     */
+    public void consumePerMinute(String bucket, int limit) {
+        try {
+            consume(bucket, 60_000L, limit, limit, "请求过于频繁，请稍后再试");
+        } catch (DataAccessException ex) {
+            throw RateLimitException.unavailable();
+        }
+    }
+
+    private void consume(String bucket, long windowMs, int capacity, double tokens, String message) {
         if (windowMs < 1 || capacity < 1 || !Double.isFinite(tokens) || tokens <= 0
                 || windowMs * (double) capacity / tokens >= Long.MAX_VALUE) {
-            throw new IllegalStateException("无效的令牌桶配置：" + rateLimit);
+            throw new IllegalStateException("无效的令牌桶配置");
         }
 
         Long waitMs = stringRedisTemplate.execute(TOKEN_BUCKET_SCRIPT, List.of(KEY_PREFIX + bucket),
@@ -36,7 +53,7 @@ public class RateLimitService {
             throw RateLimitException.unavailable();
         }
         if (waitMs > 0) {
-            throw new RateLimitException(rateLimit.message(), Math.ceilDiv(waitMs, 1000L));
+            throw new RateLimitException(message, Math.ceilDiv(waitMs, 1000L));
         }
     }
 }

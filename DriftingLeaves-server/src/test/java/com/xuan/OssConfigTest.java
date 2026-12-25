@@ -29,7 +29,7 @@ class OssConfigTest {
         runner.run(context -> {
             assertThat(context).hasSingleBean(OSS.class).hasSingleBean(AliOssUtil.class);
             AliOssProperties properties = context.getBean(AliOssProperties.class);
-            assertThat(properties.region()).isEqualTo("cn-hangzhou");
+            assertThat(properties.getRegion()).isEqualTo("cn-hangzhou");
             assertThat(properties.toString()).doesNotContain("test-secret");
             assertThat(properties.publicBaseUrl()).isEqualTo("https://test-bucket.oss-cn-hangzhou.aliyuncs.com");
         });

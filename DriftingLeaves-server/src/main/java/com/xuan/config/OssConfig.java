@@ -33,9 +33,9 @@ public class OssConfig {
         ClientBuilderConfiguration config = new ClientBuilderConfiguration();
         config.setSignatureVersion(SignVersion.V4);
         return OSSClientBuilder.create()
-                .endpoint("https://" + properties.endpoint())
-                .region(properties.region())
-                .credentialsProvider(new DefaultCredentialProvider(properties.accessKeyId(), properties.accessKeySecret()))
+                .endpoint("https://" + properties.getEndpoint())
+                .region(properties.getRegion())
+                .credentialsProvider(new DefaultCredentialProvider(properties.getAccessKeyId(), properties.getAccessKeySecret()))
                 .clientConfiguration(config)
                 .build();
     }
@@ -44,6 +44,6 @@ public class OssConfig {
     @Bean
     @ConditionalOnMissingBean
     AliOssUtil aliOssUtil(OSS client, AliOssProperties properties) {
-        return new AliOssUtil(client, properties.bucketName(), properties.publicBaseUrl());
+        return new AliOssUtil(client, properties.getBucketName(), properties.publicBaseUrl());
     }
 }

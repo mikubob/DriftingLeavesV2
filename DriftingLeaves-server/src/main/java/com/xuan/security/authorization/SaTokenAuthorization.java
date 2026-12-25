@@ -34,7 +34,7 @@ public class SaTokenAuthorization extends SaTokenListenerForSimple implements St
         // 2. 登录时主动刷新权限。初始化失败时撤销本次签发的令牌。
         try {
             Grants grants = satokenGrantCache.initialize(Long.parseLong(loginId.toString()));
-            if (!grants.enabled()) {
+            if (!grants.isEnabled()) {
                 throw new NotPermissionException("account:enabled");
             }
         } catch (RuntimeException ex) {
@@ -55,7 +55,7 @@ public class SaTokenAuthorization extends SaTokenListenerForSimple implements St
         long userId = StpUtil.getLoginIdAsLong();
 
         // 2. 账号即使没有角色，只要处于启用状态也可以访问登录接口。
-        if (!satokenGrantCache.get(userId).enabled()) {
+        if (!satokenGrantCache.get(userId).isEnabled()) {
             throw new NotPermissionException("account:enabled");
         }
     }
@@ -66,7 +66,7 @@ public class SaTokenAuthorization extends SaTokenListenerForSimple implements St
         if (!StpUtil.TYPE.equals(loginType)) {
             return List.of();
         }
-        return satokenGrantCache.get(Long.parseLong(loginId.toString())).roles();
+        return satokenGrantCache.get(Long.parseLong(loginId.toString())).getRoles();
     }
 
     /** 供 @SaCheckPermission 使用，按传入的账号 ID 获取权限码。 */
@@ -76,13 +76,13 @@ public class SaTokenAuthorization extends SaTokenListenerForSimple implements St
             return List.of();
         }
         Grants grants = satokenGrantCache.get(Long.parseLong(loginId.toString()));
-        return List.copyOf(grants.permissions().keySet());
+        return List.copyOf(grants.getPermissions().keySet());
     }
 
     /** 返回 SELF 时，业务查询还需按当前用户 ID 过滤。 */
     public DataScope dataScope(String permission) {
         Grants grants = satokenGrantCache.get(StpUtil.getLoginIdAsLong());
-        DataScope scope = grants.permissions().get(permission);
+        DataScope scope = grants.getPermissions().get(permission);
         if (scope == null) {
             throw new NotPermissionException(permission);
         }

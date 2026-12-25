@@ -9,6 +9,10 @@ import com.xuan.result.Result;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
+import lombok.AllArgsConstructor;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+import lombok.experimental.SuperBuilder;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
@@ -76,7 +80,15 @@ class GlobalExceptionHandlerTest {
                 .andExpect(content().string(not(containsString("internal details"))));
     }
 
-    record Input(@NotBlank(message = "名称不能为空") String name) {}
+    @Data
+    @SuperBuilder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    static class Input {
+
+        @NotBlank(message = "名称不能为空")
+        private String name;
+    }
 
     /** 仅供测试使用，按请求路径触发指定异常。 */
     @RestController

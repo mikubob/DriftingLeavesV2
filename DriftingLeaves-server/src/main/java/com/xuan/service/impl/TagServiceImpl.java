@@ -10,6 +10,9 @@ import com.xuan.entity.BlogTag;
 import com.xuan.mapper.TagMapper;
 import com.xuan.service.ITagService;
 import com.xuan.utils.LikeUtils;
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Cacheable;
+import org.springframework.cache.annotation.Caching;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -30,6 +33,8 @@ public class TagServiceImpl extends ServiceImpl<TagMapper, BlogTag> implements I
      * @return 标签分页结果
      */
     @Override
+    @Cacheable(value = "articleTags",
+            key = "'page:' + #queryDTO.page + ':' + #queryDTO.pageSize + ':' + (#queryDTO.keyword == null ? '' : #queryDTO.keyword)")
     public Page<BlogTag> pageTags(TagPageQueryDTO queryDTO) {
         // 1. 按标签名称做字面包含匹配，% 和 _ 均按普通字符处理。
         LambdaQueryWrapper<BlogTag> queryWrapper = new LambdaQueryWrapper<>();
@@ -49,6 +54,7 @@ public class TagServiceImpl extends ServiceImpl<TagMapper, BlogTag> implements I
      * @return 标签详情
      */
     @Override
+    @Cacheable(value = "articleTags", key = "'detail:' + #tagId")
     public BlogTag getTagById(Long tagId) {
         BlogTag tag = baseMapper.selectById(tagId);
         if (tag == null) {
@@ -64,6 +70,10 @@ public class TagServiceImpl extends ServiceImpl<TagMapper, BlogTag> implements I
      * @return 新增的标签
      */
     @Override
+    @Caching(evict = {
+            @CacheEvict(value = "articleTags", allEntries = true),
+            @CacheEvict(value = "blogReport", allEntries = true)
+    })
     public BlogTag addTag(TagDTO tagDTO) {
         // 1. 将新增参数转换为标签实体。
         BlogTag tag = BlogTag.builder()
@@ -85,6 +95,10 @@ public class TagServiceImpl extends ServiceImpl<TagMapper, BlogTag> implements I
      */
     @Override
     @Transactional
+    @Caching(evict = {
+            @CacheEvict(value = "articleTags", allEntries = true),
+            @CacheEvict(value = "blogReport", allEntries = true)
+    })
     public BlogTag updateTag(Long tagId, TagDTO tagDTO) {
         // 1. 仅更新标签资料，保留创建时间和文章关联。
         LambdaUpdateWrapper<BlogTag> updateWrapper = new LambdaUpdateWrapper<>();
@@ -104,6 +118,10 @@ public class TagServiceImpl extends ServiceImpl<TagMapper, BlogTag> implements I
      */
     @Override
     @Transactional
+    @Caching(evict = {
+            @CacheEvict(value = "articleTags", allEntries = true),
+            @CacheEvict(value = "blogReport", allEntries = true)
+    })
     public void batchDeleteTags(List<Long> ids) {
         // 1. 检查所选标签是否全部存在。
         checkTagIds(ids);

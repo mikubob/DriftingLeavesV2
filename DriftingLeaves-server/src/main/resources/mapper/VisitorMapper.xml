@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.xuan.mapper.VisitorMapper">
+    <select id="isBlocked" resultType="boolean">
+        SELECT EXISTS (
+            SELECT 1 FROM blog_visitor
+            WHERE blocked_ip_address = #{ip} AND is_blocked = 1
+              AND (blocked_until IS NULL OR blocked_until &gt; #{now})
+        )
+    </select>
+
+    <insert id="saveVisit">
+        INSERT INTO blog_visitor
+            (fingerprint, ip_address, user_agent, country, province, city, first_visit_time, last_visit_time)
+        VALUES (#{fingerprint}, #{ipAddress}, #{userAgent}, #{country}, #{province}, #{city},
+                #{firstVisitTime}, #{lastVisitTime})
+        ON DUPLICATE KEY UPDATE
+            ip_address = #{ipAddress}, user_agent = #{userAgent},
+            country = #{country}, province = #{province}, city = #{city},
+            last_visit_time = GREATEST(last_visit_time, #{lastVisitTime})
+    </insert>
+
+    <select id="selectVisitorId" resultType="java.lang.Long">
+        SELECT visitor_id FROM blog_visitor WHERE fingerprint = #{fingerprint} FOR UPDATE
+    </select>
+</mapper>

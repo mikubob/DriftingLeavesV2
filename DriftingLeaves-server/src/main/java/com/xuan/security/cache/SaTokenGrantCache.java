@@ -85,7 +85,7 @@ public class SaTokenGrantCache {
         if (session.get(SESSION_KEY) instanceof String value) {
             Grants grants = objectMapper.readValue(value, Grants.class);
             String version = stringRedisTemplate.opsForValue().get(VERSION_PREFIX + userId);
-            if (version != null && version.equals(grants.version())) {
+            if (version != null && version.equals(grants.getVersion())) {
                 return grants;
             }
         }

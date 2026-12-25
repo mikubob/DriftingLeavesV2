@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.xuan.mapper.ArticleMapper">
+    <select id="selectPublicId" resultType="java.lang.Long">
+        SELECT article_id FROM blog_article
+        WHERE slug = #{slug} AND status = 1 AND visibility = 1
+          AND deleted_at IS NULL AND publish_time &lt;= #{now}
+    </select>
+</mapper>

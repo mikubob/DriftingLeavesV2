@@ -43,6 +43,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @SpringBootTest(properties = {
         "app.database-zone=Asia/Shanghai",
+        "spring.cache.type=none",
         "spring.datasource.url=jdbc:h2:mem:tagpage;MODE=MySQL",
         "spring.datasource.username=sa", "spring.datasource.password=",
         "spring.datasource.driver-class-name=org.h2.Driver",
@@ -113,8 +114,8 @@ class AdminTaxonomyListTest {
     void requiresLogin(@Autowired WebApplicationContext context) throws Exception {
         MockMvc securedMvc = MockMvcBuilders.webAppContextSetup(context)
                 .addFilters(new SaTokenContextFilterForJakartaServlet()).build();
-        securedMvc.perform(get(TAGS)).andExpect(status().isUnauthorized());
-        securedMvc.perform(get(CATEGORIES)).andExpect(status().isUnauthorized());
+        securedMvc.perform(get("/api" + TAGS).contextPath("/api")).andExpect(status().isUnauthorized());
+        securedMvc.perform(get("/api" + CATEGORIES).contextPath("/api")).andExpect(status().isUnauthorized());
     }
 
     @Test

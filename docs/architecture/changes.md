@@ -1,0 +1,99 @@
+# 开发与测试检查
+
+[架构导航](README.md) · [包树](packages.md) · [存储关系](storage.md) · [接口约定](../../DriftingLeaves-server/src/main/resources/API/API.md)
+
+## 1　声明应用路径
+
+`server.servlet.context-path` 统一配置为 `/api`。客户端和反向代理转发完整路径，Spring 在应用内匹配相对路径。前端 HTTP 客户端设置 `baseURL: '/api'` 后，业务调用只传应用内路径。
+
+| 调用 | 应用内路径 | 对外地址 |
+| --- | --- | --- |
+| 站点资料 | `/site` | `GET /api/site` |
+| 页面浏览 | `/analytics/page-views` | `POST /api/analytics/page-views` |
+| 在线票据 | `/analytics/online-tickets` | `POST /api/analytics/online-tickets` |
+| 在线连接 | `/ws/online` | `WS /api/ws/online` |
+| 分类列表 | `/admin/categories` | `GET /api/admin/categories` |
+| 标签列表 | `/admin/tags` | `GET /api/admin/tags` |
+| 存活检查 | `/health` | `GET /api/health` |
+
+## 2　检查接入边界
+
+| 位置 | 检查项 |
+| --- | --- |
+| `WebMvcConfig`、`SiteProperties` | 浏览器来源与站点一致，预检允许业务方法和请求头。公开资料和采集使用相同的跨域与封禁路径集合 |
+| `WebSocketConfig`、`OnlineHandshakeInterceptor` | 代理支持升级，握手检查来源和封禁。票据只随 join 消息发送 |
+| `SecurityConst`、`SaTokenConfig` | 后台接口同时校验入口与操作权限。未登录返回 401，权限不足返回 403 |
+| `GlobalExceptionHandler`、`Result` | HTTP 状态码与业务结果一致，校验失败返回字段错误 |
+| `JacksonConfig`、`MyMetaObjectHandler` | 写入遵循数据库时区，在线快照按 UTC 输出 |
+| `RateLimitService`、`RateLimitAspect` | 令牌不足返回 429 和重试时间，限流服务不可用返回 503 |
+
+## 3　按变更类型确定影响范围
+
+```mermaid
+flowchart LR
+    T{"本次改什么"}
+    T -->|返回字段| A["VO → 查询投影 → 隐私检查"]
+    T -->|输入和状态| B["DTO → Service 规则 → 事务"]
+    T -->|权限| C["授权关系 → 范围 → 会话失效"]
+    T -->|数据表| D["DDL → Entity → Mapper 与 XML"]
+    T -->|入口| E["API 表 → Controller → 路径与认证"]
+    A --> F["分册、离线图、对应测试"]
+    B --> F
+    C --> F
+    D --> F
+    E --> F
+```
+
+| 修改情形 | 一起核对的代码和数据 | 最小回归场景 |
+| --- | --- | --- |
+| 增加文章字段 | 表字段或派生逻辑、ArticleFormDTO、ArticleMapper、ArticleService、列表与详情 VO、ArticleReadService | 草稿、私密和公开详情分别查看，确认是否属于 RSS、搜索、缓存或排序字段 |
+| 改评论或留言审核 | DiscussionTree、对应 Service 和 Mapper、DashboardService、公开计数、通知 | 目标在第二页、父级被驳回、只读账号、手机范围交集、悄悄话 |
+| 调整角色授权 | RoleService、AdminGuard、RoleMapper、MenuMapper、授权 SQL、SaTokenGrantCache | 改角色不丢未提交菜单，撤权后旧会话失效，最后管理员保护 |
+| 修改附件或曲目 | FileReferenceService、FileReadService、AudioMetadataService、MusicService | 草稿引用、派生图、人工覆盖、分段读取、部分删除失败和重试 |
+| 更换站点资料字段 | SiteService、对应公开 VO、后台表单、展示图引用 | 主页、简历、博客分别预览，确认不暴露私有配置和登录邮箱 |
+| 改时间与统计 | JacksonConfig、数据库时区、统计范围、访客与在线服务 | UTC 月界、上海配额换日、多端在线去重、确认心跳不计 PV |
+
+## 4　测试放置
+
+`DriftingLeaves-common/src/test/java/com/xuan/` 中已有 `GlobalExceptionHandlerTest`。`DriftingLeaves-server/src/test/java/com/xuan/` 的测试按下表选择。
+
+| 现有测试 | 回归重点 |
+| --- | --- |
+| `AdminTaxonomyListTest`、`PaginationTest`、`SpringCacheTest` | 分类和标签的列表、详情、批量操作、分页和缓存失效 |
+| `SaTokenAuthorizationTest`、`SaTokenRedisTest`、`RateLimitTest` | 撤权、会话有效期和限流 |
+| `InfrastructureTest`、`OssConfigTest`、`TimeFillTest` | 基础组件、存储及数据库时间 |
+| `HealthControllerTest` | 应用存活检查 |
+| `controller/analytics/HomeApiTest`、`websocket/OnlineWebSocketHandlerTest` | 真实 HTTP 和 WebSocket 地址、跨域、权限、采集、票据、心跳和人数去重 |
+
+新增测试以 `DriftingLeaves-server/src/test/java/com/xuan/` 为根，按被测包放置。以下是优先覆盖的样例，不要求每个类机械配一份测试。
+
+| 建议文件 | 场景 |
+| --- | --- |
+| `controller/auth/AuthControllerTest.java` | 注册、会话隔离、预期账号、登录失败与状态码 |
+| `service/system/RoleServiceTest.java` | 多角色、并发撤权、最后管理员保护 |
+| `service/article/ArticleServiceTest.java` | 发布权限、事务回滚、回收和恢复 |
+| `service/discussion/DiscussionTreeTest.java` | 目标页、父链、后代、删除重叠分支 |
+| `service/media/FileServiceTest.java`、`MusicServiceTest.java` | 多来源引用、对象删除失败、重解析 |
+| `service/site/FriendLinkServiceTest.java` | 每用户唯一绑定、配额跨日 |
+| `service/subscription/SubscriptionServiceTest.java` | 换邮、重发、重复退订与邮件受理失败 |
+| `service/stats/StatisticsServiceTest.java` | 去重和统计区间 |
+
+## 5　修改文档时的检查顺序
+
+1. 在 [API 分册](../../DriftingLeaves-server/src/main/resources/API/API.md) 明确 HTTP 方法、地址、字段、状态和权限。按“方法 + 路径”查重，路径变量改名不会创建新路由。
+2. 同步本目录的业务分册。每个入口只有一个归属，跨端复用同一行。检查 DTO 和 VO 属于哪个包、Service 调用是否存在回路、关联表是否一起更新。
+3. 若增加类或改变归属，同步[包树](packages.md)、[表索引](storage.md)和[离线图](index.html)。离线图是随文档提交的快照，浏览器内提供接口差异核对，不会自动写回源文件。
+4. 实现后按受影响范围运行测试，最后用仓库根目录的 `mvn verify` 验证工程。文档校验不等于已完成服务联调。
+
+### 离线图如何同步
+
+打开 [index.html](index.html) 底部的“校对本地 API 分册与当前图的差异”，一次选取七份 `API_*.md`。工具只读本地文件，逐项比较请求方法、路径、参数和返回列。路径变量换名但路由形状相同也会提示。权限、事务以及正文中的条件变化仍需复核分册。
+
+离线图的数据在同一文件的 `<script id="mapdata" type="application/json">` 内。按路由或完整类名搜索就能找到对应行。修改已有记录时尽量沿用原顺序，避免旧书签指向其他条目。
+
+| 变更 | 维护位置 | 检查方法 |
+| --- | --- | --- |
+| 接口地址、输入或返回 | `routes` 每行依次是分册、方法和路径、名称、控制器、入口方法、输入类型、服务、服务方法、数据源、输出类型、权限与限制、返回列、参数列、API 锚点 | 重新选择分册，点开变更项，核对参数和方法 |
+| Java 类新增或移动 | `classes` 每行是目标相对类名、Maven 模块短名、当前相对类名。尚无源码时第三项为空。包根均为 `com.xuan` | 用目标类名反查文件路径。共用的内嵌返回类型还需核对 `nested` |
+| 数据库与查询归属 | `tables` 记录实体、表名、主键、主要 Mapper 和写入说明，`owners` 记录 Mapper 覆盖的表实体 | 查表名，检查主键与清理规则，确认不会误删其他来源的数据 |
+| 共用类或跨模块协作 | `extra` 保存各服务常用的协作类，`infrastructure` 标注可能受影响的基础组件 | 从类详情反查直接入口和间接影响，逐项确认实际用例 |
