@@ -2,6 +2,8 @@
 
 [总览](API.md) · [内置角色](#roles) · [登录](#login) · [第三方账号](#oauth) · [个人资料](#profile) · [用户与授权](API_SYSTEM.md)
 
+**已接入**　A01 获取验证码、发送邮件码，A02 登录、恢复当前身份与授权、退出当前设备。注册仅支持申请邮件码，尚未开放创建账号。见 [SMTP 与接入配置](../../../../../README.md#smtp-配置)。
+
 <a id="roles"></a>
 
 ## 三个内置角色由数据库配置
@@ -41,6 +43,8 @@
 `User` 含 `userId, username, nickname, email, avatar, intro, status, hasPassword, lastLoginTime, createTime, updateTime`。邮箱、头像、简介和上次登录时间可空。公开署名 `PublicUser` 只含 `userId, nickname, avatar`。
 
 ### 客户端与会话
+
+网页以 `BLOG_BASE_URL` 和 `ADMIN_BASE_URL` 的来源区分。写请求核对 `Origin`，GET 缺少 `Origin` 时核对 `Referer`。已有分类和标签接口也使用下表凭据，裸 `Authorization` 不再有效。
 
 | 入口 | 凭据 | 有效期 |
 | --- | --- | --- |

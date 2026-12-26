@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.xuan.mapper.RoleMapper">
+
+    <!-- 先按唯一角色码锁定同一行，避免两个事务分别基于旧授权通过校验。 -->
+    <select id="lockAdminRole" resultType="java.lang.Long" flushCache="true">
+        SELECT role_id
+        FROM sys_role
+        WHERE role_code = 'admin'
+        FOR UPDATE
+    </select>
+
+    <!-- 最终状态至少要保留一个启用账号，角色本身也须启用且范围为 ALL。 -->
+    <select id="selectActiveAdminForUpdate" resultType="java.lang.Long" flushCache="true">
+        SELECT u.user_id
+        FROM sys_role r
+        JOIN sys_user_role ur ON ur.role_id = r.role_id
+        JOIN sys_user u ON u.user_id = ur.user_id
+        WHERE r.role_id = #{roleId} AND r.role_code = 'admin'
+          AND r.status = 1 AND r.data_scope = 'ALL' AND u.status = 1
+        LIMIT 1
+        FOR UPDATE
+    </select>
+
+    <!-- 使用当前读核对本角色的授权，不能用账号的其他角色补齐缺失权限。 -->
+    <select id="selectPermissionCodesForUpdate" resultType="java.lang.String" flushCache="true">
+        SELECT p.permission_code
+        FROM sys_role_permission rp
+        JOIN sys_permission p ON p.permission_id = rp.permission_id
+        WHERE rp.role_id = #{roleId} AND p.status = 1
+        FOR UPDATE
+    </select>
+
+    <!-- 启用权限时原状态为停用，按角色关系查找账号，不过滤权限原状态。 -->
+    <select id="listAffectedUserIds" resultType="java.lang.Long">
+        SELECT DISTINCT u.user_id
+        FROM sys_role_permission rp
+        JOIN sys_role r ON r.role_id = rp.role_id AND r.status = 1
+        JOIN sys_user_role ur ON ur.role_id = r.role_id
+        JOIN sys_user u ON u.user_id = ur.user_id AND u.status = 1
+        WHERE rp.permission_id IN
+        <foreach collection="ids" item="id" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </select>
+
+    <!-- 权限被删除后，停用角色也不能保留失效的关联。 -->
+    <delete id="deletePermissionRelations">
+        DELETE FROM sys_role_permission
+        WHERE permission_id IN
+        <foreach collection="ids" item="id" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </delete>
+
+    <!-- 叶子菜单删除时同时清理启用和停用角色的菜单关联。 -->
+    <delete id="deleteMenuRelations">
+        DELETE FROM sys_role_menu
+        WHERE menu_id IN
+        <foreach collection="ids" item="id" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </delete>
+
+</mapper>

@@ -1,9 +1,9 @@
 package com.xuan.controller.site;
 
 import com.xuan.annotation.RateLimit;
-import com.xuan.properties.SiteProperties;
+import com.xuan.resolver.SiteOriginResolver;
 import com.xuan.result.Result;
-import com.xuan.service.site.SiteService;
+import com.xuan.service.site.ISiteService;
 import com.xuan.vo.site.SiteVO;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
@@ -21,8 +21,8 @@ import org.springframework.web.bind.annotation.RestController;
 @RequiredArgsConstructor
 public class SiteController {
 
-    private final SiteProperties sites;
-    private final SiteService siteService;
+    private final SiteOriginResolver origins;
+    private final ISiteService siteService;
 
     /**
      * 查询当前站点的公共资料。
@@ -33,7 +33,7 @@ public class SiteController {
     @GetMapping
     @RateLimit
     public Result<SiteVO> detail(HttpServletRequest request) {
-        String siteCode = sites.resolve(request);
+        String siteCode = origins.resolve(request);
         log.debug("查询公共资料，站点={}", siteCode);
         return Result.ok(siteService.detail(siteCode));
     }

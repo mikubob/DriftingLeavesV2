@@ -9,10 +9,10 @@ SET NAMES utf8mb4;
 -- 一、身份与 RBAC：菜单控制展示，权限控制后端操作，两者独立授权。
 CREATE TABLE sys_user (
   user_id BIGINT NOT NULL AUTO_INCREMENT COMMENT '用户ID，Java Long；API返回字符串',
-  username VARCHAR(64) NOT NULL COMMENT '登录名，不区分大小写',
-  password_hash VARCHAR(255) CHARACTER SET ascii COLLATE ascii_bin DEFAULT NULL COMMENT '自适应密码哈希；NULL表示未设置本站密码，不可密码登录',
+  username VARCHAR(64) CHARACTER SET ascii COLLATE ascii_general_ci NOT NULL COMMENT '登录名，保留原大小写，查询和唯一性判断忽略大小写',
+  password_hash VARCHAR(60) CHARACTER SET ascii COLLATE ascii_bin DEFAULT NULL COMMENT 'BCrypt 密码哈希，NULL 表示未设置本站密码',
   nickname VARCHAR(64) NOT NULL COMMENT '用户昵称',
-  email VARCHAR(254) DEFAULT NULL COMMENT '未绑定为NULL，空字符串由应用归一化为NULL',
+  email VARCHAR(254) COLLATE utf8mb4_bin DEFAULT NULL COMMENT '邮箱去首尾空白并转小写后存储，按完整地址匹配，未绑定为 NULL',
   avatar VARCHAR(2048) DEFAULT NULL COMMENT '头像URL',
   intro VARCHAR(500) DEFAULT NULL COMMENT '个人简介',
   status TINYINT NOT NULL DEFAULT 1 COMMENT '0禁用 1启用',
@@ -25,8 +25,11 @@ CREATE TABLE sys_user (
   UNIQUE KEY uk_user_username (username),
   UNIQUE KEY uk_user_email (email),
   CONSTRAINT ck_user_status CHECK (status IN (0, 1)),
-  CONSTRAINT ck_user_username CHECK (CHAR_LENGTH(TRIM(username)) > 0),
-  CONSTRAINT ck_user_hash CHECK (password_hash IS NULL OR CHAR_LENGTH(password_hash) >= 60)
+  CONSTRAINT ck_user_username CHECK (CHAR_LENGTH(username) BETWEEN 3 AND 64 AND NOT REGEXP_LIKE(username, '[^A-Za-z0-9_]')),
+  CONSTRAINT ck_user_email CHECK (email IS NULL OR (
+    CHAR_LENGTH(email) > 0 AND email = LOWER(email) AND NOT REGEXP_LIKE(email, '^[[:space:]]|[[:space:]]$')
+  )),
+  CONSTRAINT ck_user_hash CHECK (password_hash IS NULL OR CHAR_LENGTH(password_hash) = 60)
 ) ENGINE=InnoDB COMMENT='账号与个人资料；注销/停用使用status，避免删除作者记录';
 
 -- shortcut: 每个平台仅接入一个应用；同一平台接入多个应用时增加应用标识并调整唯一键。

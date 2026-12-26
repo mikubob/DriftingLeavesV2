@@ -60,6 +60,8 @@ X-Expected-User-Id: 1
 
 ## 权限字典
 
+**已接入 B01**　管理网页与 Android 共用以下操作。先校验 `admin:access`，再校验 `sys:permission` 下的 `query`、`create`、`update` 或 `delete`。批量启停使用 `update`。写请求均需 `X-Expected-User-Id`。
+
 | 操作 | 方法与路径 | 参数 | 返回内容 |
 | --- | --- | --- | --- |
 | 列表或指定权限 | `GET /admin/permissions` | `id?, keyword?, module?, status?` | `Permission[]` |
@@ -68,11 +70,18 @@ X-Expected-User-Id: 1
 | 批量启停 | `PUT /admin/permissions/status` | `ids, status` | `null` |
 | 删除 | `DELETE /admin/permissions` | `ids` | `null` |
 
-`Permission` 含创建字段、`permissionId` 及维护时间。权限码唯一且不可修改，格式为 `admin:access` 或 `模块:资源:操作`，最多 100 字符。新增字典项不自动开放接口。仍被菜单引用时拒绝删除，删除后清除角色关联。
+`Permission` 含创建字段、字符串 `permissionId` 及 UTC 毫秒时间 `createTime, updateTime`。按 ID 升序返回数组。`keyword` 去首尾空白后为 1～100 字符，按权限码或名称做字面包含匹配，`module` 和 `status` 精确筛选。条件同时生效，无匹配返回 `[]`。
+
+- `permissionCode` 区分大小写，最多 100 字符，格式为 `admin:access` 或 `模块:资源:操作`。三段均以小写英文字母开头，允许小写字母、数字和下划线，资源和操作中还允许大写字母，如 `sys:user:assignRole`。重复返回 `409 UNIQUE_CONFLICT`。新增不自动授予角色或开放接口，编辑时禁止提交权限码。
+- 新增和编辑均需提交 `permissionName, module, description, status`。名称去首尾空白后为 1～64 字符。模块为小写字母开头的 1～32 位小写字母、数字或下划线。说明最多 255 字符，传 `null` 或空白文本可清空。状态为整数 0 或 1。
+- 批量启停用 `{"ids":["7","12"],"status":0}`，删除用 `?ids=7` 或 `?ids=7,12`。每次 1～100 个不同的正整数 ID，目标缺失返回 404。按[初始化脚本](../sql/drifting_leaves_v2.sql)预置码保护固定权限，固定权限或仍被任一菜单引用的权限拒删并返回 409。允许删除时清除所有角色关联。
+- 整批写入遵守[最后管理员保护](#roles)。启停或删除使有效授权发生变化时，提交后相关账号所有终端须重新登录。仅改资料、重复设置相同状态或事务回滚均保留会话。
 
 <a id="menus"></a>
 
 ## 菜单树
+
+**已接入 B02**　管理网页与 Android 共用以下操作。先检查 `admin:access`，再检查 `sys:menu` 下的 `query`、`create`、`update` 或 `delete`。启停和排序使用 `update`，所有写请求均需 `X-Expected-User-Id`。
 
 | 操作 | 方法与路径 | 参数 | 返回内容 |
 | --- | --- | --- | --- |
@@ -85,7 +94,12 @@ X-Expected-User-Id: 1
 
 `MenuForm` 含 `parentId, menuCode, menuName, menuType, routeName, path, component, icon, permissionId, sortOrder, isVisible, keepAlive, status`。`Menu` 增加 `menuId` 和维护时间。只有树节点 `MenuNode` 另含 `permissionCode, children`。根级 `parentId=null`，不适用项填 `null`。
 
-目录 D 和页面 M 可放根级或目录下，按钮 B 只能挂在页面下。目录不绑权限，页面和按钮须绑权限，按钮的 `isVisible=0` 且无路由，目录和页面须有路由名、路径和组件，仅页面可缓存。编码固定，路由名和路径分别唯一，组件和图标用已注册键。禁止成环。停用上级隐藏整个分支，保留独立接口授权。后台 `GET /me` 只返回当前用户获准的树。
+- **查询**　维护树包含隐藏、停用节点和停用权限的编码，同级按 `sortOrder`、ID 升序。指定 `id` 时仅返回该节点，保留原 `parentId`，`children=[]`。无匹配返回 `[]`。后台 `GET /me` 只返回账号获准的树，停用上级隐藏整个分支。菜单修改后重新读取即可，独立接口授权和会话不变。
+- **表单**　新增、编辑均须提交完整资料，编辑禁止提交 `menuCode`。编码为 1～64 位英文字母、数字、冒号、下划线或连字符。名称去首尾空白后为 1～64 字符。`sortOrder` 为 32 位有符号整数，三个开关均为整数 0 或 1。编码、路由名和路径各自唯一，冲突返回 `409 UNIQUE_CONFLICT`。
+- **节点**　目录 D 和页面 M 可放根级或目录下，均需路由名、路径和组件。目录不绑权限，组件为 `Layout`。页面和按钮 B 须引用已有权限，只有页面可缓存。按钮只能挂在页面下，`isVisible=0`，`routeName, path, component` 均传 `null`。禁止成环或改变类型后留下不合法的子节点。
+- **路由**　路由名以英文字母开头，仅含英文字母、数字和下划线，最长 64 字符。路径以单个 `/` 开头，后续只允许英文字母、数字、斜杠、下划线和连字符，最长 255 字符。页面组件和非空图标使用 [MenuServiceImpl](../../java/com/xuan/service/system/impl/MenuServiceImpl.java) 中的注册键。
+- **排序**　从未筛选的维护树取得完整同级 ID，包含隐藏和停用节点。根级示例 `{"parentId":null,"ids":["200","100","300","400","500"]}`。子级用字符串父节点 ID。重排从 0 开始，无 100 项上限。漏项、重复或混入其他层级返回 400，整组不变。
+- **启停与删除**　每批 1～100 个不同 ID，缺失目标返回 404。删除前整批必须都是叶子，父子一起提交也会返回 409。成功后清理全部角色对所删菜单的关联，保留权限字典及角色权限关系。
 
 <a id="logs"></a>
 

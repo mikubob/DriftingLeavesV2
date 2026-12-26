@@ -1,10 +1,18 @@
 # DriftingLeavesBackend
 
+[Admin 开发进度手册](docs/admin-progress.md) 按 A01–H04 记录任务状态、接口范围、依赖和验收结果。
+
 项目使用 Java 21、Maven 和 Spring Boot 4.1.2。默认启动无需数据库或 Redis。
 
-- `DriftingLeaves-common` 提供统一响应类型、业务异常、全局异常处理器和公共工具。
+- `DriftingLeaves-common` 提供统一响应类型、业务异常、操作类型和公共工具。
 - `DriftingLeaves-domain` 存放 `com.xuan.entity` 下的 MyBatis-Plus 实体和接口数据模型。
-- `DriftingLeaves-server` 提供 Spring MVC 接口和应用入口。
+- `DriftingLeaves-server` 提供 Spring MVC 接口和应用入口。`com.xuan.handler` 统一放置全局异常处理器、MyBatis-Plus 字段填充处理器和 WebSocket 消息处理器。服务端直接声明 OSS SDK、Hutool 摘要和验证码依赖。IP 工具使用的 `hutool-core` 和 `ip2region` 保留在 common。
+
+分类、标签的入口在 `controller.admin`，请求和排序结果分别放在 `dto.article`、`vo.article`。`dto.BatchIdsDTO` 限制批量操作数量，完整排序使用 `dto.IdListDTO`。测试按被测包组织，整体验证保留在根包的 `InfrastructureTest`。
+
+## Service 组织方式
+
+业务接口放在 `com.xuan.service.<业务包>`，实现放在对应的 `impl` 子包。Controller、切面、WebSocket 和其他服务均注入接口。例如 `AuthController` 依赖 `IAuthService`，登录逻辑在 `auth.impl.AuthServiceImpl`。可通过[服务接口与实现类对照表](docs/architecture/packages.md#services)直接打开源码。
 
 ## 构建和启动
 
@@ -19,11 +27,40 @@ java -jar DriftingLeaves-server/target/DriftingLeaves-server-0.0.1-SNAPSHOT.jar
 
 默认端口为 5922。如需修改，可在启动前设置环境变量 `$env:SERVER_PORT = "8080"`。
 
+[API 契约](DriftingLeaves-server/src/main/resources/API/API.md) 保留在原目录。server 的 `maven-jar-plugin` 仅从 JAR 排除 `API/**/*.md`，Mapper XML、Lua 脚本和建表 SQL 仍随包发布。
+
 ## 接口地址
 
 HTTP 和 WebSocket 共用 `/api` 前缀。前端 HTTP 客户端使用 `baseURL: '/api'`，业务方法只传 `/site` 等相对路径。开发代理应把 `/api` 原样转发到 `http://127.0.0.1:5922`，并开启 WebSocket 转发。
 
 `GET /api/health` 检查应用能否响应 HTTP，正常返回 `data.status="UP"`。此检查不访问 MySQL 或 Redis。
+
+### 验证码、登录和本人账号
+
+已接入 [A01、A02 的 5 个操作](DriftingLeaves-server/src/main/resources/API/API_ACCESS.md#login)，需要 MySQL 和 Redis。注册、第三方登录和资料编辑仍在规划中。
+
+| 请求 | 用法 |
+| --- | --- |
+| `GET /api/auth/captcha?type=image` | 返回 `captchaId`、`expiresIn` 和 PNG 的 `imageBase64`。改为 `type=math` 获取前台发言用的 `question` |
+| `POST /api/auth/email-codes` | JSON 提交 `email, purpose`。博客注册用 `REGISTER`，登录用 `LOGIN` |
+| `POST /api/auth/login` | JSON 提交 `username, password` 或 `email, emailCode`。返回 `expiresIn, account`，仅手机另含 `token` |
+| `GET /api/me` | 恢复本人的资料、角色码、权限码、逐项数据范围和菜单树。博客的菜单为空数组 |
+| `POST /api/auth/logout` | 携带当前会话和 `X-Expected-User-Id`，仅退出当前会话，网页同时清除对应 Cookie |
+
+发码和登录各自先获取一张新图，提交时在请求头传 `X-Captcha-Id` 和 `X-Captcha-Code`。图形码为六位数字，图形和数学题均有效 120 秒，校验一次失效。邮件码为六位数字，按去首尾空白、忽略大小写的邮箱区分注册、博客登录、后台登录，5 分钟内一次有效。管理网页与 Android 共用后台邮件码。错误登录凭据返回 `401 AUTH_FAILED`。
+
+邮件码由 `lua/consume-code.lua` 原子比对并删除，错误的答案不会删除补发的新码。Redis 令牌桶按 IP 分别限制取图、发码和登录，容量及每分钟补充量依次为 30、6、15。单邮箱每分钟补充 3 次发码、10 次登录邮件码校验额度。超限返回 429 和 `Retry-After`。
+
+#### SMTP 配置
+
+启动前设置以下环境变量。未配置时仍可启动和使用密码登录，发码时邮件服务未配置或拒绝受理返回 503。不要将 SMTP 凭据写入仓库。
+
+| 变量 | 说明 |
+| --- | --- |
+| `MAIL_HOST`、`MAIL_PORT` | SMTP 地址和端口，端口默认 587 |
+| `MAIL_USERNAME`、`MAIL_PASSWORD` | SMTP 用户名和授权凭据，`MAIL_AUTH` 默认 `true` |
+| `MAIL_FROM` | 发件地址，默认与用户名相同 |
+| `MAIL_STARTTLS`、`MAIL_SSL` | 默认要求 STARTTLS。使用隐式 TLS 时设置 `MAIL_PORT=465`、`MAIL_STARTTLS=false`、`MAIL_SSL=true` |
 
 <a id="taxonomy"></a>
 
@@ -42,6 +79,35 @@ HTTP 和 WebSocket 共用 `/api` 前缀。前端 HTTP 客户端使用 `baseURL: 
 | 读取排序 | `GET /sort-order` | — |
 | 保存排序 | `PUT /BatchUpdateSortOrder` | — |
 
+### 权限字典
+
+[B01 的 5 个操作](DriftingLeaves-server/src/main/resources/API/API_SYSTEM.md#permissions)共用 `/api/admin/permissions`。管理网页和 Android 均须有 `admin:access` 及对应的 `sys:permission:*` 具体权限。写入需传 `X-Expected-User-Id`。
+
+| 请求 | 用法 |
+| --- | --- |
+| GET 根路径 | 可按 `id, keyword, module, status` 筛选，始终返回数组 |
+| POST 根路径 | 提交 `permissionCode, permissionName, module, description, status`，201 返回新记录，不自动授权 |
+| `PUT /{permissionId}` | 完整提交除权限码外的四项，说明传 `null` 清空 |
+| `PUT /status` | 批量启停，提交 `{"ids":["7","12"],"status":0}` |
+| DELETE 根路径 | 查询串传 `?ids=7` 或 `?ids=7,12`，固定权限及菜单引用项不可删 |
+
+无需改表。`SecurityConst.FIXED_PERMISSIONS` 按初始化权限码精确保护，变更种子时同步更新并运行 `AdminPermissionApiTest`。最后管理员必须保留全部必要权限，冲突返回 `409 LAST_ADMIN`。
+
+### 菜单树与同级排序
+
+[B02 的 6 个操作](DriftingLeaves-server/src/main/resources/API/API_SYSTEM.md#menus)共用 `/api/admin/menus`。管理网页 Cookie 和 Android Bearer 均需 `admin:access` 及对应的 `sys:menu:*` 权限。写入需传 `X-Expected-User-Id`。
+
+| 请求 | 用法 |
+| --- | --- |
+| GET 根路径 | 读取含隐藏、停用项的维护树。`?id=7` 返回单个节点组成的数组，无匹配时返回 `[]` |
+| POST 根路径 | 完整提交 `MenuForm`，201 返回新增菜单，不自动分配角色 |
+| `PUT /{menuId}` | 完整提交除 `menuCode` 外的字段，包含 `status`，不适用的字段传 `null` |
+| `PUT /status` | 用 `{"ids":["7","12"],"status":0}` 批量停用 |
+| `PUT /order` | 用 `{"parentId":null,"ids":["12","7"]}` 重排根级，子级传父节点 ID。整组从 0 重排，可超过 100 项 |
+| DELETE 根路径 | `?ids=7,12` 仅删叶子，同步清除角色菜单关联 |
+
+启停和删除每批 1～100 个不同 ID。菜单变更后用 `GET /api/me` 刷新当前账号的授权树。停用父级会隐藏整条分支，保留独立的操作授权和登录会话。旧客户端调整见[对接记录](docs/admin-progress.md#b02-integration)。
+
 ### Home、CV 与三站公共接口
 
 公共接口需要 MySQL 和 Redis，默认前端基址可通过环境变量覆盖。
@@ -56,7 +122,7 @@ HTTP 和 WebSocket 共用 `/api` 前缀。前端 HTTP 客户端使用 `baseURL: 
 
 - [公共资料](DriftingLeaves-server/src/main/resources/API/API_SITE.md#public)使用 `GET /api/site`，简历站的 `site` 始终为空。
 - [简历经历与技能](DriftingLeaves-server/src/main/resources/API/API_SITE.md#public)仅接受简历站来源。`GET /api/cv/experiences` 可按 `experienceType` 筛选教育（0）、工作或实习（1）、项目（2）。`GET /api/cv/skills` 查询技能。两者都使用 `page` 和 `pageSize` 分页，默认第 1 页、每页 10 条。
-- [浏览采集](DriftingLeaves-server/src/main/resources/API/API_STATS.md#views)使用 `POST /api/analytics/page-views`。主页和简历匿名记录。博客仅识别 `__Host-dl-blog-session` Cookie 中终端类型为 `blog` 的有效 Sa-Token 会话。博客文章路径为博客基址下的 `/articles/{slug}`。
+- [浏览采集](DriftingLeaves-server/src/main/resources/API/API_STATS.md#views)使用 `POST /api/analytics/page-views`。主页和简历匿名记录。博客采集和在线票据仅在带 `X-Expected-User-Id` 时核验博客 Cookie 并关联账号，未带按匿名处理。博客文章路径为博客基址下的 `/articles/{slug}`。
 - [实时在线](DriftingLeaves-server/src/main/resources/API/API_STATS.md#online)使用 `POST /api/analytics/online-tickets` 取得 30 秒票据。连接 `/api/ws/online` 后 5 秒内发送 `{"type":"join","ticket":"..."}`，每 25 秒发送 `{"type":"ping"}`。连接 75 秒没有心跳会被移除。
 
 使用默认端口和已初始化的数据库验证主页资料与简历展示。
@@ -83,19 +149,23 @@ mvn test "-Dtest=CvControllerTest,HomeApiTest,OnlineWebSocketHandlerTest" "-Dsur
 
 建表脚本位于 `DriftingLeaves-server/src/main/resources/sql/drifting_leaves_v2.sql`，适用于空库，应用启动时不会自动执行。脚本包含初始管理员数据，部署前请更换初始凭据。
 
+`sys_user` 的登录名只允许 3～64 位英文字母、数字和下划线，查询和唯一性判断忽略大小写。邮箱在写入和查询前去掉首尾空白并转小写，数据库按完整地址区分重音等字符差异。本站密码使用 BCrypt，未设置密码时存 `NULL`。开发库若仍使用原来的账号表结构，须先同步字段和约束再运行登录接口。
+
 单列主键使用 `@TableId`。复合主键表须使用包含全部键列的条件或自定义 SQL，不可直接调用 `selectById`、`updateById` 或 `deleteById`。
 
 ## 时间处理
 
+`TimeConfig` 按 `app.database-zone` 提供共享的 `Clock`，`JacksonConfig` 负责时间格式与分页输出。
+
 MyBatis-Plus 插入实体时自动补齐空的 `createTime` 和 `updateTime`。调用 `updateById(entity)` 或 `update(entity, wrapper)` 时，数据库中的创建时间保持不变，更新时间自动刷新。时间精确到毫秒。
 
-数据库时区由 `DB_TIME_ZONE` 统一指定，默认 `Asia/Shanghai`。自定义 `DB_URL` 时请保持连接时区与已有数据一致。DTO 和 VO 中的时间点直接使用 `LocalDateTime`，JSON 和查询参数统一使用本地时间，格式为 `yyyy-MM-dd HH:mm`（如 `2026-10-29 10:00`）。`LocalDate` 使用 `yyyy-MM-dd`，`LocalTime` 使用 `HH:mm:ss`。格式集中在 `application.yml` 的 `spring.mvc.format` 中配置。
+数据库时区由 `DB_TIME_ZONE` 统一指定，默认 `Asia/Shanghai`。自定义 `DB_URL` 时请保持连接时区与已有数据一致。`LocalDateTime` 默认使用本地时间，格式为 `yyyy-MM-dd HH:mm`（如 `2026-10-29 10:00`）。`LocalDate` 使用 `yyyy-MM-dd`，`LocalTime` 使用 `HH:mm:ss`。格式集中在 `application.yml` 的 `spring.mvc.format` 中配置。账号、菜单和权限字典响应遵循共享契约，将数据库时间转换为 UTC 毫秒时间点，如 `2026-10-29T02:00:00.000Z`。
 
 仅使用 Wrapper 且不传实体时不会触发实体填充。对于直接执行的 SQL，建表脚本中的 MySQL 默认值和 `ON UPDATE` 规则仍然有效。
 
 ## 全局异常处理
 
-Spring MVC 通过 `GlobalExceptionHandler` 统一返回 JSON，使用 `Result` 的 `code`、`msg`、`data`、`errors` 字段。错误响应的 `data` 为 null，字段校验失败时 `errors` 列出字段名和提示信息。
+Spring MVC 通过 [GlobalExceptionHandler](DriftingLeaves-server/src/main/java/com/xuan/handler/GlobalExceptionHandler.java) 将异常映射为 HTTP 状态和 JSON 响应，使用 `Result` 的 `code`、`msg`、`data`、`errors` 字段。错误响应的 `data` 为 null，字段校验失败时 `errors` 列出字段名和提示信息。
 
 | 异常 | HTTP 状态 | 响应码 |
 | --- | --- | --- |
@@ -103,6 +173,7 @@ Spring MVC 通过 `GlobalExceptionHandler` 统一返回 JSON，使用 `Result` �
 | 参数校验失败 | 400 | `VALIDATION_ERROR` |
 | 参数缺失、格式错误、上传超限、数据库约束冲突 | 400 | `BAD_REQUEST` |
 | 未登录、权限不足 | 401、403 | `UNAUTHORIZED`、`FORBIDDEN` |
+| 权限码重复、最后管理员保护 | 409 | `UNIQUE_CONFLICT`、`LAST_ADMIN` |
 | 路径、请求方法、响应类型或请求内容类型不支持 | 404、405、406、415 | 对应的 HTTP 状态名称 |
 | 未处理异常 | 500 | `INTERNAL_SERVER_ERROR` |
 
@@ -110,39 +181,31 @@ Spring MVC 通过 `GlobalExceptionHandler` 统一返回 JSON，使用 `Result` �
 
 ## Sa-Token 会话与权限
 
-分类和标签管理通过 `Authorization: <token>` 请求头读取令牌，无需 Bearer 前缀。
+**兼容性变更**　分类、标签等后台接口已停止接收裸 `Authorization: <token>`。旧客户端须重新登录，按下表提供凭据。后台还须具有 `admin:access` 和对应的操作权限。
 
-- `SA_TOKEN_TIMEOUT` 默认 86400 秒，固定有效期，不随访问续期。
-- 允许多端登录，每次生成独立的 64 位随机字符串。`SA_TOKEN_MAX_LOGIN_COUNT` 默认 -1，表示不限制登录数量。
-- 本项目使用 Redis 7 及以上版本。Sa-Token 默认的 Redis 存储实现通过 `SET ... XX KEEPTTL` 更新已有会话并保留到期时间。运行 `SaTokenRedisTest` 时，通过 `TEST_REDIS_PORT` 指定本机独立、无密码的测试实例。
+| 终端 | 取图、发码和登录 | 会话凭据 | 固定有效期 |
+| --- | --- | --- | --- |
+| 博客 Web | `BLOG_BASE_URL` 对应来源 | `__Host-dl-blog-session` | 3 天 |
+| 管理 Web | `ADMIN_BASE_URL` 对应来源，默认 `http://127.0.0.1:5176` | `__Host-dl-admin-session` | 7 天 |
+| Android 管理端 | 请求头 `X-Client: android`，不带网页来源或 Cookie | `Authorization: Bearer <token>` | 7 天 |
 
-### 路径与操作权限
-
-`config` 包中的 Spring 配置类统一以 `Config` 结尾。鉴权逻辑放在 `security.authorization`，授权缓存放在 `security.cache`，两者共用的 `Grants` 和 `DataScope` 放在 `security.model`。
-
-`SecurityConst` 集中维护路径和后台入口权限码，`SaTokenConfig` 按前台登录、后台入口、退出和注解四个步骤注册拦截器。下表省略应用前缀 `/api`，各路径为预留规则，配置本身不创建业务接口。
-
-| 路径 | 访问要求 |
-| --- | --- |
-| `/admin/admin/login`、`/admin/admin/sendCode` | 允许匿名访问 |
-| `/user/logout`、`/admin/admin/logout` | 持有有效会话，允许已失去后台权限的用户退出 |
-| `/*/auth/**`、`/blog/*/auth/**` | 登录且账号启用，例如 `/article/auth/me` |
-| `/admin/**`、`/sys/**`、`/menu/**`、`/role/**`、`/permission/**` | 除上述例外外，账号须启用且拥有 `admin:access` |
-| 其他路径 | 默认公开，仍执行控制器上的鉴权注解 |
-
-登录校验使用 `@SaCheckLogin`，角色校验使用 `@SaCheckRole("author")`。具体操作需显式标注权限，例如编辑文章使用 `@SaCheckPermission("blog:article:update")`。后台入口和操作权限须同时满足。无有效会话返回 HTTP 401，账号停用或授权不足返回 HTTP 403。
+- 四个站点来源必须互不相同。Web 写请求须传匹配的 `Origin`，GET 缺少来源时可用 `Referer`。网页 Cookie 使用 `Secure, HttpOnly, SameSite=Strict, Path=/`，不设置 Domain。浏览器联调请使用 HTTPS 同站代理，保留来源并开启凭据传递。网页 JSON 无令牌。
+- 使用会话的写操作，包括后台写入和退出，传当前 `account.user.userId` 到 `X-Expected-User-Id`。缺失返回 400，换号返回 `409 SESSION_ACCOUNT_CHANGED`，应刷新身份，避免自动重放。登录、取图和发码无需此头。
+- `SiteOriginResolver` 核验网页来源，`SessionCredentials` 解析凭据并校验终端。`SessionInterceptor` 在路径和注解鉴权前绑定本次会话并核对写请求账号。路径常量位于 server 的 `security.SecurityConst`。博客令牌不能进入后台。退出允许权限已撤销但会话仍有效的用户操作。身份响应设置 `Cache-Control: no-store`。
+- 每次登录生成独立的 64 位令牌，不随访问续期。`SA_TOKEN_MAX_LOGIN_COUNT` 默认 -1，表示不限数量。登录接口显式设置上表有效期，覆盖 Sa-Token 的全局默认值。
+- 使用 Redis 7 及以上版本。通过 `TEST_REDIS_PORT` 指向本机独立、无密码的测试实例后运行 `mvn verify`。账号接口测试使用 H2 和模拟的 JavaMailSender，不发送真实邮件。未设置端口时跳过依赖 Redis 的集成测试。
 
 ### 授权数据来源
 
-1. 登录成功时，`SaTokenAuthorization.doLogin` 触发缓存加载，按本站 `sys_user.user_id` 执行 `sql/sa_token_grants.sql`，把账号状态、角色码及每项权限的数据范围写入 Redis 中的账号级 SaSession。多端共享授权，各自保留独立的令牌。
+1. 登录成功时，`SaTokenAuthorization.doLogin` 触发授权加载。`GrantMapper.listGrants` 按本站 `sys_user.user_id` 执行 [GrantMapper.xml](DriftingLeaves-server/src/main/resources/mapper/GrantMapper.xml) 中的查询。`SaTokenGrantCache` 将账号状态、角色码及每项权限的数据范围写入 Redis 中的账号级 SaSession。多端共享授权，各自保留独立的令牌。
 2. `SaTokenAuthorization` 实现 `StpInterface`。首次鉴权读取账号会话并核对 Redis 授权版本，同一请求内复用结果。命中缓存时无需查询 MySQL。角色码不加 `ROLE_` 前缀，菜单可见性和管理员角色名均不直接授予操作权限。
 3. 授权版本有效期由 `AUTHORIZATION_CACHE_TTL` 控制，默认 `5m`。版本过期、被清除或旧会话没有缓存时，下次鉴权重新查库。刷新授权不会延长登录时间。
 
 ### 授权变更的接入方式
 
-- 分配用户角色、变更权限、停用角色或修改数据范围时，在写入事务内调用 `saTokenGrantCache.invalidateAfterCommit(affectedUserIds)`。删除关联前先收集受影响的用户 ID。提交后批量清除授权版本，回滚时保留原缓存，无事务时立即清除。
+- B01 在启停或删除前收集有效授权发生变化的账号，在写入事务内调用 `saTokenGrantCache.revokeAfterCommit(affectedUserIds)`。提交后清除授权版本并注销这些账号的所有终端。仅修改显示资料和回滚均不注销。只需刷新授权且保留登录态时可用 `invalidateAfterCommit`。
 - 禁用或删除账号时调用 `saTokenGrantCache.revokeAccount(userId)`，立即注销该用户的全部终端并清理授权版本。已撤销的令牌不会因数据库回滚而恢复。
-- 以上两个方法由后续管理业务调用。直接修改数据库不会触发通知，旧权限可能保留至版本过期，直接改库也不会主动注销会话。
+- 直接修改数据库不会触发通知，旧权限可能保留至版本过期，直接改库也不会主动注销会话。
 
 涉及数据归属时，调用 `saTokenAuthorization.dataScope("blog:article:update")`。只有明确授予该操作的角色具有 `ALL` 范围时，才可操作全部数据。返回 `SELF` 时，业务查询和写入条件还需按当前用户 ID 限制数据。此配置不会自动改写 SQL。
 
@@ -150,7 +213,7 @@ Spring MVC 通过 `GlobalExceptionHandler` 统一返回 JSON，使用 `Result` �
 
 ## 阿里云 OSS
 
-未设置 `ALIOSS_ENDPOINT` 时不创建 OSS 客户端和上传工具。需要上传时，在运行环境配置以下变量并重启应用。密钥不要写入仓库。
+未设置 `ALIOSS_ENDPOINT` 时不创建 OSS SDK 客户端和 `AliOssClient`。需要上传时，在运行环境配置以下变量并重启应用。密钥不要写入仓库。
 
 | 环境变量 | 说明 |
 | --- | --- |
@@ -161,7 +224,7 @@ Spring MVC 通过 `GlobalExceptionHandler` 统一返回 JSON，使用 `Result` �
 | `ALIOSS_REGION` | V4 签名地域，如 `cn-hangzhou`。标准地域 Endpoint 可省略 |
 | `ALIOSS_CDN_DOMAIN` | 可选的 CDN 访问域名，如 `cdn.example.com` |
 
-启用后可通过构造器注入 `com.xuan.utils.AliOssUtil`，调用 `aliOssUtil.upload(bytes, "png", "cover.png")` 上传到 `image/cover.png`。调用方应校验文件内容、类型和大小，使用唯一文件名避免覆盖。上传失败会抛出 SDK 异常。
+启用后可通过构造器注入 `com.xuan.integration.oss.AliOssClient`，调用 `aliOssClient.upload(bytes, "png", "cover.png")` 上传到 `image/cover.png`。调用方应校验文件内容、类型和大小，使用唯一文件名避免覆盖。上传失败会抛出 SDK 异常。
 
 返回的 HTTPS 地址优先使用 CDN 域名，未配置时使用 Bucket 直链。地址不附带签名，私有 Bucket 需另行配置访问授权。使用内网 Endpoint 时，请配置可供外部用户访问的 CDN 域名。
 
@@ -188,7 +251,7 @@ public Result<?> articles() {
 
 ## 离线 IP 归属地
 
-通过构造器注入 `com.xuan.utils.IpUtil`。调用 `ipUtil.getClientIp(request)` 获取容器识别的客户端 IP。部署在代理后时，需要在可信代理及容器端配置转发头处理。
+server 的 `Ip2RegionConfig` 注册共享地址库和 `IpUtil`，使用方通过构造器注入 `com.xuan.utils.IpUtil`。调用 `ipUtil.getClientIp(request)` 获取容器识别的客户端 IP。部署在代理后时，需要在可信代理及容器端配置转发头处理。
 
 - `ipUtil.getIpLocation("223.5.5.5")` 返回 `浙江省 杭州市`，缺少省市时回退到国家。
 - `ipUtil.getGeoInfo(ip)` 返回包含 `country`、`province`、`city` 的 Map，缺失字段为空字符串。

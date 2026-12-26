@@ -13,11 +13,10 @@ DriftingLeavesBackend/
 ├── DriftingLeaves-common/
 │   └── src/
 │       ├── main/java/com/xuan/
-│       │   ├── constants/  enumeration/        安全常量和审计操作类型
-│       │   ├── exception/  handle/  result/   HTTP 错误和返回外层
+│       │   ├── enumeration/                    审计操作类型
+│       │   ├── exception/  result/             业务异常和统一响应
 │       │   └── utils/                         不做业务决策的工具
-│       ├── main/resources/                    ip2region_v4.xdb、ip2region_v6.xdb
-│       └── test/java/com/xuan/                通用错误响应测试
+│       └── main/resources/                    ip2region_v4.xdb、ip2region_v6.xdb
 ├── DriftingLeaves-domain/
 │   └── src/main/java/com/xuan/
 │       ├── dto/                               请求和参数校验
@@ -33,65 +32,68 @@ DriftingLeavesBackend/
     └── src/
         ├── main/java/com/xuan/
         │   ├── DriftingLeavesApplication.java
-        │   ├── config/  properties/  handle/  框架配置、属性绑定、时间填充
+        │   ├── config/  properties/           框架配置、属性绑定
         │   ├── annotation/  aspect/            审计与限流
         │   ├── security/
         │   │   ├── session/  authorization/
-        │   │   └── cache/  model/
+        │   │   └── cache/  model/  password/
         │   ├── controller/
         │   │   ├── auth/  me/  blog/           认证、本人、前台
         │   │   └── admin/  site/  analytics/   管理、公开资料、采集
-        │   ├── websocket/                      握手和消息帧
+        │   ├── handler/                        全局异常、字段自动填充、在线消息处理
+        │   ├── interceptor/                    会话、公开封禁、404 统计和在线握手
+        │   ├── resolver/                       站点来源识别与页面路径校验
         │   ├── service/
-        │   │   ├── article/
-        │   │   │   └── impl/                  现有分类、标签实现
-        │   │   ├── auth/  discussion/  subscription/
-        │   │   └── media/  site/  stats/  system/
+        │   │   ├── auth/                     IAuthService 等业务接口
+        │   │   │   └── impl/                  AuthServiceImpl 等实现类
+        │   │   ├── article/  site/  stats/  system/  各自包含 impl/
+        │   │   └── discussion/  media/  subscription/  规划中的业务包
         │   ├── integration/
-        │   │   └── mail/  oauth/               邮件及第三方平台通信
+        │   │   └── mail/  oss/  oauth/         邮件、对象存储及第三方平台通信
         │   └── mapper/                         MyBatis 接口，维持现有扫描路径
         ├── main/resources/
-        │   ├── API/                            /api 接口契约
+        │   ├── API/                            /api 接口契约，Markdown 不进 JAR
         │   ├── mapper/                         复杂查询或批量写入的 XML
-        │   ├── sql/                            建表与授权查询
-        │   ├── lua/token-bucket.lua
+        │   ├── sql/                            建表脚本
+        │   ├── lua/                            consume-code、not-found、token-bucket 脚本
         │   ├── application.yml
         │   └── logback-spring.xml
-        └── test/java/com/xuan/                 保留旧测试，新测试按被测包放置
+        └── test/java/com/xuan/                 按被测包放置，InfrastructureTest 在根包
 ```
 
 ## 2　公共能力和框架接入
 
 `controller.HealthController` 提供应用存活检查 `GET /api/health`，不依赖业务表或缓存。
 
-**DriftingLeaves-common**　以下都是已有类。`LikeUtils.escape` 处理 SQL LIKE 的通配符，文章点赞在 `ArticleLikeService`。`Result.FieldError` 沿用内部类。公共异常只携带可展示的信息和错误分类，HTTP 映射由 `GlobalExceptionHandler` 集中完成。
+**DriftingLeaves-common**　以下都是已有类。`LikeUtils.escape` 处理 SQL LIKE 的通配符，文章点赞在 `IArticleLikeService`。`Result.FieldError` 沿用内部类。公共异常只携带可展示的信息和错误分类，HTTP 映射由 server 的 `handler.GlobalExceptionHandler` 集中完成。`IpUtil` 使用容器提供的 Servlet API 读取远端地址，Bean 在 server 的 `Ip2RegionConfig` 中注册。common 以 `provided` 引入 Servlet API，运行时由内嵌 Tomcat 提供。server 排除了 Sa-Token 传递引入的重复 Servlet API。
 
 | Java 包（省略 `com.xuan.`） | 顶层类、接口或枚举 |
 | --- | --- |
-| `constants` | `SecurityConst` |
 | `enumeration` | `OperationType` |
-| `exception` | `BaseException`、`RateLimitException` |
-| `handle` | `GlobalExceptionHandler` |
+| `exception` | `AuthException`、`BaseException`、`RateLimitException` |
 | `result` | `Result` |
-| `utils` | `AliOssUtil`、`IpUtil`、`LikeUtils` |
+| `utils` | `IpUtil`、`LikeUtils`、`UrlUtil` |
 
-**DriftingLeaves-server**　入口保留在包根 `DriftingLeavesApplication`，下表含现有类和待补的接入点。两个模块均有 `handle` 包，但职责不同。`OperationLogAspect` 收集脱敏参数，`OperationLogService` 写入或查询日志。`RateLimitAspect` 复用 `RateLimitService` 和原 Lua 脚本。
+**DriftingLeaves-server**　入口保留在包根 `DriftingLeavesApplication`，下表含现有类和待补的接入点。框架处理器统一放在本模块的 `handler` 包。`OperationLogAspect` 收集脱敏参数，`IOperationLogService` 写入或查询日志。`RateLimitAspect` 复用 `IRateLimitService` 和原 Lua 脚本。
 
 | Java 包（省略 `com.xuan.`） | 顶层类、接口或枚举 |
 | --- | --- |
 | `annotation` | `OperationLog`、`RateLimit` |
 | `aspect` | `OperationLogAspect`、`RateLimitAspect` |
-| `config` | `Ip2RegionConfig`、`JacksonConfig`、`MybatisPlusConfig`、`OssConfig`、`RedisConfig`、`SaTokenConfig`、`WebMvcConfig`、`WebSocketConfig` |
-| `handle` | `MyMetaObjectHandler` |
+| `config` | `Ip2RegionConfig`、`JacksonConfig`、`MybatisPlusConfig`、`OssConfig`、`RedisConfig`、`SaTokenConfig`、`TimeConfig`、`WebMvcConfig`、`WebSocketConfig` |
+| `handler` | `GlobalExceptionHandler`、`MyMetaObjectHandler`、`OnlineWebSocketHandler` |
 | `integration.mail` | `MailSender` |
+| `integration.oss` | `AliOssClient` |
 | `integration.oauth` | `OAuthClient` |
+| `interceptor` | `SessionInterceptor`、`AccessBlockInterceptor`、`NotFoundInterceptor`、`OnlineHandshakeInterceptor` |
+| `resolver` | [`SiteOriginResolver`](../../DriftingLeaves-server/src/main/java/com/xuan/resolver/SiteOriginResolver.java) |
+| `security` | `SecurityConst` |
 | `properties` | `AliOssProperties`、`MailProperties`、`OAuthProperties`、`SiteProperties`、`StorageProperties` |
 | `security.authorization` | `AdminGuard`、`SaTokenAuthorization` |
 | `security.cache` | `SaTokenGrantCache` |
-| `security.model` | `DataScope`、`Grants` |
-| `security.session` | `SessionCredentials` |
-| `service` | `RateLimitService` |
-| `websocket` | `OnlineHandshakeInterceptor`、`OnlineWebSocketHandler` |
+| `security.model` | `DataScope`、`GrantRow`、`Grants` |
+| `security.session` | `SessionClient`、`SessionCredentials` |
+| `security.password` | `PasswordHasher` |
 
 <a id="controllers"></a>
 
@@ -108,23 +110,51 @@ DriftingLeavesBackend/
 
 - `controller.admin` 统一使用小写包名和 `Admin` 类名前缀，避免和前台同名 Bean 冲突。
 - `/me` 认证资料与博客本人操作都在 `controller.me`。互动、申请和订阅只接受博客身份。后台 Android 复用 `controller.admin`。`controller.analytics` 同时放采集、在线票据及未知路由报告。
-- 限流由切面处理。文件、跳转和 XML 由对应入口输出，WebSocket 帧由 `websocket` 接收。无需按 Web、Android 重写 Controller。
+- 限流由切面处理。文件、跳转和 XML 由对应入口输出，WebSocket 握手由 `OnlineHandshakeInterceptor` 校验，消息帧由 `OnlineWebSocketHandler` 处理。无需按 Web、Android 重写 Controller。
 
 <a id="services"></a>
 
 ## 4　Service 按业务分包
 
-| Java 包（省略 `com.xuan.`） | 顶层类、接口或枚举 |
-| --- | --- |
-| `service.article` | `ArticleLikeService`、`ArticleReadService`、`ArticleService`、`ArticleVisibility`、`ICategoryService`、`ITagService` |
-| `service.article.impl` | `CategoryServiceImpl`、`TagServiceImpl` |
-| `service.auth` | `AccountService`、`AuthService`、`CaptchaService`、`OAuthService`、`PasswordHasher`、`SessionService` |
-| `service.discussion` | `CommentService`、`DiscussionTree`、`MessageService` |
-| `service.media` | `AudioMetadataService`、`AudioTagReader`、`FileReadService`、`FileReferenceService`、`FileService`、`FileStorage`、`LocalFileStorage`、`MusicService`、`OssFileStorage` |
-| `service.site` | `ConfigService`、`ExperienceService`、`FriendLinkService`、`OwnerProfileService`、`SiteService`、`SkillService`、`SocialService` |
-| `service.stats` | `AnalyticsService`、`BlockService`、`DashboardService`、`OnlineService`、`PageViewService`、`StatisticsService`、`VisitorService` |
-| `service.subscription` | `FeedService`、`NotificationService`、`SubscriptionService` |
-| `service.system` | `MenuService`、`OperationLogService`、`PermissionService`、`RoleService`、`UserService` |
+调用方通过构造器注入 `service.<业务包>.IXxxService`。业务代码写在同一业务包下的 `impl.XxxServiceImpl`，由实现类声明 `@Service`、事务、缓存和异步注解。接口和实现类的公开方法均使用中文 Javadoc 说明用途、参数和返回值。实现类用中文注释说明关键步骤。
+
+### 已实现的服务
+
+下表可直接打开源码。分类、标签继续使用 MyBatis-Plus 的 `IService<T>` 和 `ServiceImpl<M, T>`。其余服务按用例声明方法，简单读写用 Mapper，复杂查询和批量操作放在 Mapper XML。
+
+| 职责 | 接口包 | 接口 | 同包 impl 下的实现类 |
+| --- | --- | --- | --- |
+| 分类 | `service.article` | [ICategoryService](../../DriftingLeaves-server/src/main/java/com/xuan/service/article/ICategoryService.java) | [CategoryServiceImpl](../../DriftingLeaves-server/src/main/java/com/xuan/service/article/impl/CategoryServiceImpl.java) |
+| 标签 | `service.article` | [ITagService](../../DriftingLeaves-server/src/main/java/com/xuan/service/article/ITagService.java) | [TagServiceImpl](../../DriftingLeaves-server/src/main/java/com/xuan/service/article/impl/TagServiceImpl.java) |
+| 本人账号 | `service.auth` | [IAccountService](../../DriftingLeaves-server/src/main/java/com/xuan/service/auth/IAccountService.java) | [AccountServiceImpl](../../DriftingLeaves-server/src/main/java/com/xuan/service/auth/impl/AccountServiceImpl.java) |
+| 登录认证 | `service.auth` | [IAuthService](../../DriftingLeaves-server/src/main/java/com/xuan/service/auth/IAuthService.java) | [AuthServiceImpl](../../DriftingLeaves-server/src/main/java/com/xuan/service/auth/impl/AuthServiceImpl.java) |
+| 验证码 | `service.auth` | [ICaptchaService](../../DriftingLeaves-server/src/main/java/com/xuan/service/auth/ICaptchaService.java) | [CaptchaServiceImpl](../../DriftingLeaves-server/src/main/java/com/xuan/service/auth/impl/CaptchaServiceImpl.java) |
+| 登录会话 | `service.auth` | [ISessionService](../../DriftingLeaves-server/src/main/java/com/xuan/service/auth/ISessionService.java) | [SessionServiceImpl](../../DriftingLeaves-server/src/main/java/com/xuan/service/auth/impl/SessionServiceImpl.java) |
+| 简历经历 | `service.site` | [IExperienceService](../../DriftingLeaves-server/src/main/java/com/xuan/service/site/IExperienceService.java) | [ExperienceServiceImpl](../../DriftingLeaves-server/src/main/java/com/xuan/service/site/impl/ExperienceServiceImpl.java) |
+| 三站公共资料 | `service.site` | [ISiteService](../../DriftingLeaves-server/src/main/java/com/xuan/service/site/ISiteService.java) | [SiteServiceImpl](../../DriftingLeaves-server/src/main/java/com/xuan/service/site/impl/SiteServiceImpl.java) |
+| 简历技能 | `service.site` | [ISkillService](../../DriftingLeaves-server/src/main/java/com/xuan/service/site/ISkillService.java) | [SkillServiceImpl](../../DriftingLeaves-server/src/main/java/com/xuan/service/site/impl/SkillServiceImpl.java) |
+| 页面浏览采集 | `service.stats` | [IAnalyticsService](../../DriftingLeaves-server/src/main/java/com/xuan/service/stats/IAnalyticsService.java) | [AnalyticsServiceImpl](../../DriftingLeaves-server/src/main/java/com/xuan/service/stats/impl/AnalyticsServiceImpl.java) |
+| 站点访问限制 | `service.stats` | [IBlockService](../../DriftingLeaves-server/src/main/java/com/xuan/service/stats/IBlockService.java) | [BlockServiceImpl](../../DriftingLeaves-server/src/main/java/com/xuan/service/stats/impl/BlockServiceImpl.java) |
+| 三站在线统计 | `service.stats` | [IOnlineService](../../DriftingLeaves-server/src/main/java/com/xuan/service/stats/IOnlineService.java) | [OnlineServiceImpl](../../DriftingLeaves-server/src/main/java/com/xuan/service/stats/impl/OnlineServiceImpl.java) |
+| 权限字典 | `service.system` | [IPermissionService](../../DriftingLeaves-server/src/main/java/com/xuan/service/system/IPermissionService.java) | [PermissionServiceImpl](../../DriftingLeaves-server/src/main/java/com/xuan/service/system/impl/PermissionServiceImpl.java) |
+| 菜单树与同级排序 | `service.system` | [IMenuService](../../DriftingLeaves-server/src/main/java/com/xuan/service/system/IMenuService.java) | [MenuServiceImpl](../../DriftingLeaves-server/src/main/java/com/xuan/service/system/impl/MenuServiceImpl.java) |
+| 后台操作日志 | `service.system` | [IOperationLogService](../../DriftingLeaves-server/src/main/java/com/xuan/service/system/IOperationLogService.java) | [OperationLogServiceImpl](../../DriftingLeaves-server/src/main/java/com/xuan/service/system/impl/OperationLogServiceImpl.java) |
+| 请求限流 | `service.system` | [IRateLimitService](../../DriftingLeaves-server/src/main/java/com/xuan/service/system/IRateLimitService.java) | [RateLimitServiceImpl](../../DriftingLeaves-server/src/main/java/com/xuan/service/system/impl/RateLimitServiceImpl.java) |
+
+### 规划中的服务和协作类
+
+业务分册用接口名定位服务。尚未开发的功能仅列目标类型，后续实现放入对应业务包的 `impl` 子包。已存在服务的规划方法仍以实际接入进度为准。
+
+| 业务包 | 待实现的服务接口 | 其他协作类型 |
+| --- | --- | --- |
+| `service.article` | `IArticleLikeService`、`IArticleReadService`、`IArticleService` | `ArticleVisibility` |
+| `service.auth` | `IOAuthService` | — |
+| `service.discussion` | `ICommentService`、`IMessageService` | `DiscussionTree` |
+| `service.media` | `IAudioMetadataService`、`IFileReadService`、`IFileReferenceService`、`IFileService`、`IMusicService` | `AudioTagReader`、`FileStorage`、`LocalFileStorage`、`OssFileStorage` |
+| `service.site` | `IConfigService`、`IFriendLinkService`、`IOwnerProfileService`、`ISocialService` | — |
+| `service.stats` | `IDashboardService`、`IPageViewService`、`IStatisticsService`、`IVisitorService` | — |
+| `service.subscription` | `IFeedService`、`INotificationService`、`ISubscriptionService` | — |
+| `service.system` | `IRoleService`、`IUserService` | — |
 
 | 业务包 | 负责的决定 |
 | --- | --- |
@@ -135,22 +165,28 @@ DriftingLeavesBackend/
 | `service.media` | 附件、受限读取、音频识别、曲库、引用和存储。 |
 | `service.site` | 站点配置、站长名片、三站资料、简历、友链。 |
 | `service.stats` | 采集、报表、访客、在线人数和待审摘要。 |
-| `service.system` | 账号管理、数据库角色与权限菜单、审计。 |
+| `service.system` | 账号管理、数据库角色与权限菜单、操作审计和请求限流。 |
 
-分类与标签保留现有 `ICategoryService → CategoryServiceImpl` 和 `ITagService → TagServiceImpl`。新增的单一实现用普通服务类即可。两种存储后端通过 `FileStorage` 替换。可复用的方法先放在所属服务内部，跨用例共享且需单独测试时再提取下列协作类。
+两种存储后端通过 `FileStorage` 替换。仅供本服务使用的处理逻辑保留为实现类的私有方法。
 
 | 包 | 协作类 | 职责 |
 | --- | --- | --- |
-| `security.session` | `SessionCredentials` | 处理两站 Cookie、移动 Bearer、来源和预期账号。访问控制器只调用统一的凭据解析方法。 |
-| `security.authorization` | `AdminGuard` | 复用 SaTokenAuthorization 计算操作范围交集、检查最后有效管理员，实际查询交给 RoleMapper。 |
-| `service.auth` | `PasswordHasher` | 仅处理密码校验与散列。具体登录、改密、清密规则留在 AuthService 和 AccountService。 |
+| `security.session` | `SessionCredentials` | 处理两站 Cookie、移动 Bearer 和统计身份，复用预期账号校验。 |
+| `security.authorization` | `AdminGuard` | B01 和 B02 通过 RoleMapper 锁定同一管理员角色。B01 另核对最终有效账号、范围和必要权限。操作权限由 Sa-Token 检查。 |
+| `security.password` | `PasswordHasher` | 使用 BCrypt 校验本站密码。具体登录、改密、清密规则留在 IAuthService 和 IAccountService。 |
 | `service.article` | `ArticleVisibility` | 聚合公开条件，SQL 通过 ArticleMapper.xml 的公共片段筛选。按 ID 复核、附件、Feed 和采集走同一公开判断。 |
 | `service.discussion` | `DiscussionTree` | 纯父链、根定位、子树收集和目标分页。私密性与审核条件仍由调用者提供。 |
-| `service.media` | `FileReferenceService`、`FileStorage`、`LocalFileStorage`、`OssFileStorage`、`AudioTagReader` | 引用表由 FileReferenceService 维护。FileStorage 的两个实现只处理对象 I/O。OssFileStorage 复用 AliOssUtil，AudioTagReader 只提取标签。 |
-| `service.subscription` | `NotificationService` | 提交后读取订阅与内容的当前可见性，决定文章与留言通知对象。 |
+| `service.media` | `IFileReferenceService`、`FileStorage`、`LocalFileStorage`、`OssFileStorage`、`AudioTagReader` | 引用表由 IFileReferenceService 维护。FileStorage 的两个实现只处理对象 I/O。OssFileStorage 复用 AliOssClient，AudioTagReader 只提取标签。 |
+| `service.subscription` | `INotificationService` | 提交后读取订阅与内容的当前可见性，决定文章与留言通知对象。 |
 | `integration.mail` | `MailSender` | 只负责邮件投递及受理结果，验证码、订阅和通知共用。 |
-| `integration.oauth` | `OAuthClient` | 对接已启用平台，兑换授权信息。站点、state、账号和票据归 OAuthService。 |
-| `websocket` | `OnlineHandshakeInterceptor` | 握手来源与封禁检查。连接帧归 OnlineWebSocketHandler，在线去重归 OnlineService。 |
+| `integration.oss` | `AliOssClient` | 复用 OSS SDK 客户端，按扩展名上传并编码访问地址。 |
+| `resolver` | `SiteOriginResolver` | 识别公开站点和会话来源，校验页面路径。 |
+| `interceptor` | `SessionInterceptor`、`AccessBlockInterceptor`、`NotFoundInterceptor` | 绑定会话并核对写入账号，公开接口检查封禁，未匹配路由单独计数。 |
+| `integration.oauth` | `OAuthClient` | 对接已启用平台，兑换授权信息。站点、state、账号和票据归 IOAuthService。 |
+| `interceptor` | `OnlineHandshakeInterceptor` | 校验握手来源、封禁状态和请求频率。 |
+| `handler` | `GlobalExceptionHandler` | 将业务异常、参数校验、鉴权和数据库异常映射为 HTTP 状态、响应头及统一错误体。 |
+| `handler` | `MyMetaObjectHandler` | 使用数据库时钟填充创建和更新时间。 |
+| `handler` | `OnlineWebSocketHandler` | 处理入场、心跳和断开，在线去重归 IOnlineService。 |
 | `config` | `WebMvcConfig`、`WebSocketConfig` | 配置公开接口跨域和封禁检查，注册在线握手与消息处理器。 |
 | `properties` | `SiteProperties`、`OAuthProperties`、`MailProperties`、`StorageProperties` | 公开站点来源、第三方平台、邮件、存储方式与本地根目录。OSS 专有配置继续使用 AliOssProperties。 |
 
@@ -161,7 +197,7 @@ DriftingLeavesBackend/
 | Java 包（省略 `com.xuan.`） | 顶层类、接口或枚举 |
 | --- | --- |
 | `dto` | `BatchIdsDTO`、`BinaryStatusDTO`、`CatalogQueryDTO`、`EmailDTO`、`IdListDTO`、`TicketDTO` |
-| `dto.article` | `AdminArticleQueryDTO`、`ArticleFormDTO`、`ArticleQueryDTO`、`AuthorQueryDTO`、`CategoryDTO`、`LikeDTO`、`PublishStatusDTO`、`RankingQueryDTO`、`TagDTO`、`TagQueryDTO` |
+| `dto.article` | `AdminArticleQueryDTO`、`ArticleFormDTO`、`ArticleQueryDTO`、`AuthorQueryDTO`、`CategoryAddDTO`、`CategoryDTO`、`CategoryPageQueryDTO`、`CategoryStatusDTO`、`LikeDTO`、`PublishStatusDTO`、`RankingQueryDTO`、`TagDTO`、`TagPageQueryDTO`、`TagQueryDTO` |
 | `dto.auth` | `EmailCodeDTO`、`LoginDTO`、`OAuthAuthorizeDTO`、`OAuthCallbackDTO`、`PasswordClearDTO`、`PasswordSetDTO`、`ProfilePatchDTO`、`RegisterDTO` |
 | `dto.discussion` | `AdminCommentQueryDTO`、`AdminMessageQueryDTO`、`CommentCreateDTO`、`ConversationQueryDTO`、`DiscussionQueryDTO`、`MessageCreateDTO`、`MessageReplyDTO`、`MyCommentQueryDTO`、`MyMessageQueryDTO`、`ReviewStatusDTO` |
 | `dto.media` | `FileQueryDTO`、`FileUploadDTO`、`MusicFormDTO`、`MusicQueryDTO` |
@@ -187,7 +223,7 @@ DriftingLeavesBackend/
 | Java 包（省略 `com.xuan.`） | 顶层类、接口或枚举 |
 | --- | --- |
 | `vo` | `OrderItemVO`、`PublicUserVO` |
-| `vo.article` | `ArchiveVO`、`ArticleDetailVO`、`ArticleRowVO`、`ArticleVO`、`AuthorVO`、`CategoryVO`、`HotArticleVO`、`LikeStateVO`、`LikedArticleVO`、`NavigationVO`、`PublicCategoryVO`、`PublicDetailVO`、`PublicTagVO`、`TagVO` |
+| `vo.article` | `ArchiveVO`、`ArticleDetailVO`、`ArticleRowVO`、`ArticleVO`、`AuthorVO`、`CategorySortVO`、`CategoryVO`、`HotArticleVO`、`LikeStateVO`、`LikedArticleVO`、`NavigationVO`、`PublicCategoryVO`、`PublicDetailVO`、`PublicTagVO`、`TagVO` |
 | `vo.auth` | `AccountVO`、`BindingVO`、`CaptchaVO`、`MobileSessionVO`、`OAuthAuthorizeVO`、`OAuthExchangeVO`、`ProviderVO`、`SessionVO`、`UserVO` |
 | `vo.discussion` | `CommentReviewVO`、`CommentVO`、`ConversationVO`、`MessageVO`、`OwnCommentVO`、`OwnMessageVO`、`ReplyTargetVO` |
 | `vo.media` | `AdminTrackVO`、`AudioMetadataVO`、`BatchFileResultsVO`、`FileDetailVO`、`FileVO`、`TrackVO` |
@@ -205,6 +241,6 @@ DriftingLeavesBackend/
 
 | Java 包（省略 `com.xuan.`） | 顶层类、接口或枚举 |
 | --- | --- |
-| `mapper` | `ArticleLikeMapper`、`ArticleMapper`、`AudioMetadataMapper`、`CategoryMapper`、`CommentMapper`、`ConfigMapper`、`ExperienceMapper`、`FileMapper`、`FileReferenceMapper`、`FriendLinkMapper`、`MenuMapper`、`MessageMapper`、`MusicMapper`、`OAuthMapper`、`OperationLogMapper`、`OwnerProfileMapper`、`PageViewMapper`、`PermissionMapper`、`RoleMapper`、`SkillMapper`、`SocialMapper`、`StatisticsMapper`、`SubscriptionMapper`、`TagMapper`、`UserMapper`、`VisitorMapper` |
+| `mapper` | `ArticleLikeMapper`、`ArticleMapper`、`AudioMetadataMapper`、`CategoryMapper`、`CommentMapper`、`ConfigMapper`、`ExperienceMapper`、`FileMapper`、`FileReferenceMapper`、`FriendLinkMapper`、`GrantMapper`、`MenuMapper`、`MessageMapper`、`MusicMapper`、`OAuthMapper`、`OperationLogMapper`、`OwnerProfileMapper`、`PageViewMapper`、`PermissionMapper`、`RoleMapper`、`SkillMapper`、`SocialMapper`、`StatisticsMapper`、`SubscriptionMapper`、`TagMapper`、`UserMapper`、`VisitorMapper` |
 
 实体和 SQL 文件的逐表归属见[持久化分册](storage.md)。查询只涉及一个服务的临时投影可放在相应 Mapper 的内部 `record` 中。避免给每条 SQL 配置独立的 DTO、VO、转换器三件套。

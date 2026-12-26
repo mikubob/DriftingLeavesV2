@@ -1,0 +1,504 @@
+# DriftingLeaves · Admin 开发进度手册
+
+**已完成 5 / 38 项（13.2%）**　·　33 项未开始　·　0 项进行中　·　更新于 2026-12-26
+
+**下一项 [B03 角色与权限分配](#group-b)**。A 组、B01 和 B02 已完成。旧客户端接入前请核对 [A03 分类与标签](#a03-integration)、[B01 权限字典](#b01-integration)和 [B02 菜单树与同级排序](#b02-integration)的对接记录。
+
+[进度维护](#maintenance) · [开发约定](#rules) · [验收记录](#evidence) · [API 总览](../DriftingLeaves-server/src/main/resources/API/API.md) · [架构导航](architecture/README.md)
+
+## 开发顺序与进度
+
+按任务编号统计，共 37 项开发、1 项回归。表中顺序是建议，具备前置条件的任务可以穿插安排。
+
+| 模块 | 任务范围 | 已完成 / 总数 | 主要交付 |
+| --- | --- | ---: | --- |
+| [A　登录与接入](#group-a) | A01–A03 | 3 / 3 | 验证码、会话、分类标签回归 |
+| [B　用户与系统](#group-b) | B01–B07 | 2 / 7 | 权限、菜单、角色、账号、设备、日志 |
+| [C　文件与图片](#group-c) | C01–C04 | 0 / 4 | 上传、预览、展示图、音频解析、引用保护 |
+| [D　站点、简历与友链](#group-d) | D01–D06 | 0 / 6 | 配置、名片、社交、经历、技能、友链 |
+| [E　内容与订阅](#group-e) | E01–E06 | 0 / 6 | 订阅、文章、回收站、曲库 |
+| [F　审核与工作台](#group-f) | F01–F03 | 0 / 3 | 评论、私密留言、待审队列、移动提醒 |
+| [G　访客与统计](#group-g) | G01–G05 | 0 / 5 | 封禁、浏览明细、趋势报表、未知路由 |
+| [H　个人中心与第三方账号](#group-h) | H01–H04 | 0 / 4 | 资料、邮箱、密码、OAuth 登录与绑定 |
+
+**接口统计**　规划中的 `/admin` 操作有 116 个。分类、标签占其中 10 个规划操作，联调以现有 13 个接口为准，统一归入 A03 回归。其余 106 个后台操作、16 个共享操作和 1 个公开展示图读取操作合计 123 个开发操作。A01、A02 覆盖其中 5 个共享操作，B01 和 B02 分别覆盖 5 个和 6 个后台操作，累计完成 16 个开发操作，剩余 107 个。A03 只计回归任务。
+
+各模块末尾可展开查看 HTTP 方法、路径和用途。路径统一省略 `/api`。每项的契约链接列出请求参数、返回字段和权限细节。
+
+<a id="maintenance"></a>
+
+## 进度维护
+
+1. 按编号更新原条目。开始开发时标为“进行中”，实现已落地但验收未结束时标为“待验证”或“待回归”，注明剩余事项。
+2. **每完成一项就更新一次**。对应验收通过后，将该项的 `[ ]` 改为 `[x]`，状态改为“已完成”，在[验收记录](#evidence)追加日期、编号和可复核的依据。一次负责多个编号时逐项记录。
+3. 同步页首进度、模块计数、剩余操作数和下一项。多人或多窗口协作时先读最新内容，合并其他任务的进度。回归任务只计任务数，避免重复统计现有接口。
+
+<a id="rules"></a>
+
+## 开发约定
+
+- 开工前先核对工作区、当前接口与相关测试，保留其他窗口的改动。延续分类、标签、Home 和 CV 的代码组织、中文注释与日志风格。
+- Controller 处理接入，Service 负责业务、事务与权限范围，Mapper 读写数据。按实际用例创建类型。简单操作优先用 MyBatis-Plus，复杂查询写在 MyBatis XML 中。
+- 管理网页和 Android 复用同一组业务接口。角色、菜单、操作权限和 `SELF` / `ALL` 数据范围由数据库决定，分别校验后台入口、具体操作与数据归属。
+- 每项核对成功路径、异常、越权及受影响的旧业务，记录实际执行与跳过范围，按需同步接口文档和架构图。详见[开发与测试检查](architecture/changes.md)。
+
+<a id="evidence"></a>
+
+## 验收记录
+
+| 核验日期 | 编号 | 验收依据与范围 |
+| --- | --- | --- |
+| 2026-12-26 | A01 | [AuthController](../DriftingLeaves-server/src/main/java/com/xuan/controller/auth/AuthController.java) 和 [AuthApiTest](../DriftingLeaves-server/src/test/java/com/xuan/controller/auth/AuthApiTest.java) 覆盖图形码校验、并发消费、邮件码用途隔离、过期、限流和发送失败。邮件使用测试替身，未实发。 |
+| 2026-12-26 | A02 | [AuthController](../DriftingLeaves-server/src/main/java/com/xuan/controller/auth/AuthController.java)、[MeController](../DriftingLeaves-server/src/main/java/com/xuan/controller/me/MeController.java) 和 [AuthApiTest](../DriftingLeaves-server/src/test/java/com/xuan/controller/auth/AuthApiTest.java) 覆盖两种登录、账号与授权恢复、终端隔离、换号保护和退出当前会话。 |
+| 2026-12-26 | A03 | 新增 [AdminTaxonomyApiTest](../DriftingLeaves-server/src/test/java/com/xuan/controller/admin/AdminTaxonomyApiTest.java) 12 项，覆盖两端登录后的 13 项操作、入口与逐项撤权、只读作者、凭据隔离、换号、冲突、缓存和异步审计。用 103 条分类和 103 条标签检查跨页选项与隐藏项回显，101 条分类检查跨端排序，外键阻止删除时核对整批关联回滚。见[对接记录](#a03-integration)。 |
+| 2026-12-26 | B01 | [AdminPermissionController](../DriftingLeaves-server/src/main/java/com/xuan/controller/admin/AdminPermissionController.java) 和 [PermissionServiceImpl](../DriftingLeaves-server/src/main/java/com/xuan/service/system/impl/PermissionServiceImpl.java) 接入 5 个操作。[AdminPermissionApiTest](../DriftingLeaves-server/src/test/java/com/xuan/controller/admin/AdminPermissionApiTest.java) 新增 15 项，覆盖双端权限与换号、输入校验、唯一约束、固定码、菜单引用、整批回滚、角色关联清理、并发保护、多端会话和审计。见[复核与对接记录](#b01-integration)。 |
+| 2026-12-26 | B02 | [AdminMenuController](../DriftingLeaves-server/src/main/java/com/xuan/controller/admin/AdminMenuController.java) 和 [MenuServiceImpl](../DriftingLeaves-server/src/main/java/com/xuan/service/system/impl/MenuServiceImpl.java) 接入 6 个操作。[AdminMenuApiTest](../DriftingLeaves-server/src/test/java/com/xuan/controller/admin/AdminMenuApiTest.java) 新增 18 项，覆盖双端鉴权、完整表单、初始化菜单、父子关系和循环、跨端排序、叶子删除、整批回滚、并发写入、B01 引用保护、本人授权树和审计。见[复核与对接记录](#b02-integration)。 |
+
+**A03 复核**　使用 H2、仅绑定回环随机端口的独立 Redis 和 `JavaMailSender` 测试替身，未实发邮件。设置 `TEST_REDIS_PORT` 指向该测试实例后，在仓库根目录执行以下命令。针对性回归通过 59 项，含新增 12 项、[AdminTaxonomyListTest](../DriftingLeaves-server/src/test/java/com/xuan/controller/admin/AdminTaxonomyListTest.java) 20 项、认证 12 项、授权 12 项和缓存 3 项。全量回归通过 109 项，包含上述 59 项。两次均为 0 失败、0 错误、0 跳过。报告位于 `DriftingLeaves-server/target/surefire-reports/`。
+
+```powershell
+mvn -o -B '-Dtest=AdminTaxonomyApiTest,AdminTaxonomyListTest,AuthApiTest,SaTokenAuthorizationTest,SpringCacheTest' '-Dsurefire.failIfNoSpecifiedTests=false' test
+mvn -o -B verify
+```
+
+<a id="b01-integration"></a>
+
+**B01 复核**　2026-12-26 使用 H2、绑定回环随机端口的临时 Redis 和 `JavaMailSender` 替身，未连接业务库或实发邮件。将 `TEST_REDIS_PORT` 指向独立测试实例，在仓库根目录执行以下命令。针对性回归通过 74 项（B01 新增 15 项及 A 组原 59 项），全量通过 124 项，均为 0 失败、0 错误、0 跳过。报告位于 `DriftingLeaves-server/target/surefire-reports/`。
+
+```powershell
+mvn -o -B '-Dtest=AdminPermissionApiTest,AdminTaxonomyApiTest,AdminTaxonomyListTest,AuthApiTest,SaTokenAuthorizationTest,SpringCacheTest' '-Dsurefire.failIfNoSpecifiedTests=false' test
+mvn -o -B verify
+```
+
+- **保护规则**　现表没有固定标记。[SecurityConst](../DriftingLeaves-server/src/main/java/com/xuan/security/SecurityConst.java) 按 86 个种子权限码精确保护，无需改表。测试从 SQL 读取种子并错开主键，核对清单与预置码一致。后续增减固定权限时同步维护两处。[AdminGuard](../DriftingLeaves-server/src/main/java/com/xuan/security/authorization/AdminGuard.java) 在同一事务中锁定 `admin` 角色，写入后核验有效账号、`ALL` 范围和 18 项必要权限。失败返回 `409 LAST_ADMIN`，回滚保留原授权和会话。
+- **两端对接**　已通过真实 HTTP 登录验证管理网页 Cookie 和 Android Bearer。只读核对旧网页 `Permissions.vue`、`api/permission.js` 及 Android `api/system.ts`、`system-resources.ts`、`MobileSessionModule.kt`。接入 `/api/admin/permissions` 时，列表和授权选项直接取数组，详情用 `?id=…`，编辑需同时提交 `status`，启停改为 `PUT /status`，删除改为 `DELETE ?ids=…`。更新移动端路径白名单，授权变化后受影响账号需重新登录。尚未运行旧网页、Android 实机或模拟器，也未在 MySQL 上复测并发锁。
+
+<a id="b02-integration"></a>
+
+**B02 复核**　2026-12-26 使用独立 H2 内存库、仅绑定本机回环随机端口的临时 Redis 和 `JavaMailSender` 测试替身。设置 `TEST_REDIS_PORT` 指向独立实例，在仓库根目录执行以下命令。专项通过 92 项（B02 新增 18 项及原有 74 项），全量通过 142 项并完成打包，均为 0 失败、0 错误、0 跳过。报告位于 `DriftingLeaves-server/target/surefire-reports/`。
+
+```powershell
+mvn -o -B '-Dtest=AdminMenuApiTest,AdminPermissionApiTest,AdminTaxonomyApiTest,AdminTaxonomyListTest,AuthApiTest,SaTokenAuthorizationTest,SpringCacheTest' '-Dsurefire.failIfNoSpecifiedTests=false' test
+mvn -o -B verify
+```
+
+- **验收范围**　两端均通过真实 HTTP 取图、登录和调用 6 项操作，逐项验证入口、操作权限及换号保护。用初始化脚本生成的菜单逐项回存，验证根级和子级从 0 排序、101 项同级完整重排、100 项启停和删除、外键异常时关联回滚。并发用例覆盖反向移动、删除父级时新增子节点、菜单引用与 B01 删除权限竞争。
+- **菜单与授权**　维护树包含隐藏和停用节点。后台登录和 `GET /api/me` 只挂接账号拥有完整授权路径的节点。停用上级后整条分支消失，重新启用时保留子节点原状态。删除叶子同时清理角色菜单关联，独立权限、角色权限关系和会话保留。菜单写入和 B01 共用管理员角色锁，无需改表。
+- **两端对接**　只读核对旧网页 `api/menu.js`、`Menus.vue`、`ManualOrder.vue`、`router/navigation.js` 和 Android `api/system.ts`、`system-resources.ts`、`MobileSessionModule.kt`。两端使用 `/api/admin/menus`，详情改用 `GET ?id=…` 取数组。编辑一次提交含 `status` 的完整表单，去掉 `menuCode`。批量改用 `PUT /status` 和 `DELETE ?ids=7,12`。从完整维护树提取同级 ID，原 `/sort-order?parentId=…` 读写改为 `PUT /order`，请求体传 `parentId, ids`，根级显式传 `null`。侧栏从 `/api/me` 取 `data.menus`。Android 还需同步原生路径白名单。
+- **未实测范围**　组件和图标按旧网页注册表及编辑页选项核对，未运行旧网页、Android 模拟器或实机。并发用例在 H2 的 MySQL 模式下通过，未在 MySQL 上复测锁行为。未连接业务库、业务 Redis 或真实邮件服务。
+
+<a id="group-a"></a>
+
+## A　登录与接入
+
+- [x] **A01　图形验证码与邮件验证码** · **已完成** · 2 个操作 · [接口契约](../DriftingLeaves-server/src/main/resources/API/API_ACCESS.md#login)
+  - 依赖 Redis、限流和邮件服务。
+  - 图形码与数学题有效 120 秒，校验一次失效。发码与登录分别取新图，邮件码 5 分钟内仅可使用一次。后台网页和 Android 共用登录用途，与博客隔离。取图与发码分别限流，邮件服务不可用返回 503。
+
+- [x] **A02　登录、恢复身份与退出** · **已完成** · 3 个操作 · [登录](../DriftingLeaves-server/src/main/resources/API/API_ACCESS.md#login) · [本人账号](../DriftingLeaves-server/src/main/resources/API/API_ACCESS.md#profile)
+  - 依赖 A01。
+  - 密码与邮箱验证码共用登录入口。管理网页与博客的 Cookie 相互隔离，Android 使用 Bearer。后台要求 `admin:access`，恢复身份时返回有效授权、菜单和数据范围。写入核对预期账号，退出仅撤销当前会话。
+
+- [x] **A03　分类与标签联调回归** · **已完成** · 13 个现有接口 · [现行路径](../README.md#taxonomy) · [规划路径](../DriftingLeaves-server/src/main/resources/API/API_ADMIN.md#taxonomy)
+  - 依赖 A02。
+  - 已用管理网页 Cookie 和 Android Bearer 验证分类 8 项、标签 5 项，核对了管理列表、文章编辑器和筛选栏的源码调用链。[现行接口与规划、旧客户端的差异](#a03-integration)已记录。此项只计一次回归，A03 验收时剩余 118 个开发操作。
+
+<details>
+<summary>A 组接口明细 · 5 个开发操作和 13 个回归接口</summary>
+
+| 编号 | 方法与路径 | 用途 |
+| --- | --- | --- |
+| A01 | `GET /auth/captcha` | 获取验证码 |
+| A01 | `POST /auth/email-codes` | 发送邮件码 |
+| A02 | `POST /auth/login` | 登录 |
+| A02 | `GET /me` | 恢复当前身份与授权 |
+| A02 | `POST /auth/logout` | 退出当前设备 |
+| A03 | `GET /admin/categories` | 分类分页 |
+| A03 | `GET /admin/categories/detail/{categoryId}` | 分类详情 |
+| A03 | `POST /admin/categories/add` | 新增分类 |
+| A03 | `PUT /admin/categories/update/{categoryId}` | 修改分类 |
+| A03 | `POST /admin/categories/BatchDelete` | 批量删除分类 |
+| A03 | `PUT /admin/categories/BatchUpdateStatus` | 批量显隐 |
+| A03 | `GET /admin/categories/sort-order` | 读取排序 |
+| A03 | `PUT /admin/categories/BatchUpdateSortOrder` | 保存排序 |
+| A03 | `GET /admin/tags` | 标签分页 |
+| A03 | `GET /admin/tags/detail/{tagId}` | 标签详情 |
+| A03 | `POST /admin/tags/add` | 新增标签 |
+| A03 | `PUT /admin/tags/update/{tagId}` | 修改标签 |
+| A03 | `POST /admin/tags/BatchDelete` | 批量删除标签 |
+
+</details>
+
+<a id="a03-integration"></a>
+
+### A03　分类与标签对接记录
+
+**验收范围**　用随机端口启动 Spring Boot，经取图、密码登录和真实 MVC 鉴权链，分别以管理网页 Cookie 和 Android Bearer 调用下表全部操作。相邻项目 `DriftingLeavesV2` 仅做源码核对。未运行旧网页、Android 模拟器或实机，未调用尚未实现的文章详情和保存接口。编辑器回显通过 H2 文章关联与接口返回的选项按 ID 匹配验证。
+
+**路径和权限**　现行根路径为 `/api/admin/categories` 和 `/api/admin/tags`。下表仅写根路径后的部分，旧客户端使用 `/api/v1/admin/categories` 和 `/api/v1/admin/tags`，服务端不提供 `/v1` 兼容路由。规划共 10 项（分类 6 项、标签 4 项），列表兼顾按 ID 取详情和读取分类顺序。现行单列两个详情和分类排序读取，共 8 + 5 项。所有请求先查 `admin:access`，再查对应的 `blog:category:*` 或 `blog:tag:*` 具体权限。
+
+| 操作 | 规划 | Web 和 Android 旧调用 | 现行接口 | 操作权限与返回 |
+| --- | --- | --- | --- | --- |
+| 两类列表 | GET 根路径，数组 | GET 根路径，分页 | GET 根路径 | `query`，返回分页对象 |
+| 两类详情 | 列表带 `id` | `GET /{id}` | `GET /detail/{id}` | `query`，返回单条对象 |
+| 两类新增 | POST 根路径，201 | POST 根路径 | `POST /add` | `create`，200 和新增对象，无 `Location` |
+| 两类修改 | `PUT /{id}` | `PUT /{id}` | `PUT /update/{id}` | `update`，返回修改后对象 |
+| 两类删除 | DELETE 根路径，查询串 | `POST /batch-delete` | `POST /BatchDelete` | `delete`，提交 `{ids}`，返回 `null` |
+| 分类显隐 | `PUT /status` | `PUT /batch-status` | `PUT /BatchUpdateStatus` | `update`，提交 `{ids,status}`，返回 `null` |
+| 分类读顺序 | 复用列表 | `GET /sort-order` | `GET /sort-order` | 同时有 `query` 和 `update`，返回 `{id,label,sortOrder}[]` |
+| 分类写顺序 | `PUT /order` | `PUT /sort-order` | `PUT /BatchUpdateSortOrder` | `update`，提交完整 `{ids}`，返回 `null` |
+
+**字段与分页**
+
+- 成功均返回 HTTP 200，响应含 `code="OK"`、`msg`、`data`、`errors=[]`。分页的 `data` 含整数 `page, pageSize`、十进制字符串 `total, totalPages` 和数组 `records`。两类均按名称筛选 `keyword`，分类可再传 `status=0/1`。分类按排序值、ID 升序，标签按 ID 升序。默认每页 10 条，最多 100 条。
+- 主键 `categoryId, tagId`、排序项 `id` 及批量 `ids` 元素保持正整数字符串。分类写入 `categoryName, slug, description, sortOrder`，新增可传 `status`，默认展示。修改必须显式传说明，`null` 清空，变更状态另调显隐。标签只写 `tagName, slug`。重名或别名重复返回 `409 UNIQUE_CONFLICT` 和对应字段。两类维护时间为数据库本地时间 `yyyy-MM-dd HH:mm`，客户端应显式解析，不能当作规划中的 UTC 时间。
+- 显隐和删除每批 1～100 个不同 ID。完整排序含隐藏项，不受 100 条限制，缺项或重复整批拒绝。改序后从 0 排列。删除分类清空文章分类，删除标签解除对应关联，保留文章及未选关联。
+
+**相邻客户端需要调整的地方**
+
+- 共用 `GET /api/auth/captcha?type=image`、`POST /api/auth/email-codes`（`purpose=LOGIN`）、`POST /api/auth/login` 和 `GET /api/me`。取图返回 UUID 和纯 PNG Base64，替换 Web 的 43 位标识校验，两端展示时补图片前缀。登录从 `data.account` 取用户、授权和菜单，恢复时直接读 `data`，合并旧的本人、能力和菜单请求。写请求传 `X-Expected-User-Id=account.user.userId`，缺失返回 400，换号返回 `409 SESSION_ACCOUNT_CHANGED`，刷新身份后由用户确认操作。旧端的 `UNAUTHENTICATED` 分支需识别当前 `401 UNAUTHORIZED`。
+- Web 的 `Front/Front-Admin/src/api/category.js`、`tag.js` 经 `resource.js`、`utils/request.js` 发请求，管理列表用 `useList → getPage`，默认每页 10 条。改用 `/api` 和 HTTPS 同站代理，开启凭据传递，保留 `__Host-dl-admin-session` Cookie 和管理站 `Origin`，GET 缺少来源可用 `Referer`。同步调整旧 `/admin/auth` 的登录免账号头判断。跨域时去掉额外的 `Cache-Control` 请求头，现有预检未放行。除 API 封装外，`Categories.vue`、`Tags.vue` 的详情地址、批量工具栏、单条状态同步和 `ManualOrder.vue` 的保存地址也要对应调整。
+- Android 的 `App-Android/src/api/category.ts`、`tag.ts` 供 `categories-screen.tsx`、`tags-screen.tsx` 每页加载 20 条。同步调整 `MobileHttp.kt` 的前缀、`MobileSessionModule.kt` 的路径白名单及登录结果解析。取图、发码、登录用 `X-Client: android` 代替旧 `mobile-admin` 路径。分类和标签菜单组件 `content/category/index`、`content/tag/index` 与初始化脚本一致。原生层从 `data.token` 和 `data.account.user.userId` 建立会话，后续仅用 Bearer 和账号头，不混用网页 Cookie 或来源。新增按 200 解包，移除旧 201 和版本化 `Location` 校验。
+- Web 的 `ArticleEditor.vue` 和 `Articles.vue` 经 `getOptionsList → getResourceOptions → getOptions`，Android 的 `article-editor-screen.tsx → article-settings.tsx` 和 `article-filter-drawer.tsx` 经 `api/article.ts` 的 `readArticleOptions → nativeSession().read`。两端按各自查询权从第 1 页以每页 100 条合并至 `totalPages`，不筛掉隐藏分类。用 `categoryId → categoryName` 和 `tagIds[] → tagId/tagName` 回显。Android 用文章的 `category, tags` 补齐缺项，Web 无查询权时禁用控件，仍需补齐已选名称并保留原 ID。
+
+<a id="group-b"></a>
+
+## B　用户与系统
+
+- [x] **B01　权限字典** · **已完成** · 5 个操作 · [接口契约](../DriftingLeaves-server/src/main/resources/API/API_SYSTEM.md#permissions) · [2026-12-26 验收与对接](#b01-integration)
+  - 依赖 A02。
+  - 权限码不可改，固定权限不可删。菜单占用时拒绝删除。整批变更后仍要保留最后一个有效管理员，并使受影响的授权缓存与会话失效。
+
+- [x] **B02　菜单树与同级排序** · **已完成** · 6 个操作 · [接口契约](../DriftingLeaves-server/src/main/resources/API/API_SYSTEM.md#menus) · [2026-12-26 验收与对接](#b02-integration)
+  - 依赖 A02、B01。
+  - 校验目录、页面、按钮的父子关系，拒绝成环或跨级排序。停用父级隐藏子树，保留独立接口授权。只允许删除叶子。
+
+- [ ] **B03　角色与权限分配** · 未开始 · 6 个操作 · [接口契约](../DriftingLeaves-server/src/main/resources/API/API_SYSTEM.md#roles)
+  - 依赖 B01、B02。
+  - 保护三个内置角色与最后一个有效管理员。仅改资料时保留原有授权，改授权时一起替换权限和菜单。同一权限合并范围，多项权限取交集。
+
+- [ ] **B04　账号资料、换邮箱与分配角色** · 未开始 · 4 个操作 · [接口契约](../DriftingLeaves-server/src/main/resources/API/API_SYSTEM.md#users)
+  - 依赖 A01、B03。
+  - 新增默认无角色，分配角色独立鉴权。换绑校验操作者、目标账号和邮箱，旧邮箱订阅同步失效。授权不足整次回滚。
+
+- [ ] **B05　批量启停与删除账号** · 未开始 · 2 个操作 · [接口契约](../DriftingLeaves-server/src/main/resources/API/API_SYSTEM.md#users)
+  - 依赖 B04。
+  - 检查整批最终状态，停用撤销全部会话。有文章、文件或发言归属时拒删，保留浏览及审计历史并解除用户关联。
+
+- [ ] **B06　手机设备与强制退出** · 未开始 · 3 个操作 · [接口契约](../DriftingLeaves-server/src/main/resources/API/API_SYSTEM.md#users)
+  - 依赖 A02。
+  - 列表只返回不可用于登录的设备会话摘要。撤销一台手机不影响其他设备，撤销全部会话覆盖网页与 Android。
+
+- [ ] **B07　操作日志查询与清理** · 未开始 · 4 个操作 · [接口契约](../DriftingLeaves-server/src/main/resources/API/API_SYSTEM.md#logs)
+  - 依赖 A02，复用现有异步审计。
+  - 按 `ALL` 范围查询，详情排除凭据和文件内容。批量操作可追溯，清理日志自身也要留痕。
+
+<details>
+<summary>B 组接口明细 · 30 个操作</summary>
+
+| 编号 | 方法与路径 | 用途 |
+| --- | --- | --- |
+| B01 | `GET /admin/permissions` | 列表或指定权限 |
+| B01 | `POST /admin/permissions` | 新增 |
+| B01 | `PUT /admin/permissions/{permissionId}` | 编辑 |
+| B01 | `PUT /admin/permissions/status` | 批量启停 |
+| B01 | `DELETE /admin/permissions` | 删除 |
+| B02 | `GET /admin/menus` | 整棵树或指定节点 |
+| B02 | `POST /admin/menus` | 新增节点 |
+| B02 | `PUT /admin/menus/{menuId}` | 编辑节点 |
+| B02 | `PUT /admin/menus/status` | 批量启停 |
+| B02 | `PUT /admin/menus/order` | 同级排序 |
+| B02 | `DELETE /admin/menus` | 删除叶子节点 |
+| B03 | `GET /admin/roles` | 角色列表与用户选项 |
+| B03 | `GET /admin/roles/{roleId}` | 查看单个角色及授权 |
+| B03 | `POST /admin/roles` | 新增角色 |
+| B03 | `PATCH /admin/roles/{roleId}` | 修改角色或授权 |
+| B03 | `PUT /admin/roles/status` | 批量启停 |
+| B03 | `DELETE /admin/roles` | 删除自定义角色 |
+| B04 | `GET /admin/users` | 列表或指定账号 |
+| B04 | `POST /admin/users` | 新增账号 |
+| B04 | `PATCH /admin/users/{userId}` | 保存资料、状态或角色 |
+| B04 | `POST /admin/users/{userId}/email-change-code` | 向新邮箱发码 |
+| B05 | `PUT /admin/users/status` | 批量启停 |
+| B05 | `DELETE /admin/users` | 删除账号 |
+| B06 | `GET /admin/users/{userId}/mobile-sessions` | 查看手机会话 |
+| B06 | `DELETE /admin/users/{userId}/mobile-sessions/{sessionId}` | 撤销一台手机 |
+| B06 | `DELETE /admin/users/{userId}/sessions` | 撤销全部会话 |
+| B07 | `GET /admin/logs/types` | 筛选项 |
+| B07 | `GET /admin/logs` | 查询日志 |
+| B07 | `GET /admin/logs/{logId}` | 查看参数 |
+| B07 | `DELETE /admin/logs` | 清理指定记录 |
+
+</details>
+
+<a id="group-c"></a>
+
+## C　文件与图片
+
+- [ ] **C01　文件库与上传** · 未开始 · 3 个操作 · [接口契约](../DriftingLeaves-server/src/main/resources/API/API_MEDIA.md#files)
+  - 依赖 A02。
+  - 按上传者限制查询范围，校验文件类型、实际格式和大小。区分公开图和受限文件，覆盖本地及 OSS 存储，供各业务核验和登记引用。
+
+- [ ] **C02　原文件预览与公开展示图** · 未开始 · 2 个操作 · [接口契约](../DriftingLeaves-server/src/main/resources/API/API_MEDIA.md#read)
+  - 依赖 C01。
+  - 后台原文件按上传者范围读取。公开图支持 `HEAD`，未公开返回 404。单段 `Range` 合法返回 206，越界返回 416。
+
+- [ ] **C03　音频解析与重新解析** · 未开始 · 1 个操作 · [音频解析](../DriftingLeaves-server/src/main/resources/API/API_MEDIA.md#metadata) · [文件库](../DriftingLeaves-server/src/main/resources/API/API_MEDIA.md#files)
+  - 依赖 C01。
+  - 上传音频时提取标签、封面和歌词，保留失败状态。重新解析时更新默认值，保留曲目手填值。
+
+- [ ] **C04　文件删除与引用保护** · 未开始 · 1 个操作 · [接口契约](../DriftingLeaves-server/src/main/resources/API/API_MEDIA.md#files)
+  - 依赖 C01、C03。
+  - 先校验整批权限，再逐项返回删除结果。草稿、回收站、隐藏曲目、展示资料和解析结果引用的文件均不能删除。
+
+<details>
+<summary>C 组接口明细 · 7 个操作</summary>
+
+| 编号 | 方法与路径 | 用途 |
+| --- | --- | --- |
+| C01 | `GET /admin/files` | 查找文件 |
+| C01 | `GET /admin/files/{fileId}` | 查看文件和已解析音频 |
+| C01 | `POST /admin/files` | 上传单个文件 |
+| C02 | `GET /admin/files/{fileId}/content` | 原文件 |
+| C02 | `GET /blog/display-images/{fileId}` | 展示图 |
+| C03 | `POST /admin/files/{fileId}/reparse` | 重新解析音频 |
+| C04 | `DELETE /admin/files` | 删除文件 |
+
+</details>
+
+<a id="group-d"></a>
+
+## D　站点、简历与友链
+
+- [ ] **D01　站点与互动配置** · 未开始 · 2 个操作 · [接口契约](../DriftingLeaves-server/src/main/resources/API/API_SITE.md#site)
+  - 依赖 A02。
+  - 仅允许 `site`、`comment`、`message` 三种配置。互动策略固定私有，Home 只读公开配置，CV 的 `site` 始终为空。
+
+- [ ] **D02　站长名片** · 未开始 · 2 个操作 · [接口契约](../DriftingLeaves-server/src/main/resources/API/API_SITE.md#site)
+  - 依赖 A02、C02。
+  - 站长名片要求 `ALL` 范围，公开邮箱独立于账号邮箱。修改后 Home 与 CV 经 `/site` 读取新名片，头像更新同步维护引用。
+
+- [ ] **D03　社交链接** · 未开始 · 6 个操作 · [接口契约](../DriftingLeaves-server/src/main/resources/API/API_SITE.md#socials)
+  - 依赖 A02、C02。
+  - 支持邮箱链接、图标键和展示图。全量排序包含隐藏项，缺项或重复时整批拒绝。Home 与 CV 只展示启用项。
+
+- [ ] **D04　简历经历** · 未开始 · 7 个操作 · [接口契约](../DriftingLeaves-server/src/main/resources/API/API_SITE.md#experiences)
+  - 依赖 A02、C02。
+  - 管理端保留 Markdown，校验起止日期和三种类型。完整排序独立于分页。CV 仅返回清理后的 HTML，隐藏记录不计入总数。
+
+- [ ] **D05　简历技能** · 未开始 · 6 个操作 · [接口契约](../DriftingLeaves-server/src/main/resources/API/API_SITE.md#skills)
+  - 依赖 A02、C02。
+  - 管理端用未筛选列表取全量顺序，支持图标键与公开图片。显隐和排序后复查 CV 的分页总数与同序项。
+
+- [ ] **D06　友链维护、审核与排序** · 未开始 · 7 个操作 · [接口契约](../DriftingLeaves-server/src/main/resources/API/API_SITE.md#links)
+  - 依赖 A02、C02。
+  - 区分后台创建和用户申请，换绑不改变来源。每个账号至多绑定一条。下架保留绑定，删除或解绑释放名额，排序覆盖所有状态。
+
+<details>
+<summary>D 组接口明细 · 30 个操作</summary>
+
+| 编号 | 方法与路径 | 用途 |
+| --- | --- | --- |
+| D01 | `GET /admin/configs` | 配置列表或指定键 |
+| D01 | `PUT /admin/configs/{configKey}` | 保存配置 |
+| D02 | `GET /admin/profile` | 查看名片 |
+| D02 | `PUT /admin/profile` | 保存名片 |
+| D03 | `GET /admin/socials` | 社交链接列表与当前顺序 |
+| D03 | `POST /admin/socials` | 新增社交链接 |
+| D03 | `PUT /admin/socials/{socialId}` | 编辑社交链接 |
+| D03 | `PUT /admin/socials/status` | 批量显隐 |
+| D03 | `PUT /admin/socials/order` | 拖动排序 |
+| D03 | `DELETE /admin/socials` | 删除社交链接 |
+| D04 | `GET /admin/experiences` | 经历列表 |
+| D04 | `POST /admin/experiences` | 新增经历 |
+| D04 | `PUT /admin/experiences/{experienceId}` | 编辑经历 |
+| D04 | `PUT /admin/experiences/status` | 批量显隐 |
+| D04 | `GET /admin/experiences/order` | 读取完整顺序 |
+| D04 | `PUT /admin/experiences/order` | 拖动排序 |
+| D04 | `DELETE /admin/experiences` | 删除经历 |
+| D05 | `GET /admin/skills` | 技能列表与当前顺序 |
+| D05 | `POST /admin/skills` | 新增技能 |
+| D05 | `PUT /admin/skills/{skillId}` | 编辑技能 |
+| D05 | `PUT /admin/skills/status` | 批量显隐 |
+| D05 | `PUT /admin/skills/order` | 拖动排序 |
+| D05 | `DELETE /admin/skills` | 删除技能 |
+| D06 | `GET /admin/links` | 友链列表 |
+| D06 | `POST /admin/links` | 新增友链 |
+| D06 | `PUT /admin/links/{linkId}` | 编辑友链 |
+| D06 | `PUT /admin/links/status` | 批量审核或下架 |
+| D06 | `GET /admin/links/order` | 读取完整顺序 |
+| D06 | `PUT /admin/links/order` | 拖动排序 |
+| D06 | `DELETE /admin/links` | 删除友链 |
+
+</details>
+
+<a id="group-e"></a>
+
+## E　内容与订阅
+
+- [ ] **E01　邮件订阅管理** · 未开始 · 3 个操作 · [接口契约](../DriftingLeaves-server/src/main/resources/API/API_ADMIN.md#subscriptions)
+  - 依赖 A02。
+  - 要求 `ALL` 范围。只允许激活账号启用、邮箱已验证且未变更的订阅。后台不能代用户确认或重复发信。
+
+- [ ] **E02　文章列表、详情与附件预览** · 未开始 · 3 个操作 · [文章](../DriftingLeaves-server/src/main/resources/API/API_ADMIN.md#articles) · [文件读取](../DriftingLeaves-server/src/main/resources/API/API_MEDIA.md#read)
+  - 依赖 A03、C02。
+  - 列表与回收站共用查询。`SELF` 仅限本人，即使指定其他作者也不扩大范围。越权详情返回 404。预览须同时核验文章、文件权限及关联。
+
+- [ ] **E03　文章保存、发布与下架** · 未开始 · 3 个操作 · [接口契约](../DriftingLeaves-server/src/main/resources/API/API_ADMIN.md#articles)
+  - 依赖 E01、E02。
+  - 正文、标签、分类和文件引用在同一事务保存。编辑已发布文章或切换发布状态另查发布权。仅首次发布且当次公开时通知订阅者，重发保留首发时间。
+
+- [ ] **E04　回收、恢复与永久删除** · 未开始 · 3 个操作 · [接口契约](../DriftingLeaves-server/src/main/resources/API/API_ADMIN.md#articles)
+  - 依赖 E03。
+  - 恢复后为下架状态。永久删除仅限回收站，要求 `delete` 和 `purge`。清理正文和互动关联，解除文件引用与浏览关联，保留文件、统计和审计历史。
+
+- [ ] **E05　曲库与手动覆盖** · 未开始 · 3 个操作 · [曲目](../DriftingLeaves-server/src/main/resources/API/API_MEDIA.md#music) · [音频解析](../DriftingLeaves-server/src/main/resources/API/API_MEDIA.md#metadata)
+  - 依赖 C02、C03。
+  - 合并音频默认值和手动覆盖值。区分未修改、显式清空和恢复默认，校验歌词格式。多首曲目引用同一音频时互不覆盖。
+
+- [ ] **E06　曲目显隐、排序与移除** · 未开始 · 4 个操作 · [接口契约](../DriftingLeaves-server/src/main/resources/API/API_MEDIA.md#music)
+  - 依赖 E05。
+  - 重新展示时复核文件用途和可用性，排序含隐藏曲目。移出曲库仅释放引用，保留源文件。
+
+<details>
+<summary>E 组接口明细 · 19 个操作</summary>
+
+| 编号 | 方法与路径 | 用途 |
+| --- | --- | --- |
+| E01 | `GET /admin/subscriptions` | 列表与详情 |
+| E01 | `PUT /admin/subscriptions/status` | 激活或退订 |
+| E01 | `DELETE /admin/subscriptions` | 删除记录 |
+| E02 | `GET /admin/articles` | 列表与回收站 |
+| E02 | `GET /admin/articles/{articleId}` | 打开编辑器 |
+| E02 | `GET /admin/articles/{articleId}/files/{fileId}/content` | 后台文章 |
+| E03 | `POST /admin/articles` | 新建草稿或直接发布 |
+| E03 | `PUT /admin/articles/{articleId}` | 编辑，可同时发布或下架 |
+| E03 | `PUT /admin/articles/status` | 列表批量发布或下架 |
+| E04 | `DELETE /admin/articles` | 移入回收站 |
+| E04 | `PUT /admin/articles/restore` | 恢复为下架状态 |
+| E04 | `DELETE /admin/articles/trash` | 永久删除 |
+| E05 | `GET /admin/music` | 曲库 |
+| E05 | `POST /admin/music` | 添加曲目 |
+| E05 | `PUT /admin/music/{musicId}` | 保存曲目 |
+| E06 | `PUT /admin/music/status` | 批量显隐 |
+| E06 | `GET /admin/music/order` | 读取完整顺序 |
+| E06 | `PUT /admin/music/order` | 拖动排序 |
+| E06 | `DELETE /admin/music` | 移出曲库 |
+
+</details>
+
+<a id="group-f"></a>
+
+## F　审核与工作台
+
+- [ ] **F01　评论审核与对话定位** · 未开始 · 4 个操作 · [接口契约](../DriftingLeaves-server/src/main/resources/API/API_ADMIN.md#review)
+  - 依赖 A02 和文章归属查询。
+  - 按文章作者限定范围，首次打开定位目标回复所在页。审核只改选中项，删除连同子树。Android 审核取查询权与审核权的交集。
+
+- [ ] **F02　留言审核与后台回复** · 未开始 · 5 个操作 · [接口契约](../DriftingLeaves-server/src/main/resources/API/API_ADMIN.md#review)
+  - 依赖 A02、D01。
+  - 留言管理要求 `ALL`。批量通过按整批最终父链校验，后台回复检查留言板开关和父链状态、继承私密范围并以操作者署名。
+
+- [ ] **F03　工作台、待审队列与移动提醒** · 未开始 · 2 个操作 · [接口契约](../DriftingLeaves-server/src/main/resources/API/API_STATS.md#dashboard)
+  - 依赖 F01、F02 和当日 PV 查询（见 G03）。
+  - Web 与 Android 共用摘要和队列。区分无权限与零待审，私密内容不生成预览。工作台只提供提醒和定位，审核、删除、回复由各业务接口处理。
+
+<details>
+<summary>F 组接口明细 · 11 个操作</summary>
+
+| 编号 | 方法与路径 | 用途 |
+| --- | --- | --- |
+| F01 | `GET /admin/comments` | 评论列表或详情 |
+| F01 | `GET /admin/comments/{commentId}/conversation` | 定位评论对话 |
+| F01 | `PUT /admin/comments/status` | 审核评论 |
+| F01 | `DELETE /admin/comments` | 删除评论分支 |
+| F02 | `GET /admin/messages` | 留言列表或详情 |
+| F02 | `GET /admin/messages/{messageId}/conversation` | 定位留言对话 |
+| F02 | `PUT /admin/messages/status` | 审核留言 |
+| F02 | `DELETE /admin/messages` | 删除留言分支 |
+| F02 | `POST /admin/messages/{messageId}/replies` | 后台回复留言 |
+| F03 | `GET /admin/dashboard` | 工作台摘要 |
+| F03 | `GET /admin/review-queue` | 待审预览 |
+
+</details>
+
+<a id="group-g"></a>
+
+## G　访客与统计
+
+- [ ] **G01　访客与手动封禁** · 未开始 · 3 个操作 · [接口契约](../DriftingLeaves-server/src/main/resources/API/API_STATS.md#visitors)
+  - 依赖 A02，复用现有 `IBlockService`。
+  - 封禁与解封分权。手动封禁只影响公开站点的 HTTP 和 WebSocket 握手，到期自动失效。删除前须先解封，删除后保留浏览记录。
+
+- [ ] **G02　浏览明细与清理** · 未开始 · 2 个操作 · [接口契约](../DriftingLeaves-server/src/main/resources/API/API_STATS.md#visitors)
+  - 依赖 A02，复用现有浏览采集。
+  - 按站点、访客、账号、文章和时间查询。时间含起点不含终点，删除 PV 不扣减文章阅读量。
+
+- [ ] **G03　概览与访问趋势** · 未开始 · 2 个操作 · [接口契约](../DriftingLeaves-server/src/main/resources/API/API_STATS.md#reports)
+  - 依赖 A02，复用现有浏览采集。
+  - 按站点和日期筛选访问数据，区分 PV、周期去重 UV 和首次访问。按日、月或年补齐空期。工作台与概览共用 UTC 当日 PV 口径。
+
+- [ ] **G04　地区、文章和来源排行** · 未开始 · 3 个操作 · [接口契约](../DriftingLeaves-server/src/main/resources/API/API_STATS.md#reports)
+  - 依赖 G03。
+  - 省份按访客统计，文章按区间浏览明细统计，来源同时返回浏览量与去重访客数。核对排行上限和无数据情形。
+
+- [ ] **G05　网页未知路由上报** · 未开始 · 1 个操作 · [接口契约](../DriftingLeaves-server/src/main/resources/API/API_STATS.md#views)
+  - 依赖 A02，复用现有 `IBlockService`。
+  - 仅受理 Blog 和 Admin 网页的未知路由上报，与服务端未知路径共用 IP 计数。普通资源不存在不计入，已有封禁不延长。
+
+<details>
+<summary>G 组接口明细 · 11 个操作</summary>
+
+| 编号 | 方法与路径 | 用途 |
+| --- | --- | --- |
+| G01 | `GET /admin/visitors` | 访客列表或详情 |
+| G01 | `PUT /admin/visitors/block` | 封禁或解封 |
+| G01 | `DELETE /admin/visitors` | 删除访客 |
+| G02 | `GET /admin/page-views` | 浏览明细 |
+| G02 | `DELETE /admin/page-views` | 删除浏览记录 |
+| G03 | `GET /admin/statistics/overview` | 后台概览 |
+| G03 | `GET /admin/statistics/trends` | 访问和新增趋势 |
+| G04 | `GET /admin/statistics/provinces` | 省份分布 |
+| G04 | `GET /admin/statistics/articles` | 按区间的文章排行 |
+| G04 | `GET /admin/statistics/referers` | 来源排行 |
+| G05 | `POST /security/not-found` | 报告网页未知路由 |
+
+</details>
+
+<a id="group-h"></a>
+
+## H　个人中心与第三方账号
+
+- [ ] **H01　本人资料与换绑邮箱** · 未开始 · 2 个操作 · [接口契约](../DriftingLeaves-server/src/main/resources/API/API_ACCESS.md#profile)
+  - 依赖 A01、A02、C02。
+  - 只修改当前账号。头像可清空，邮箱不可清空。换绑须验证新地址并终止旧邮箱订阅，复用 B04 的换绑规则。
+
+- [ ] **H02　设置、修改与清除密码** · 未开始 · 2 个操作 · [接口契约](../DriftingLeaves-server/src/main/resources/API/API_ACCESS.md#profile)
+  - 依赖 A02。
+  - 验证近期身份，已有密码时校验原密码。首次设密、改密和清除分别校验，清除后保留可用登录方式，改密使受影响会话失效。
+
+- [ ] **H03　第三方登录与网页绑定** · 未开始 · 4 个操作 · [接口契约](../DriftingLeaves-server/src/main/resources/API/API_ACCESS.md#oauth)
+  - 依赖 A02。
+  - 按启用平台支持 GitHub、Gitee、QQ。核对站点、浏览器、平台和操作，回调至固定页面，票据限时一次兑换，未绑定不自动注册。
+
+- [ ] **H04　绑定列表与解绑** · 未开始 · 2 个操作 · [接口契约](../DriftingLeaves-server/src/main/resources/API/API_ACCESS.md#oauth)
+  - 依赖 H03。
+  - Web 和 Android 均可查看和解绑，新增绑定走网页。解绑前验证近期身份，保留最后一种可用登录方式。
+
+<details>
+<summary>H 组接口明细 · 10 个操作</summary>
+
+| 编号 | 方法与路径 | 用途 |
+| --- | --- | --- |
+| H01 | `PATCH /me` | 更新资料 |
+| H01 | `POST /me/email-change-code` | 验证新邮箱 |
+| H02 | `PUT /me/password` | 设置或修改密码 |
+| H02 | `DELETE /me/password` | 清除密码 |
+| H03 | `GET /auth/oauth/providers` | 可用平台 |
+| H03 | `POST /auth/oauth/{source}/authorize` | 开始登录或绑定 |
+| H03 | `GET /auth/oauth/{source}/callback` | 平台回调 |
+| H03 | `POST /auth/oauth/exchange` | 兑换一次性票据 |
+| H04 | `GET /me/oauth-bindings` | 查看本人绑定 |
+| H04 | `DELETE /me/oauth-bindings/{source}` | 解除本人绑定 |
+
+</details>

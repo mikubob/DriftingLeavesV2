@@ -3,7 +3,7 @@ package com.xuan.controller.analytics;
 import com.xuan.annotation.RateLimit;
 import com.xuan.dto.stats.OnlineTicketDTO;
 import com.xuan.result.Result;
-import com.xuan.service.stats.OnlineService;
+import com.xuan.service.stats.IOnlineService;
 import com.xuan.vo.stats.OnlineTicketVO;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
@@ -25,7 +25,7 @@ import java.util.concurrent.TimeUnit;
 @RequiredArgsConstructor
 public class OnlineController {
 
-    private final OnlineService onlineService;
+    private final IOnlineService onlineService;
 
     /**
      * 签发一次性在线票据。

@@ -1,7 +1,7 @@
 package com.xuan.controller.site;
 
-import com.xuan.handle.GlobalExceptionHandler;
-import com.xuan.service.RateLimitService;
+import com.xuan.handler.GlobalExceptionHandler;
+import com.xuan.service.system.IRateLimitService;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -42,7 +42,7 @@ class CvControllerTest {
     private MockMvc mvc;
 
     @MockitoBean
-    private RateLimitService rateLimitService;
+    private IRateLimitService rateLimitService;
 
     @BeforeAll
     static void createTables(@Autowired JdbcTemplate jdbc) {

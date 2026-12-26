@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.xuan.mapper.PermissionMapper">
+
+    <!-- 整批锁定后再判断固定权限和实际发生启停的记录。 -->
+    <select id="selectForUpdate" resultType="com.xuan.entity.SysPermission" flushCache="true">
+        SELECT permission_id, permission_code, status
+        FROM sys_permission
+        WHERE permission_id IN
+        <foreach collection="ids" item="id" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+        ORDER BY permission_id ASC
+        FOR UPDATE
+    </select>
+
+</mapper>

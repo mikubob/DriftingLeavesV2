@@ -7,6 +7,7 @@ import cn.dev33.satoken.listener.SaTokenListenerForSimple;
 import cn.dev33.satoken.stp.StpInterface;
 import cn.dev33.satoken.stp.StpUtil;
 import cn.dev33.satoken.stp.parameter.SaLoginParameter;
+import com.xuan.security.SecurityConst;
 import com.xuan.security.cache.SaTokenGrantCache;
 import com.xuan.security.model.DataScope;
 import com.xuan.security.model.Grants;
@@ -16,14 +17,23 @@ import org.springframework.stereotype.Component;
 
 import java.util.List;
 
-/** Sa-Token 鉴权入口。使用账号会话中的角色、权限和数据范围，不从菜单或角色名推断权限。 */
+/**
+ * Sa-Token 鉴权入口，从账号会话读取角色、权限及各项操作的数据范围。
+ */
 @Component
 @RequiredArgsConstructor
 public class SaTokenAuthorization extends SaTokenListenerForSimple implements StpInterface {
 
     private final SaTokenGrantCache satokenGrantCache;
 
-    /** 新令牌签发后加载账号授权，登录接口无需重复装配权限。 */
+    /**
+     * 新令牌签发后加载账号授权，登录接口无需重复装配权限。
+     *
+     * @param loginType Sa-Token 登录类型
+     * @param loginId 本次登录的账号 ID
+     * @param token 本次签发的令牌，初始化失败时撤销
+     * @param parameter 包含终端类型的登录参数
+     */
     @Override
     public void doLogin(String loginType, Object loginId, String token, SaLoginParameter parameter) {
         // 1. 事件中心全局共享，只有当前生效的鉴权实例处理本站登录。
@@ -37,19 +47,30 @@ public class SaTokenAuthorization extends SaTokenListenerForSimple implements St
             if (!grants.isEnabled()) {
                 throw new NotPermissionException("account:enabled");
             }
+            String device = parameter.getDeviceType();
+            if (("admin".equals(device) || "android".equals(device))
+                    && !grants.getPermissions().containsKey(SecurityConst.ADMIN_ACCESS)) {
+                throw new NotPermissionException(SecurityConst.ADMIN_ACCESS);
+            }
         } catch (RuntimeException ex) {
             StpUtil.logoutByTokenValue(token);
             throw ex;
         }
     }
 
-    /** Spring 上下文关闭时移除对应的全局监听器。 */
+    /**
+     * Spring 上下文关闭时移除对应的全局监听器。
+     */
     @PreDestroy
     public void unregister() {
         SaTokenEventCenter.removeListener(this);
     }
 
-    /** 校验登录状态和账号状态。 */
+    /**
+     * 检查当前会话是否有效及账号是否启用。
+     *
+     * @throws NotPermissionException 当前账号已停用或不存在
+     */
     public void checkActiveLogin() {
         // 1. 未登录或令牌失效时，由 Sa-Token 抛出未登录异常。
         long userId = StpUtil.getLoginIdAsLong();
@@ -60,7 +81,13 @@ public class SaTokenAuthorization extends SaTokenListenerForSimple implements St
         }
     }
 
-    /** 供 @SaCheckRole 使用，只读取本站登录类型的角色。 */
+    /**
+     * 为 {@code @SaCheckRole} 提供当前账号的角色码。
+     *
+     * @param loginId 待查询的账号 ID
+     * @param loginType Sa-Token 登录类型
+     * @return 账号获授的角色码，其他登录类型返回空列表
+     */
     @Override
     public List<String> getRoleList(Object loginId, String loginType) {
         if (!StpUtil.TYPE.equals(loginType)) {
@@ -69,7 +96,13 @@ public class SaTokenAuthorization extends SaTokenListenerForSimple implements St
         return satokenGrantCache.get(Long.parseLong(loginId.toString())).getRoles();
     }
 
-    /** 供 @SaCheckPermission 使用，按传入的账号 ID 获取权限码。 */
+    /**
+     * 为 {@code @SaCheckPermission} 提供当前账号的操作权限。
+     *
+     * @param loginId 待查询的账号 ID
+     * @param loginType Sa-Token 登录类型
+     * @return 账号获授的权限码，其他登录类型返回空列表
+     */
     @Override
     public List<String> getPermissionList(Object loginId, String loginType) {
         if (!StpUtil.TYPE.equals(loginType)) {
@@ -79,7 +112,13 @@ public class SaTokenAuthorization extends SaTokenListenerForSimple implements St
         return List.copyOf(grants.getPermissions().keySet());
     }
 
-    /** 返回 SELF 时，业务查询还需按当前用户 ID 过滤。 */
+    /**
+     * 查询指定操作的数据范围，范围为 SELF 时还需按当前用户 ID 过滤。
+     *
+     * @param permission 操作权限码
+     * @return 当前账号在该操作下的数据范围
+     * @throws NotPermissionException 当前账号未获授该操作权限
+     */
     public DataScope dataScope(String permission) {
         Grants grants = satokenGrantCache.get(StpUtil.getLoginIdAsLong());
         DataScope scope = grants.getPermissions().get(permission);

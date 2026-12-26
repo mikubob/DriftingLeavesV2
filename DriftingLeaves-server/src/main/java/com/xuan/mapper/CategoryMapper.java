@@ -2,7 +2,7 @@ package com.xuan.mapper;
 
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.xuan.entity.BlogCategory;
-import com.xuan.vo.CategorySortVO;
+import com.xuan.vo.article.CategorySortVO;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 

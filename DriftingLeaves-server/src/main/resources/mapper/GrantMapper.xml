@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.xuan.mapper.GrantMapper">
+
+    <!--
+        角色和权限的启用条件放在关联处，避免过滤掉无角色的账号和无权限的角色。
+        授权版本失效后必须重新查库，同一事务内也不能复用上次查询的结果。
+    -->
+    <select id="listGrants" resultType="com.xuan.security.model.GrantRow" useCache="false" flushCache="true">
+        SELECT
+            u.user_id,
+            r.role_code,
+            r.data_scope,
+            p.permission_code
+        FROM sys_user u
+        LEFT JOIN sys_user_role ur ON ur.user_id = u.user_id
+        LEFT JOIN sys_role r ON r.role_id = ur.role_id AND r.status = 1
+        LEFT JOIN sys_role_permission rp ON rp.role_id = r.role_id
+        LEFT JOIN sys_permission p ON p.permission_id = rp.permission_id AND p.status = 1
+        WHERE u.user_id = #{userId} AND u.status = 1
+    </select>
+
+</mapper>

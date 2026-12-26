@@ -24,7 +24,7 @@
     </select>
 
     <!-- 后台排序列表包含隐藏分类，排序值相同时按 ID 展示，与重排校验顺序一致。 -->
-    <select id="listCategorySortOrder" resultType="com.xuan.vo.CategorySortVO">
+    <select id="listCategorySortOrder" resultType="com.xuan.vo.article.CategorySortVO">
         SELECT
             category_id AS id,
             category_name AS label,

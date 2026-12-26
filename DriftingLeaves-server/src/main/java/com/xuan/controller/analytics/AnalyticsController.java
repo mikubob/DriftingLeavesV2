@@ -3,7 +3,7 @@ package com.xuan.controller.analytics;
 import com.xuan.annotation.RateLimit;
 import com.xuan.dto.stats.PageViewCreateDTO;
 import com.xuan.result.Result;
-import com.xuan.service.stats.AnalyticsService;
+import com.xuan.service.stats.IAnalyticsService;
 import com.xuan.vo.stats.TrackingVO;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
@@ -25,7 +25,7 @@ import java.util.concurrent.TimeUnit;
 @RequiredArgsConstructor
 public class AnalyticsController {
 
-    private final AnalyticsService analyticsService;
+    private final IAnalyticsService analyticsService;
 
     /**
      * 记录页面浏览。

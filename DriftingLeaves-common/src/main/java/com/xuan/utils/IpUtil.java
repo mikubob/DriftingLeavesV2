@@ -6,7 +6,6 @@ import org.lionsoul.ip2region.service.Ip2Region;
 import org.lionsoul.ip2region.xdb.InetAddressException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.stereotype.Component;
 
 import java.io.IOException;
 import java.net.InetAddress;
@@ -20,19 +19,21 @@ import static java.util.stream.Collectors.joining;
  * IP 地址工具类 - 获取客户端 IP，使用本地 IPv4 和 IPv6 地址库查询归属地。
  * 支持直接展示地区名称，也可以分别读取国家、省份和城市。
  */
-@Component
 public class IpUtil {
+
     private static final Logger log = LoggerFactory.getLogger(IpUtil.class);
+
     /**
      * 未命中地址库时仍保留三个地区字段，方便调用方按相同的键取值。
      */
     private static final Map<String, String> UNKNOWN = Map.of("country", "", "province", "", "city", "");
+
     private final Ip2Region database;
 
     /**
      * 初始化离线查询工具。
      *
-     * @param database 由 Spring 管理的共享地址库
+     * @param database 共享的双栈离线地址库
      */
     public IpUtil(Ip2Region database) {
         this.database = database;

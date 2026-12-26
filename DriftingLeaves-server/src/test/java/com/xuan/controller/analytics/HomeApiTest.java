@@ -3,7 +3,7 @@ package com.xuan.controller.analytics;
 import cn.dev33.satoken.context.mock.SaTokenContextMockUtil;
 import cn.dev33.satoken.stp.StpUtil;
 import cn.dev33.satoken.stp.parameter.SaLoginParameter;
-import com.xuan.service.stats.OnlineService;
+import com.xuan.service.stats.IOnlineService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -67,7 +67,7 @@ class HomeApiTest {
     @Autowired private JdbcTemplate jdbc;
     @Autowired private JsonMapper mapper;
     @Autowired private StringRedisTemplate redis;
-    @Autowired private OnlineService onlineService;
+    @Autowired private IOnlineService onlineService;
     private final HttpClient http = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).build();
     private final List<Socket> sockets = new ArrayList<>();
 
@@ -256,7 +256,13 @@ class HomeApiTest {
         json(send(VIEWS, BLOG, blog.replace("Hello","future")), 404);
         json(send(VIEWS, BLOG, blog.replace("Hello","hello")), 404);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM blog_visitor", Integer.class)).isZero();
-        json(send(VIEWS, BLOG, blog, "Cookie", COOKIE + login("blog")), 200);
+        String token = login("blog");
+        json(send(VIEWS, BLOG, blog, "Cookie", COOKIE + token), 200);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM blog_page_view WHERE user_id IS NULL", Integer.class))
+                .isEqualTo(1);
+        assertThat(json(send(VIEWS, BLOG, blog, "Cookie", COOKIE + token, "X-Expected-User-Id", "9020"), 409)
+                .path("code").asString()).isEqualTo("SESSION_ACCOUNT_CHANGED");
+        json(send(VIEWS, BLOG, blog, "Cookie", COOKIE + token, "X-Expected-User-Id", "9021"), 200);
         assertThat(jdbc.queryForObject("SELECT article_id FROM blog_page_view WHERE user_id=9021", Long.class))
                 .isEqualTo(7L);
         assertThat(jdbc.queryForObject("SELECT view_count FROM blog_article WHERE article_id=7", Integer.class))
@@ -267,7 +273,7 @@ class HomeApiTest {
     void checksAdminPermissionsAndPublicOrigins() throws Exception {
         json(send("/admin/categories", null, null), 401);
         json(send("/admin/tags", null, null), 401);
-        json(send("/admin/tags", null, null, "Authorization", login("admin")), 403);
+        json(send("/admin/tags", null, null, "Authorization", login("blog")), 401);
         json(send("/api/site", HOME, null), 404);
         json(send(SITE, null, null), 403);
         json(send(SITE, "https://admin.test", null), 403);
@@ -278,7 +284,8 @@ class HomeApiTest {
         var response = http.send(preflight, HttpResponse.BodyHandlers.ofString());
         assertThat(response.statusCode()).isEqualTo(200);
         assertThat(response.headers().firstValue("Access-Control-Allow-Origin")).contains(HOME);
-        json(send(TICKETS, BLOG, ticketBody("blog", BROWSER), "Cookie", COOKIE + login("admin")), 401);
+        json(send(TICKETS, BLOG, ticketBody("blog", BROWSER), "Cookie", COOKIE + login("other"),
+                "X-Expected-User-Id", "9021"), 401);
         json(send(TICKETS, HOME, ticketBody("home", "INVALID")), 400);
         json(send(TICKETS, HOME, ticketBody("blog", BROWSER)), 403);
     }
@@ -431,6 +438,17 @@ class HomeApiTest {
     }
 
     @Test
+    void keepsAnonymousBlogTicketAnonymousWithBrowserCookie() throws Exception {
+        String token = login("blog");
+        String ticket = ticket(BLOG, BROWSER, null);
+        Socket socket = open(BLOG, token);
+        socket.join(ticket);
+        socket.count(0, 1);
+        socket.send("{\"type\":\"ping\"}");
+        socket.close();
+    }
+
+    @Test
     void bindsTicketToOriginalBlogSessionAndChecksLogout() throws Exception {
         String token = login("blog");
         String ticket = ticket(BLOG, BROWSER, token);
@@ -454,7 +472,8 @@ class HomeApiTest {
 
     private String ticket(String origin, String browser, String token) throws Exception {
         String site = origin.equals(HOME) ? "home" : origin.equals(CV) ? "cv" : "blog";
-        String[] headers = token == null ? new String[0] : new String[]{"Cookie", COOKIE + token};
+        String[] headers = token == null ? new String[0]
+                : new String[]{"Cookie", COOKIE + token, "X-Expected-User-Id", "9021"};
         JsonNode data = json(send(TICKETS, origin, ticketBody(site, browser), headers), 200).path("data");
         assertThat(data.path("expiresIn").asInt()).isEqualTo(30);
         return data.path("ticket").asString();

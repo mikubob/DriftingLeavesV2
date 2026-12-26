@@ -8,8 +8,11 @@ import com.xuan.utils.IpUtil;
 import org.apache.ibatis.session.Configuration;
 import org.apache.ibatis.session.SqlSessionFactory;
 import org.junit.jupiter.api.Test;
+import org.springframework.aop.support.AopUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.ApplicationContext;
+import org.springframework.stereotype.Service;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -18,6 +21,28 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 class InfrastructureTest {
+
+    /**
+     * 核对各业务包的服务接口与实际注入的实现，包含事务、缓存和异步代理。
+     *
+     * @param context 应用上下文
+     * @throws ClassNotFoundException 服务缺少对应的业务接口
+     */
+    @Test
+    void resolvesServicesByBusinessInterface(@Autowired ApplicationContext context) throws ClassNotFoundException {
+        var services = context.getBeansWithAnnotation(Service.class);
+        assertThat(services).isNotEmpty();
+        for (Object bean : services.values()) {
+            // 从代理取得原始实现类，按接口取回的应是同一个 Spring Bean。
+            Class<?> implementation = AopUtils.getTargetClass(bean);
+            assertThat(implementation.getPackageName()).matches("com\\.xuan\\.service\\.[a-z]+\\.impl");
+            assertThat(implementation.getSimpleName()).endsWith("ServiceImpl");
+            String name = implementation.getName().replace(".impl.", ".I").replaceFirst("Impl$", "");
+            Class<?> api = Class.forName(name);
+            assertThat(api.isInterface()).isTrue();
+            assertThat(context.getBean(api)).isSameAs(bean);
+        }
+    }
 
     /**
      * 验证两种 IP 地址的离线解析以及特殊地址的展示结果。

@@ -4,10 +4,10 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.xuan.annotation.RateLimit;
 import com.xuan.dto.page.PageQueryDTO;
 import com.xuan.dto.site.PublicExperienceQueryDTO;
-import com.xuan.properties.SiteProperties;
+import com.xuan.resolver.SiteOriginResolver;
 import com.xuan.result.Result;
-import com.xuan.service.site.ExperienceService;
-import com.xuan.service.site.SkillService;
+import com.xuan.service.site.IExperienceService;
+import com.xuan.service.site.ISkillService;
 import com.xuan.vo.site.PublicExperienceVO;
 import com.xuan.vo.site.PublicSkillVO;
 import jakarta.servlet.http.HttpServletRequest;
@@ -28,9 +28,9 @@ import org.springframework.web.bind.annotation.RestController;
 @RequiredArgsConstructor
 public class CvController {
 
-    private final SiteProperties sites;
-    private final ExperienceService experienceService;
-    private final SkillService skillService;
+    private final SiteOriginResolver origins;
+    private final IExperienceService experienceService;
+    private final ISkillService skillService;
 
     /**
      * 分页查询公开经历。
@@ -43,7 +43,7 @@ public class CvController {
     @RateLimit
     public Result<Page<PublicExperienceVO>> experiences(@Valid @ModelAttribute PublicExperienceQueryDTO queryDTO,
                                                         HttpServletRequest request) {
-        sites.checkSource(request, "cv");
+        origins.checkSource(request, "cv");
         log.debug("分页查询公开经历，类型={}，页码={}，每页条数={}",
                 queryDTO.getExperienceType(), queryDTO.getPage(), queryDTO.getPageSize());
         return Result.ok(experienceService.publicList(queryDTO));
@@ -60,7 +60,7 @@ public class CvController {
     @RateLimit
     public Result<Page<PublicSkillVO>> skills(@Valid @ModelAttribute PageQueryDTO queryDTO,
                                               HttpServletRequest request) {
-        sites.checkSource(request, "cv");
+        origins.checkSource(request, "cv");
         log.debug("分页查询公开技能，页码={}，每页条数={}", queryDTO.getPage(), queryDTO.getPageSize());
         return Result.ok(skillService.publicList(queryDTO));
     }

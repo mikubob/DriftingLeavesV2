@@ -5,7 +5,8 @@ import cn.dev33.satoken.stp.StpUtil;
 import com.xuan.annotation.OperationLog;
 import com.xuan.entity.SysOperationLog;
 import com.xuan.enumeration.OperationType;
-import com.xuan.service.OperationLogService;
+import com.xuan.exception.AuthException;
+import com.xuan.service.system.IOperationLogService;
 import com.xuan.utils.IpUtil;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
@@ -42,7 +43,7 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class OperationLogAspect {
 
-    private final OperationLogService operationLogService;
+    private final IOperationLogService operationLogService;
     private final HttpServletRequest request;
     private final IpUtil ipUtil;
     private final JsonMapper jsonMapper;
@@ -60,6 +61,8 @@ public class OperationLogAspect {
      */
     @Around("@annotation(operationLog)")
     public Object around(ProceedingJoinPoint joinPoint, OperationLog operationLog) throws Throwable {
+        // 授权变更提交后可能注销操作者本人的会话，须提前记录账号。
+        long userId = StpUtil.getLoginIdAsLong();
         Object result = null;
         Throwable error = null;
         try {
@@ -69,9 +72,9 @@ public class OperationLogAspect {
             error = ex;
             throw ex;
         } finally {
-            // 请求结束前读取账号和 IP，异步线程只接收日志实体。
+            // 请求结束前读取 IP，异步线程只接收日志实体。
             try {
-                operationLogService.saveLogAsync(buildLog(joinPoint, operationLog, result, error));
+                operationLogService.saveLogAsync(buildLog(joinPoint, operationLog, userId, result, error));
             } catch (RuntimeException ex) {
                 log.warn("操作日志采集失败，目标={}，类型={}，异常={}", operationLog.target(),
                         operationLog.value(), ex.getClass().getSimpleName());
@@ -84,17 +87,19 @@ public class OperationLogAspect {
      *
      * @param point 当前调用
      * @param config 方法上的日志注解
+     * @param userId 操作前的登录账号 ID
      * @param result 业务返回值，调用失败时为 null
      * @param error 业务异常，调用成功时为 null
      * @return 待异步保存的日志
      */
-    private SysOperationLog buildLog(ProceedingJoinPoint point, OperationLog config, Object result, Throwable error) {
+    private SysOperationLog buildLog(ProceedingJoinPoint point, OperationLog config, long userId,
+                                     Object result, Throwable error) {
         // 1. 从控制器方法读取本次检查的权限和允许记录的业务参数。
         Method method = ((MethodSignature) point.getSignature()).getMethod();
         SaCheckPermission permission = method.getAnnotation(SaCheckPermission.class);
         Map<String, Object> data = readFields(method, point.getArgs(), config.fields());
         SysOperationLog record = SysOperationLog.builder()
-                .userId(StpUtil.getLoginIdAsLong())
+                .userId(userId)
                 .ipAddress(ipUtil.getClientIp(request))
                 .permissionCode(permission == null ? null : permission.value()[0])
                 .operationTarget(config.target())
@@ -160,6 +165,7 @@ public class OperationLogAspect {
     private String errorCode(Throwable error) {
         return switch (error) {
             case null -> null;
+            case AuthException ex -> ex.getCode().name();
             case DuplicateKeyException ignored -> "UNIQUE_CONFLICT";
             case IllegalArgumentException ignored -> "VALIDATION_ERROR";
             case ResponseStatusException ex -> "HTTP_" + ex.getStatusCode().value();

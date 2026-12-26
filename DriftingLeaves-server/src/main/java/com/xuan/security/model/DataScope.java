@@ -1,4 +1,13 @@
 package com.xuan.security.model;
 
-/** SELF 仅限本人数据，ALL 可访问该操作覆盖的全部数据。 */
-public enum DataScope { SELF, ALL }
+/**
+ * 操作权限对应的数据范围。
+ */
+public enum DataScope {
+
+    /** 仅允许访问当前账号本人的数据。 */
+    SELF,
+
+    /** 允许访问该操作覆盖的全部数据。 */
+    ALL
+}

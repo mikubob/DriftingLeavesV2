@@ -14,7 +14,9 @@ import java.net.URI;
 import java.util.Locale;
 import java.util.regex.Matcher;
 
-/** OSS 上传配置。标准公网和内网 Endpoint 可直接推导 V4 签名地域。 */
+/**
+ * 阿里云 OSS 上传配置，支持从标准公网或内网 Endpoint 推导签名地域。
+ */
 @Data
 @SuperBuilder
 @NoArgsConstructor
@@ -23,24 +25,34 @@ import java.util.regex.Matcher;
 @ConfigurationProperties("alioss")
 public class AliOssProperties {
 
+    /** OSS 服务地址，初始化时统一转换为主机名。 */
     @NotBlank
     private String endpoint;
 
+    /** V4 签名地域，未指定时从标准服务地址推导。 */
     private String region;
 
+    /** 访问密钥 ID。 */
     @NotBlank
     private String accessKeyId;
 
+    /** 访问密钥，禁止写入日志。 */
     @NotBlank
     private String accessKeySecret;
 
+    /** 接收上传对象的存储空间名称。 */
     @NotBlank
     @Pattern(regexp = "[a-z0-9][a-z0-9-]{1,61}[a-z0-9]")
     private String bucketName;
 
+    /** 可选的 CDN 域名，未配置时使用存储空间直链。 */
     private String cdnDomain;
 
-    /** 统一域名格式。未指定地域时，从标准 Endpoint 中提取地域并去掉内网后缀。 */
+    /**
+     * 统一域名格式。未指定地域时，从标准 Endpoint 中提取地域并去掉内网后缀。
+     *
+     * @throws IllegalArgumentException 域名格式不合法或无法推导签名地域
+     */
     @PostConstruct
     void normalize() {
         endpoint = host(endpoint);
@@ -57,7 +69,12 @@ public class AliOssProperties {
         }
     }
 
-    /** 只保留主机名，拒绝可能改变对象访问地址的路径、端口和查询参数。 */
+    /**
+     * 只保留主机名，拒绝可能改变对象访问地址的路径、端口和查询参数。
+     *
+     * @param value 配置的 OSS 服务地址或 CDN 域名
+     * @return 去除协议和末尾斜杠的小写主机名
+     */
     private static String host(String value) {
         String domain = value.trim().toLowerCase(Locale.ROOT).replaceFirst("^https?://", "").replaceFirst("/$", "");
         if (!domain.equals(URI.create("https://" + domain).getHost())) {
@@ -66,12 +83,20 @@ public class AliOssProperties {
         return domain;
     }
 
-    /** 优先使用 CDN 域名，否则使用 Bucket 直链。返回地址不包含签名。 */
+    /**
+     * 优先使用 CDN 域名，否则使用 Bucket 直链。返回地址不包含签名。
+     *
+     * @return 用于拼接对象路径的 HTTPS 基址
+     */
     public String publicBaseUrl() {
         return "https://" + (cdnDomain == null || cdnDomain.isBlank() ? bucketName + "." + endpoint : cdnDomain);
     }
 
-    /** 仅输出域名和 Bucket 名，避免泄露访问密钥。 */
+    /**
+     * 仅输出域名和 Bucket 名，避免泄露访问密钥。
+     *
+     * @return 不含密钥的配置摘要
+     */
     @Override
     public String toString() {
         return "AliOssProperties[endpoint=" + endpoint + ", bucketName=" + bucketName + "]";

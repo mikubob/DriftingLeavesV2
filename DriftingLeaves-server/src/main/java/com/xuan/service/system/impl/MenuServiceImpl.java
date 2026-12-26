@@ -1,0 +1,377 @@
+package com.xuan.service.system.impl;
+
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
+import com.xuan.dto.system.MenuCreateDTO;
+import com.xuan.dto.system.MenuUpdateDTO;
+import com.xuan.entity.SysMenu;
+import com.xuan.mapper.MenuMapper;
+import com.xuan.mapper.PermissionMapper;
+import com.xuan.mapper.RoleMapper;
+import com.xuan.security.authorization.AdminGuard;
+import com.xuan.service.system.IMenuService;
+import com.xuan.vo.system.MenuNodeVO;
+import com.xuan.vo.system.MenuVO;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.server.ResponseStatusException;
+
+import java.time.Clock;
+import java.time.LocalDateTime;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * 后台菜单服务实现类。
+ */
+@Service
+@RequiredArgsConstructor
+public class MenuServiceImpl implements IMenuService {
+
+    /** 与管理网页的页面注册表和菜单图标选项同步，目录单独使用 Layout。 */
+    private static final Set<String> PAGE_COMPONENTS = Set.of(
+            "content/article/index", "content/category/index", "content/tag/index", "content/comment/index",
+            "content/link/index", "content/file/index", "content/message/index", "content/music/index",
+            "content/rss/index", "system/user/index", "system/role/index", "system/menu/index",
+            "system/permission/index", "system/config/index", "system/log/index", "home/profile/index",
+            "home/social/index", "cv/experience/index", "cv/skill/index", "statistics/overview/index",
+            "statistics/visitor/index", "statistics/view/index");
+    private static final Set<String> ICONS = Set.of("document", "folder", "tag", "chat", "link", "picture",
+            "music", "mail", "user", "lock", "menu", "key", "setting", "home", "chart");
+
+    private final MenuMapper menuMapper;
+    private final PermissionMapper permissionMapper;
+    private final RoleMapper roleMapper;
+    private final AdminGuard adminGuard;
+    private final Clock clock;
+
+    /**
+     * 查询后台维护用的菜单树或指定节点。
+     *
+     * @param id 菜单 ID，为空时查询整棵树
+     * @return 包含隐藏和停用菜单的节点列表
+     */
+    @Override
+    public List<MenuNodeVO> tree(Long id) {
+        List<MenuNodeVO> nodes = menuMapper.listMenus(id);
+        if (id != null) {
+            // 详情只返回命中的节点，保留原父级 ID，不展开子树。
+            nodes.forEach(this::convertTime);
+            return nodes;
+        }
+        return buildTree(nodes);
+    }
+
+    /**
+     * 查询后台账号可用的菜单树。
+     *
+     * @param userId 当前用户 ID
+     * @param permissions 当前账号的有效权限码
+     * @return 具有完整授权路径的菜单树
+     */
+    @Override
+    public List<MenuNodeVO> grantedTree(Long userId, Set<String> permissions) {
+        // 角色菜单只决定入口，页面和按钮还须具备各自的操作权限。
+        List<MenuNodeVO> nodes = menuMapper.listGrantedMenus(userId).stream()
+                .filter(node -> "D".equals(node.getMenuType()) || (node.getPermissionCode() != null
+                        && permissions.contains(node.getPermissionCode())))
+                .toList();
+        return buildTree(nodes);
+    }
+
+    /**
+     * 先建立索引再挂接子节点，避免子节点排序值小于父节点时丢失。
+     *
+     * @param nodes 按排序值、主键升序查询的节点
+     * @return 仅包含完整父链的菜单树
+     */
+    private List<MenuNodeVO> buildTree(List<MenuNodeVO> nodes) {
+        Map<Long, MenuNodeVO> index = new HashMap<>();
+        for (MenuNodeVO node : nodes) {
+            convertTime(node);
+            index.put(node.getMenuId(), node);
+        }
+        List<MenuNodeVO> roots = new ArrayList<>();
+        for (MenuNodeVO node : nodes) {
+            if (node.getParentId() == null) {
+                roots.add(node);
+            } else if (index.containsKey(node.getParentId())) {
+                index.get(node.getParentId()).getChildren().add(node);
+            }
+        }
+        return roots;
+    }
+
+    /**
+     * 新增菜单，不自动授权。
+     *
+     * @param createDTO 新增菜单参数
+     * @return 新增的菜单
+     */
+    @Override
+    @Transactional
+    public MenuVO create(MenuCreateDTO createDTO) {
+        // 1. 先核对权限引用和父级，再由唯一索引保证编码、路由名和路径不重复。
+        checkMenu(null, createDTO);
+        SysMenu menu = SysMenu.builder()
+                .menuCode(createDTO.getMenuCode())
+                .parentId(createDTO.getParentId())
+                .menuName(createDTO.getMenuName())
+                .menuType(createDTO.getMenuType())
+                .routeName(createDTO.getRouteName())
+                .path(createDTO.getPath())
+                .component(createDTO.getComponent())
+                .icon(createDTO.getIcon())
+                .permissionId(createDTO.getPermissionId())
+                .sortOrder(createDTO.getSortOrder())
+                .isVisible(createDTO.getIsVisible())
+                .keepAlive(createDTO.getKeepAlive())
+                .status(createDTO.getStatus())
+                .build();
+
+        // 2. 仅新增节点，角色菜单和操作授权均保留原状。
+        menuMapper.insert(menu);
+        return toMenu(menu);
+    }
+
+    /**
+     * 修改菜单资料及状态，保留菜单编码。
+     *
+     * @param menuId 菜单 ID
+     * @param updateDTO 菜单资料
+     * @return 修改后的菜单
+     */
+    @Override
+    @Transactional
+    public MenuVO update(Long menuId, MenuUpdateDTO updateDTO) {
+        // 1. 移动或变更类型时，父链和原有子节点必须同时合法。
+        checkMenu(menuId, updateDTO);
+
+        // 2. 显式写入可空列，支持移回根级和切换类型时清空原路由或权限。
+        menuMapper.update(new SysMenu(), new LambdaUpdateWrapper<SysMenu>()
+                .eq(SysMenu::getMenuId, menuId)
+                .set(SysMenu::getParentId, updateDTO.getParentId())
+                .set(SysMenu::getMenuName, updateDTO.getMenuName())
+                .set(SysMenu::getMenuType, updateDTO.getMenuType())
+                .set(SysMenu::getRouteName, updateDTO.getRouteName())
+                .set(SysMenu::getPath, updateDTO.getPath())
+                .set(SysMenu::getComponent, updateDTO.getComponent())
+                .set(SysMenu::getIcon, updateDTO.getIcon())
+                .set(SysMenu::getPermissionId, updateDTO.getPermissionId())
+                .set(SysMenu::getSortOrder, updateDTO.getSortOrder())
+                .set(SysMenu::getIsVisible, updateDTO.getIsVisible())
+                .set(SysMenu::getKeepAlive, updateDTO.getKeepAlive())
+                .set(SysMenu::getStatus, updateDTO.getStatus()));
+        return toMenu(menuMapper.selectById(menuId));
+    }
+
+    /**
+     * 批量启停菜单。
+     *
+     * @param ids 菜单 ID 列表
+     * @param status 目标状态，0 停用、1 启用
+     */
+    @Override
+    @Transactional
+    public void changeStatus(List<Long> ids, Integer status) {
+        // 只改所选节点，重新启用上级时恢复各子节点原有的展示状态。
+        checkTargets(ids);
+        menuMapper.update(SysMenu.builder().status(status).build(), new LambdaUpdateWrapper<SysMenu>()
+                .in(SysMenu::getMenuId, ids)
+                .ne(SysMenu::getStatus, status));
+    }
+
+    /**
+     * 保存同级菜单的完整顺序。
+     *
+     * @param parentId 父节点 ID，根级为空
+     * @param ids 按目标顺序排列的全部同级菜单 ID
+     */
+    @Override
+    @Transactional
+    public void reorder(Long parentId, List<Long> ids) {
+        // 1. 完整同级集合包含隐藏和停用节点，根级按空父节点匹配。
+        adminGuard.lockAdminRole();
+        if (parentId != null && menuMapper.selectIdsForUpdate(List.of(parentId)).isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "父菜单不存在");
+        }
+        List<Long> siblings = menuMapper.selectSiblingIdsForUpdate(parentId);
+        if (siblings.size() != ids.size() || !new HashSet<>(ids).containsAll(siblings)) {
+            throw new IllegalArgumentException("请提交全部同级菜单的 ID，每个 ID 仅出现一次");
+        }
+
+        // 2. 即使先后顺序相同，原排序值也可能不连续，仍从 0 开始重排。
+        menuMapper.updateOrder(ids);
+    }
+
+    /**
+     * 删除叶子菜单及角色菜单关联。
+     *
+     * @param ids 菜单 ID 列表
+     */
+    @Override
+    @Transactional
+    public void delete(List<Long> ids) {
+        // 1. 按删除前的结构检查叶子，父子一起提交也不能绕过。
+        checkTargets(ids);
+        if (menuMapper.selectChildForUpdate(ids) != null) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "请先删除子菜单");
+        }
+
+        // 2. 清除角色菜单关系，不删除权限字典或角色的独立操作授权。
+        roleMapper.deleteMenuRelations(ids);
+        menuMapper.deleteByIds(ids);
+    }
+
+    /**
+     * 批量写入前核对整批目标。
+     *
+     * @param ids 菜单 ID 列表
+     */
+    private void checkTargets(List<Long> ids) {
+        adminGuard.lockAdminRole();
+        if (menuMapper.selectIdsForUpdate(ids).size() != ids.size()) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "菜单不存在");
+        }
+    }
+
+    /**
+     * 校验菜单资料、权限引用及调整后的父子关系。
+     *
+     * @param menuId 编辑的菜单 ID，新增时为空
+     * @param form 菜单资料
+     */
+    private void checkMenu(Long menuId, MenuUpdateDTO form) {
+        // 与权限删除保持相同的加锁顺序，避免检查后引用的权限被并发删除。
+        checkFields(form);
+        adminGuard.lockAdminRole();
+        if (form.getPermissionId() != null
+                && permissionMapper.selectForUpdate(List.of(form.getPermissionId())).isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "关联权限不存在");
+        }
+
+        Map<Long, SysMenu> menus = menuMapper.selectStructureForUpdate();
+        if (menuId != null && !menus.containsKey(menuId)) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "菜单不存在");
+        }
+        Long parentId = form.getParentId();
+        Set<Long> visited = new HashSet<>();
+        while (parentId != null) {
+            if (parentId.equals(menuId) || !visited.add(parentId)) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "菜单不能形成循环");
+            }
+            SysMenu parent = menus.get(parentId);
+            if (parent == null) {
+                throw new ResponseStatusException(HttpStatus.NOT_FOUND, "父菜单不存在");
+            }
+            if (parentId.equals(form.getParentId()) && !canContain(parent.getMenuType(), form.getMenuType())) {
+                throw new IllegalArgumentException("父菜单类型不匹配");
+            }
+            parentId = parent.getParentId();
+        }
+
+        // 改变类型时检查所有直接子节点，包括隐藏和停用的节点。
+        if (menuId != null && menus.values().stream().anyMatch(child -> menuId.equals(child.getParentId())
+                && !canContain(form.getMenuType(), child.getMenuType()))) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "现有子菜单与目标类型不匹配");
+        }
+    }
+
+    /**
+     * 目录可包含目录或页面，页面只能包含按钮。
+     *
+     * @param parent 父节点类型
+     * @param child 子节点类型
+     * @return 能否建立此父子关系
+     */
+    private boolean canContain(String parent, String child) {
+        return "B".equals(child) ? "M".equals(parent) : "D".equals(parent);
+    }
+
+    /**
+     * 按节点类型核对路由、组件、展示开关和权限字段。
+     *
+     * @param form 菜单资料
+     */
+    private void checkFields(MenuUpdateDTO form) {
+        boolean directory = "D".equals(form.getMenuType());
+        boolean button = "B".equals(form.getMenuType());
+        if (directory ? form.getPermissionId() != null : form.getPermissionId() == null) {
+            throw new IllegalArgumentException("目录不绑定权限，页面和按钮必须绑定权限");
+        }
+        if (form.getIcon() != null && !ICONS.contains(form.getIcon())) {
+            throw new IllegalArgumentException("菜单图标未注册");
+        }
+        if (!"M".equals(form.getMenuType()) && form.getKeepAlive() != 0) {
+            throw new IllegalArgumentException("仅页面可缓存");
+        }
+        if (button) {
+            if (form.getParentId() == null || form.getIsVisible() != 0 || form.getRouteName() != null
+                    || form.getPath() != null || form.getComponent() != null) {
+                throw new IllegalArgumentException("按钮必须挂在页面下，隐藏且不配置路由");
+            }
+            return;
+        }
+        if (form.getRouteName() == null || form.getPath() == null || form.getComponent() == null) {
+            throw new IllegalArgumentException("请提供路由名、路径和组件");
+        }
+        if (directory ? !"Layout".equals(form.getComponent()) : !PAGE_COMPONENTS.contains(form.getComponent())) {
+            throw new IllegalArgumentException("请使用对应类型的已注册组件");
+        }
+    }
+
+    /**
+     * 组装保存结果，不返回树节点的权限码和子节点。
+     *
+     * @param menu 菜单实体
+     * @return 菜单资料
+     */
+    private MenuVO toMenu(SysMenu menu) {
+        MenuVO result = MenuVO.builder()
+                .menuId(menu.getMenuId())
+                .menuCode(menu.getMenuCode())
+                .parentId(menu.getParentId())
+                .menuName(menu.getMenuName())
+                .menuType(menu.getMenuType())
+                .routeName(menu.getRouteName())
+                .path(menu.getPath())
+                .component(menu.getComponent())
+                .icon(menu.getIcon())
+                .permissionId(menu.getPermissionId())
+                .sortOrder(menu.getSortOrder())
+                .isVisible(menu.getIsVisible())
+                .keepAlive(menu.getKeepAlive())
+                .status(menu.getStatus())
+                .createTime(menu.getCreateTime())
+                .updateTime(menu.getUpdateTime())
+                .build();
+        convertTime(result);
+        return result;
+    }
+
+    /**
+     * 菜单查询和保存结果统一按数据库时区还原为 UTC 毫秒时间。
+     *
+     * @param menu 菜单资料或树节点
+     */
+    private void convertTime(MenuVO menu) {
+        menu.setCreateTime(utc(menu.getCreateTime()));
+        menu.setUpdateTime(utc(menu.getUpdateTime()));
+    }
+
+    /**
+     * 数据库时间按配置的连接时区转换。
+     *
+     * @param time 数据库时间
+     * @return 对应的 UTC 时间
+     */
+    private LocalDateTime utc(LocalDateTime time) {
+        return time == null ? null : time.atZone(clock.getZone()).withZoneSameInstant(ZoneOffset.UTC).toLocalDateTime();
+    }
+}

@@ -22,12 +22,14 @@
 ```mermaid
 flowchart TB
     Boot["DriftingLeaves-server<br/>com.xuan.DriftingLeavesApplication"]
-    Common["DriftingLeaves-common<br/>响应、异常、安全常量和通用工具"]
+    Common["DriftingLeaves-common<br/>响应、异常和通用工具"]
     Domain["DriftingLeaves-domain<br/>DTO、VO、实体"]
     Boot -->|编译依赖| Common
     Boot -->|编译依赖| Domain
-    Boot --> HTTP["controller / websocket"]
+    Boot --> HTTP["controller / interceptor / handler"]
     HTTP --> S["service 按业务分包"]
+    HTTP --> O["resolver.SiteOriginResolver<br/>站点来源与路径校验"]
+    S -.访问统计.-> O
     S --> M["mapper"]
     M --> XML["server 资源目录 mapper/*.xml"]
     XML --> DB[("MySQL · 32 表")]
@@ -39,7 +41,7 @@ flowchart TB
     class S,M,DB green
 ```
 
-**依赖方向**　两个被依赖模块彼此独立，均不引用 server。Controller 只处理接入和输出。Service 负责事务、权限范围和用例。Mapper 负责数据读写。读模型可以跨表，写入要找到负责该数据的服务。三个站点、管理 Web 和 Android 共用一套业务服务。
+**依赖方向**　两个被依赖模块彼此独立，均不引用 server。common 定义异常和响应结构，server 负责 HTTP 状态映射、Spring Bean 装配和框架回调。Controller 只处理接入和输出。Service 负责事务、权限范围和用例。Mapper 负责数据读写。读模型可以跨表，写入要找到负责该数据的服务。三个站点、管理 Web 和 Android 共用一套业务服务。
 
 ## 2　按功能定位
 
@@ -51,24 +53,29 @@ flowchart TB
 | [文件与音乐](media.md) | 18 | `media` | 文件与曲库、解析结果、逐项删除 |
 | [站点与简历](site.md) | 37 | `site` | 站长资料与登录资料、简历、友链限额 |
 | [工作台与统计](stats.md) | 16 + WS | `stats` | 工作台只读、统计口径、在线连接 |
-| [用户与系统](system.md) | 30 | `system`、`auth` | 角色授权、菜单、最后管理员、审计 |
+| [用户与系统](system.md) | 30 | `system`、`auth` | [权限字典](system.md#adminpermissioncontroller)、[菜单树与同级排序](system.md#adminmenucontroller)、角色授权、最后管理员、审计 |
 
 ## 3　一次请求经过哪些包
 
 ```mermaid
 flowchart TD
-    W["Web 或 Android"] --> Gate["config.SaTokenConfig<br/>匹配路径和凭据"]
+    W["Web 或 Android"] --> B["interceptor.SessionInterceptor<br/>会话绑定与写请求账号核对"]
+    B -.网页会话.-> Cred["security.session.SessionCredentials"]
+    Cred --> Origin["resolver.SiteOriginResolver<br/>识别博客或管理站"]
+    B --> Gate["config.SaTokenConfig<br/>路径和注解鉴权"]
     Gate --> A["security.authorization.SaTokenAuthorization"]
     A --> G["security.cache.SaTokenGrantCache<br/>权限快照与失效"]
-    G --> Q["sql/sa_token_grants.sql"]
+    G --> Q["GrantMapper.listGrants<br/>mapper/GrantMapper.xml"]
+    Q --> D
     Gate --> C["controller.*<br/>DTO 校验、粗粒度权限"]
-    C --> S["service.*<br/>目标归属、状态与事务"]
+    C --> I["service.业务包<br/>IXxxService"]
+    I --> S["service.业务包.impl<br/>XxxServiceImpl 执行权限判断和事务"]
     S -.范围.-> A
     S --> M["mapper.* + XML<br/>带范围查询或加锁写入"]
     M --> D[("数据库")]
     S --> V["vo.* / Page 或文件流"]
     V --> R["Result / HTTP 响应"]
-    C -.异常.-> E["common · handle.GlobalExceptionHandler"]
+    C -.异常.-> E["server · handler.GlobalExceptionHandler"]
     S -.异常.-> E
     E --> R
     S -.提交成功.-> T["缓存失效、通知、清理"]
@@ -88,6 +95,8 @@ flowchart TD
 
 ## 5　图里各名称怎么读
 
-例如 `PUT /admin/articles/{articleId}`，打开[写作与审核](admin.md)找到 `AdminArticleController.update`。输入在 `domain` 的 `com.xuan.dto.article.ArticleFormDTO`，业务在 `server` 的 `com.xuan.service.article.ArticleService.update`。主写入查 `com.xuan.mapper.ArticleMapper`，复杂 SQL 对应 `mapper/ArticleMapper.xml`。返回 `com.xuan.vo.article.ArticleDetailVO`。若只改正文展示，先看[公开阅读](blog.md)，不要顺手扩充后台列表。
+以 `GET /api/cv/experiences` 为例。`CvController.experiences` 通过 `service.site.IExperienceService` 调用 `publicList`，实现位于 `service.site.impl.ExperienceServiceImpl`。`ExperienceMapper.pagePublicExperiences` 和 `mapper/ExperienceMapper.xml` 查询分页数据，实现类渲染并过滤正文后返回 `Page<PublicExperienceVO>`。
 
-路径和字段以 [API 文档](../../DriftingLeaves-server/src/main/resources/API/API.md) 为准，代码位置以本目录为准。接口数量与表数用于核对覆盖范围，不是以后新增功能的上限。
+[服务接口与实现类对照表](packages.md#services)列出已落地的源码。各分册按接口名标注服务调用。未开放的功能仅列规划，接口名不代表所有方法均已接入。
+
+API Markdown 仅供开发查阅，保留源码路径并在打包时排除。路径和字段以 [API 文档](../../DriftingLeaves-server/src/main/resources/API/API.md) 为准，代码位置以本目录为准。接口数量与表数用于核对覆盖范围，不是以后新增功能的上限。

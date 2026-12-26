@@ -1,0 +1,127 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.xuan.mapper.MenuMapper">
+
+    <!-- 维护树和账号授权树共用节点字段，各自限定可读取的菜单与权限。 -->
+    <sql id="menuColumns">
+        m.menu_id,
+        m.parent_id,
+        m.menu_code,
+        m.menu_name,
+        m.menu_type,
+        m.route_name,
+        m.path,
+        m.component,
+        m.icon,
+        m.permission_id,
+        p.permission_code,
+        m.sort_order,
+        m.is_visible,
+        m.keep_alive,
+        m.status,
+        m.create_time,
+        m.update_time
+    </sql>
+
+    <!-- 维护时也要回显停用权限的编码。按 ID 读取详情时仍返回节点数组。 -->
+    <select id="listMenus" resultType="com.xuan.vo.system.MenuNodeVO">
+        SELECT <include refid="menuColumns"/>
+        FROM sys_menu m
+        LEFT JOIN sys_permission p ON p.permission_id = m.permission_id
+        <if test="id != null">
+            WHERE m.menu_id = #{id}
+        </if>
+        ORDER BY m.sort_order ASC, m.menu_id ASC
+    </select>
+
+    <!--
+        同一菜单可能由多个角色授予，用 EXISTS 避免重复。
+        隐藏按钮仍是有效节点，所需操作权限由服务层按账号授权另行核对。
+    -->
+    <select id="listGrantedMenus" resultType="com.xuan.vo.system.MenuNodeVO">
+        SELECT <include refid="menuColumns"/>
+        FROM sys_menu m
+        LEFT JOIN sys_permission p ON p.permission_id = m.permission_id AND p.status = 1
+        WHERE m.status = 1
+          AND EXISTS (
+              SELECT 1
+              FROM sys_user_role ur
+              INNER JOIN sys_role r ON r.role_id = ur.role_id AND r.status = 1
+              INNER JOIN sys_role_menu rm ON rm.role_id = r.role_id
+              WHERE ur.user_id = #{userId} AND rm.menu_id = m.menu_id
+          )
+        ORDER BY m.sort_order ASC, m.menu_id ASC
+    </select>
+
+    <!-- 删除权限前按权限索引检查引用，不按菜单状态或可见性过滤。 -->
+    <select id="selectReferenceForUpdate" resultType="java.lang.Long" flushCache="true">
+        SELECT menu_id
+        FROM sys_menu
+        WHERE permission_id IN
+        <foreach collection="ids" item="id" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+        LIMIT 1
+        FOR UPDATE
+    </select>
+
+    <!-- 在管理员角色锁之后进行当前读，结构校验只需主键、父级和类型。 -->
+    <select id="selectStructureForUpdate" resultType="com.xuan.entity.SysMenu" flushCache="true">
+        SELECT menu_id, parent_id, menu_type
+        FROM sys_menu
+        ORDER BY menu_id ASC
+        FOR UPDATE
+    </select>
+
+    <!-- 普通批量操作只锁定所选记录。 -->
+    <select id="selectIdsForUpdate" resultType="java.lang.Long" flushCache="true">
+        SELECT menu_id
+        FROM sys_menu
+        WHERE menu_id IN
+        <foreach collection="ids" item="id" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+        ORDER BY menu_id ASC
+        FOR UPDATE
+    </select>
+
+    <!-- 根级用 IS NULL，子级按父节点索引读取完整集合。 -->
+    <select id="selectSiblingIdsForUpdate" resultType="java.lang.Long" flushCache="true">
+        SELECT menu_id
+        FROM sys_menu
+        <choose>
+            <when test="parentId == null">WHERE parent_id IS NULL</when>
+            <otherwise>WHERE parent_id = #{parentId}</otherwise>
+        </choose>
+        ORDER BY sort_order ASC, menu_id ASC
+        FOR UPDATE
+    </select>
+
+    <!-- 隐藏或停用的子节点也会阻止删除，命中一条即可拒绝整批。 -->
+    <select id="selectChildForUpdate" resultType="java.lang.Long" flushCache="true">
+        SELECT menu_id
+        FROM sys_menu
+        WHERE parent_id IN
+        <foreach collection="ids" item="id" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+        LIMIT 1
+        FOR UPDATE
+    </select>
+
+    <!-- 以列表下标为排序值，整组一次更新，保持与分类排序相同的起点。 -->
+    <update id="updateOrder">
+        UPDATE sys_menu
+        SET sort_order = CASE menu_id
+            <foreach collection="ids" item="id" index="position">
+                WHEN #{id} THEN #{position}
+            </foreach>
+        END
+        WHERE menu_id IN
+        <foreach collection="ids" item="id" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </update>
+
+</mapper>

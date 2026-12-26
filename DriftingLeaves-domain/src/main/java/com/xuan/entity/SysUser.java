@@ -39,13 +39,13 @@ public class SysUser extends BaseEntity {
     private Long userId;
 
     /**
-     * 登录名，不区分大小写
+     * 登录名，保留原大小写，查询时忽略大小写
      */
     @TableField("username")
     private String username;
 
     /**
-     * 自适应密码哈希；NULL表示未设置本站密码，不可密码登录
+     * BCrypt 密码哈希，未设置本站密码时为空
      */
     @TableField("password_hash")
     @JsonIgnore
@@ -59,7 +59,7 @@ public class SysUser extends BaseEntity {
     private String nickname;
 
     /**
-     * 未绑定为NULL，空字符串由应用归一化为NULL
+     * 去除首尾空白并转为小写的邮箱，未绑定时为空
      */
     @TableField("email")
     private String email;
