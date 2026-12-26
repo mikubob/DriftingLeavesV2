@@ -80,6 +80,13 @@ class HomeApiTest {
                     location VARCHAR, email VARCHAR);
                 CREATE TABLE home_social_link(social_id BIGINT, name VARCHAR, icon VARCHAR, url VARCHAR,
                     sort_order INT, status INT);
+                CREATE TABLE cv_experience(experience_id BIGINT, experience_type INT, title VARCHAR,
+                    subtitle VARCHAR, logo_url VARCHAR, content VARCHAR, start_date DATE, end_date DATE,
+                    sort_order INT, status INT);
+                CREATE TABLE cv_skill(skill_id BIGINT, name VARCHAR, description VARCHAR, icon VARCHAR,
+                    sort_order INT, status INT);
+                INSERT INTO cv_experience VALUES (1,0,'学校',NULL,NULL,'**本科**','2020-09-01',NULL,0,1);
+                INSERT INTO cv_skill VALUES (1,'Java',NULL,NULL,0,1);
                 CREATE TABLE blog_visitor(visitor_id BIGINT AUTO_INCREMENT PRIMARY KEY, fingerprint VARCHAR UNIQUE,
                     ip_address VARCHAR, user_agent VARCHAR(1024), country VARCHAR, province VARCHAR, city VARCHAR,
                     first_visit_time TIMESTAMP(3), last_visit_time TIMESTAMP(3), is_blocked INT DEFAULT 0,
@@ -136,7 +143,10 @@ class HomeApiTest {
         assertThat(data.path("socials").size()).isEqualTo(3);
         assertThat(data.at("/socials/0/socialId").toString()).isEqualTo("\"2\"");
         assertThat(data.at("/socials/1/name").asString()).isEqualTo("B");
-        assertThat(json(send(SITE, CV, null), 200).at("/data/site").isNull()).isTrue();
+        JsonNode cv = json(send(SITE, CV, null), 200).path("data");
+        assertThat(cv.path("site").isNull()).isTrue();
+        assertThat(cv.path("profile")).isEqualTo(data.path("profile"));
+        assertThat(cv.path("socials")).isEqualTo(data.path("socials"));
         assertThat(json(send(SITE, null, null, "Referer", BLOG + "/posts/"), 200)
                 .at("/data/site/title").asString()).isEqualTo("Leaves");
 
@@ -145,6 +155,46 @@ class HomeApiTest {
         assertThat(data.path("site").isNull()).isTrue();
         assertThat(data.path("profile").isNull()).isTrue();
         assertThat(data.path("socials").toString()).isEqualTo("[]");
+    }
+
+    @Test
+    void restrictsResumeListsToCvOriginOrSameSiteReferer() throws Exception {
+        for (String path : List.of("/cv/experiences", "/cv/skills")) {
+            var response = send(path, CV, null);
+            assertThat(json(response, 200).at("/data/records").size()).isOne();
+            assertThat(response.headers().firstValue("Access-Control-Allow-Origin")).contains(CV);
+            assertThat(response.headers().firstValue("Cache-Control")).contains("no-store");
+            json(send(path, null, null, "Referer", CV + "/resume"), 200);
+            json(send(path, null, null), 403);
+            json(send(path, null, null, "Referer", BLOG + "/posts/"), 403);
+            json(send(path, HOME, null, "Referer", CV + "/"), 403);
+            json(send(path, BLOG, null), 403);
+            json(send(path, "https://cv.test.example", null), 403);
+        }
+    }
+
+    @Test
+    void keepsCvAnonymousWithValidBlogSession() throws Exception {
+        String token = login("blog");
+        String visit = VISIT.replace("home", "cv").replace("主页", "简历");
+        json(send(VIEWS, BLOG, visit), 403);
+        json(send(VIEWS, CV, visit.replace("null", "\"7\"")), 400);
+        json(send(TICKETS, CV, ticketBody("blog", BROWSER)), 403);
+        json(send(TICKETS, HOME, ticketBody("cv", BROWSER)), 403);
+        assertThat(json(send(VIEWS, CV, visit, "Cookie", COOKIE + token, "Authorization", token), 200)
+                .at("/data/recorded").asBoolean()).isTrue();
+
+        Socket cv = joined(CV, BROWSER, token);
+        cv.count(0, 1);
+        cv.send("{\"type\":\"ping\"}");
+        assertThat(cv.next().path("type").asString()).isEqualTo("pong");
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM blog_page_view", Integer.class)).isOne();
+        assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM blog_page_view WHERE site_code='cv' AND page_path='/'
+                    AND user_id IS NULL AND article_id IS NULL
+                """, Integer.class)).isOne();
+        cv.close();
+        org.awaitility.Awaitility.await().until(() -> onlineService.counts().guests() == 0);
     }
 
     @Test
@@ -164,6 +214,23 @@ class HomeApiTest {
         assertThat(send(VIEWS, HOME, VISIT.replace("主页","rollback").replace("visitor","another")).statusCode())
                 .isGreaterThanOrEqualTo(400);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM blog_visitor", Integer.class)).isOne();
+    }
+
+    @Test
+    void lateVisitKeepsOriginalBanAndLatestVisitTime() throws Exception {
+        // 模拟较晚的访问已先入库，当前请求从新地址到达。
+        jdbc.execute("""
+                INSERT INTO blog_visitor(fingerprint, ip_address, first_visit_time, last_visit_time,
+                                         is_blocked, blocked_ip_address)
+                VALUES ('visitor-12345678', '192.0.2.1', '2020-01-01', '2099-01-01', 1, '192.0.2.1')
+                """);
+        json(send(VIEWS, HOME, VISIT), 200);
+        assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM blog_visitor v JOIN blog_page_view p ON p.visitor_id = v.visitor_id
+                WHERE v.fingerprint = 'visitor-12345678' AND v.ip_address = '127.0.0.1'
+                  AND v.first_visit_time = '2020-01-01' AND v.last_visit_time = '2099-01-01'
+                  AND v.is_blocked = 1 AND v.blocked_ip_address = '192.0.2.1'
+                """, Integer.class)).isOne();
     }
 
     @Test
@@ -268,6 +335,8 @@ class HomeApiTest {
                     VALUES ('blocked-12345678',1,'127.0.0.1')
                 """);
         json(send(SITE, HOME, null), 403);
+        json(send("/cv/experiences", CV, null), 403);
+        json(send("/cv/skills", CV, null), 403);
         json(send(VIEWS, HOME, VISIT), 403);
         json(send(TICKETS, HOME, ticketBody("home", BROWSER)), 403);
         rejected(HOME, "", 403);

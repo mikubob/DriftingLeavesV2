@@ -2,50 +2,49 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.xuan.mapper.CategoryMapper">
-    <resultMap id="BaseResultMap" type="com.xuan.entity.BlogCategory">
-        <id column="category_id" property="categoryId"/>
-        <result column="category_name" property="categoryName"/>
-        <result column="slug" property="slug"/>
-        <result column="description" property="description"/>
-        <result column="sort_order" property="sortOrder"/>
-        <result column="status" property="status"/>
-        <result column="create_time" property="createTime"/>
-        <result column="update_time" property="updateTime"/>
-    </resultMap>
 
+    <!-- 批量删除或修改状态前锁定所选分类，供服务核对是否有缺失的 ID。 -->
     <select id="selectIdsForUpdate" resultType="java.lang.Long">
-        SELECT category_id FROM blog_category
-        WHERE category_id IN
-        <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
-        ORDER BY category_id
-        FOR UPDATE
-    </select>
-
-    <select id="selectOrderedIdsForUpdate" resultType="java.lang.Long">
-        SELECT category_id FROM blog_category
-        ORDER BY sort_order, category_id
-        FOR UPDATE
-    </select>
-
-    <update id="clearArticleCategoryIds">
-        UPDATE blog_article SET category_id = NULL
-        WHERE category_id IN
-        <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
-    </update>
-
-    <select id="listCategorySortOrder" resultType="com.xuan.vo.CategorySortVO">
-        SELECT category_id AS id, category_name AS label, sort_order AS sortOrder
+        SELECT category_id
         FROM blog_category
-        ORDER BY sort_order, category_id
+        WHERE category_id IN
+        <foreach collection="ids" item="id" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+        ORDER BY category_id ASC
+        FOR UPDATE
     </select>
 
+    <!-- 拖动排序前锁定全部分类，包含隐藏项，确保校验和重排使用同一批记录。 -->
+    <select id="selectOrderedIdsForUpdate" resultType="java.lang.Long">
+        SELECT category_id
+        FROM blog_category
+        ORDER BY sort_order ASC, category_id ASC
+        FOR UPDATE
+    </select>
+
+    <!-- 后台排序列表包含隐藏分类，排序值相同时按 ID 展示，与重排校验顺序一致。 -->
+    <select id="listCategorySortOrder" resultType="com.xuan.vo.CategorySortVO">
+        SELECT
+            category_id AS id,
+            category_name AS label,
+            sort_order AS sortOrder
+        FROM blog_category
+        ORDER BY sort_order ASC, category_id ASC
+    </select>
+
+    <!-- 用提交列表从 0 开始的下标作为排序值，一条语句更新所有已校验的分类。 -->
     <update id="updateOrder">
-        UPDATE blog_category SET sort_order = CASE category_id
-        <foreach collection="ids" item="id" index="position">
-            WHEN #{id} THEN #{position}
-        </foreach>
+        UPDATE blog_category
+        SET sort_order = CASE category_id
+            <foreach collection="ids" item="id" index="position">
+                WHEN #{id} THEN #{position}
+            </foreach>
         END
         WHERE category_id IN
-        <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+        <foreach collection="ids" item="id" open="(" separator="," close=")">
+            #{id}
+        </foreach>
     </update>
+
 </mapper>

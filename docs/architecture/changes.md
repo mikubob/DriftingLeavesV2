@@ -63,6 +63,7 @@ flowchart LR
 | `SaTokenAuthorizationTest`、`SaTokenRedisTest`、`RateLimitTest` | 撤权、会话有效期和限流 |
 | `InfrastructureTest`、`OssConfigTest`、`TimeFillTest` | 基础组件、存储及数据库时间 |
 | `HealthControllerTest` | 应用存活检查 |
+| `controller/site/CvControllerTest` | 公开经历和技能的分页、类型筛选、展示字段和 Markdown 安全过滤 |
 | `controller/analytics/HomeApiTest`、`websocket/OnlineWebSocketHandlerTest` | 真实 HTTP 和 WebSocket 地址、跨域、权限、采集、票据、心跳和人数去重 |
 
 新增测试以 `DriftingLeaves-server/src/test/java/com/xuan/` 为根，按被测包放置。以下是优先覆盖的样例，不要求每个类机械配一份测试。

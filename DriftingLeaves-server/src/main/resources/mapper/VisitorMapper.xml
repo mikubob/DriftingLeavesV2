@@ -2,26 +2,45 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.xuan.mapper.VisitorMapper">
+
+    <!-- 按封禁时记录的 IP 判断访问限制，未指定截止时间表示长期封禁。 -->
     <select id="isBlocked" resultType="boolean">
         SELECT EXISTS (
-            SELECT 1 FROM blog_visitor
-            WHERE blocked_ip_address = #{ip} AND is_blocked = 1
+            SELECT 1
+            FROM blog_visitor
+            WHERE blocked_ip_address = #{ip}
+              AND is_blocked = 1
               AND (blocked_until IS NULL OR blocked_until &gt; #{now})
         )
     </select>
 
+    <!--
+        同一指纹的并发访问由唯一键合并，保留首次访问时间和原封禁信息。
+        较早的请求可能后写入，取较晚的时间以免末次访问时间回退。
+    -->
     <insert id="saveVisit">
-        INSERT INTO blog_visitor
-            (fingerprint, ip_address, user_agent, country, province, city, first_visit_time, last_visit_time)
-        VALUES (#{fingerprint}, #{ipAddress}, #{userAgent}, #{country}, #{province}, #{city},
-                #{firstVisitTime}, #{lastVisitTime})
+        INSERT INTO blog_visitor (
+            fingerprint, ip_address, user_agent, country, province, city,
+            first_visit_time, last_visit_time
+        ) VALUES (
+            #{fingerprint}, #{ipAddress}, #{userAgent}, #{country}, #{province}, #{city},
+            #{firstVisitTime}, #{lastVisitTime}
+        )
         ON DUPLICATE KEY UPDATE
-            ip_address = #{ipAddress}, user_agent = #{userAgent},
-            country = #{country}, province = #{province}, city = #{city},
+            ip_address = #{ipAddress},
+            user_agent = #{userAgent},
+            country = #{country},
+            province = #{province},
+            city = #{city},
             last_visit_time = GREATEST(last_visit_time, #{lastVisitTime})
     </insert>
 
+    <!-- 在同一事务中锁定并读取合并后的访客 ID，确保浏览明细关联到该访客。 -->
     <select id="selectVisitorId" resultType="java.lang.Long">
-        SELECT visitor_id FROM blog_visitor WHERE fingerprint = #{fingerprint} FOR UPDATE
+        SELECT visitor_id
+        FROM blog_visitor
+        WHERE fingerprint = #{fingerprint}
+        FOR UPDATE
     </select>
+
 </mapper>

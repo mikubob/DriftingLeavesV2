@@ -165,7 +165,7 @@ DriftingLeavesBackend/
 | `dto.auth` | `EmailCodeDTO`、`LoginDTO`、`OAuthAuthorizeDTO`、`OAuthCallbackDTO`、`PasswordClearDTO`、`PasswordSetDTO`、`ProfilePatchDTO`、`RegisterDTO` |
 | `dto.discussion` | `AdminCommentQueryDTO`、`AdminMessageQueryDTO`、`CommentCreateDTO`、`ConversationQueryDTO`、`DiscussionQueryDTO`、`MessageCreateDTO`、`MessageReplyDTO`、`MyCommentQueryDTO`、`MyMessageQueryDTO`、`ReviewStatusDTO` |
 | `dto.media` | `FileQueryDTO`、`FileUploadDTO`、`MusicFormDTO`、`MusicQueryDTO` |
-| `dto.page` | `PageQueryDTO` |
+| `dto.page` | `PageQueryDTO`、`KeywordPageQueryDTO` |
 | `dto.site` | `AdminLinkDTO`、`ConfigDTO`、`ExperienceDTO`、`ExperienceQueryDTO`、`LinkApplicationDTO`、`LinkQueryDTO`、`LinkStatusDTO`、`OwnerProfileDTO`、`PublicExperienceQueryDTO`、`SkillDTO`、`SocialDTO` |
 | `dto.stats` | `ArticleRankingQueryDTO`、`OnlineTicketDTO`、`PageViewCreateDTO`、`PageViewQueryDTO`、`RefererRankingQueryDTO`、`ReviewQueueQueryDTO`、`StatsQueryDTO`、`VisitorBlockDTO`、`VisitorQueryDTO` |
 | `dto.subscription` | `SubscriptionQueryDTO`、`SubscriptionRequestDTO`、`SubscriptionStatusDTO` |
@@ -174,7 +174,7 @@ DriftingLeavesBackend/
 | 场景 | 放置方式 |
 | --- | --- |
 | 仅路径 ID、单个查询值或 Range | Controller 参数即可。`MultipartFile` 留在 server，`FileUploadDTO` 仅含 `usage, publicImage` |
-| 分页 | 将现有抽象 `PageQueryDTO` 收窄为可直接绑定的 `page, pageSize`，`keyword` 只放允许检索的请求。对话允许省略页码，单独使用 `ConversationQueryDTO` |
+| 分页 | `PageQueryDTO` 可直接绑定 `page, pageSize`。支持关键词检索的分类和标签请求继承 `KeywordPageQueryDTO`。对话允许省略页码，单独使用 `ConversationQueryDTO` |
 | ID 列表 | `BatchIdsDTO` 表示 1～100 个不同 ID，用于批量操作。DELETE 的 `ids` 在入口解析查询串。`IdListDTO` 用于完整排序，无 100 条截断。`MenuOrderDTO` 还包含父级 |
 | 状态值 | `BinaryStatusDTO` 用于 0/1。文章发布、发言审核、订阅启停各自使用 1/2 的业务含义。友链 `LinkStatusDTO` 允许 0/1/2 |
 | PATCH 与可空表单 | 在对应 DTO 内保留“未提交”和“显式清空”的差异，尤其是 `roleIds, permissionIds, menuIds, email, applicantId`。权限依据实际提交的字段计算 |

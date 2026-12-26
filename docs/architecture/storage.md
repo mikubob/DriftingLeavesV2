@@ -53,6 +53,7 @@ flowchart TB
 ## 逐表定位
 
 - Mapper 接口使用 `DriftingLeaves-server/src/main/java/com/xuan/mapper/<名称>.java`。有自定义 SQL 时放 `DriftingLeaves-server/src/main/resources/mapper/<名称>.xml`，`namespace` 为 `com.xuan.mapper.<名称>`，语句 ID 对应接口方法。简单 BaseMapper 操作不需要空 XML。
+- 服务通过构造器注入具体的 Mapper，调用时写明操作对象。例如删除分类时，先用 `articleMapper.update` 解除文章关联，再用 `categoryMapper.deleteByIds` 删除分类。
 - 例如，`BlogArticleTag.java` 的关系写入归 `ArticleMapper.java` 和 `mapper/ArticleMapper.xml`。表中的 Mapper 指主要读写位置，跨表清理、查询投影可以共用已有 SQL。表 `sys_user_role` 由 `UserMapper` 写，权限查询另见下文。
 - 复合主键须带完整键或明确的批量作用域。`blog_article_like`、`blog_article_tag`、`blog_file_reference` 和三个 RBAC 关联表不能套用单 ID 的 `selectById/updateById/deleteById`。
 
@@ -66,12 +67,12 @@ flowchart TB
 | `sys_menu`<br>`menu_id` | `SysMenu` | `MenuMapper` | `MenuService`。检查 parent_id 及 permission_id，按同级重排，杜绝父链成环。 |
 | `sys_permission`<br>`permission_id` | `SysPermission` | `PermissionMapper` | `PermissionService`。授权关系和菜单仍在引用时检查影响，固定权限码受保护。 |
 | `sys_user_oauth`<br>`oauth_id` | `SysUserOAuth` | `OAuthMapper` | `OAuthService`。同身份唯一，绑定与解绑核对账号，删用户时清理。 |
-| `sys_operation_log`<br>`log_id` | `SysOperationLog` | `OperationLogMapper` | `OperationLogService`。写入脱敏参数。删账号时仅解除 user_id。 |
+| `sys_operation_log`<br>`log_id` | `SysOperationLog` | `OperationLogMapper` | `OperationLogService` 通过 `operationLogMapper.insert` 异步写入脱敏参数，保留请求时采集的操作时间。删账号时仅解除 user_id。 |
 | `blog_article`<br>`article_id` | `BlogArticle` | `ArticleMapper` | `ArticleService`。作者、发布、置顶、可见性和回收站。view_count 由详情累计，comment_count 由评论变更维护。表内没有 like_count。 |
 | `blog_article_content`<br>`article_id` | `BlogArticleContent` | `ArticleMapper` | `ArticleService`。与文章同 ID，一次提交 Markdown、转换后的 HTML 和关联，列表不加载正文。 |
 | `blog_article_tag`<br>`article_id, tag_id` | `BlogArticleTag` | `ArticleMapper` | `ArticleService`。按文章完整替换标签，用两列定位。标签删除时清理对应关系。 |
 | `blog_article_like`<br>`article_id, user_id` | `BlogArticleLike` | `ArticleLikeMapper` | `ArticleLikeService`。按账户与文章唯一，按目标状态增删。计数按关系聚合，用户或文章永久删除时清理。 |
-| `blog_category`<br>`category_id` | `BlogCategory` | `CategoryMapper` | `CategoryServiceImpl`。隐藏保留文章归属，删除时将文章 category_id 置空。 |
+| `blog_category`<br>`category_id` | `BlogCategory` | `CategoryMapper` | `CategoryServiceImpl`。隐藏时保留文章归属。删除时先锁定并核对所有目标，再通过 `ArticleMapper.update` 批量清空文章的 category_id，最后删除分类。 |
 | `blog_tag`<br>`tag_id` | `BlogTag` | `TagMapper` | `TagServiceImpl`。删除只解除文章标签关系，不删除文章。 |
 | `blog_comment`<br>`comment_id` | `BlogComment` | `CommentMapper` | `CommentService`。parent_id 为直接父级，root_id 用于定位。删除分支或审核后按公开链重算文章评论数。 |
 | `blog_message`<br>`message_id` | `BlogMessage` | `MessageMapper` | `MessageService`。独立留言父链，保留私密范围和 notify_reply。审核不影响文章评论计数。 |
@@ -84,8 +85,8 @@ flowchart TB
 | `blog_site_config`<br>`config_key` | `BlogSiteConfig` | `ConfigMapper` | `ConfigService`。按 config_key 更新三个已知键。评论和留言策略仅内部读取。 |
 | `site_owner_profile`<br>`profile_id` | `SiteOwnerProfile` | `OwnerProfileMapper` | `OwnerProfileService`。站长名片独立，public_email 不同步到 sys_user.email。 |
 | `home_social_link`<br>`social_id` | `HomeSocialLink` | `SocialMapper` | `SocialService`。社交链接与图标引用，按 sort_order 排序。 |
-| `cv_experience`<br>`experience_id` | `CvExperience` | `ExperienceMapper` | `ExperienceService`。原始 Markdown 与起止日期，公开查询才输出过滤后的 HTML。 |
-| `cv_skill`<br>`skill_id` | `CvSkill` | `SkillMapper` | `SkillService`。技能与说明、图标及显隐状态。 |
+| `cv_experience`<br>`experience_id` | `CvExperience` | `ExperienceMapper` | `ExperienceService`。按展示状态和可选类型分页，只渲染当前页的 Markdown 并过滤 HTML。 |
+| `cv_skill`<br>`skill_id` | `CvSkill` | `SkillMapper` | `SkillService`。公开查询按展示状态分页，只读取 ID、名称、说明、图标和排序值。 |
 | `blog_friend_link`<br>`link_id` | `BlogFriendLink` | `FriendLinkMapper` | `FriendLinkService`。申请和后台维护共用一条记录，解绑只改 applicant_id 不改 source。 |
 | `blog_friend_link_quota`<br>`user_id` | `BlogFriendLinkQuota` | `FriendLinkMapper` | `FriendLinkService`。每用户一行，按上海自然日切换 submission_date 和次数。撤回不返还名额。 |
 | `blog_visitor`<br>`visitor_id` | `BlogVisitor` | `VisitorMapper` | `VisitorService` / `BlockService`。采集按指纹维护访问时间，封禁和到期归 BlockService。删访客时将明细的 visitor_id 置空。 |

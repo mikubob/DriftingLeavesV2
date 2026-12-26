@@ -1,6 +1,6 @@
 package com.xuan.dto;
 
-import com.xuan.dto.page.PageQueryDTO;
+import com.xuan.dto.page.KeywordPageQueryDTO;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
@@ -13,5 +13,5 @@ import lombok.experimental.SuperBuilder;
 @SuperBuilder
 @NoArgsConstructor
 @EqualsAndHashCode(callSuper = true)
-public class TagPageQueryDTO extends PageQueryDTO {
+public class TagPageQueryDTO extends KeywordPageQueryDTO {
 }

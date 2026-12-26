@@ -42,7 +42,7 @@ HTTP 和 WebSocket 共用 `/api` 前缀。前端 HTTP 客户端使用 `baseURL: 
 | 读取排序 | `GET /sort-order` | — |
 | 保存排序 | `PUT /BatchUpdateSortOrder` | — |
 
-### Home 与三站公共接口
+### Home、CV 与三站公共接口
 
 公共接口需要 MySQL 和 Redis，默认前端基址可通过环境变量覆盖。
 
@@ -55,19 +55,23 @@ HTTP 和 WebSocket 共用 `/api` 前缀。前端 HTTP 客户端使用 `baseURL: 
 三个来源须独立，基址可含部署路径。浏览器的 `Origin` 须与配置的协议、主机和端口一致，GET 未带来源时使用 `Referer`。反向代理须保留来源并支持 WebSocket 升级。应用以容器识别的远端 IP 做封禁和限流，使用代理时请在容器中配置可信代理。
 
 - [公共资料](DriftingLeaves-server/src/main/resources/API/API_SITE.md#public)使用 `GET /api/site`，简历站的 `site` 始终为空。
+- [简历经历与技能](DriftingLeaves-server/src/main/resources/API/API_SITE.md#public)仅接受简历站来源。`GET /api/cv/experiences` 可按 `experienceType` 筛选教育（0）、工作或实习（1）、项目（2）。`GET /api/cv/skills` 查询技能。两者都使用 `page` 和 `pageSize` 分页，默认第 1 页、每页 10 条。
 - [浏览采集](DriftingLeaves-server/src/main/resources/API/API_STATS.md#views)使用 `POST /api/analytics/page-views`。主页和简历匿名记录。博客仅识别 `__Host-dl-blog-session` Cookie 中终端类型为 `blog` 的有效 Sa-Token 会话。博客文章路径为博客基址下的 `/articles/{slug}`。
 - [实时在线](DriftingLeaves-server/src/main/resources/API/API_STATS.md#online)使用 `POST /api/analytics/online-tickets` 取得 30 秒票据。连接 `/api/ws/online` 后 5 秒内发送 `{"type":"join","ticket":"..."}`，每 25 秒发送 `{"type":"ping"}`。连接 75 秒没有心跳会被移除。
 
-使用默认端口和已初始化的数据库验证主页资料。
+使用默认端口和已初始化的数据库验证主页资料与简历展示。
 
 ```powershell
 Invoke-RestMethod http://127.0.0.1:5922/api/site -Headers @{Origin='http://127.0.0.1:5173'}
+$cv = @{Origin='http://127.0.0.1:5175'}
+Invoke-RestMethod 'http://127.0.0.1:5922/api/cv/experiences?experienceType=2&pageSize=10' -Headers $cv
+Invoke-RestMethod http://127.0.0.1:5922/api/cv/skills -Headers $cv
 ```
 
 运行真实 HTTP 和 WebSocket 测试时，将 `TEST_REDIS_PORT` 设为本机独立无密码测试 Redis 的端口，测试会写入该实例的 0 号库。业务表使用 H2 内存库。
 
 ```powershell
-mvn test "-Dtest=HomeApiTest,OnlineWebSocketHandlerTest" "-Dsurefire.failIfNoSpecifiedTests=false"
+mvn test "-Dtest=CvControllerTest,HomeApiTest,OnlineWebSocketHandlerTest" "-Dsurefire.failIfNoSpecifiedTests=false"
 ```
 
 ## MySQL 和 Redis

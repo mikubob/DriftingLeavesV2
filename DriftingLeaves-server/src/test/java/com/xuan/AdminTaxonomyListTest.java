@@ -4,6 +4,7 @@ import cn.dev33.satoken.stp.StpUtil;
 import cn.dev33.satoken.filter.SaTokenContextFilterForJakartaServlet;
 import com.xuan.controller.Admin.AdminCategoryController;
 import com.xuan.controller.Admin.AdminTagController;
+import com.xuan.entity.SysOperationLog;
 import com.xuan.handle.GlobalExceptionHandler;
 import com.xuan.mapper.OperationLogMapper;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
@@ -417,15 +418,28 @@ class AdminTaxonomyListTest {
     }
 
     @Test
+    void insertsAuditWithGeneratedIdAndOriginalTime(@Autowired JdbcTemplate jdbc) {
+        LocalDateTime time = LocalDateTime.of(2026, 10, 29, 10, 1, 2, 123_000_000);
+        SysOperationLog record = SysOperationLog.builder()
+                .userId(userId).operationTarget("blog:tag").operationType("create")
+                .result(1).operationTime(time).build();
+
+        assertEquals(1, operationLogMapper.insert(record));
+        assertEquals(time, jdbc.queryForObject(
+                "SELECT operation_time FROM sys_operation_log WHERE log_id=? AND user_id=?",
+                LocalDateTime.class, record.getLogId(), userId));
+    }
+
+    @Test
     void logWriteFailureDoesNotChangeUpdateResult(@Autowired JdbcTemplate jdbc) throws Exception {
         jdbc.update("INSERT INTO blog_tag(tag_id, tag_name, slug) VALUES (8, 'Java', 'java')");
         doThrow(new DataAccessResourceFailureException("audit unavailable")).when(operationLogMapper)
-                .insertLog(argThat(record -> record != null && record.getUserId() == userId));
+                .insert(argThat((SysOperationLog record) -> record != null && record.getUserId() == userId));
 
         mvc.perform(put(TAGS + "/update/8").contentType("application/json")
                         .content("{\"tagName\":\"Spring\",\"slug\":\"spring\"}"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.data.tagName").value("Spring"));
-        verify(operationLogMapper, timeout(5000)).insertLog(argThat(record -> record != null
+        verify(operationLogMapper, timeout(5000)).insert(argThat((SysOperationLog record) -> record != null
                 && record.getUserId() == userId && Long.valueOf(8).equals(record.getTargetId())
                 && "update".equals(record.getOperationType())));
         assertEquals("Spring", jdbc.queryForObject("SELECT tag_name FROM blog_tag WHERE tag_id=8", String.class));

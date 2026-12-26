@@ -30,7 +30,7 @@ public interface VisitorMapper extends BaseMapper<BlogVisitor> {
     void saveVisit(BlogVisitor visitor);
 
     /**
-     * 查询本次浏览关联的访客 ID。
+     * 在采集事务中锁定并读取合并后的访客 ID，供浏览明细关联。
      *
      * @param fingerprint 访客统计指纹
      * @return 访客 ID

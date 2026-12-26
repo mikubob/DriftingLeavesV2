@@ -16,6 +16,8 @@ flowchart LR
     A --> L["SocialMapper<br/>展示中的社交链接"]
     E["CvController"] --> X["ExperienceService"]
     E --> K["SkillService"]
+    X --> XM["ExperienceMapper<br/>按展示状态、类型分页"]
+    K --> KM["SkillMapper<br/>仅查询公开字段"]
     U["MeController"] --> B["AccountService"]
     B --> D["UserMapper<br/>登录邮箱和账号资料"]
     T["AdminProfileController"] --> O["OwnerProfileService"]
@@ -35,6 +37,7 @@ flowchart TD
 ```
 
 - `GET /site` 只组合允许公开的字段，简历站不返回 site 设置。后台单项写入调用各自的服务。公开邮箱与账号绑定邮箱独立。
+- 简历列表由 `SiteProperties.checkSource` 核验简历站来源，复用公开接口的封禁和限流。两个 Mapper 按排序值、主键升序分页。`ExperienceService` 仅渲染当前页的 Markdown，使用 jsoup 白名单过滤后写入 `htmlContent`。
 - 为了避免排序覆盖分页以外的记录，经历和友链的排序读取只返回 `OrderItemVO`。技能与社交链接复用未过滤的完整列表。排序时检查完整 ID 集合。
 - **验证**　后台绑定不消耗申请名额。撤回不返还次数。省略申请人保留原值，显式 `null` 解绑定。更改名片不影响登录或订阅。
 
@@ -64,8 +67,8 @@ flowchart TD
 
 | 接口与用途 | 入口方法与输入 | 服务调用与数据源 | 输出 | 权限与限制 |
 | --- | --- | --- | --- | --- |
-| `GET /cv/experiences`<br>简历经历 | `experiences`<br>`PublicExperienceQueryDTO` | `ExperienceService.publicList`<br>Experience | `Page<PublicExperienceVO>` | 仅展示项与过滤后的 HTML |
-| `GET /cv/skills`<br>技能列表 | `skills`<br>`PageQueryDTO` | `SkillService.publicList`<br>Skill | `Page<PublicSkillVO>` | 仅展示项 |
+| `GET /cv/experiences`<br>简历经历 | `experiences`<br>`PublicExperienceQueryDTO` | `ExperienceService.publicList`<br>Experience | `Page<PublicExperienceVO>` | 简历站来源，仅展示项与过滤后的 HTML |
+| `GET /cv/skills`<br>技能列表 | `skills`<br>`PageQueryDTO` | `SkillService.publicList`<br>Skill | `Page<PublicSkillVO>` | 简历站来源，仅展示项 |
 
 <a id="adminconfigcontroller"></a>
 

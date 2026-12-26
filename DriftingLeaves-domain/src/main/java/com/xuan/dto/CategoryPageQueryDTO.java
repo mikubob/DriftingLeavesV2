@@ -1,6 +1,6 @@
 package com.xuan.dto;
 
-import com.xuan.dto.page.PageQueryDTO;
+import com.xuan.dto.page.KeywordPageQueryDTO;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import lombok.Data;
@@ -15,7 +15,7 @@ import lombok.experimental.SuperBuilder;
 @SuperBuilder
 @NoArgsConstructor
 @EqualsAndHashCode(callSuper = true)
-public class CategoryPageQueryDTO extends PageQueryDTO {
+public class CategoryPageQueryDTO extends KeywordPageQueryDTO {
 
     /**
      * 分类状态，0 隐藏、1 展示，不传时查询全部状态。

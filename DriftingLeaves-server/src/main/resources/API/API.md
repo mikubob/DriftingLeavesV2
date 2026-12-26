@@ -2,7 +2,7 @@
 
 **统一前缀 `/api`**　七份业务分册规划了 172 个 HTTP 操作和 1 个 WebSocket 入口。分册表格使用相对路径，前端将请求基址设为 `/api`，调用 `/site` 时实际请求 `/api/site`。代理转发时保留完整路径。
 
-**已接入**　三站[公共资料](API_SITE.md#public)、[页面浏览采集](API_STATS.md#views)、[在线票据和 WebSocket](API_STATS.md#online)、[分类和标签管理](../../../../../README.md#taxonomy)。应用存活检查 `GET /api/health` 返回 `data.status="UP"`，独立于业务接口。
+**已接入**　三站[公共资料](API_SITE.md#public)、[简历经历与技能](API_SITE.md#public)、[页面浏览采集](API_STATS.md#views)、[在线票据和 WebSocket](API_STATS.md#online)、[分类和标签管理](../../../../../README.md#taxonomy)。应用存活检查 `GET /api/health` 返回 `data.status="UP"`，独立于业务接口。
 
 | 按业务查找 | HTTP 数 | 常用入口 |
 | --- | ---: | --- |

@@ -64,6 +64,18 @@ public record SiteProperties(URI homeBaseUrl, URI blogBaseUrl, URI cvBaseUrl) {
     }
 
     /**
+     * 核对请求是否来自指定站点。
+     *
+     * @param request 当前请求
+     * @param siteCode 目标站点编码
+     */
+    public void checkSource(HttpServletRequest request, String siteCode) {
+        if (!resolve(request).equals(siteCode)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "来源与站点不匹配");
+        }
+    }
+
+    /**
      * 校验站点和部署路径，移除查询串与片段。
      *
      * @param request 当前请求
@@ -72,9 +84,7 @@ public record SiteProperties(URI homeBaseUrl, URI blogBaseUrl, URI cvBaseUrl) {
      * @return 不含敏感参数的站内路径
      */
     public String checkPath(HttpServletRequest request, String siteCode, String pagePath) {
-        if (!resolve(request).equals(siteCode)) {
-            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "来源与站点不匹配");
-        }
+        checkSource(request, siteCode);
         String path = pagePath.split("[?#]", 2)[0];
         if (!path.startsWith("/") || path.contains("//") || path.contains("%") || path.contains(";")
                 || !URI.create(path).normalize().getPath().equals(path)
@@ -111,8 +121,30 @@ public record SiteProperties(URI homeBaseUrl, URI blogBaseUrl, URI cvBaseUrl) {
                 && ("https".equals(uri.getScheme()) || "http".equals(uri.getScheme()));
     }
 
-    /** 提取来源，不采信请求中的代理转发头。 */
-    private static String origin(URI uri) {
+    /**
+     * 校验展示图片地址，避免一条失效地址影响整页简历。
+     *
+     * @param url 数据库中的图片地址
+     * @return 合法的 HTTP(S) 地址，未配置或格式不合法时为空
+     */
+    public static String publicImageUrl(String url) {
+        if (url == null || url.isBlank()) {
+            return null;
+        }
+        try {
+            return isWebUrl(URI.create(url)) ? url : null;
+        } catch (IllegalArgumentException ex) {
+            return null;
+        }
+    }
+
+    /**
+     * 提取来源，不采信请求中的代理转发头。
+     *
+     * @param uri 站点基址或来源页地址
+     * @return 只包含协议、主机和非默认端口的来源
+     */
+    public static String origin(URI uri) {
         if (!isWebUrl(uri)) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "来源地址不合法");
         }

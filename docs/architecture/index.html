@@ -125,8 +125,8 @@
 ["MEDIA","PUT /admin/music/order","拖动排序","controller.admin.AdminMusicController","reorder","dto.IdListDTO","service.media.MusicService","reorder","Music","-","blog:music:update ALL","null","ids","music"],
 ["MEDIA","DELETE /admin/music","移出曲库","controller.admin.AdminMusicController","delete","dto.BatchIdsDTO","service.media.MusicService","delete","Music FileReference","-","blog:music:delete ALL","null","ids","music"],
 ["SITE","GET /site","三站公共资料","controller.site.SiteController","detail","-","service.site.SiteService","detail","Config OwnerProfile Social","vo.site.SiteVO","站点公开字段白名单","site, profile, socials","—","public"],
-["SITE","GET /cv/experiences","简历经历","controller.site.CvController","experiences","dto.site.PublicExperienceQueryDTO","service.site.ExperienceService","publicList","Experience","vo.site.PublicExperienceVO","仅展示项与过滤后的 HTML","Page\u003cPublicExperience>","分页，experienceType?","public"],
-["SITE","GET /cv/skills","技能列表","controller.site.CvController","skills","dto.page.PageQueryDTO","service.site.SkillService","publicList","Skill","vo.site.PublicSkillVO","仅展示项","Page\u003cPublicSkill>","分页","public"],
+["SITE","GET /cv/experiences","简历经历","controller.site.CvController","experiences","dto.site.PublicExperienceQueryDTO","service.site.ExperienceService","publicList","Experience","vo.site.PublicExperienceVO","简历站来源，仅展示项与过滤后的 HTML","Page\u003cPublicExperience>","分页，experienceType?","public"],
+["SITE","GET /cv/skills","技能列表","controller.site.CvController","skills","dto.page.PageQueryDTO","service.site.SkillService","publicList","Skill","vo.site.PublicSkillVO","简历站来源，仅展示项","Page\u003cPublicSkill>","分页","public"],
 ["SITE","GET /admin/configs","配置列表或指定键","controller.admin.AdminConfigController","list","configKey","service.site.ConfigService","list","Config","vo.site.ConfigVO","blog:config:query","Config[]","configKey?","site"],
 ["SITE","PUT /admin/configs/{configKey}","保存配置","controller.admin.AdminConfigController","update","dto.site.ConfigDTO","service.site.ConfigService","update","Config","vo.site.ConfigVO","blog:config:update","Config","configValue, description, isPublic","site"],
 ["SITE","GET /admin/profile","查看名片","controller.admin.AdminProfileController","detail","-","service.site.OwnerProfileService","detail","OwnerProfile","vo.site.AdminProfileVO","site:ownerProfile:query ALL","AdminProfile 或 null","—","site"],
@@ -264,7 +264,7 @@
 ["controller.me.MeController","server",""],
 ["controller.me.MyDiscussionController","server",""],
 ["controller.me.MySubscriptionController","server",""],
-["controller.site.CvController","server",""],
+["controller.site.CvController","server","controller.site.CvController"],
 ["controller.site.SiteController","server","controller.site.SiteController"],
 ["dto.BatchIdsDTO","domain","dto.BatchIdsDTO"],
 ["dto.BinaryStatusDTO","domain",""],
@@ -313,7 +313,7 @@
 ["dto.site.LinkQueryDTO","domain",""],
 ["dto.site.LinkStatusDTO","domain",""],
 ["dto.site.OwnerProfileDTO","domain",""],
-["dto.site.PublicExperienceQueryDTO","domain",""],
+["dto.site.PublicExperienceQueryDTO","domain","dto.site.PublicExperienceQueryDTO"],
 ["dto.site.SkillDTO","domain",""],
 ["dto.site.SocialDTO","domain",""],
 ["dto.stats.ArticleRankingQueryDTO","domain",""],
@@ -387,7 +387,7 @@
 ["mapper.CategoryMapper","server","mapper.CategoryMapper"],
 ["mapper.CommentMapper","server",""],
 ["mapper.ConfigMapper","server","mapper.ConfigMapper"],
-["mapper.ExperienceMapper","server",""],
+["mapper.ExperienceMapper","server","mapper.ExperienceMapper"],
 ["mapper.FileMapper","server",""],
 ["mapper.FileReferenceMapper","server",""],
 ["mapper.FriendLinkMapper","server",""],
@@ -400,7 +400,7 @@
 ["mapper.PageViewMapper","server","mapper.PageViewMapper"],
 ["mapper.PermissionMapper","server",""],
 ["mapper.RoleMapper","server",""],
-["mapper.SkillMapper","server",""],
+["mapper.SkillMapper","server","mapper.SkillMapper"],
 ["mapper.SocialMapper","server","mapper.SocialMapper"],
 ["mapper.StatisticsMapper","server",""],
 ["mapper.SubscriptionMapper","server",""],
@@ -447,11 +447,11 @@
 ["service.media.MusicService","server",""],
 ["service.media.OssFileStorage","server",""],
 ["service.site.ConfigService","server",""],
-["service.site.ExperienceService","server",""],
+["service.site.ExperienceService","server","service.site.ExperienceService"],
 ["service.site.FriendLinkService","server",""],
 ["service.site.OwnerProfileService","server",""],
 ["service.site.SiteService","server","service.site.SiteService"],
-["service.site.SkillService","server",""],
+["service.site.SkillService","server","service.site.SkillService"],
 ["service.site.SocialService","server",""],
 ["service.stats.AnalyticsService","server","service.stats.AnalyticsService"],
 ["service.stats.BlockService","server","service.stats.BlockService"],
@@ -515,9 +515,9 @@
 ["vo.site.ExperienceVO","domain",""],
 ["vo.site.LinkVO","domain",""],
 ["vo.site.ProfileVO","domain","vo.site.ProfileVO"],
-["vo.site.PublicExperienceVO","domain",""],
+["vo.site.PublicExperienceVO","domain","vo.site.PublicExperienceVO"],
 ["vo.site.PublicLinkVO","domain",""],
-["vo.site.PublicSkillVO","domain",""],
+["vo.site.PublicSkillVO","domain","vo.site.PublicSkillVO"],
 ["vo.site.PublicSocialVO","domain","vo.site.PublicSocialVO"],
 ["vo.site.SiteVO","domain","vo.site.SiteVO"],
 ["vo.site.SkillVO","domain",""],
@@ -551,7 +551,8 @@
 ["websocket.OnlineWebSocketHandler","server","websocket.OnlineWebSocketHandler"],
 ["DriftingLeavesApplication","server","DriftingLeavesApplication"],
 ["config.WebMvcConfig","server","config.WebMvcConfig"],
-["controller.HealthController","server","controller.HealthController"]
+["controller.HealthController","server","controller.HealthController"],
+["dto.page.KeywordPageQueryDTO","domain","dto.page.KeywordPageQueryDTO"]
 ],
 "tables":{
  "BlogArticle": [
@@ -594,7 +595,7 @@
   "category_id",
   "Category",
   "CategoryServiceImpl",
-  "隐藏保留文章归属，删除时将文章 category_id 置空。"
+  "隐藏时保留文章归属。删除时先锁定并核对所有目标，再通过 ArticleMapper.update 批量清空文章的 category_id，最后删除分类。"
  ],
  "BlogComment": [
   "blog_comment",
@@ -692,14 +693,14 @@
   "experience_id",
   "Experience",
   "ExperienceService",
-  "原始 Markdown 与起止日期，公开查询才输出过滤后的 HTML。"
+  "按展示状态和可选类型分页，只渲染当前页的 Markdown 并过滤 HTML。"
  ],
  "CvSkill": [
   "cv_skill",
   "skill_id",
   "Skill",
   "SkillService",
-  "技能与说明、图标及显隐状态。"
+  "公开查询按展示状态分页，只读取 ID、名称、说明、图标和排序值。"
  ],
  "HomeSocialLink": [
   "home_social_link",
@@ -727,7 +728,7 @@
   "log_id",
   "OperationLog",
   "OperationLogService",
-  "写入脱敏参数。删账号时仅解除 user_id。"
+  "通过 operationLogMapper.insert 异步写入脱敏参数，保留请求时采集的操作时间。删账号时仅解除 user_id。"
  ],
  "SysPermission": [
   "sys_permission",
@@ -965,7 +966,8 @@ function infrastructure(method,url,k,db,args,ret){
  if(method!=='GET'&&url.startsWith('/admin/'))add('OperationLog OperationLogAspect OperationLogService OperationType')
  if(db.includes('Redis')||k==='ACCESS'||k==='BLOG'||url.startsWith('/admin/'))add('RedisConfig')
  if(args.includes('keyword'))add('LikeUtils')
- if(url==='/site'||/captcha|email-code|email-change-code|login$|register$|\/analytics\/|\/ws\/|\/like$|\/subscription$/.test(url)||
+ if(url.startsWith('/cv/'))add('SiteProperties BlockService VisitorMapper RedisConfig IpUtil Ip2RegionConfig PageQueryDTO')
+ if(url==='/site'||url.startsWith('/cv/')||/captcha|email-code|email-change-code|login$|register$|\/analytics\/|\/ws\/|\/like$|\/subscription$/.test(url)||
    method==='POST'&&/\/comments$|\/messages$|\/replies$|\/files$|\/link-application$/.test(url)||args.includes('keyword'))add('RateLimit RateLimitAspect RateLimitException RateLimitService')
  if(method==='POST'&&/\/comments$|\/messages$|\/replies$|\/page-views$|\/login$/.test(url))add('IpUtil Ip2RegionConfig')
  if(k==='MEDIA'&&db.includes('File'))add('OssConfig AliOssProperties')
@@ -1006,6 +1008,10 @@ function route(r){
  (r.infra.length?'<details style="margin-top:18px"><summary>修改时可一并检查的基础组件</summary><div class="nodes" style="margin-top:9px">'+r.infra.map(n=>chip(C[n].name)).join('')+'</div></details>':'')+
  putLinks([[r.k.toLowerCase()+'.md#'+short(r.ctrl).toLowerCase(),'业务图与方法表'],['../../DriftingLeaves-server/src/main/resources/API/API_'+r.k+'.md#'+r.anchor,'接口字段与约束']])
 }
+function mapperSql(name){
+ if(name==='OperationLogMapper'||name==='PageViewMapper')return '<div class="path">使用 '+name+'.insert 写入，无自定义 XML。</div>'
+ return '<div class="path">自定义 SQL　DriftingLeaves-server/src/main/resources/mapper/'+name+'.xml</div>'
+}
 function codepage(c){
  const file='DriftingLeaves-'+c.module+'/src/main/java/com/xuan/'+c.name.replaceAll('.','/')+'.java'
  const peers=C.filter(x=>x!==c&&c.module===x.module&&x.pkg===c.pkg)
@@ -1016,7 +1022,7 @@ function codepage(c){
  (c.prev&&c.prev!==c.name?'<div class="guard"><b>现有位置</b>com.xuan.'+esc(c.prev)+'</div>':'')+
  (note?'<p>'+esc(note)+'</p>':'')+
  (tabs.length?'<h3>相关数据表</h3><div class="nodes">'+tabs.map(tableChip).join('')+'</div>':'')+
- (c.pkg==='mapper'?'<p class="path">自定义 SQL　DriftingLeaves-server/src/main/resources/mapper/'+c.base+'.xml</p>':'')+
+ (c.pkg==='mapper'?mapperSql(c.base):'')+
  (rs.length?related(direct,'直接使用的入口')+related(indirect,'可能受影响的入口，按共享类型或组件推算'):'<p>应用启动入口，影响全局配置与扫描范围。请先检查模块依赖和启动测试。</p>')+
  (peers.length?'<h3>同包类型</h3><div class="nodes">'+peers.map(x=>chip(x.name)).join('')+'</div>':'')+
  putLinks([['packages.md','完整包树'],['changes.md','开发与测试']])
@@ -1026,7 +1032,7 @@ function dbpage(t){
  return '<div class="crumb">MySQL　/　持久化关系</div><h2>'+t.name+'</h2><div class="path">PRIMARY KEY ('+t.pk+')</div><p>'+esc(t.note)+'</p>'+
  '<div class="flow">'+stage('主要服务',t.owner.split(' / ').map(s=>node(s)).join(''))+stage('读写',node(t.map+'Mapper','',true))+stage('实体',node(t.entity))+'</div>'+
  (t.pk.includes(',')?'<div class="guard">复合主键。单条修改需同时限定全部键列。</div>':'')+
- '<div class="path">自定义 SQL　mapper/'+t.map+'Mapper.xml</div>'+related(rs)+putLinks([['storage.md','表关系与清理规则'],['../../DriftingLeaves-server/src/main/resources/sql/drifting_leaves_v2.sql','查看建表脚本']])
+ mapperSql(t.map+'Mapper')+related(rs)+putLinks([['storage.md','表关系与清理规则'],['../../DriftingLeaves-server/src/main/resources/sql/drifting_leaves_v2.sql','查看建表脚本']])
 }
 let v=0,id=R.find(r=>r.path==='POST /admin/articles').i
 const searchText=[r=>[D.names[r.k],r.title,r.path,'/api'+r.url,r.rule,r.fn,r.call,r.ret,r.args,...[...r.main,...r.more,...r.parts,...r.infra].map(i=>C[i].name),...r.tbl.flatMap(t=>[t.name,t.entity])].join(' '),c=>[c.module,'com.xuan.'+c.name,c.prev,c.state].join(' '),t=>[...Object.values(t),t.map+'Mapper'].join(' ')]

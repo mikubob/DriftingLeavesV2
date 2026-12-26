@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.xuan.mapper.ExperienceMapper">
+
+    <!--
+        分页查询已启用的经历，排序值相同时按 ID 保持跨页顺序稳定。
+        正文仅供服务层渲染和过滤，简历页只展示处理后的 HTML。
+    -->
+    <select id="pagePublicExperiences" resultType="com.xuan.entity.CvExperience">
+        SELECT
+            experience_id,
+            experience_type,
+            title,
+            subtitle,
+            logo_url,
+            content,
+            start_date,
+            end_date,
+            sort_order
+        FROM cv_experience
+        WHERE status = 1
+        <!-- 0 表示教育经历，只有未传类型时才查询全部类型。 -->
+        <if test="experienceType != null">
+            AND experience_type = #{experienceType}
+        </if>
+        ORDER BY sort_order ASC, experience_id ASC
+    </select>
+
+</mapper>

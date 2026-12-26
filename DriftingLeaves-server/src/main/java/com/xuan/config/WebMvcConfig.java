@@ -34,7 +34,9 @@ import java.util.List;
 @RequiredArgsConstructor
 public class WebMvcConfig implements WebMvcConfigurer {
 
-    private static final String[] PUBLIC_PATHS = {"/site", "/analytics/page-views", "/analytics/online-tickets"};
+    private static final String[] PUBLIC_PATHS = {
+            "/site", "/analytics/page-views", "/analytics/online-tickets", "/cv/experiences", "/cv/skills"
+    };
 
     private final SiteProperties sites;
     private final BlockService blockService;
@@ -54,6 +56,11 @@ public class WebMvcConfig implements WebMvcConfigurer {
         cors.setExposedHeaders(List.of("Retry-After"));
         cors.setAllowCredentials(true);
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
+        // 简历展示接口只接受简历站的跨域读取，三站共用接口仍允许全部公开来源。
+        CorsConfiguration cv = new CorsConfiguration(cors);
+        cv.setAllowedOrigins(List.of(SiteProperties.origin(sites.cvBaseUrl())));
+        cv.setAllowedMethods(List.of("GET"));
+        source.registerCorsConfiguration("/cv/**", cv);
         source.registerCorsConfiguration("/**", cors);
         CorsFilter filter = new CorsFilter(source);
         filter.setCorsProcessor(new DefaultCorsProcessor() {

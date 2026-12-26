@@ -30,13 +30,6 @@ public interface CategoryMapper extends BaseMapper<BlogCategory> {
     List<Long> selectOrderedIdsForUpdate();
 
     /**
-     * 清空文章对所选分类的引用。
-     *
-     * @param ids 需要解除文章关联的分类 ID 列表
-     */
-    void clearArticleCategoryIds(@Param("ids") List<Long> ids);
-
-    /**
      * 按排序值、分类 ID 升序查询全部分类。
      *
      * @return 包含隐藏分类的排序列表

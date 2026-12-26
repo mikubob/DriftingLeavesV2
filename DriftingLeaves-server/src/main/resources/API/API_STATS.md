@@ -71,6 +71,8 @@
 | --- | --- | --- | --- |
 | 申请一次性入场票据 | `POST /analytics/online-tickets` | `siteCode, fingerprint, pagePath, browserId?` | `ticket, expiresIn` |
 
+三站共用此入口。简历站传 `siteCode="cv"`，始终以匿名访客身份入场。`ticket` 当前为 UUID 字符串，客户端原样传给 `join`，无需按固定长度解析。`expiresIn` 的单位为秒。
+
 1. 同站建立 `WebSocket /api/ws/online`，核对来源。30 秒内使用单次票据，连接后 5 秒内发送 `{"type":"join","ticket":"<ticket>"}`，URL 不带凭据。
 2. 服务端立即及人数变化时推送 `type=online.count`，`data` 含 `onlineCount, userCount, guestCount, serverTime`。总数等于登录人数加访客人数。客户端每 25 秒发送 `{"type":"ping"}`，服务端回复 `pong`，连续 75 秒无心跳断开。断线或换号重新申请票据。
 3. 同账号跨站只算一次。访客优先用三站共享的 32 位小写十六进制 `browserId` 去重，缺省按站点、来源和 `fingerprint` 去重。同浏览器登录覆盖匿名，退出后仍在线的访客恢复计数。管理站不参与，心跳不记 PV。

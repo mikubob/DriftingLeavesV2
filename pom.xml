@@ -32,5 +32,7 @@
         <hutool.version>5.8.48</hutool.version>
         <ip2region.version>3.3.7</ip2region.version>
         <aliyun-sdk-oss.version>3.18.5</aliyun-sdk-oss.version>
+        <commonmark.version>0.31.0</commonmark.version>
+        <jsoup.version>1.23.2</jsoup.version>
     </properties>
 </project>

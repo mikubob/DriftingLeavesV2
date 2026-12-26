@@ -14,7 +14,12 @@
 
 `site` 取公开设置的 `configValue`，仅主页和博客在 `isPublic=1` 时返回，简历站或未公开时为 `null`。`profile` 为 `Profile`，未设置时为 `null`。`socials` 是公开社交链接数组。三站用当前来源读取，不把私有配置传给前端过滤。
 
-展示列表只返回启用记录，按 `sortOrder`、ID 升序，省略状态及维护时间。经历的 `content` 替换为清理后的 `htmlContent`。后台保留原始 Markdown。
+两个简历列表只接受简历站来源，按 `Origin` 核验，缺省时使用 `Referer`。只查询启用记录，按 `sortOrder`、ID 升序[分页](API.md#forms)。未传 `experienceType` 时展示全部类型，传入时按 0 教育、1 工作或实习、2 项目筛选后计数。
+
+- `PublicExperience` 含 `experienceId, experienceType, title, subtitle, logoUrl, htmlContent, startDate, endDate, sortOrder`。副标题和图片可空，日期格式为 `yyyy-MM-dd`，`endDate=null` 表示至今。正文由服务端渲染 Markdown 并过滤不安全的 HTML，不返回原文。
+- `PublicSkill` 含 `skillId, name, description, icon, sortOrder`。说明与图标可空，图标为前端图标键或公开图片地址。
+
+简历站通过[浏览采集](API_STATS.md#views)和[在线票据](API_STATS.md#online)上报 `siteCode="cv"`，浏览记录的 `articleId` 为 `null`。即使携带博客会话也按匿名访客处理。
 
 <a id="site"></a>
 

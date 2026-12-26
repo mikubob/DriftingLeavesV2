@@ -25,7 +25,7 @@ public class OperationLogService {
     @Async
     public void saveLogAsync(SysOperationLog operationLog) {
         try {
-            operationLogMapper.insertLog(operationLog);
+            operationLogMapper.insert(operationLog);
         } catch (RuntimeException ex) {
             log.warn("操作日志保存失败，目标={}，类型={}，异常={}", operationLog.getOperationTarget(),
                     operationLog.getOperationType(), ex.getClass().getSimpleName());
