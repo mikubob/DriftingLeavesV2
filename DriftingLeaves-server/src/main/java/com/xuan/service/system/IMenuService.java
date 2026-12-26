@@ -1,7 +1,9 @@
 package com.xuan.service.system;
 
+import com.baomidou.mybatisplus.spring.service.IService;
 import com.xuan.dto.system.MenuCreateDTO;
 import com.xuan.dto.system.MenuUpdateDTO;
+import com.xuan.entity.SysMenu;
 import com.xuan.vo.system.MenuNodeVO;
 import com.xuan.vo.system.MenuVO;
 
@@ -11,7 +13,7 @@ import java.util.Set;
 /**
  * 后台菜单服务接口。
  */
-public interface IMenuService {
+public interface IMenuService extends IService<SysMenu> {
 
     /**
      * 查询后台维护用的菜单树或指定节点。

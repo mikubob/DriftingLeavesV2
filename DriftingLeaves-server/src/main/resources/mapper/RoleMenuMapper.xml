@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.xuan.mapper.RoleMenuMapper">
+
+    <!-- 同一批关联使用一条 INSERT，避免逐项写入。 -->
+    <insert id="insertRoleMenus">
+        INSERT INTO sys_role_menu (role_id, menu_id) VALUES
+        <foreach collection="ids" item="id" separator=",">
+            (#{roleId}, #{id})
+        </foreach>
+    </insert>
+</mapper>

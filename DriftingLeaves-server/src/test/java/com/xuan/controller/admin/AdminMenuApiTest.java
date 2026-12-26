@@ -1,7 +1,6 @@
 package com.xuan.controller.admin;
 
 import com.xuan.dto.system.MenuUpdateDTO;
-import com.xuan.security.cache.SaTokenGrantCache;
 import com.xuan.service.system.IMenuService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -90,7 +89,6 @@ class AdminMenuApiTest {
     @LocalServerPort private int port;
     @Autowired private JdbcTemplate jdbc;
     @Autowired private StringRedisTemplate redis;
-    @Autowired private SaTokenGrantCache grants;
     @Autowired private IMenuService menus;
     @Autowired private TransactionTemplate transaction;
     @Autowired private JsonMapper mapper;
@@ -132,7 +130,7 @@ class AdminMenuApiTest {
                 CREATE TABLE sys_operation_log(log_id BIGINT AUTO_INCREMENT PRIMARY KEY, user_id BIGINT,
                     operation_target VARCHAR, operation_type VARCHAR, target_id BIGINT, permission_code VARCHAR,
                     operation_data VARCHAR, result INT, error_message VARCHAR, ip_address VARCHAR, operation_time TIMESTAMP);
-                INSERT INTO sys_role VALUES(41,'admin','ALL',1),(42,'operator','SELF',1),(43,'reader','SELF',1);
+                INSERT INTO sys_role VALUES(41,'maintainer_7','ALL',1),(42,'operator','SELF',1),(43,'reader','SELF',1);
                 """);
         String sql = new ClassPathResource("sql/drifting_leaves_v2.sql").getContentAsString(StandardCharsets.UTF_8);
         int start = sql.indexOf("INSERT INTO sys_permission ");
@@ -152,7 +150,7 @@ class AdminMenuApiTest {
                 DELETE FROM sys_role_permission;
                 DELETE FROM sys_user_role;
                 DELETE FROM sys_user;
-                UPDATE sys_role SET status=1, data_scope='ALL' WHERE role_code='admin';
+                UPDATE sys_role SET status=1, data_scope='ALL' WHERE role_id=41;
                 DELETE FROM sys_permission;
                 INSERT INTO sys_permission SELECT * FROM seed_permission;
                 INSERT INTO sys_role_permission SELECT 41, permission_id FROM sys_permission;
@@ -330,7 +328,7 @@ class AdminMenuApiTest {
     private record Operation(String method, String path, String body, String permission) {}
 
     /**
-     * 逐个撤销操作权限和后台入口，即使角色码为 admin 也必须拒绝访问。
+     * 逐个撤销操作权限和后台入口，缺少任何一项必须拒绝访问。
      *
      * @param client 登录终端
      */
@@ -353,11 +351,9 @@ class AdminMenuApiTest {
             }
             jdbc.update("UPDATE sys_permission SET status=CASE WHEN permission_code=? THEN 0 ELSE 1 END",
                     "sys:menu:" + op.permission());
-            grants.invalidateAfterCommit(List.of(adminId));
             check(request(session, op.method(), op.path(), op.body()), 403, "FORBIDDEN");
         }
         jdbc.update("UPDATE sys_permission SET status=CASE WHEN permission_code='admin:access' THEN 0 ELSE 1 END");
-        grants.invalidateAfterCommit(List.of(adminId));
         for (Operation op : operations) {
             check(request(session, op.method(), op.path(), op.body()), 403);
         }

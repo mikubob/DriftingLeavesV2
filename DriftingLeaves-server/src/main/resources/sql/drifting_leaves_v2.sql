@@ -1,6 +1,6 @@
 -- DriftingLeavesV2 全新数据库设计，MySQL >= 8.0.16（CHECK 约束必须生效）。
 -- 在此维护完整表结构和基础种子。
--- 在空库中执行；不迁移旧数据，不包含 DROP DATABASE/TABLE，包含指定的初始管理员账号。
+-- 仅在空库中执行，脚本会写入初始管理员账号。
 CREATE DATABASE IF NOT EXISTS driftingleaves
   CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
 USE driftingleaves;
@@ -388,7 +388,7 @@ CREATE TABLE cv_skill (
   CONSTRAINT ck_skill_name CHECK (CHAR_LENGTH(TRIM(name)) > 0)
 ) ENGINE=InnoDB COMMENT='简历技能展示';
 
--- 四、留言、音乐与订阅。互动统一使用本站用户，不复制旧访客Token或管理员账号。
+-- 四、留言、音乐与订阅。留言和回复使用当前登录账号。
 CREATE TABLE blog_message (
   message_id BIGINT NOT NULL AUTO_INCREMENT COMMENT '留言ID',
   user_id BIGINT NOT NULL COMMENT '留言或回复作者，从当前登录会话读取',
@@ -402,7 +402,6 @@ CREATE TABLE blog_message (
   is_secret TINYINT NOT NULL DEFAULT 0 COMMENT '0公开 1悄悄话；仅本人及获授ALL管理权限者可读，回复继承私密范围',
   notify_reply TINYINT NOT NULL DEFAULT 0 COMMENT '是否请求回复邮件通知；应用另行验证收件邮箱',
   status TINYINT NOT NULL DEFAULT 0 COMMENT '0待审核 1通过 2驳回',
-  edited_at DATETIME(3) DEFAULT NULL COMMENT '历史作者编辑时间；新留言不再支持编辑',
   create_time DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '创建时间',
   update_time DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '最后更新时间',
   PRIMARY KEY (message_id),
@@ -558,7 +557,7 @@ CREATE TABLE sys_operation_log (
   KEY idx_log_target (operation_target, target_id, operation_time DESC),
   KEY idx_log_type (operation_type, operation_time DESC),
   CONSTRAINT ck_log_result CHECK (result IN (0, 1))
-) ENGINE=InnoDB COMMENT='管理操作审计，使用现有本站账号与权限码；不复制旧admin表';
+) ENGINE=InnoDB COMMENT='管理操作审计，记录操作账号和权限码';
 
 -- 六、基础角色、初始管理员、权限与菜单。不包含文章或外部SQL业务数据。
 START TRANSACTION;

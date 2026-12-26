@@ -14,12 +14,22 @@ public class AuthException extends RuntimeException {
     public enum Code {
 
         AUTH_FAILED,
+        EMAIL_CODE_INVALID,
         SESSION_ACCOUNT_CHANGED,
         LAST_ADMIN,
         SERVICE_UNAVAILABLE
     }
 
     private final Code code;
+
+    /**
+     * 换绑时不区分验证码缺失、错误、用途不符或过期。
+     *
+     * @return 换绑验证码无效异常
+     */
+    public static AuthException invalidEmailCode() {
+        return new AuthException(Code.EMAIL_CODE_INVALID, "邮箱验证码错误或已过期");
+    }
 
     /**
      * 创建带有明确错误码的认证或授权异常。

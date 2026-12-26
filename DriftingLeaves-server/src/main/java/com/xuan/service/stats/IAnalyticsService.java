@@ -1,13 +1,15 @@
 package com.xuan.service.stats;
 
+import com.baomidou.mybatisplus.spring.service.IService;
 import com.xuan.dto.stats.PageViewCreateDTO;
+import com.xuan.entity.BlogPageView;
 import com.xuan.vo.stats.TrackingVO;
 import jakarta.servlet.http.HttpServletRequest;
 
 /**
  * 页面浏览采集服务接口。
  */
-public interface IAnalyticsService {
+public interface IAnalyticsService extends IService<BlogPageView> {
 
     /**
      * 更新访客资料并保存一次页面浏览，不修改文章阅读量。

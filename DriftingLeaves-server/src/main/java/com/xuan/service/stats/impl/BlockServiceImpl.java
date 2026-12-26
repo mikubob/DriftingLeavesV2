@@ -1,5 +1,7 @@
 package com.xuan.service.stats.impl;
 
+import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
+import com.xuan.entity.BlogVisitor;
 import com.xuan.mapper.VisitorMapper;
 import com.xuan.service.stats.IBlockService;
 import com.xuan.utils.IpUtil;
@@ -22,13 +24,12 @@ import java.util.List;
  */
 @Service
 @RequiredArgsConstructor
-public class BlockServiceImpl implements IBlockService {
+public class BlockServiceImpl extends ServiceImpl<VisitorMapper, BlogVisitor> implements IBlockService {
 
     private static final String PREFIX = "drifting-leaves:security:";
     private static final RedisScript<Long> NOT_FOUND =
             RedisScript.of(new ClassPathResource("lua/not-found.lua"), Long.class);
 
-    private final VisitorMapper visitorMapper;
     private final StringRedisTemplate redis;
     private final IpUtil ipUtil;
     private final Clock clock;
@@ -42,12 +43,27 @@ public class BlockServiceImpl implements IBlockService {
     public void check(HttpServletRequest request) {
         String ip = ipUtil.getClientIp(request);
         try {
-            if (redis.hasKey(PREFIX + "blocked:" + ip) || visitorMapper.isBlocked(ip, LocalDateTime.now(clock))) {
+            if (redis.hasKey(PREFIX + "blocked:" + ip) || isBlocked(ip)) {
                 throw new ResponseStatusException(HttpStatus.FORBIDDEN, "当前地址已被封禁");
             }
         } catch (DataAccessException ex) {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "暂时无法检查访问限制", ex);
         }
+    }
+
+    /**
+     * 检查手动封禁。按封禁时记录的 IP 查询，不跟随访客后续使用的地址变化。
+     *
+     * @param ip 本次访问的 IP
+     * @return 长期封禁或仍在封禁期内时返回 true
+     */
+    private boolean isBlocked(String ip) {
+        return lambdaQuery()
+                .eq(BlogVisitor::getBlockedIpAddress, ip)
+                .eq(BlogVisitor::getIsBlocked, 1)
+                .and(query -> query.isNull(BlogVisitor::getBlockedUntil)
+                        .or().gt(BlogVisitor::getBlockedUntil, LocalDateTime.now(clock)))
+                .exists();
     }
 
     /**

@@ -84,7 +84,7 @@ X-Expected-User-Id: 12
 | 后台回复留言 | `POST /admin/messages/{messageId}/replies` | `content, contentFormat, notifyReply` | 201 · `Review` |
 
 - 筛选含分页、`id?, userId?, status?, parentId?`。默认平铺全部层级，最新在前。`parentId` 只接受 `0`，表示仅根节点。评论列表每页最多 50 条。留言按创建时间筛选，含 `begin`、不含 `end`。
-- `Review` 按所在列表区分。评论在 [OwnComment](API_BLOG.md#mine) 上增加 `author, hasChildren, replyTarget, articleAuthor, siteAuthor, siteAdmin`，`articleAuthor` 标记发言人是否为本文作者。留言采用 `OwnMessage`，发言人 ID 取 `author.userId`。后台的公开定位字段可空。
+- `Review` 按所在列表区分。评论在 [OwnComment](API_BLOG.md#mine) 上增加 `author, hasChildren, replyTarget, articleAuthor, siteAuthor, siteAdmin`，`articleAuthor` 标记发言人是否为本文作者。`siteAuthor, siteAdmin` 沿用[互动展示规则](API_BLOG.md)，不能替代操作鉴权。留言采用 `OwnMessage`，发言人 ID 取 `author.userId`。后台的公开定位字段可空。
 - `Conversation` 在 `Page<Review>` 同层增加 `root`。`records` 只含按时间、ID 升序的各层回复，`total` 不含根。每页默认 20、最多 50 条。省略 `page` 直接返回目标所在页，目标是根时取第一页。用路径 ID 在根和当前页中定位，跨页父项看 `replyTarget`，删除提示看 `hasChildren`，不要从当前页推断整串对话。
 - 筛选支持 0 待审、1 通过、2 驳回。审核查 `review`，只改选中项。提交 0 返回 400，目标状态冲突返回 409。通过评论不自动通过祖先。通过留言按整批结果检查父链，可同时通过父子。仍有未通过的祖先时整批返回 409。驳回祖先会隐藏其分支。
 - 删除查 `moderate`。后台回复留言查 `review`。Android 审核和回复还须有 `query`，评论取两项范围交集，留言两项均须为 `ALL`。

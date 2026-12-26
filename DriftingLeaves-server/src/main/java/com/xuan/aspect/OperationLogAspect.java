@@ -1,8 +1,13 @@
 package com.xuan.aspect;
 
 import cn.dev33.satoken.annotation.SaCheckPermission;
+import cn.dev33.satoken.exception.NotPermissionException;
 import cn.dev33.satoken.stp.StpUtil;
 import com.xuan.annotation.OperationLog;
+import com.xuan.dto.system.RolePatchDTO;
+import com.xuan.dto.system.UserCreateDTO;
+import com.xuan.dto.system.UserFormDTO;
+import com.xuan.dto.system.UserPatchDTO;
 import com.xuan.entity.SysOperationLog;
 import com.xuan.enumeration.OperationType;
 import com.xuan.exception.AuthException;
@@ -61,10 +66,12 @@ public class OperationLogAspect {
      */
     @Around("@annotation(operationLog)")
     public Object around(ProceedingJoinPoint joinPoint, OperationLog operationLog) throws Throwable {
-        // 授权变更提交后可能注销操作者本人的会话，须提前记录账号。
+        // 1. 先记住操作人。要是这次撤掉了自己的权限，操作结束时可能已经退出登录。
         long userId = StpUtil.getLoginIdAsLong();
         Object result = null;
         Throwable error = null;
+
+        // 2. 保留接口原来的返回值或异常，日志只记录执行结果。
         try {
             result = joinPoint.proceed();
             return result;
@@ -72,7 +79,7 @@ public class OperationLogAspect {
             error = ex;
             throw ex;
         } finally {
-            // 请求结束前读取 IP，异步线程只接收日志实体。
+            // 3. 在请求结束前取到 IP 和允许记录的字段，再交给后台线程保存。
             try {
                 operationLogService.saveLogAsync(buildLog(joinPoint, operationLog, userId, result, error));
             } catch (RuntimeException ex) {
@@ -94,10 +101,9 @@ public class OperationLogAspect {
      */
     private SysOperationLog buildLog(ProceedingJoinPoint point, OperationLog config, long userId,
                                      Object result, Throwable error) {
-        // 1. 从控制器方法读取本次检查的权限和允许记录的业务参数。
+        // 1. 先记录接口声明的操作和权限，后面再按实际提交的字段补充。
         Method method = ((MethodSignature) point.getSignature()).getMethod();
         SaCheckPermission permission = method.getAnnotation(SaCheckPermission.class);
-        Map<String, Object> data = readFields(method, point.getArgs(), config.fields());
         SysOperationLog record = SysOperationLog.builder()
                 .userId(userId)
                 .ipAddress(ipUtil.getClientIp(request))
@@ -109,7 +115,9 @@ public class OperationLogAspect {
                 .errorMessage(errorCode(error))
                 .build();
 
-        // 2. 新增成功后从响应读取主键，其他操作从请求参数读取目标。
+        Map<String, Object> data = readFields(method, point.getArgs(), config.fields(), record);
+
+        // 2. 新增成功后才有新 ID，其他操作从请求里取目标 ID。
         if (config.value() != OperationType.CREATE || error == null) {
             var context = new MethodBasedEvaluationContext(point.getTarget(), method, point.getArgs(), parameterNames);
             context.setVariable("result", result);
@@ -117,6 +125,11 @@ public class OperationLogAspect {
             if (target instanceof List<?> ids) {
                 data.put("ids", ids.stream().map(Object::toString).toList());
                 data.put("count", ids.size());
+                // 如果操作者把自己也删了，仍要能从这批 ID 中认出是谁发起的。
+                if (config.value() == OperationType.DELETE && "sys:user".equals(config.target())
+                        && ids.contains(Long.toString(userId))) {
+                    data.put("operatorId", Long.toString(userId));
+                }
                 if (ids.size() == 1) {
                     record.setTargetId(Long.valueOf(ids.getFirst().toString()));
                 } else {
@@ -127,7 +140,7 @@ public class OperationLogAspect {
             }
         }
 
-        // 3. 只保存业务快照，不将请求对象或异常原文传给异步线程。
+        // 3. 只保存需要的业务字段，不把整份请求或异常原文写进日志。
         record.setOperationData(jsonMapper.writeValueAsString(data));
         return record;
     }
@@ -138,17 +151,55 @@ public class OperationLogAspect {
      * @param method 控制器方法
      * @param args 实际调用参数
      * @param fields 允许记录的请求体字段
+     * @param record 本次操作的日志，按实际提交字段确定授权操作
      * @return 按参数名组织的业务数据
      */
-    private Map<String, Object> readFields(Method method, Object[] args, String[] fields) {
+    private Map<String, Object> readFields(Method method, Object[] args, String[] fields,
+                                           SysOperationLog record) {
         Map<String, Object> data = new LinkedHashMap<>();
         Parameter[] parameters = method.getParameters();
         for (int i = 0; i < parameters.length && fields.length > 0; i++) {
             if (parameters[i].isAnnotationPresent(RequestBody.class)) {
+                // 1. 修改角色时，只要提交了授权就记为 grant。一起改了资料就记下两项权限。
+                if (args[i] instanceof RolePatchDTO patch && patch.hasGrants()) {
+                    record.setOperationType(OperationType.GRANT.getCode());
+                    record.setPermissionCode("sys:role:grant");
+                    if (patch.hasProfile()) {
+                        data.put("permissionCodes", List.of("sys:role:update", "sys:role:grant"));
+                    }
+                }
+
+                // 2. 新建账号时顺便分配角色，仍记为 create，并补上分配角色的权限。
+                if (args[i] instanceof UserCreateDTO create && create.getRoleIds() != null) {
+                    data.put("permissionCodes", List.of("sys:user:create", "sys:user:assignRole"));
+                }
+
+                // 3. 编辑已有账号时分配角色，记为 grant。若还改了资料，也记录修改权限。
+                if (args[i] instanceof UserPatchDTO patch && patch.getRoleIds() != null) {
+                    record.setOperationType(OperationType.GRANT.getCode());
+                    record.setPermissionCode("sys:user:assignRole");
+                    if (patch.hasProfile()) {
+                        data.put("permissionCodes", List.of("sys:user:update", "sys:user:assignRole"));
+                    }
+                }
+
+                // 4. 只读取注解中列出的字段，避免把密码、验证码等写进日志。
                 BeanWrapper bean = PropertyAccessorFactory.forBeanPropertyAccess(args[i]);
                 Map<String, Object> values = new LinkedHashMap<>();
                 for (String field : fields) {
-                    values.put(field, bean.getPropertyValue(field));
+                    Object value = bean.getPropertyValue(field);
+                    if (args[i] instanceof RolePatchDTO || args[i] instanceof UserFormDTO) {
+                        // 没提交的字段不用记。角色说明传 null 表示主动清空，要保留这个区别。
+                        boolean clear = args[i] instanceof RolePatchDTO patch
+                                && "description".equals(field) && patch.hasDescription();
+                        if (value == null && !clear) {
+                            continue;
+                        }
+                        if (value instanceof List<?> ids) {
+                            value = ids.stream().map(Object::toString).toList();
+                        }
+                    }
+                    values.put(field, value);
                 }
                 data.put(parameters[i].getName(), values);
             }
@@ -165,6 +216,7 @@ public class OperationLogAspect {
     private String errorCode(Throwable error) {
         return switch (error) {
             case null -> null;
+            case NotPermissionException ignored -> "FORBIDDEN";
             case AuthException ex -> ex.getCode().name();
             case DuplicateKeyException ignored -> "UNIQUE_CONFLICT";
             case IllegalArgumentException ignored -> "VALIDATION_ERROR";

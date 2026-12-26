@@ -120,13 +120,13 @@ DriftingLeavesBackend/
 
 ### 已实现的服务
 
-下表可直接打开源码。分类、标签继续使用 MyBatis-Plus 的 `IService<T>` 和 `ServiceImpl<M, T>`。其余服务按用例声明方法，简单读写用 Mapper，复杂查询和批量操作放在 Mapper XML。
+有对应实体的服务使用 `IService<T>`、`ServiceImpl<M, T>` 和 `BaseMapper<T>`，三处的 `T` 都来自 domain。登录、会话、验证码、限流和在线统计只声明各自的业务方法。详见[数据读写约定](storage.md)。
 
 | 职责 | 接口包 | 接口 | 同包 impl 下的实现类 |
 | --- | --- | --- | --- |
 | 分类 | `service.article` | [ICategoryService](../../DriftingLeaves-server/src/main/java/com/xuan/service/article/ICategoryService.java) | [CategoryServiceImpl](../../DriftingLeaves-server/src/main/java/com/xuan/service/article/impl/CategoryServiceImpl.java) |
 | 标签 | `service.article` | [ITagService](../../DriftingLeaves-server/src/main/java/com/xuan/service/article/ITagService.java) | [TagServiceImpl](../../DriftingLeaves-server/src/main/java/com/xuan/service/article/impl/TagServiceImpl.java) |
-| 本人账号 | `service.auth` | [IAccountService](../../DriftingLeaves-server/src/main/java/com/xuan/service/auth/IAccountService.java) | [AccountServiceImpl](../../DriftingLeaves-server/src/main/java/com/xuan/service/auth/impl/AccountServiceImpl.java) |
+| 本人账号和后台换绑 | `service.auth` | [IAccountService](../../DriftingLeaves-server/src/main/java/com/xuan/service/auth/IAccountService.java) | [AccountServiceImpl](../../DriftingLeaves-server/src/main/java/com/xuan/service/auth/impl/AccountServiceImpl.java) |
 | 登录认证 | `service.auth` | [IAuthService](../../DriftingLeaves-server/src/main/java/com/xuan/service/auth/IAuthService.java) | [AuthServiceImpl](../../DriftingLeaves-server/src/main/java/com/xuan/service/auth/impl/AuthServiceImpl.java) |
 | 验证码 | `service.auth` | [ICaptchaService](../../DriftingLeaves-server/src/main/java/com/xuan/service/auth/ICaptchaService.java) | [CaptchaServiceImpl](../../DriftingLeaves-server/src/main/java/com/xuan/service/auth/impl/CaptchaServiceImpl.java) |
 | 登录会话 | `service.auth` | [ISessionService](../../DriftingLeaves-server/src/main/java/com/xuan/service/auth/ISessionService.java) | [SessionServiceImpl](../../DriftingLeaves-server/src/main/java/com/xuan/service/auth/impl/SessionServiceImpl.java) |
@@ -138,6 +138,9 @@ DriftingLeavesBackend/
 | 三站在线统计 | `service.stats` | [IOnlineService](../../DriftingLeaves-server/src/main/java/com/xuan/service/stats/IOnlineService.java) | [OnlineServiceImpl](../../DriftingLeaves-server/src/main/java/com/xuan/service/stats/impl/OnlineServiceImpl.java) |
 | 权限字典 | `service.system` | [IPermissionService](../../DriftingLeaves-server/src/main/java/com/xuan/service/system/IPermissionService.java) | [PermissionServiceImpl](../../DriftingLeaves-server/src/main/java/com/xuan/service/system/impl/PermissionServiceImpl.java) |
 | 菜单树与同级排序 | `service.system` | [IMenuService](../../DriftingLeaves-server/src/main/java/com/xuan/service/system/IMenuService.java) | [MenuServiceImpl](../../DriftingLeaves-server/src/main/java/com/xuan/service/system/impl/MenuServiceImpl.java) |
+| 角色与权限分配 | `service.system` | [IRoleService](../../DriftingLeaves-server/src/main/java/com/xuan/service/system/IRoleService.java) | [RoleServiceImpl](../../DriftingLeaves-server/src/main/java/com/xuan/service/system/impl/RoleServiceImpl.java) |
+| 账号资料、分配角色、批量启停与删除 | `service.system` | [IUserService](../../DriftingLeaves-server/src/main/java/com/xuan/service/system/IUserService.java) | [UserServiceImpl](../../DriftingLeaves-server/src/main/java/com/xuan/service/system/impl/UserServiceImpl.java) |
+| 账号头像引用 | `service.media` | [IFileReferenceService](../../DriftingLeaves-server/src/main/java/com/xuan/service/media/IFileReferenceService.java) | [FileReferenceServiceImpl](../../DriftingLeaves-server/src/main/java/com/xuan/service/media/impl/FileReferenceServiceImpl.java) |
 | 后台操作日志 | `service.system` | [IOperationLogService](../../DriftingLeaves-server/src/main/java/com/xuan/service/system/IOperationLogService.java) | [OperationLogServiceImpl](../../DriftingLeaves-server/src/main/java/com/xuan/service/system/impl/OperationLogServiceImpl.java) |
 | 请求限流 | `service.system` | [IRateLimitService](../../DriftingLeaves-server/src/main/java/com/xuan/service/system/IRateLimitService.java) | [RateLimitServiceImpl](../../DriftingLeaves-server/src/main/java/com/xuan/service/system/impl/RateLimitServiceImpl.java) |
 
@@ -150,11 +153,10 @@ DriftingLeavesBackend/
 | `service.article` | `IArticleLikeService`、`IArticleReadService`、`IArticleService` | `ArticleVisibility` |
 | `service.auth` | `IOAuthService` | — |
 | `service.discussion` | `ICommentService`、`IMessageService` | `DiscussionTree` |
-| `service.media` | `IAudioMetadataService`、`IFileReadService`、`IFileReferenceService`、`IFileService`、`IMusicService` | `AudioTagReader`、`FileStorage`、`LocalFileStorage`、`OssFileStorage` |
+| `service.media` | `IAudioMetadataService`、`IFileReadService`、`IFileService`、`IMusicService` | `AudioTagReader`、`FileStorage`、`LocalFileStorage`、`OssFileStorage` |
 | `service.site` | `IConfigService`、`IFriendLinkService`、`IOwnerProfileService`、`ISocialService` | — |
 | `service.stats` | `IDashboardService`、`IPageViewService`、`IStatisticsService`、`IVisitorService` | — |
 | `service.subscription` | `IFeedService`、`INotificationService`、`ISubscriptionService` | — |
-| `service.system` | `IRoleService`、`IUserService` | — |
 
 | 业务包 | 负责的决定 |
 | --- | --- |
@@ -172,9 +174,11 @@ DriftingLeavesBackend/
 | 包 | 协作类 | 职责 |
 | --- | --- | --- |
 | `security.session` | `SessionCredentials` | 处理两站 Cookie、移动 Bearer 和统计身份，复用预期账号校验。 |
-| `security.authorization` | `AdminGuard` | B01 和 B02 通过 RoleMapper 锁定同一管理员角色。B01 另核对最终有效账号、范围和必要权限。操作权限由 Sa-Token 检查。 |
-| `security.password` | `PasswordHasher` | 使用 BCrypt 校验本站密码。具体登录、改密、清密规则留在 IAuthService 和 IAccountService。 |
-| `service.article` | `ArticleVisibility` | 聚合公开条件，SQL 通过 ArticleMapper.xml 的公共片段筛选。按 ID 复核、附件、Feed 和采集走同一公开判断。 |
+| `security.cache` | `SaTokenGrantCache` | 按账号复用本次请求的 MySQL 授权，事务提交后撤销相关会话。 |
+| `security` | `SecurityConst` | 维护 86 个内置防删码、18 个恢复必需码和 7 个注册允许码。实际授权按数据库关系计算。 |
+| `security.authorization` | `AdminGuard` | B01～B05 先锁定并核齐 18 个恢复权限，包含停用项。账号、角色和权限写入再按整批最终状态逐账号核验 ALL 授权。操作权限由 Sa-Token 检查。 |
+| `security.password` | `PasswordHasher` | 登录和后台新增共用字符数、字节数限制和 BCrypt 校验或散列。 |
+| `service.article` | `ArticleVisibility` | 规划统一文章公开条件。当前浏览采集在 AnalyticsServiceImpl 中用 LambdaQueryWrapper 核对可见性和发布时间。 |
 | `service.discussion` | `DiscussionTree` | 纯父链、根定位、子树收集和目标分页。私密性与审核条件仍由调用者提供。 |
 | `service.media` | `IFileReferenceService`、`FileStorage`、`LocalFileStorage`、`OssFileStorage`、`AudioTagReader` | 引用表由 IFileReferenceService 维护。FileStorage 的两个实现只处理对象 I/O。OssFileStorage 复用 AliOssClient，AudioTagReader 只提取标签。 |
 | `service.subscription` | `INotificationService` | 提交后读取订阅与内容的当前可见性，决定文章与留言通知对象。 |
@@ -205,7 +209,7 @@ DriftingLeavesBackend/
 | `dto.site` | `AdminLinkDTO`、`ConfigDTO`、`ExperienceDTO`、`ExperienceQueryDTO`、`LinkApplicationDTO`、`LinkQueryDTO`、`LinkStatusDTO`、`OwnerProfileDTO`、`PublicExperienceQueryDTO`、`SkillDTO`、`SocialDTO` |
 | `dto.stats` | `ArticleRankingQueryDTO`、`OnlineTicketDTO`、`PageViewCreateDTO`、`PageViewQueryDTO`、`RefererRankingQueryDTO`、`ReviewQueueQueryDTO`、`StatsQueryDTO`、`VisitorBlockDTO`、`VisitorQueryDTO` |
 | `dto.subscription` | `SubscriptionQueryDTO`、`SubscriptionRequestDTO`、`SubscriptionStatusDTO` |
-| `dto.system` | `LogQueryDTO`、`MenuCreateDTO`、`MenuOrderDTO`、`MenuUpdateDTO`、`PermissionCreateDTO`、`PermissionQueryDTO`、`PermissionUpdateDTO`、`RoleCreateDTO`、`RolePatchDTO`、`RoleQueryDTO`、`UserCreateDTO`、`UserPatchDTO`、`UserQueryDTO` |
+| `dto.system` | `LogQueryDTO`、`MenuCreateDTO`、`MenuOrderDTO`、`MenuUpdateDTO`、`PermissionCreateDTO`、`PermissionQueryDTO`、`PermissionUpdateDTO`、`RoleCreateDTO`、`RolePatchDTO`、`RoleQueryDTO`、`UserCreateDTO`、`UserFormDTO`、`UserPatchDTO`、`UserQueryDTO` |
 
 | 场景 | 放置方式 |
 | --- | --- |
@@ -241,6 +245,6 @@ DriftingLeavesBackend/
 
 | Java 包（省略 `com.xuan.`） | 顶层类、接口或枚举 |
 | --- | --- |
-| `mapper` | `ArticleLikeMapper`、`ArticleMapper`、`AudioMetadataMapper`、`CategoryMapper`、`CommentMapper`、`ConfigMapper`、`ExperienceMapper`、`FileMapper`、`FileReferenceMapper`、`FriendLinkMapper`、`GrantMapper`、`MenuMapper`、`MessageMapper`、`MusicMapper`、`OAuthMapper`、`OperationLogMapper`、`OwnerProfileMapper`、`PageViewMapper`、`PermissionMapper`、`RoleMapper`、`SkillMapper`、`SocialMapper`、`StatisticsMapper`、`SubscriptionMapper`、`TagMapper`、`UserMapper`、`VisitorMapper` |
+| `mapper` | `ArticleLikeMapper`、`ArticleMapper`、`ArticleTagMapper`、`AudioMetadataMapper`、`CategoryMapper`、`CommentMapper`、`ConfigMapper`、`ExperienceMapper`、`FileMapper`、`FileReferenceMapper`、`FriendLinkMapper`、`FriendLinkQuotaMapper`、`MenuMapper`、`MessageMapper`、`MusicMapper`、`OAuthMapper`、`OperationLogMapper`、`OwnerProfileMapper`、`PageViewMapper`、`PermissionMapper`、`RoleMapper`、`RoleMenuMapper`、`RolePermissionMapper`、`SkillMapper`、`SocialMapper`、`StatisticsMapper`、`SubscriptionMapper`、`TagMapper`、`UserMapper`、`UserRoleMapper`、`VisitorMapper` |
 
 实体和 SQL 文件的逐表归属见[持久化分册](storage.md)。查询只涉及一个服务的临时投影可放在相应 Mapper 的内部 `record` 中。避免给每条 SQL 配置独立的 DTO、VO、转换器三件套。

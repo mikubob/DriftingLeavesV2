@@ -112,5 +112,5 @@
 | 删除友链 | `DELETE /admin/links` | `ids` | `null` |
 
 - `blog:link` 管理友链。`AdminLinkForm` 在申请字段和展示列表公共字段上增加 `applicantId?`，编辑省略保留原绑定，传 `null` 解绑。新绑定须选启用账号。名称 1～100 字，说明最多 255 字，头像与说明可空。状态 0 待审、1 展示、2 驳回或下架。友链允许批量改回待审。
-- `Link` 为申请字段加 `linkId, status, sortOrder` 和维护时间。`AdminLink` 增加 `source, applicant`。`source` 可筛选 `APPLICATION`（申请）和 `ADMIN`（后台创建），旧数据可返回 `UNKNOWN`。来源不随换绑变化。`applicant` 为 `{userId,nickname}` 或 `null`。`PublicLink` 只含已展示记录的申请字段、ID 和排序值。
+- `Link` 为申请字段加 `linkId, status, sortOrder` 和维护时间。`AdminLink` 增加 `source, applicant`。`source` 只取 `APPLICATION`（博客申请）或 `ADMIN`（后台创建），可按这两种来源筛选。换绑或删除申请人账号不改变来源。`applicant` 为 `{userId,nickname}` 或 `null`。`PublicLink` 只含已展示记录的申请字段、ID 和排序值。
 - 博客申请人由会话确定，初始待审。每个账号限一条绑定记录（含后台绑定），已存在时返回 409。撤回、删除或解绑释放名额。按上海自然日每账号最多成功申请 3 次，超限返回 429 和距次日零点的 `Retry-After`。删除不返还次数，后台绑定不计。

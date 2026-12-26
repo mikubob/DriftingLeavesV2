@@ -6,7 +6,6 @@ import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 import com.xuan.entity.base.BaseEntity;
 import java.io.Serial;
-import java.time.LocalDateTime;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
@@ -15,7 +14,7 @@ import lombok.experimental.SuperBuilder;
 
 /**
  * <p>
- * 留言实体类 - 保存独立留言板中的留言和回复关系。
+ * 保存留言和回复。发布后作者不能修改正文，审核时可以更新状态。
  * 对应数据库表 {@code blog_message}。物理删除目标及全部子回复，管理员身份实时鉴权。
  * </p>
  */
@@ -101,10 +100,4 @@ public class BlogMessage extends BaseEntity {
      */
     @TableField("status")
     private Integer status;
-
-    /**
-     * 历史作者编辑时间；新留言不再支持编辑
-     */
-    @TableField("edited_at")
-    private LocalDateTime editedAt;
 }

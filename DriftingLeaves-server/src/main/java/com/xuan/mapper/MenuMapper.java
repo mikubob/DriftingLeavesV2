@@ -25,7 +25,7 @@ public interface MenuMapper extends BaseMapper<SysMenu> {
     List<MenuNodeVO> listMenus(@Param("id") Long id);
 
     /**
-     * 写入前按主键顺序读取最新的父子关系，供服务校验移动、类型和同级范围。
+     * 写入前按主键顺序读取最新的父子关系，供菜单维护和角色授权校验父链与权限引用。
      *
      * @return 以菜单 ID 为键的节点结构
      */

@@ -1,6 +1,5 @@
 package com.xuan.controller.admin;
 
-import com.xuan.security.cache.SaTokenGrantCache;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -78,7 +77,6 @@ class AdminTaxonomyApiTest {
     @Autowired private JdbcTemplate jdbc;
     @Autowired private StringRedisTemplate redis;
     @Autowired private CacheManager caches;
-    @Autowired private SaTokenGrantCache grants;
     @Autowired private JsonMapper mapper;
     @MockitoBean private JavaMailSender sender;
     private final HttpClient http = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).build();
@@ -424,13 +422,11 @@ class AdminTaxonomyApiTest {
         operations.add(new Operation("GET", TAGS + "/detail/1", null, "blog:tag:query"));
         for (Operation op : operations) {
             jdbc.update("UPDATE sys_permission SET status=CASE WHEN permission_code=? THEN 0 ELSE 1 END", op.permission());
-            grants.invalidateAfterCommit(List.of(userId));
             check(request(session, op.method(), op.path(), op.body()), 403);
         }
 
         // 后台入口被撤销时，即使所有分类和标签操作仍有授权，也不得继续访问。
         jdbc.update("UPDATE sys_permission SET status=CASE WHEN permission_code='admin:access' THEN 0 ELSE 1 END");
-        grants.invalidateAfterCommit(List.of(userId));
         for (Operation op : operations) {
             check(request(session, op.method(), op.path(), op.body()), 403);
         }
@@ -454,7 +450,6 @@ class AdminTaxonomyApiTest {
             check(request(phone, "GET", path, null).header("Cookie", COOKIE + web.token()), 403);
         }
         jdbc.update("UPDATE sys_user_role SET role_id=3 WHERE user_id=?", userId);
-        grants.invalidateAfterCommit(List.of(userId));
         for (Session session : List.of(web, phone)) {
             check(request(session, "GET", CATEGORIES, null), 403);
             check(request(session, "GET", TAGS, null), 403);

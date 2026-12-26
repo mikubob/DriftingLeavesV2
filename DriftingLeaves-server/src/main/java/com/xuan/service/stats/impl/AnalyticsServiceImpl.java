@@ -1,11 +1,15 @@
 package com.xuan.service.stats.impl;
 
 import cn.hutool.crypto.digest.DigestUtil;
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.xuan.dto.stats.PageViewCreateDTO;
+import com.xuan.entity.BlogArticle;
 import com.xuan.entity.BlogPageView;
 import com.xuan.entity.BlogVisitor;
 import com.xuan.mapper.ArticleMapper;
 import com.xuan.mapper.PageViewMapper;
+import com.xuan.mapper.UserMapper;
 import com.xuan.mapper.VisitorMapper;
 import com.xuan.properties.SiteProperties;
 import com.xuan.resolver.SiteOriginResolver;
@@ -34,7 +38,7 @@ import java.util.Map;
  */
 @Service
 @RequiredArgsConstructor
-public class AnalyticsServiceImpl implements IAnalyticsService {
+public class AnalyticsServiceImpl extends ServiceImpl<PageViewMapper, BlogPageView> implements IAnalyticsService {
 
     private final SiteProperties sites;
     private final SiteOriginResolver origins;
@@ -42,7 +46,7 @@ public class AnalyticsServiceImpl implements IAnalyticsService {
     private final IRateLimitService rateLimitService;
     private final ArticleMapper articleMapper;
     private final VisitorMapper visitorMapper;
-    private final PageViewMapper pageViewMapper;
+    private final UserMapper userMapper;
     private final IpUtil ipUtil;
     private final Clock clock;
 
@@ -77,13 +81,18 @@ public class AnalyticsServiceImpl implements IAnalyticsService {
                     .collect(StringBuilder::new, StringBuilder::appendCodePoint, StringBuilder::append).toString();
         }
 
-        // 3. 依靠唯一指纹合并并发访问，明细写入失败时一并回滚。
+        // 3. 写入前再锁定账号。如果账号刚刚被删除，这次浏览按匿名访问记录。
+        if (userId != null) {
+            userId = userMapper.lockHistoryUser(userId);
+        }
+
+        // 4. 依靠唯一指纹合并并发访问，明细写入失败时一并回滚。
         visitorMapper.saveVisit(BlogVisitor.builder()
                 .fingerprint(dto.getFingerprint()).ipAddress(ip).userAgent(agent)
                 .country(geo.get("country")).province(geo.get("province")).city(geo.get("city"))
                 .firstVisitTime(now).lastVisitTime(now).build());
         Long visitorId = visitorMapper.selectVisitorId(dto.getFingerprint());
-        pageViewMapper.insert(BlogPageView.builder()
+        save(BlogPageView.builder()
                 .visitorId(visitorId).userId(userId).articleId(articleId).siteCode(siteCode)
                 .pagePath(path).pageTitle(dto.getPageTitle()).referer(referer)
                 .ipAddress(ip).userAgent(agent).viewTime(now).build());
@@ -106,10 +115,18 @@ public class AnalyticsServiceImpl implements IAnalyticsService {
             if (slug.length() > 200 || !slug.matches("[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*")) {
                 throw new IllegalArgumentException("文章路径不合法");
             }
-            id = articleMapper.selectPublicId(slug, now);
-            if (id == null) {
+            // 未发布、非公开、已删除和定时待发布的文章都不能关联浏览记录。
+            BlogArticle article = articleMapper.selectOne(new LambdaQueryWrapper<BlogArticle>()
+                    .select(BlogArticle::getArticleId)
+                    .eq(BlogArticle::getSlug, slug)
+                    .eq(BlogArticle::getStatus, 1)
+                    .eq(BlogArticle::getVisibility, 1)
+                    .isNull(BlogArticle::getDeletedAt)
+                    .le(BlogArticle::getPublishTime, now));
+            if (article == null) {
                 throw new ResponseStatusException(HttpStatus.NOT_FOUND, "文章不存在");
             }
+            id = article.getArticleId();
         }
         if (dto.getArticleId() != null && !Long.valueOf(dto.getArticleId()).equals(id)) {
             throw new IllegalArgumentException("文章 ID 与页面路径不一致");

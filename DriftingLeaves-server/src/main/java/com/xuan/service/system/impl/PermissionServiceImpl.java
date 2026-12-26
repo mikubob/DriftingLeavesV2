@@ -2,13 +2,17 @@ package com.xuan.service.system.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
+import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.xuan.dto.system.PermissionCreateDTO;
 import com.xuan.dto.system.PermissionQueryDTO;
 import com.xuan.dto.system.PermissionUpdateDTO;
 import com.xuan.entity.SysPermission;
+import com.xuan.entity.SysRolePermission;
+import com.xuan.exception.AuthException;
 import com.xuan.mapper.MenuMapper;
 import com.xuan.mapper.PermissionMapper;
 import com.xuan.mapper.RoleMapper;
+import com.xuan.mapper.RolePermissionMapper;
 import com.xuan.security.SecurityConst;
 import com.xuan.security.authorization.AdminGuard;
 import com.xuan.security.cache.SaTokenGrantCache;
@@ -23,15 +27,16 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Clock;
 import java.util.List;
+import java.util.Set;
 
 /**
  * 权限字典服务实现类。
  */
 @Service
 @RequiredArgsConstructor
-public class PermissionServiceImpl implements IPermissionService {
+public class PermissionServiceImpl extends ServiceImpl<PermissionMapper, SysPermission> implements IPermissionService {
 
-    private final PermissionMapper permissionMapper;
+    private final RolePermissionMapper rolePermissionMapper;
     private final MenuMapper menuMapper;
     private final RoleMapper roleMapper;
     private final AdminGuard adminGuard;
@@ -46,10 +51,10 @@ public class PermissionServiceImpl implements IPermissionService {
      */
     @Override
     public List<PermissionVO> list(PermissionQueryDTO queryDTO) {
-        // 权限码和名称按字面包含匹配，其他条件对两者同时生效。
+        // 关键字可以匹配权限码或名称，输入的 % 和 _ 当普通字符处理。
         String keyword = LikeUtils.escape(queryDTO.getKeyword());
         Long id = queryDTO.getId() == null ? null : Long.valueOf(queryDTO.getId());
-        return permissionMapper.selectList(new LambdaQueryWrapper<SysPermission>()
+        return list(new LambdaQueryWrapper<SysPermission>()
                         .eq(id != null, SysPermission::getPermissionId, id)
                         .eq(queryDTO.getModule() != null, SysPermission::getModule, queryDTO.getModule())
                         .eq(queryDTO.getStatus() != null, SysPermission::getStatus, queryDTO.getStatus())
@@ -68,8 +73,8 @@ public class PermissionServiceImpl implements IPermissionService {
     @Override
     @Transactional
     public PermissionVO create(PermissionCreateDTO createDTO) {
-        Long roleId = adminGuard.lockAdminRole();
-        // 只写字典，权限码唯一性由数据库约束保证。
+        Set<String> required = adminGuard.lockRecoveryPermissions();
+        // 新增只写入字典，不自动分给任何角色。重复的权限码由数据库拦住。
         SysPermission permission = SysPermission.builder()
                 .permissionCode(createDTO.getPermissionCode())
                 .permissionName(createDTO.getPermissionName())
@@ -77,8 +82,8 @@ public class PermissionServiceImpl implements IPermissionService {
                 .description(createDTO.getDescription())
                 .status(createDTO.getStatus())
                 .build();
-        permissionMapper.insert(permission);
-        adminGuard.checkLastAdmin(roleId);
+        save(permission);
+        adminGuard.checkLastAdmin(required);
         return toPermission(permission);
     }
 
@@ -92,23 +97,27 @@ public class PermissionServiceImpl implements IPermissionService {
     @Override
     @Transactional
     public PermissionVO update(Long permissionId, PermissionUpdateDTO updateDTO) {
-        // 1. 锁定原记录，只有启停权限才改变账号授权。
-        Long roleId = adminGuard.lockAdminRole();
+        // 1. 先锁定再读原状态，避免把别人刚改过的状态当成旧值。
+        Set<String> required = adminGuard.lockRecoveryPermissions();
         List<Long> ids = List.of(permissionId);
         SysPermission original = lockPermissions(ids).getFirst();
+
+        // 2. 只改名称或说明不影响登录。启停权限才需要找出相关账号。
         if (!original.getStatus().equals(updateDTO.getStatus())) {
             grantCache.revokeAfterCommit(roleMapper.listAffectedUserIds(ids));
         }
 
-        // 2. 权限码不可改，显式设置说明以支持传 null 清空。
-        permissionMapper.update(new SysPermission(), new LambdaUpdateWrapper<SysPermission>()
+        // 3. 权限码要和接口上的注解保持一致，不能改。说明传 null 可以清空。
+        baseMapper.update(new SysPermission(), new LambdaUpdateWrapper<SysPermission>()
                 .eq(SysPermission::getPermissionId, permissionId)
                 .set(SysPermission::getPermissionName, updateDTO.getPermissionName())
                 .set(SysPermission::getModule, updateDTO.getModule())
                 .set(SysPermission::getDescription, updateDTO.getDescription())
                 .set(SysPermission::getStatus, updateDTO.getStatus()));
-        adminGuard.checkLastAdmin(roleId);
-        return toPermission(permissionMapper.selectById(permissionId));
+
+        // 4. 如果停用了管理必需的权限，资料和状态一起回滚。
+        adminGuard.checkLastAdmin(required);
+        return toPermission(getById(permissionId));
     }
 
     /**
@@ -120,48 +129,60 @@ public class PermissionServiceImpl implements IPermissionService {
     @Override
     @Transactional
     public void changeStatus(List<Long> ids, Integer status) {
-        // 1. 核对整批目标，排除状态未变化的权限。
-        Long roleId = adminGuard.lockAdminRole();
+        // 1. 整批权限都要存在，只更新状态发生变化的那部分。
+        Set<String> required = adminGuard.lockRecoveryPermissions();
         List<Long> changed = lockPermissions(ids).stream()
                 .filter(permission -> !status.equals(permission.getStatus()))
                 .map(SysPermission::getPermissionId).toList();
 
-        // 2. 保留角色关联，按整批最终状态检查管理员。
+        // 2. 停用时保留角色关联，重新启用后原来的角色还能用。
         if (!changed.isEmpty()) {
             grantCache.revokeAfterCommit(roleMapper.listAffectedUserIds(changed));
-            permissionMapper.update(SysPermission.builder().status(status).build(),
+            baseMapper.update(SysPermission.builder().status(status).build(),
                     new LambdaUpdateWrapper<SysPermission>().in(SysPermission::getPermissionId, changed));
         }
-        adminGuard.checkLastAdmin(roleId);
+
+        // 3. 整批改完再检查，确保仍有人能管理系统。
+        adminGuard.checkLastAdmin(required);
     }
 
     /**
-     * 删除自定义权限及角色关联。
+     * 删除未受保护的权限及角色关联。
      *
      * @param ids 权限 ID 列表
      */
     @Override
     @Transactional
     public void delete(List<Long> ids) {
-        // 1. 预置权限按权限码保护，停用或隐藏的菜单同样不能留下悬空引用。
-        Long roleId = adminGuard.lockAdminRole();
+        // 1. 先锁定管理所需的权限，再锁定这次准备删除的权限。
+        Set<String> required = adminGuard.lockRecoveryPermissions();
         List<SysPermission> permissions = lockPermissions(ids);
-        if (permissions.stream().anyMatch(p -> SecurityConst.FIXED_PERMISSIONS.contains(p.getPermissionCode()))) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "固定权限不可删除");
+
+        // 2. 先检查管理必需项，让调用方能区分“失去管理权限”和“普通内置项不可删”。
+        if (permissions.stream().anyMatch(p -> required.contains(p.getPermissionCode()))) {
+            throw AuthException.lastAdmin();
         }
+        if (permissions.stream().anyMatch(p -> SecurityConst.FIXED_PERMISSIONS.contains(p.getPermissionCode()))) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "受保护权限不可删除");
+        }
+
+        // 3. 隐藏或停用的菜单将来可能重新显示，只要还在使用这个权限就不能删。
         if (menuMapper.selectReferenceForUpdate(ids) != null) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "权限仍被菜单引用");
         }
 
-        // 2. 删除已停用的权限不改变有效授权。清理关系前先保存受影响账号。
+        // 4. 删除关联前记下受影响的账号。已停用的权限不会影响当前登录。
         List<Long> enabled = permissions.stream().filter(p -> p.getStatus() == 1)
                 .map(SysPermission::getPermissionId).toList();
         if (!enabled.isEmpty()) {
             grantCache.revokeAfterCommit(roleMapper.listAffectedUserIds(enabled));
         }
-        roleMapper.deletePermissionRelations(ids);
-        permissionMapper.deleteByIds(ids);
-        adminGuard.checkLastAdmin(roleId);
+
+        // 5. 先清理所有角色的关联，再删字典项，避免留下找不到的权限 ID。
+        rolePermissionMapper.delete(new LambdaQueryWrapper<SysRolePermission>()
+                .in(SysRolePermission::getPermissionId, ids));
+        removeByIds(ids);
+        adminGuard.checkLastAdmin(required);
     }
 
     /**
@@ -171,7 +192,7 @@ public class PermissionServiceImpl implements IPermissionService {
      * @return 已锁定的权限
      */
     private List<SysPermission> lockPermissions(List<Long> ids) {
-        List<SysPermission> permissions = permissionMapper.selectForUpdate(ids);
+        List<SysPermission> permissions = baseMapper.selectForUpdate(ids);
         if (permissions.size() != ids.size()) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "权限不存在");
         }

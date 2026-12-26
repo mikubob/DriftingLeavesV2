@@ -50,6 +50,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     public ResponseEntity<Object> auth(AuthException ex) {
         HttpStatus status = switch (ex.getCode()) {
             case AUTH_FAILED -> HttpStatus.UNAUTHORIZED;
+            case EMAIL_CODE_INVALID -> HttpStatus.BAD_REQUEST;
             case SESSION_ACCOUNT_CHANGED, LAST_ADMIN -> HttpStatus.CONFLICT;
             case SERVICE_UNAVAILABLE -> HttpStatus.SERVICE_UNAVAILABLE;
         };
@@ -198,7 +199,13 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
                 String detail = String.valueOf(duplicate.getMostSpecificCause().getMessage())
                         .toLowerCase(java.util.Locale.ROOT);
                 String field = null;
-                if (detail.contains("uk_permission_code")) {
+                if (detail.contains("uk_user_username")) {
+                    field = "username";
+                } else if (detail.contains("uk_user_email")) {
+                    field = "email";
+                } else if (detail.contains("uk_role_code")) {
+                    field = "roleCode";
+                } else if (detail.contains("uk_permission_code")) {
                     field = "permissionCode";
                 } else if (detail.contains("uk_menu_code")) {
                     field = "menuCode";
@@ -215,6 +222,9 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
                 }
                 if (field != null) {
                     String message = switch (field) {
+                        case "username" -> "用户名已被使用";
+                        case "email" -> "邮箱已被使用";
+                        case "roleCode" -> "角色码已被使用";
                         case "permissionCode" -> "权限码已被使用";
                         case "menuCode" -> "菜单编码已被使用";
                         case "routeName" -> "路由名已被使用";

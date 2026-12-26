@@ -2,7 +2,6 @@ package com.xuan.controller.auth;
 
 import cn.dev33.satoken.stp.StpUtil;
 import cn.hutool.crypto.digest.DigestUtil;
-import com.xuan.security.cache.SaTokenGrantCache;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -69,7 +68,6 @@ class AuthApiTest {
     @Autowired private JdbcTemplate jdbc;
     @Autowired private StringRedisTemplate redis;
     @Autowired private JsonMapper mapper;
-    @Autowired private SaTokenGrantCache grants;
     @MockitoBean private JavaMailSender sender;
     private final HttpClient http = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).build();
     private volatile SimpleMailMessage message;
@@ -188,7 +186,6 @@ class AuthApiTest {
         String tag = "{\"tagName\":\"测试标签\",\"slug\":\"auth-test\"}";
         try {
             jdbc.update("INSERT INTO sys_role_permission VALUES(71,4)");
-            grants.invalidateAfterCommit(List.of(801L));
             json(send("/admin/tags/add", null, tag, "Authorization", auth), 400);
             json(send("/admin/tags/add", null, tag, "Authorization", auth, EXPECTED, "802"), 409,
                     "SESSION_ACCOUNT_CHANGED");
@@ -201,7 +198,6 @@ class AuthApiTest {
                     """, Integer.class)).isOne());
         } finally {
             jdbc.update("DELETE FROM sys_role_permission WHERE role_id=71 AND permission_id=4");
-            grants.invalidateAfterCommit(List.of(801L));
         }
     }
 
@@ -372,13 +368,11 @@ class AuthApiTest {
         String admin = cookie(login(ADMIN, PASSWORD, image(ADMIN)), ADMIN_COOKIE, 604800);
         try {
             jdbc.update("UPDATE sys_permission SET status=0 WHERE permission_id=1");
-            grants.invalidateAfterCommit(List.of(801L));
             json(send("/me", ADMIN, null, "Cookie", admin), 403);
             json(send("/admin/tags", ADMIN, null, "Cookie", admin), 403);
             cookie(send("/auth/logout", ADMIN, "{}", "Cookie", admin, EXPECTED, "801"), ADMIN_COOKIE, 0);
         } finally {
             jdbc.update("UPDATE sys_permission SET status=1 WHERE permission_id=1");
-            grants.invalidateAfterCommit(List.of(801L));
         }
     }
 

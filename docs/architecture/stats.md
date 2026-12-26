@@ -12,6 +12,7 @@
 flowchart TD
     C["AnalyticsController.track"] --> T["IAnalyticsService<br/>来源、站点、路径"]
     T --> V["AnalyticsServiceImpl.track<br/>同一事务更新访客并写入浏览记录"]
+    V --> UM["UserMapper.lockHistoryUser<br/>锁定登录账号，已删除则按匿名写入"]
     V --> VM["VisitorMapper<br/>指纹和访问时间"]
     V --> PM["PageViewMapper<br/>保存浏览明细"]
     V --> AM["ArticleMapper<br/>核对公开文章"]
@@ -104,7 +105,7 @@ sequenceDiagram
 
 | 接口与用途 | 入口方法与输入 | 服务调用与数据源 | 输出 | 权限与限制 |
 | --- | --- | --- | --- | --- |
-| `POST /analytics/page-views`<br>记录页面浏览 | `track`<br>`PageViewCreateDTO` | `IAnalyticsService.track`<br>PageView · Visitor · Article | `TrackingVO` | 站点、来源和路径一致 |
+| `POST /analytics/page-views`<br>记录页面浏览 | `track`<br>`PageViewCreateDTO` | `IAnalyticsService.track`<br>PageView · Visitor · Article · User | `TrackingVO` | 站点、来源和路径一致 |
 | `POST /security/not-found`<br>报告网页未知路由 | `notFound`<br>— | `IBlockService.notFound`<br>Redis | `Void` | 博客或管理网页，核对来源 |
 
 <a id="adminvisitorcontroller"></a>

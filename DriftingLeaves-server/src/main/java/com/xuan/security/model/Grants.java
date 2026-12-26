@@ -17,9 +17,6 @@ import java.util.Map;
 @AllArgsConstructor
 public class Grants {
 
-    /** 用于核对会话授权是否仍有效的版本号。 */
-    private String version;
-
     /** 账号是否存在且处于启用状态。 */
     private boolean enabled;
 

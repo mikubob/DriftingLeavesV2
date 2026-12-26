@@ -1,11 +1,13 @@
 package com.xuan.service.stats;
 
+import com.baomidou.mybatisplus.spring.service.IService;
+import com.xuan.entity.BlogVisitor;
 import jakarta.servlet.http.HttpServletRequest;
 
 /**
  * 站点访问限制服务接口。
  */
-public interface IBlockService {
+public interface IBlockService extends IService<BlogVisitor> {
 
     /**
      * 核实客户端 IP 是否允许发起请求或握手。

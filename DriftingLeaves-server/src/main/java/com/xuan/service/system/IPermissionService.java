@@ -1,8 +1,10 @@
 package com.xuan.service.system;
 
+import com.baomidou.mybatisplus.spring.service.IService;
 import com.xuan.dto.system.PermissionCreateDTO;
 import com.xuan.dto.system.PermissionQueryDTO;
 import com.xuan.dto.system.PermissionUpdateDTO;
+import com.xuan.entity.SysPermission;
 import com.xuan.vo.system.PermissionVO;
 
 import java.util.List;
@@ -10,7 +12,7 @@ import java.util.List;
 /**
  * 权限字典服务接口。
  */
-public interface IPermissionService {
+public interface IPermissionService extends IService<SysPermission> {
 
     /**
      * 查询后台权限字典。
@@ -46,7 +48,7 @@ public interface IPermissionService {
     void changeStatus(List<Long> ids, Integer status);
 
     /**
-     * 删除自定义权限及角色关联。
+     * 删除未受保护的权限及角色关联。
      *
      * @param ids 权限 ID 列表
      */

@@ -1,0 +1,94 @@
+# DriftingLeaves 后端开发约定
+
+适用于本仓库的 Java 21、Spring Boot 和 MyBatis-Plus 代码。开始前先看 `git status`、[开发进度手册](docs/admin-progress.md)、相关接口和测试。以当前磁盘上的代码为准，保留其他人尚未提交的修改。
+
+## 1. 代码放在哪里
+
+- `DriftingLeaves-common` 放各模块共用的异常、枚举和工具。只在一个业务中使用的方法就近放在对应类中。
+- `DriftingLeaves-domain` 已有数据库实体。先查 `com.xuan.entity`，请求参数用 DTO，响应数据用 VO。不要为同一张表重复建实体，也不要把密码哈希等内部字段带进响应。
+- `DriftingLeaves-server` 的 Controller 负责接收请求、校验参数和返回结果。调用 Service 的业务方法，避免直接访问 Mapper 或调用通用增删改查绕过权限检查。
+- Service 接口放在 `service.<业务包>`，实现类放在同包的 `impl` 下。业务判断、数据范围、事务、缓存和审计配合由实现类负责。其他类通过构造器注入服务接口。
+- Mapper 负责读写数据库。需要手写 SQL 时，在 `src/main/resources/mapper` 下创建同名 XML。
+
+## 2. 先用 MyBatis-Plus，复杂查询再写 XML
+
+有对应实体的服务，接口、实现类和 Mapper 使用同一个实体。以分类为例，以下声明分别放在各自的 Java 文件中。
+
+```java
+public interface ICategoryService extends IService<BlogCategory> {
+    // 声明分类业务方法。
+}
+
+@Mapper
+public interface CategoryMapper extends BaseMapper<BlogCategory> {
+    // 需要自定义 SQL 时再声明方法。
+}
+
+@Service
+public class CategoryServiceImpl extends ServiceImpl<CategoryMapper, BlogCategory>
+        implements ICategoryService {
+    // 实现分类业务方法。
+}
+```
+
+1. 单表查询、分页、插入和删除优先用 `getById`、`list`、`page`、`save`、`removeByIds` 等已有方法。筛选、排序和按条件更新用 Lambda 条件，字段写成 `BlogCategory::getCategoryId`。
+2. 主表 Mapper 直接用继承来的 `baseMapper`，其他表的 Mapper 按需注入。不要为一条普通查询再写一套接口和 SQL，也不用创建空 XML。
+3. 多表关联、按顺序加锁、批量排序、一次写入多条关联等操作，手写 SQL 更清楚时放进 XML。核对 `namespace`、语句 ID、参数名和返回字段。数据值用 `#{...}` 绑定。
+4. 复合主键表要写清操作范围。例如移除一个账号的角色时按账号 ID 删除关联，移除一条指定关系时同时匹配账号 ID 和角色 ID。不要随意挑一列标为 `@TableId`。批量写入前先处理空集合。
+5. 登录、验证码、限流等没有独立实体的服务只声明业务方法。按当前需求开发，避免为了旧开发版本保留备用字段、配置或路由。
+
+可对照 [分类接口](DriftingLeaves-server/src/main/java/com/xuan/service/article/ICategoryService.java)、[分类实现](DriftingLeaves-server/src/main/java/com/xuan/service/article/impl/CategoryServiceImpl.java)、[分类 Mapper](DriftingLeaves-server/src/main/java/com/xuan/mapper/CategoryMapper.java) 和 [分类 XML](DriftingLeaves-server/src/main/resources/mapper/CategoryMapper.xml)。
+
+## 3. 命名和写法
+
+- 延续同包风格，使用 UTF-8、4 个空格缩进、显式类型和明确的泛型。类名用大驼峰，方法和变量用小驼峰，常量用大写字母加下划线。集合名称体现内容，例如 `roleIds`、`enabledUsers`。
+- 方法名说明要做什么。优先用简单判断提前处理异常和空结果。一个方法里有多段独立业务时，按用途拆成私有方法。不要为几行简单逻辑增加通用工具类或多层转发。
+- 沿用项目的返回对象、错误码、参数校验和日志写法。区分未传字段、显式传入 `null` 和空列表。日志只记录排查需要的信息，不记录密码、验证码、令牌或完整敏感请求。
+
+## 4. 中文注释怎么写
+
+1. 类和接口用一句话说明职责。业务方法写中文 Javadoc，接口说明调用规则，实现类说明关键处理。写清每个 `@param` 的含义，返回值有特殊情况时在 `@return` 中说明。无返回值的方法省略 `@return`。
+2. 多步骤方法在对应代码上方用 `// 1. ...`、`// 2. ...` 分点说明。每点只讲一个动作，优先解释为什么要按这个顺序做、失败时保留什么、哪些数据不能动。
+3. 用短句和日常说法。例如写“先查受影响的账号，删掉关联后就查不到了”。简单赋值、普通 getter 和一眼能看懂的判断不用逐行翻译。
+4. XML 在复杂语句前说明联表、加锁或排序的原因。测试注释说明场景和预期。修改规则时同步更新附近的注释，避免保留过时的版本说明。
+
+例如，批量修改账号状态时可以这样说明关键步骤。
+
+```java
+/**
+ * 批量启用或停用账号。
+ *
+ * @param ids 要修改的账号 ID 列表
+ * @param status 目标状态，1 启用，0 停用
+ */
+@Override
+@Transactional
+public void changeStatus(List<Long> ids, Integer status) {
+    // 1. 先锁定恢复管理所需的权限，避免两次操作同时撤掉最后的管理权限。
+    Set<String> required = adminGuard.lockRecoveryPermissions();
+
+    // 2. 只更新状态有变化的账号，其他账号保持原来的登录状态。
+    List<Long> changed = lockUsers(ids).stream()
+            .filter(user -> !status.equals(user.getStatus()))
+            .map(SysUser::getUserId).toList();
+    if (!changed.isEmpty()) {
+        baseMapper.update(SysUser.builder().status(status).build(),
+                new LambdaUpdateWrapper<SysUser>().in(SysUser::getUserId, changed));
+    }
+
+    // 3. 检查整批修改后的结果。如果没人能管理系统，整批回滚。
+    adminGuard.checkLastAdmin(required);
+
+    // 4. 提交成功后再注销受影响的会话，回滚时保留登录状态。
+    grantCache.revokeAfterCommit(changed);
+}
+```
+
+## 5. 业务保护与验收
+
+- 后台入口、操作权限和数据归属分别检查。菜单只控制入口展示，不能授予操作权限。角色名称和固定 ID 不授予特权。
+- 改动授权、账号或菜单时，沿用现有锁顺序。写入前在事务中重验权限，按整批修改后的结果检查最后管理员。涉及注销时等事务成功提交后再执行。
+- 修改表字段时同步核对初始化 SQL、domain 实体、查询字段、测试数据和接口说明。不要直接在业务库或已有 Redis 上做回归。
+- 先跑相关专项，再从仓库根目录运行 `mvn -o -B verify`。使用隔离 H2、仅监听回环地址的临时 Redis 和邮件替身。通过 `TEST_REDIS_PORT` 指定临时端口，结束后只清理本次启动的实例。
+- 核对正常、异常、越权和受影响的已有流程。涉及缓存时检查第二次读取，涉及并发写入时检查撤权、回滚和提交后的结果。保留有效断言，记录实际通过、失败和跳过的项目。
+- 验收通过后按改动范围更新 [README](README.md)、[API 分册](DriftingLeaves-server/src/main/resources/API/API.md)、[架构及离线导航](docs/architecture/README.md) 和开发进度手册。提交前检查差异和文件清单，排除构建产物、本地配置与凭证。

@@ -1,26 +1,20 @@
 # 账号与登录
 
-[总览](API.md) · [内置角色](#roles) · [登录](#login) · [第三方账号](#oauth) · [个人资料](#profile) · [用户与授权](API_SYSTEM.md)
+[总览](API.md) · [数据库角色](#roles) · [登录](#login) · [第三方账号](#oauth) · [个人资料](#profile) · [用户与授权](API_SYSTEM.md)
 
 **已接入**　A01 获取验证码、发送邮件码，A02 登录、恢复当前身份与授权、退出当前设备。注册仅支持申请邮件码，尚未开放创建账号。见 [SMTP 与接入配置](../../../../../README.md#smtp-配置)。
 
 <a id="roles"></a>
 
-## 三个内置角色由数据库配置
+## 数据库角色与授权
 
-以下是[建表脚本](../sql/drifting_leaves_v2.sql)中的初始授权。三种角色作为 `sys_role` 的预置数据管理，可以调整名称、说明、状态、数据范围、权限和菜单。角色码固定，内置记录不可删除。修改 `admin` 受[最后管理员保护](API_SYSTEM.md#roles)限制。支持自定义角色和一人多角色。
+[角色管理](API_SYSTEM.md#roles)对所有合法角色码采用相同规则。账号经 `sys_user_role` 关联角色，角色分别经 `sys_role_permission`、`sys_role_menu` 关联权限和菜单。无继承、名称特权或固定主键。含 `*` 的角色码或权限码不生效。初始角色可以替换或删除，重建同名角色需重新授权。
 
-| 角色码 | 初始范围 | 初始用途 |
-| --- | --- | --- |
-| `member` 普通用户 | `SELF` | 点赞、评论、留言、回复、删除本人发言、邮件订阅和退订。无后台菜单 |
-| `author` 作者 | `SELF` | 另授后台入口、本人文章的创作与发布、下架、回收和恢复、分类与标签查询、本人文件管理 |
-| `admin` 管理员 | `ALL` | 初始化时显式授予已有权限和菜单。后来新增的权限仍须单独授予 |
+登录、`GET /me` 和操作鉴权按请求读取 MySQL 启用关系。若撤掉某角色的 `blog:article:publish`，同账号其他角色仍可显式授予发布权。管理接口改变有效授权后相关账号须重新登录。直接改库不会主动注销，下一请求按已提交数据判断。
 
-- 注册按 `role_code=member` 查启用记录并写入 `sys_user_role`。角色已停用时返回 `409 REGISTRATION_CLOSED`，角色记录缺失属于配置错误，返回 500。两种情况均回滚注册。不按固定数字 ID 分配角色。
-- 用户经 `sys_user_role` 关联角色，角色经 `sys_role_permission` 关联 `sys_permission`，经 `sys_role_menu` 关联 `sys_menu`。普通用户和作者的相同能力分别授权，角色间无隐式继承。
-- 运行时读取启用的关联数据，按[权限及数据范围](API_SYSTEM.md#roles)判定。管理员也没有绕过权限检查的特例。前端使用当前账号的菜单与权限，不维护第二套角色对照表。
+**注册规划**　尚未开放注册接口。`REGISTRATION_ROLE_CODE` 留空时不选角色。显式配置角色码后，在创建账号的同一事务中取得共用授权锁，重新查询该角色。只接受启用、`SELF`、无菜单且所有关联权限均在[七项前台权限清单](../../../../../docs/architecture/storage.md#authorization-policy)内的角色。停用的权限也要检查，禁止悬空关联、通配符和后台权限。
 
-**调整示例**　要让作者只能保存草稿，可在角色授权中撤掉 `blog:article:publish`，保留 `create` 和 `update`。这会同时限制编辑已发布文章。若用户还有其他角色授予发布权，按合并结果执行。正常授权变更通过管理接口写库并刷新授权。直接改 SQL 不触发应用通知，旧授权缓存可能在失效前继续生效。
+候选缺失、停用或不安全时不回退到任何种子角色。计划接入时应回滚并返回 `409 REGISTRATION_CLOSED`。更换配置仅影响后续注册，修改原角色授权仍会影响已有账号。
 
 <a id="login"></a>
 
@@ -44,7 +38,7 @@
 
 ### 客户端与会话
 
-网页以 `BLOG_BASE_URL` 和 `ADMIN_BASE_URL` 的来源区分。写请求核对 `Origin`，GET 缺少 `Origin` 时核对 `Referer`。已有分类和标签接口也使用下表凭据，裸 `Authorization` 不再有效。
+网页以 `BLOG_BASE_URL` 和 `ADMIN_BASE_URL` 的来源区分。写请求核对 `Origin`，GET 缺少 `Origin` 时核对 `Referer`。各端按下表提供凭据，不能直接把令牌填入 `Authorization`。
 
 | 入口 | 凭据 | 有效期 |
 | --- | --- | --- |
@@ -86,6 +80,8 @@
 | 验证新邮箱 | `POST /me/email-change-code` | `email` | `null` |
 | 设置或修改密码 | `PUT /me/password` | `currentPassword?, newPassword` | `null` |
 | 清除密码 | `DELETE /me/password` | JSON 请求体 `currentPassword` | `null` |
+
+[后台账号管理](API_SYSTEM.md#users)已接入换绑，本节本人修改入口仍在规划中。后台与本人换绑、注册和各端登录的验证码按用途隔离。
 
 昵称 1～64 字，简介最多 500 字。头像和简介可清空。已有邮箱不能用 `null` 或空串解绑。只改大小写视为未变。实际换绑须验证新地址，验证码绑定操作者、目标账号和邮箱，缺失或无效返回 `400 EMAIL_CODE_INVALID`。换绑成功同时终止旧地址的[订阅](API_BLOG.md#subscription)。账号资料与[站长名片](API_SITE.md#site)独立。
 

@@ -23,16 +23,6 @@
         FOR UPDATE
     </select>
 
-    <!-- 后台排序列表包含隐藏分类，排序值相同时按 ID 展示，与重排校验顺序一致。 -->
-    <select id="listCategorySortOrder" resultType="com.xuan.vo.article.CategorySortVO">
-        SELECT
-            category_id AS id,
-            category_name AS label,
-            sort_order AS sortOrder
-        FROM blog_category
-        ORDER BY sort_order ASC, category_id ASC
-    </select>
-
     <!-- 用提交列表从 0 开始的下标作为排序值，一条语句更新所有已校验的分类。 -->
     <update id="updateOrder">
         UPDATE blog_category

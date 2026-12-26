@@ -9,11 +9,4 @@ import org.apache.ibatis.annotations.Mapper;
  */
 @Mapper
 public interface ConfigMapper extends BaseMapper<BlogSiteConfig> {
-
-    /**
-     * 只读取明确公开的 site 配置。
-     *
-     * @return 公开设置 JSON，未公开时为空
-     */
-    String selectPublicSite();
 }

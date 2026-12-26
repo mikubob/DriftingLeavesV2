@@ -5,6 +5,8 @@ server:
     context-path: /api
 
 app:
+  # 仅用于注册候选校验，留空时关闭，后台新增账号不使用该角色。
+  registration-role-code: ${REGISTRATION_ROLE_CODE:}
   database-zone: ${DB_TIME_ZONE:Asia/Shanghai}
   # 每个公开站点使用独立来源，基址可包含部署子路径。
   sites:
@@ -58,10 +60,6 @@ spring:
       password: ${REDIS_PASSWORD:}
       database: ${REDIS_DATABASE:0}
 
-# 授权缓存独立过期，避免遗漏主动失效时长期保留旧权限。
-authorization:
-  cache-ttl: ${AUTHORIZATION_CACHE_TTL:5m}
-
 # Sa-Token 会话配置，登录状态存储在 Redis 中。
 sa-token:
   # 1. SessionCredentials 核验来源和终端后，由 SessionInterceptor 绑定请求会话，禁止直接读取裸令牌。
@@ -72,8 +70,7 @@ sa-token:
   is-read-cookie: false
   is-write-header: false
 
-  # 2. 登录接口按终端指定有效秒数。关闭空闲超时和自动续期。
-  timeout: ${SA_TOKEN_TIMEOUT:86400}
+  # 2. 登录有效期统一由 SessionClient 指定，访问时不续期。
   active-timeout: -1
   auto-renew: false
 

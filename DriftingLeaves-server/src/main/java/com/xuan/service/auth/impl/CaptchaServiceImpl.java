@@ -83,6 +83,8 @@ public class CaptchaServiceImpl implements ICaptchaService {
         if (id == null || !id.matches("[0-9a-f-]{36}")) {
             throw new IllegalArgumentException("图形验证码标识不合法");
         }
+
+        // 取出答案时一起删除。即使两个请求同时到达，也只有一个能拿到答案。
         String saved = redis.opsForValue().getAndDelete(CAPTCHA + id);
         if (code == null || !code.matches("[0-9]{6}") || !(client.getDevice() + ":image:" + code).equals(saved)) {
             throw new IllegalArgumentException("图形验证码错误或已过期");
@@ -98,25 +100,21 @@ public class CaptchaServiceImpl implements ICaptchaService {
      */
     @Override
     public void sendCode(EmailCodeDTO dto, SessionClient client, HttpServletRequest request) {
-        // 1. 先消费图形码，再按归一化邮箱限制跨 IP 的发送频率。
+        // 1. 先检查图形码。只有博客端可以申请注册码。
         checkImage(request, client);
         boolean register = "REGISTER".equals(dto.getPurpose());
         if (register && client != SessionClient.BLOG) {
             throw new IllegalArgumentException("仅博客支持注册");
         }
-        String mailbox = DigestUtil.sha256Hex(dto.getEmail());
-        rateLimitService.consumePerMinute("auth:send:" + mailbox, 3);
 
-        // 2. 邮件服务受理后才替换同一用途的旧码，投递失败不产生可用的新码。
+        // 2. 公开接口只发注册或登录码，换绑邮箱要走单独的后台接口。
         String purpose = register ? "REGISTER" : loginPurpose(client);
         String title = register ? "博客注册" : client == SessionClient.BLOG ? "博客登录" : "后台登录";
-        String code = String.format(Locale.ROOT, "%06d", RANDOM.nextInt(1_000_000));
-        mailSender.send(dto.getEmail(), title + "验证码", "您的" + title + "验证码为 " + code + "，5 分钟内有效，请勿转发。");
-        redis.opsForValue().set(EMAIL + purpose + ":" + mailbox, code, Duration.ofMinutes(5));
+        sendEmail(dto.getEmail(), purpose, title);
     }
 
     /**
-     * 原子核对并删除匹配的邮件码，避免并发登录或误删刚补发的新码。
+     * 检查登录邮件码，验证成功后立即作废。
      *
      * @param email 归一化的邮箱
      * @param code 登录邮件码
@@ -124,12 +122,86 @@ public class CaptchaServiceImpl implements ICaptchaService {
      */
     @Override
     public void checkLoginCode(String email, String code, SessionClient client) {
-        String mailbox = DigestUtil.sha256Hex(email);
-        rateLimitService.consumePerMinute("auth:verify:" + mailbox, 10);
-        String key = EMAIL + loginPurpose(client) + ":" + mailbox;
-        if (!Long.valueOf(1).equals(redis.execute(USE_CODE, List.of(key), code))) {
+        if (!consumeCode(email, loginPurpose(client), code)) {
             throw AuthException.failed();
         }
+    }
+
+    /**
+     * 向新邮箱发送后台换绑码。
+     *
+     * @param operatorId 操作者 ID
+     * @param userId 目标账号 ID
+     * @param email 归一化的新邮箱
+     */
+    @Override
+    public void sendAdminChangeCode(long operatorId, long userId, String email) {
+        sendEmail(email, changePurpose(operatorId, userId), "后台换绑邮箱");
+    }
+
+    /**
+     * 核对后台换绑码，只允许申请人给指定账号使用一次。
+     *
+     * @param operatorId 操作者 ID
+     * @param userId 目标账号 ID
+     * @param email 归一化的新邮箱
+     * @param code 换绑验证码
+     */
+    @Override
+    public void checkAdminChangeCode(long operatorId, long userId, String email, String code) {
+        if (code == null || !code.matches("[0-9]{6}") || !consumeCode(email, changePurpose(operatorId, userId), code)) {
+            throw AuthException.invalidEmailCode();
+        }
+    }
+
+    /**
+     * 管理网页和手机可以共用换绑码，个人中心不能使用。
+     *
+     * @param operatorId 操作者 ID
+     * @param userId 目标账号 ID
+     * @return 后台换绑用途及账号标识
+     */
+    private String changePurpose(long operatorId, long userId) {
+        // 同时记住谁在操作、给谁换邮箱。换人操作或换目标账号，原来的码都不能用。
+        return "ADMIN_CHANGE:" + operatorId + ":" + userId;
+    }
+
+    /**
+     * 按邮箱共用发信额度，邮件受理成功后才替换同一用途的旧码。
+     *
+     * @param email 归一化的邮箱
+     * @param purpose 服务端确定的用途
+     * @param title 邮件中展示的用途
+     */
+    private void sendEmail(String email, String purpose, String title) {
+        // 1. 同一邮箱共用发信次数，切换终端或用途也不能绕过限制。
+        String mailbox = DigestUtil.sha256Hex(email);
+        rateLimitService.consumePerMinute("auth:send:" + mailbox, 3);
+
+        // 2. 先发邮件。发送失败时，Redis 里上一次的验证码仍然有效到原来的过期时间。
+        String code = String.format(Locale.ROOT, "%06d", RANDOM.nextInt(1_000_000));
+        mailSender.send(email, title + "验证码", "您的" + title + "验证码为 " + code + "，5 分钟内有效，请勿转发。");
+
+        // 3. 发送成功后，只替换这个邮箱在当前用途下的验证码。
+        redis.opsForValue().set(EMAIL + purpose + ":" + mailbox, code, Duration.ofMinutes(5));
+    }
+
+    /**
+     * 共享邮箱校验额度，只有用途和答案都匹配时才删除验证码。
+     *
+     * @param email 归一化的邮箱
+     * @param purpose 服务端确定的用途
+     * @param code 六位验证码
+     * @return 是否成功消费
+     */
+    private boolean consumeCode(String email, String purpose, String code) {
+        // 1. 按邮箱限制尝试次数，再按用途找到对应的验证码。
+        String mailbox = DigestUtil.sha256Hex(email);
+        rateLimitService.consumePerMinute("auth:verify:" + mailbox, 10);
+        String key = EMAIL + purpose + ":" + mailbox;
+
+        // 2. 让 Redis 一次完成比对和删除。输错时保留原码，输对后不能再用。
+        return Long.valueOf(1).equals(redis.execute(USE_CODE, List.of(key), code));
     }
 
     /**

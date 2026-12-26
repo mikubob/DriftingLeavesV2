@@ -122,7 +122,7 @@ flowchart LR
 | `GET /admin/tags`<br>标签列表 | `list`<br>`TagQueryDTO` | `ITagService.list`<br>Tag | `TagVO[]` | blog:tag:query |
 | `POST /admin/tags`<br>新增标签 | `create`<br>`TagDTO` | `ITagService.create`<br>Tag | `TagVO` | blog:tag:create |
 | `PUT /admin/tags/{tagId}`<br>保存标签 | `update`<br>`TagDTO` | `ITagService.update`<br>Tag | `TagVO` | blog:tag:update |
-| `DELETE /admin/tags`<br>删除标签 | `delete`<br>`BatchIdsDTO` | `ITagService.delete`<br>Tag · Article | `Void` | blog:tag:delete，解除文章关联 |
+| `DELETE /admin/tags`<br>删除标签 | `delete`<br>`BatchIdsDTO` | `ITagService.delete`<br>Tag · ArticleTag | `Void` | blog:tag:delete，解除文章关联 |
 
 <a id="admincommentcontroller"></a>
 

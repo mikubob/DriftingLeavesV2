@@ -20,11 +20,4 @@ public interface TagMapper extends BaseMapper<BlogTag> {
      * @return 实际存在的 ID 列表
      */
     List<Long> selectIdsForUpdate(@Param("ids") List<Long> ids);
-
-    /**
-     * 删除文章与所选标签的关联。
-     *
-     * @param ids 待删除的标签 ID 列表
-     */
-    void deleteArticleTagRelations(@Param("ids") List<Long> ids);
 }

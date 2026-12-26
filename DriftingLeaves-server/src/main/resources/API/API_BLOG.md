@@ -61,15 +61,15 @@ GET /api/blog/articles/7/comments?parentId=31&page=1 HTTP/1.1
 {"parentId":"56","content":"谢谢补充，这个方法解决了问题。"}
 ```
 
-- `Comment` 含 `commentId, articleId, parentId, author, content, status, replyCount, replyTarget, replyable, siteAuthor, siteAdmin, location, userAgentOs, userAgentBrowser, createTime, updateTime`。`replyTarget` 为直接被回复者昵称和最多 120 字摘要 `{nickname,content}`，根节点为 `null`。`author` 为公开署名。`siteAuthor, siteAdmin` 为角色标记。`replyCount` 统计所有可见后代，`replyable` 表示该节点是否可回复。
-- `Message` 使用 `messageId` 代替 `commentId, articleId`，增加 `isOwn, contentFormat, htmlContent, isSecret, editedAt`。格式 0 纯文本、1 Markdown，HTML 经清理。`isSecret=1` 为悄悄话，`notifyReply=1` 请求回复邮件。公开端不返回他人的通知选择。
+- `Comment` 含 `commentId, articleId, parentId, author, content, status, replyCount, replyTarget, replyable, siteAuthor, siteAdmin, location, userAgentOs, userAgentBrowser, createTime, updateTime`。`replyTarget` 为直接被回复者昵称和最多 120 字摘要 `{nickname,content}`，根节点为 `null`。`author` 为公开署名。规划中，`siteAuthor` 表示发言人有文章发布权限，`siteAdmin` 表示具有后台入口及对应互动的全站审核权限。标记按有效授权计算，仅供展示。`replyCount` 统计所有可见后代，`replyable` 表示该节点是否可回复。
+- `Message` 使用 `messageId` 代替 `commentId, articleId`，增加 `isOwn, contentFormat, htmlContent, isSecret`。格式 0 纯文本、1 Markdown，HTML 经清理。`isSecret=1` 为悄悄话，`notifyReply=1` 请求回复邮件。公开端不返回他人的通知选择。
 - 正文去首尾空白后 1～2000 字，评论限纯文本。身份由会话确定。两类分别使用 `blog:comment` 与 `blog:message` 权限组，发表均需相应 `create` 权限、数学验证码与站点开关。文章还须允许评论。关闭发表时新增及回复返回 409，历史记录仍按原规则读取和审核。发表后不可改写正文或移动。
 
 ### 哪些回复可见
 
 | 情况 | 处理 |
 | --- | --- |
-| 审核 | 0 待审、1 通过、2 驳回。拥有启用的 `admin` 角色可免审，`author` 仅在本人文章下评论免审。免审仍须有发表权限。其余按各自[站点开关](API_SITE.md#site)判断 |
+| 审核 | 0 待审、1 通过、2 驳回。规划中，仍须有发表权限。按对应的 `blog:comment:review` 或 `blog:message:review` 全站权限免审，评论另允许具有文章发布权限且确为本文作者者免审。其余按各自[站点开关](API_SITE.md#site)判断 |
 | 读取 | 从根到目标每层都须已通过或由本人发表。仅本人能在前台看到自己的待审或驳回项。总数、摘要、回复数与列表按同一范围计算 |
 | 回复 | 必须在同一文章或同一留言板，目标与全部祖先都已通过。不可见返回 404，可见但不可回复返回 409 |
 | 悄悄话 | 分支首个私密节点的作者为接收人。每个私密节点仅向接收人和该节点作者开放，且须通过整条父链检查。回复继承私密，审核通过不能转公开。管理查看走[后台审核](API_ADMIN.md#review) |
@@ -111,5 +111,6 @@ RSS 独立展示最近发布的 20 篇公开文章。地图单文件上限 50000
 - 申请和重发查 `blog:rss:subscribe`，本人退订查 `blog:rss:unsubscribe`。每人一条，邮箱须与当前账号一致。0 待验证和 1 已订阅占用邮箱，2 退订释放。同地址已激活不重复发信。
 - 申请保存成功返回 200。`confirmationSent` 是本次确认信是否已由邮件服务受理的布尔值。待验证且为 `false` 时提示“申请已保存，确认信发送失败”，允许重发。已订阅时该值为 `false`，无需操作。
 - 邮件链接无需登录。确认票据 24 小时内单次有效，GET 和 POST 任选其一。退订票据有效 30 天，重复退订结果相同。重发确认以最新申请为准，账号停用、邮箱变更或订阅失效后不能用旧票据重新激活。
+- [后台换绑](API_SYSTEM.md#users)已接入旧地址退订。待验证或有效订阅转为 2，清除验证时间并记录退订时间。后续确认须匹配最新申请、当前账号邮箱和待验证状态，换回原邮箱也须重新申请。
 - 文章仅在首次发布且当时公开时通知有效订阅者。私密改公开、下架重发或恢复后重发均不补发。
 - 留言回复通过后只通知直接父留言的作者。须开启 `notifyReply`、有已确认的有效订阅且能看到整条分支。自己回复自己不发信。邮件只引导登录查看，不附私密原文，投递失败不回滚内容。

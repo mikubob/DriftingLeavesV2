@@ -37,7 +37,7 @@
 "routes":[
 ["ACCESS","GET /auth/captcha","获取验证码","controller.auth.AuthController","captcha","type","service.auth.ICaptchaService","captcha","Redis","vo.auth.CaptchaVO","公开，按端隔离","captchaId, expiresIn 和 imageBase64 或 question","type=image 或 math","login"],
 ["ACCESS","POST /auth/email-codes","发送邮件码","controller.auth.AuthController","sendCode","dto.auth.EmailCodeDTO","service.auth.ICaptchaService","sendCode","Redis","-","发码场景与验证码","null","email, purpose","login"],
-["ACCESS","POST /auth/register","博客注册","controller.auth.AuthController","register","dto.auth.RegisterDTO","service.auth.IAuthService","register","User Role","vo.auth.UserVO","博客注册，绑定启用的 member","201 · User","username, password, nickname, email, emailCode","login"],
+["ACCESS","POST /auth/register","博客注册","controller.auth.AuthController","register","dto.auth.RegisterDTO","service.auth.IAuthService","register","User Role","vo.auth.UserVO","注册规划，默认关闭，按配置重验候选角色","201 · User","username, password, nickname, email, emailCode","login"],
 ["ACCESS","POST /auth/login","登录","controller.auth.AuthController","login","dto.auth.LoginDTO","service.auth.IAuthService","login","User Menu Redis","vo.auth.SessionVO","后台另查 admin:access","Session","username, password 或 email, emailCode","login"],
 ["ACCESS","POST /auth/logout","退出当前设备","controller.auth.AuthController","logout","-","service.auth.ISessionService","logout","Redis","-","当前设备会话","null","—","login"],
 ["ACCESS","GET /auth/oauth/providers","可用平台","controller.auth.OAuthController","providers","-","service.auth.IOAuthService","providers","配置","vo.auth.ProviderVO","仅已启用平台","{source,displayName}[]","—","oauth"],
@@ -93,7 +93,7 @@
 ["ADMIN","GET /admin/tags","标签列表","controller.admin.AdminTagController","list","dto.article.TagQueryDTO","service.article.ITagService","list","Tag","vo.article.TagVO","blog:tag:query","Tag[]","id?, keyword?","taxonomy"],
 ["ADMIN","POST /admin/tags","新增标签","controller.admin.AdminTagController","create","dto.article.TagDTO","service.article.ITagService","create","Tag","vo.article.TagVO","blog:tag:create","201 · Tag","TagForm","taxonomy"],
 ["ADMIN","PUT /admin/tags/{tagId}","保存标签","controller.admin.AdminTagController","update","dto.article.TagDTO","service.article.ITagService","update","Tag","vo.article.TagVO","blog:tag:update","Tag","TagForm","taxonomy"],
-["ADMIN","DELETE /admin/tags","删除标签","controller.admin.AdminTagController","delete","dto.BatchIdsDTO","service.article.ITagService","delete","Tag Article","-","blog:tag:delete，解除文章关联","null","ids","taxonomy"],
+["ADMIN","DELETE /admin/tags","删除标签","controller.admin.AdminTagController","delete","dto.BatchIdsDTO","service.article.ITagService","delete","Tag ArticleTag","-","blog:tag:delete，解除文章关联","null","ids","taxonomy"],
 ["ADMIN","GET /admin/comments","评论列表或详情","controller.admin.AdminCommentController","list","dto.discussion.AdminCommentQueryDTO","service.discussion.ICommentService","adminList","Comment Article","vo.discussion.CommentReviewVO","blog:comment:query","Page\u003cReview>","下方筛选，另有 articleId?","review"],
 ["ADMIN","GET /admin/comments/{commentId}/conversation","定位评论对话","controller.admin.AdminCommentController","conversation","dto.discussion.ConversationQueryDTO","service.discussion.ICommentService","conversation","Comment Article","vo.discussion.ConversationVO vo.discussion.CommentReviewVO","blog:comment:query","Conversation","分页","review"],
 ["ADMIN","PUT /admin/comments/status","审核评论","controller.admin.AdminCommentController","review","dto.discussion.ReviewStatusDTO","service.discussion.ICommentService","review","Comment Article","-","blog:comment:review，手机另查 query","null","ids，status 仅 1 或 2","review"],
@@ -169,7 +169,7 @@
 ["STATS","GET /admin/statistics/provinces","省份分布","controller.admin.AdminStatisticsController","provinces","dto.stats.StatsQueryDTO","service.stats.IStatisticsService","provinces","Statistics","vo.stats.ProvinceVO","blog:statistics:query ALL","{province,visitorCount}[]","区间，siteCode?","reports"],
 ["STATS","GET /admin/statistics/articles","按区间的文章排行","controller.admin.AdminStatisticsController","articles","dto.stats.ArticleRankingQueryDTO","service.stats.IStatisticsService","articles","Statistics","vo.stats.ArticleMetricVO","blog:statistics:query ALL","{articleId,title,slug,pageViewCount}[]","区间，limit?","reports"],
 ["STATS","GET /admin/statistics/referers","来源排行","controller.admin.AdminStatisticsController","referers","dto.stats.RefererRankingQueryDTO","service.stats.IStatisticsService","referers","Statistics","vo.stats.RefererMetricVO","blog:statistics:query ALL","{source,pageViewCount,visitorCount}[]","区间，siteCode?, limit?","reports"],
-["STATS","POST /analytics/page-views","记录页面浏览","controller.analytics.AnalyticsController","track","dto.stats.PageViewCreateDTO","service.stats.IAnalyticsService","track","PageView Visitor Article","vo.stats.TrackingVO","站点、来源和路径一致","recorded","siteCode, fingerprint, pagePath, pageTitle, referer, articleId","views"],
+["STATS","POST /analytics/page-views","记录页面浏览","controller.analytics.AnalyticsController","track","dto.stats.PageViewCreateDTO","service.stats.IAnalyticsService","track","PageView Visitor Article User","vo.stats.TrackingVO","站点、来源和路径一致","recorded","siteCode, fingerprint, pagePath, pageTitle, referer, articleId","views"],
 ["STATS","POST /security/not-found","报告网页未知路由","controller.analytics.AnalyticsController","notFound","-","service.stats.IBlockService","notFound","Redis","-","博客或管理网页，核对来源","null","—","views"],
 ["STATS","GET /admin/visitors","访客列表或详情","controller.admin.AdminVisitorController","list","dto.stats.VisitorQueryDTO","service.stats.IVisitorService","list","Visitor","vo.stats.VisitorVO","blog:visitor:query ALL","Page\u003cVisitor>","分页，id?, country?, province?, city?, isBlocked?","visitors"],
 ["STATS","PUT /admin/visitors/block","封禁或解封","controller.admin.AdminVisitorController","block","dto.stats.VisitorBlockDTO","service.stats.IBlockService","setBlocked","Visitor Redis","-","blog:visitor:block 或 unblock ALL","null","ids, isBlocked, blockedUntil?","visitors"],
@@ -179,31 +179,31 @@
 ["STATS","POST /analytics/online-tickets","申请一次性入场票据","controller.analytics.OnlineController","ticket","dto.stats.OnlineTicketDTO","service.stats.IOnlineService","ticket","Redis","vo.stats.OnlineTicketVO","仅三站，校验来源","ticket, expiresIn","siteCode, fingerprint, pagePath, browserId?","online"],
 ["STATS","WS /ws/online","加入、保活和断开","handler.OnlineWebSocketHandler","handleTextMessage","FRAME","service.stats.IOnlineService","join / ping / leave / counts","Redis","SNAPSHOT","连接来源、票据与身份匹配","online.count, pong","join, ping, close","online"],
 ["SYSTEM","GET /admin/users","列表或指定账号","controller.admin.AdminUserController","list","dto.system.UserQueryDTO","service.system.IUserService","list","User","vo.system.UserRowVO","sys:user:query","Page\u003cUserRow>","分页，id?, keyword?, roleId?, status?","users"],
-["SYSTEM","POST /admin/users","新增账号","controller.admin.AdminUserController","create","dto.system.UserCreateDTO","service.system.IUserService","create","User Role FileReference","vo.system.UserRowVO","sys:user:create，带角色另查 assignRole","201 · UserRow","username, password, nickname, email?, avatar?, intro?, status?, roleIds?","users"],
-["SYSTEM","PATCH /admin/users/{userId}","保存资料、状态或角色","controller.admin.AdminUserController","update","dto.system.UserPatchDTO","service.system.IUserService","update","User Role Subscription FileReference","vo.system.UserRowVO","按字段查 sys:user:update 或 assignRole，混合提交两者都查","UserRow","nickname?, email?, emailCode?, avatar?, intro?, status?, roleIds?","users"],
+["SYSTEM","POST /admin/users","新增账号","controller.admin.AdminUserController","create","dto.system.UserCreateDTO","service.system.IUserService","create","User UserRole Role File FileReference","vo.system.UserRowVO","sys:user:create，带角色另查 assignRole","201 · UserRow","username, password, nickname, email?, avatar?, intro?, status?, roleIds?","users"],
+["SYSTEM","PATCH /admin/users/{userId}","保存资料、状态或角色","controller.admin.AdminUserController","update","dto.system.UserPatchDTO","service.system.IUserService","update","User UserRole Role Subscription File FileReference","vo.system.UserRowVO","按字段查 sys:user:update 或 assignRole，混合提交两者都查","UserRow","nickname?, email?, emailCode?, avatar?, intro?, status?, roleIds?","users"],
 ["SYSTEM","POST /admin/users/{userId}/email-change-code","向新邮箱发码","controller.admin.AdminUserController","emailCode","dto.EmailDTO","service.auth.IAccountService","adminEmailCode","User Redis","-","sys:user:update","null","email","users"],
 ["SYSTEM","PUT /admin/users/status","批量启停","controller.admin.AdminUserController","changeStatus","dto.BinaryStatusDTO","service.system.IUserService","changeStatus","User Role","-","sys:user:update，最后管理员保护","null","ids, status","users"],
-["SYSTEM","DELETE /admin/users","删除账号","controller.admin.AdminUserController","delete","dto.BatchIdsDTO","service.system.IUserService","delete","User Role OAuth ArticleLike Subscription FriendLink PageView OperationLog FileReference","-","sys:user:delete，检查归属与最后管理员","null","ids","users"],
+["SYSTEM","DELETE /admin/users","删除账号","controller.admin.AdminUserController","delete","查询串 ids","service.system.IUserService","delete","User UserRole Role OAuth ArticleLike Subscription FriendLinkQuota FriendLink PageView OperationLog FileReference","-","sys:user:delete，检查归属与最后管理员","null","ids","users"],
 ["SYSTEM","GET /admin/users/{userId}/mobile-sessions","查看手机会话","controller.admin.AdminUserController","sessions","-","service.auth.ISessionService","mobileSessions","Redis","vo.auth.MobileSessionVO","sys:user:update","{sessionId,authenticatedAt,expiresAt}[]","—","users"],
 ["SYSTEM","DELETE /admin/users/{userId}/mobile-sessions/{sessionId}","撤销一台手机","controller.admin.AdminUserController","revokeMobile","-","service.auth.ISessionService","revokeMobile","Redis","-","sys:user:update","null","—","users"],
 ["SYSTEM","DELETE /admin/users/{userId}/sessions","撤销全部会话","controller.admin.AdminUserController","revokeAll","-","service.auth.ISessionService","revokeAll","Redis","-","sys:user:update","null","—","users"],
 ["SYSTEM","GET /admin/roles","角色列表与用户选项","controller.admin.AdminRoleController","list","dto.system.RoleQueryDTO","service.system.IRoleService","list","Role","vo.system.RoleSummaryVO","sys:role:query","RoleSummary[]","keyword?, status?","roles"],
-["SYSTEM","GET /admin/roles/{roleId}","查看单个角色及授权","controller.admin.AdminRoleController","detail","-","service.system.IRoleService","detail","Role","vo.system.RoleVO","sys:role:query","Role","—","roles"],
+["SYSTEM","GET /admin/roles/{roleId}","查看单个角色及授权","controller.admin.AdminRoleController","detail","-","service.system.IRoleService","detail","Role RolePermission RoleMenu","vo.system.RoleVO","sys:role:query","Role RolePermission RoleMenu","—","roles"],
 ["SYSTEM","POST /admin/roles","新增角色","controller.admin.AdminRoleController","create","dto.system.RoleCreateDTO","service.system.IRoleService","create","Role","vo.system.RoleVO","sys:role:create","201 · Role","roleCode, roleName, description?, dataScope?, status?","roles"],
-["SYSTEM","PATCH /admin/roles/{roleId}","修改角色或授权","controller.admin.AdminRoleController","update","dto.system.RolePatchDTO","service.system.IRoleService","update","Role Permission Menu","vo.system.RoleVO","按字段查 sys:role:update 或 grant，混合提交两者都查","Role","roleName?, description?, dataScope?, status?, permissionIds?, menuIds?","roles"],
+["SYSTEM","PATCH /admin/roles/{roleId}","修改角色或授权","controller.admin.AdminRoleController","update","dto.system.RolePatchDTO","service.system.IRoleService","update","Role RolePermission RoleMenu Permission Menu","vo.system.RoleVO","按字段查 sys:role:update 或 grant，混合提交两者都查","Role","roleName?, description?, dataScope?, status?, permissionIds?, menuIds?","roles"],
 ["SYSTEM","PUT /admin/roles/status","批量启停","controller.admin.AdminRoleController","changeStatus","dto.BinaryStatusDTO","service.system.IRoleService","changeStatus","Role","-","sys:role:update","null","ids, status","roles"],
-["SYSTEM","DELETE /admin/roles","删除自定义角色","controller.admin.AdminRoleController","delete","dto.BatchIdsDTO","service.system.IRoleService","delete","Role User","-","sys:role:delete，仅自定义角色","null","ids","roles"],
+["SYSTEM","DELETE /admin/roles","删除角色","controller.admin.AdminRoleController","delete","查询串 ids","service.system.IRoleService","delete","Role UserRole RolePermission RoleMenu","-","sys:role:delete，检查最后管理员","null","ids","roles"],
 ["SYSTEM","GET /admin/permissions","列表或指定权限","controller.admin.AdminPermissionController","list","dto.system.PermissionQueryDTO","service.system.IPermissionService","list","Permission","vo.system.PermissionVO","sys:permission:query","Permission[]","id?, keyword?, module?, status?","permissions"],
 ["SYSTEM","POST /admin/permissions","新增","controller.admin.AdminPermissionController","create","dto.system.PermissionCreateDTO","service.system.IPermissionService","create","Permission Role","vo.system.PermissionVO","sys:permission:create","201 · Permission","permissionCode, permissionName, module, description, status","permissions"],
 ["SYSTEM","PUT /admin/permissions/{permissionId}","编辑","controller.admin.AdminPermissionController","update","dto.system.PermissionUpdateDTO","service.system.IPermissionService","update","Permission Role","vo.system.PermissionVO","sys:permission:update","Permission","创建字段去掉 permissionCode","permissions"],
 ["SYSTEM","PUT /admin/permissions/status","批量启停","controller.admin.AdminPermissionController","changeStatus","dto.BinaryStatusDTO","service.system.IPermissionService","changeStatus","Permission Role","-","sys:permission:update","null","ids, status","permissions"],
-["SYSTEM","DELETE /admin/permissions","删除","controller.admin.AdminPermissionController","delete","查询串 ids","service.system.IPermissionService","delete","Permission Menu Role","-","sys:permission:delete","null","ids","permissions"],
+["SYSTEM","DELETE /admin/permissions","删除","controller.admin.AdminPermissionController","delete","查询串 ids","service.system.IPermissionService","delete","Permission Menu Role RolePermission","-","sys:permission:delete","null","ids","permissions"],
 ["SYSTEM","GET /admin/menus","整棵树或指定节点","controller.admin.AdminMenuController","tree","id","service.system.IMenuService","tree","Menu","vo.system.MenuNodeVO","sys:menu:query","MenuNode[]","id?","menus"],
 ["SYSTEM","POST /admin/menus","新增节点","controller.admin.AdminMenuController","create","dto.system.MenuCreateDTO","service.system.IMenuService","create","Menu Permission","vo.system.MenuVO","sys:menu:create","201 · Menu","MenuForm","menus"],
 ["SYSTEM","PUT /admin/menus/{menuId}","编辑节点","controller.admin.AdminMenuController","update","dto.system.MenuUpdateDTO","service.system.IMenuService","update","Menu Permission","vo.system.MenuVO","sys:menu:update","Menu","MenuForm 去掉 menuCode","menus"],
 ["SYSTEM","PUT /admin/menus/status","批量启停","controller.admin.AdminMenuController","changeStatus","dto.BinaryStatusDTO","service.system.IMenuService","changeStatus","Menu","-","sys:menu:update","null","ids, status","menus"],
 ["SYSTEM","PUT /admin/menus/order","同级排序","controller.admin.AdminMenuController","reorder","dto.system.MenuOrderDTO","service.system.IMenuService","reorder","Menu","-","sys:menu:update，同一父级","null","parentId, ids","menus"],
-["SYSTEM","DELETE /admin/menus","删除叶子节点","controller.admin.AdminMenuController","delete","查询串 ids","service.system.IMenuService","delete","Menu Role","-","sys:menu:delete，仅叶子","null","ids","menus"],
+["SYSTEM","DELETE /admin/menus","删除叶子节点","controller.admin.AdminMenuController","delete","查询串 ids","service.system.IMenuService","delete","Menu Role RoleMenu","-","sys:menu:delete，仅叶子","null","ids","menus"],
 ["SYSTEM","GET /admin/logs/types","筛选项","controller.admin.AdminLogController","types","-","service.system.IOperationLogService","types","枚举","vo.system.LogTypeVO","sys:log:query ALL","{code,label}[]","—","logs"],
 ["SYSTEM","GET /admin/logs","查询日志","controller.admin.AdminLogController","list","dto.system.LogQueryDTO","service.system.IOperationLogService","list","OperationLog","vo.system.LogVO","sys:log:query ALL","Page\u003cLog>","分页，userId?, targetId?, operationType?, operationTarget?, result?, begin?, end?","logs"],
 ["SYSTEM","GET /admin/logs/{logId}","查看参数","controller.admin.AdminLogController","detail","-","service.system.IOperationLogService","detail","OperationLog","vo.system.LogDetailVO","sys:log:query ALL","Log 去掉 selectedCount，增加 operationData","—","logs"],
@@ -243,13 +243,13 @@
 ["controller.admin.AdminPageViewController","server",""],
 ["controller.admin.AdminPermissionController","server","controller.admin.AdminPermissionController"],
 ["controller.admin.AdminProfileController","server",""],
-["controller.admin.AdminRoleController","server",""],
+["controller.admin.AdminRoleController","server","controller.admin.AdminRoleController"],
 ["controller.admin.AdminSkillController","server",""],
 ["controller.admin.AdminSocialController","server",""],
 ["controller.admin.AdminStatisticsController","server",""],
 ["controller.admin.AdminSubscriptionController","server",""],
 ["controller.admin.AdminTagController","server","controller.admin.AdminTagController"],
-["controller.admin.AdminUserController","server",""],
+["controller.admin.AdminUserController","server","controller.admin.AdminUserController"],
 ["controller.admin.AdminVisitorController","server",""],
 ["controller.analytics.AnalyticsController","server","controller.analytics.AnalyticsController"],
 ["controller.analytics.OnlineController","server","controller.analytics.OnlineController"],
@@ -274,7 +274,7 @@
 ["dto.BatchIdsDTO","domain","dto.BatchIdsDTO"],
 ["dto.BinaryStatusDTO","domain","dto.BinaryStatusDTO"],
 ["dto.CatalogQueryDTO","domain",""],
-["dto.EmailDTO","domain",""],
+["dto.EmailDTO","domain","dto.EmailDTO"],
 ["dto.IdListDTO","domain","dto.IdListDTO"],
 ["dto.TicketDTO","domain",""],
 ["dto.article.AdminArticleQueryDTO","domain",""],
@@ -344,12 +344,13 @@
 ["dto.system.PermissionCreateDTO","domain","dto.system.PermissionCreateDTO"],
 ["dto.system.PermissionQueryDTO","domain","dto.system.PermissionQueryDTO"],
 ["dto.system.PermissionUpdateDTO","domain","dto.system.PermissionUpdateDTO"],
-["dto.system.RoleCreateDTO","domain",""],
-["dto.system.RolePatchDTO","domain",""],
-["dto.system.RoleQueryDTO","domain",""],
-["dto.system.UserCreateDTO","domain",""],
-["dto.system.UserPatchDTO","domain",""],
-["dto.system.UserQueryDTO","domain",""],
+["dto.system.RoleCreateDTO","domain","dto.system.RoleCreateDTO"],
+["dto.system.RolePatchDTO","domain","dto.system.RolePatchDTO"],
+["dto.system.RoleQueryDTO","domain","dto.system.RoleQueryDTO"],
+["dto.system.UserCreateDTO","domain","dto.system.UserCreateDTO"],
+["dto.system.UserFormDTO","domain","dto.system.UserFormDTO"],
+["dto.system.UserPatchDTO","domain","dto.system.UserPatchDTO"],
+["dto.system.UserQueryDTO","domain","dto.system.UserQueryDTO"],
 ["entity.BlogArticle","domain","entity.BlogArticle"],
 ["entity.BlogArticleContent","domain","entity.BlogArticleContent"],
 ["entity.BlogArticleLike","domain","entity.BlogArticleLike"],
@@ -391,31 +392,36 @@
 ["handler.MyMetaObjectHandler","server","handler.MyMetaObjectHandler"],
 ["integration.mail.MailSender","server","integration.mail.MailSender"],
 ["integration.oauth.OAuthClient","server",""],
-["mapper.ArticleLikeMapper","server",""],
+["mapper.ArticleLikeMapper","server","mapper.ArticleLikeMapper"],
 ["mapper.ArticleMapper","server","mapper.ArticleMapper"],
+["mapper.ArticleTagMapper","server","mapper.ArticleTagMapper"],
 ["mapper.AudioMetadataMapper","server",""],
 ["mapper.CategoryMapper","server","mapper.CategoryMapper"],
 ["mapper.CommentMapper","server",""],
 ["mapper.ConfigMapper","server","mapper.ConfigMapper"],
 ["mapper.ExperienceMapper","server","mapper.ExperienceMapper"],
-["mapper.FileMapper","server",""],
-["mapper.FileReferenceMapper","server",""],
-["mapper.FriendLinkMapper","server",""],
+["mapper.FileMapper","server","mapper.FileMapper"],
+["mapper.FileReferenceMapper","server","mapper.FileReferenceMapper"],
+["mapper.FriendLinkMapper","server","mapper.FriendLinkMapper"],
+["mapper.FriendLinkQuotaMapper","server","mapper.FriendLinkQuotaMapper"],
 ["mapper.MenuMapper","server","mapper.MenuMapper"],
 ["mapper.MessageMapper","server",""],
 ["mapper.MusicMapper","server",""],
-["mapper.OAuthMapper","server",""],
+["mapper.OAuthMapper","server","mapper.OAuthMapper"],
 ["mapper.OperationLogMapper","server","mapper.OperationLogMapper"],
 ["mapper.OwnerProfileMapper","server","mapper.OwnerProfileMapper"],
 ["mapper.PageViewMapper","server","mapper.PageViewMapper"],
 ["mapper.PermissionMapper","server","mapper.PermissionMapper"],
 ["mapper.RoleMapper","server","mapper.RoleMapper"],
+["mapper.RoleMenuMapper","server","mapper.RoleMenuMapper"],
+["mapper.RolePermissionMapper","server","mapper.RolePermissionMapper"],
 ["mapper.SkillMapper","server","mapper.SkillMapper"],
 ["mapper.SocialMapper","server","mapper.SocialMapper"],
 ["mapper.StatisticsMapper","server",""],
-["mapper.SubscriptionMapper","server",""],
+["mapper.SubscriptionMapper","server","mapper.SubscriptionMapper"],
 ["mapper.TagMapper","server","mapper.TagMapper"],
 ["mapper.UserMapper","server","mapper.UserMapper"],
+["mapper.UserRoleMapper","server","mapper.UserRoleMapper"],
 ["mapper.VisitorMapper","server","mapper.VisitorMapper"],
 ["properties.AliOssProperties","server","properties.AliOssProperties"],
 ["properties.MailProperties","server",""],
@@ -451,7 +457,7 @@
 ["service.media.IAudioMetadataService","server",""],
 ["service.media.AudioTagReader","server",""],
 ["service.media.IFileReadService","server",""],
-["service.media.IFileReferenceService","server",""],
+["service.media.IFileReferenceService","server","service.media.IFileReferenceService"],
 ["service.media.IFileService","server",""],
 ["service.media.FileStorage","server",""],
 ["service.media.LocalFileStorage","server",""],
@@ -477,10 +483,9 @@
 ["service.system.IMenuService","server","service.system.IMenuService"],
 ["service.system.IOperationLogService","server","service.system.IOperationLogService"],
 ["service.system.IPermissionService","server","service.system.IPermissionService"],
-["service.system.IRoleService","server",""],
-["service.system.IUserService","server",""],
+["service.system.IRoleService","server","service.system.IRoleService"],
+["service.system.IUserService","server","service.system.IUserService"],
 ["integration.oss.AliOssClient","server","integration.oss.AliOssClient"],
-["mapper.GrantMapper","server","mapper.GrantMapper"],
 ["security.model.GrantRow","server","security.model.GrantRow"],
 ["utils.IpUtil","common","utils.IpUtil"],
 ["utils.LikeUtils","common","utils.LikeUtils"],
@@ -558,9 +563,9 @@
 ["vo.system.MenuNodeVO","domain","vo.system.MenuNodeVO"],
 ["vo.system.MenuVO","domain","vo.system.MenuVO"],
 ["vo.system.PermissionVO","domain","vo.system.PermissionVO"],
-["vo.system.RoleSummaryVO","domain",""],
-["vo.system.RoleVO","domain",""],
-["vo.system.UserRowVO","domain",""],
+["vo.system.RoleSummaryVO","domain","vo.system.RoleSummaryVO"],
+["vo.system.RoleVO","domain","vo.system.RoleVO"],
+["vo.system.UserRowVO","domain","vo.system.UserRowVO"],
 ["interceptor.OnlineHandshakeInterceptor","server","interceptor.OnlineHandshakeInterceptor"],
 ["handler.OnlineWebSocketHandler","server","handler.OnlineWebSocketHandler"],
 ["DriftingLeavesApplication","server","DriftingLeavesApplication"],
@@ -581,7 +586,7 @@
 ["service.discussion.impl.MessageServiceImpl","server",""],
 ["service.media.impl.AudioMetadataServiceImpl","server",""],
 ["service.media.impl.FileReadServiceImpl","server",""],
-["service.media.impl.FileReferenceServiceImpl","server",""],
+["service.media.impl.FileReferenceServiceImpl","server","service.media.impl.FileReferenceServiceImpl"],
 ["service.media.impl.FileServiceImpl","server",""],
 ["service.media.impl.MusicServiceImpl","server",""],
 ["service.site.impl.ConfigServiceImpl","server",""],
@@ -604,8 +609,8 @@
 ["service.system.impl.MenuServiceImpl","server","service.system.impl.MenuServiceImpl"],
 ["service.system.impl.OperationLogServiceImpl","server","service.system.impl.OperationLogServiceImpl"],
 ["service.system.impl.PermissionServiceImpl","server","service.system.impl.PermissionServiceImpl"],
-["service.system.impl.RoleServiceImpl","server",""],
-["service.system.impl.UserServiceImpl","server",""]
+["service.system.impl.RoleServiceImpl","server","service.system.impl.RoleServiceImpl"],
+["service.system.impl.UserServiceImpl","server","service.system.impl.UserServiceImpl"]
 ],
 "tables":{
  "BlogArticle": [
@@ -627,12 +632,12 @@
   "article_id, user_id",
   "ArticleLike",
   "IArticleLikeService",
-  "按账户与文章唯一，按目标状态增删。计数按关系聚合，用户或文章永久删除时清理。"
+  "按账户与文章唯一，计数按关系聚合。B05 通过 ArticleLikeMapper 只清除被删账号的点赞。"
  ],
  "BlogArticleTag": [
   "blog_article_tag",
   "article_id, tag_id",
-  "Article",
+  "ArticleTag",
   "IArticleService",
   "按文章完整替换标签，用两列定位。标签删除时清理对应关系。"
  ],
@@ -669,35 +674,35 @@
   "file_id",
   "File",
   "IFileService",
-  "保留待删对象位置。提交后删对象，成功移除待删项，失败按原 ID 重试。"
+  "保留待删对象位置和原上传者 ID。任务不阻止删除账号，删号也不移除任务。对象清理成功才移除，失败按原 ID 重试。"
  ],
  "BlogFileReference": [
   "blog_file_reference",
   "source_type, source_key, file_id",
   "FileReference",
   "IFileReferenceService",
-  "来源类型、来源键和文件 ID 联合定位。替换一项来源的引用不能删除其他来源的关系。"
+  "账号头像按 USER_AVATAR 和字符串账号 ID 整体替换或释放。删除账号保留原文件、其他账号和其他来源的引用。"
  ],
  "BlogFriendLink": [
   "blog_friend_link",
   "link_id",
   "FriendLink",
   "IFriendLinkService",
-  "申请和后台维护共用一条记录，解绑只改 applicant_id 不改 source。"
+  "来源为 APPLICATION（博客申请）或 ADMIN（后台创建）。删号时 FriendLinkMapper 清空 applicant_id，保留来源、审核状态及友链。"
  ],
  "BlogFriendLinkQuota": [
   "blog_friend_link_quota",
   "user_id",
-  "FriendLink",
+  "FriendLinkQuota",
   "IFriendLinkService",
-  "每用户一行，按上海自然日切换 submission_date 和次数。撤回不返还名额。"
+  "每用户一行，按上海自然日切换 submission_date 和次数。撤回不返还名额，物理删号时由 FriendLinkQuotaMapper 清除。"
  ],
  "BlogMessage": [
   "blog_message",
   "message_id",
   "Message",
   "IMessageService",
-  "独立留言父链，保留私密范围和 notify_reply。审核不影响文章评论计数。"
+  "留言和回复发布后不能改写正文。保留私密范围和 notify_reply，审核不影响文章评论计数。"
  ],
  "BlogMusic": [
   "blog_music",
@@ -711,14 +716,14 @@
   "view_id",
   "PageView",
   "IPageViewService",
-  "IAnalyticsService 负责采集事务。删账号、文章或访客时按需解除链接，保留历史浏览。"
+  "IAnalyticsService 在采集事务内锁定登录账号。B05 删号只清空 user_id，保留 visitor_id 和浏览历史。删除文章或访客时按需解除相应关联。"
  ],
  "BlogRssSubscription": [
   "blog_rss_subscription",
   "subscription_id",
   "Subscription",
-  "ISubscriptionService",
-  "一人一条，换邮作废旧订阅，删账号清记录。"
+  "IAccountService / ISubscriptionService",
+  "一人一条。B04 换绑将旧地址的待验证和有效订阅转为退订，清除验证时间并记录退订时间。B05 删除账号时清除所有状态的订阅。"
  ],
  "BlogSiteConfig": [
   "blog_site_config",
@@ -781,66 +786,71 @@
   "log_id",
   "OperationLog",
   "IOperationLogService",
-  "通过 operationLogMapper.insert 异步写入脱敏参数，保留请求时采集的操作时间。删账号时仅解除 user_id。"
+  "通过 save 异步写入脱敏参数，保留请求时采集的操作时间。B05 删号只清空 user_id，保留目标及快照。异步写入事务先锁账号，已删除则存空关联。"
  ],
  "SysPermission": [
   "sys_permission",
   "permission_id",
   "Permission",
   "IPermissionService",
-  "固定码及菜单引用项不可删。删除前收集受影响账号并清理角色关联，提交后撤销相关会话。"
+  "按 SecurityConst 中的内置权限码防删，菜单引用也阻止删除。删除前收集受影响账号并清理角色关联，提交后撤销相关会话。"
  ],
  "SysRole": [
   "sys_role",
   "role_id",
   "Role",
   "IRoleService",
-  "内置码固定，范围与状态取库。启用管理员保护按角色码查。"
+  "角色统一维护。先锁恢复权限，再锁目标角色。REGISTRATION_ROLE_CODE 默认留空，指定后只接受启用、SELF、无菜单且所有关联权限安全的候选。"
  ],
  "SysRoleMenu": [
   "sys_role_menu",
   "role_id, menu_id",
-  "Role",
+  "RoleMenu",
   "IRoleService",
-  "删除叶子菜单时清除所有角色的对应菜单关联，保留独立操作权限。"
+  "授权时补齐启用祖先并验证权限，删除角色或叶子菜单时清理对应关联。"
  ],
  "SysRolePermission": [
   "sys_role_permission",
   "role_id, permission_id",
-  "Role",
+  "RolePermission",
   "IRoleService",
-  "授权只选启用权限。删除字典项时同步清理。"
+  "按角色全量替换启用权限，删除角色或字典项时同步清理。"
  ],
  "SysUser": [
   "sys_user",
   "user_id",
   "User",
   "IAccountService / IUserService",
-  "注册由 IAuthService 建账号。本人资料、密码和邮箱由 IAccountService 处理，后台变更由 IUserService 编排，共用换邮规则。"
+  "B04 由 IUserService 编排资料、角色与头像，IAccountService 在同一事务更新邮箱和旧订阅。B05 先锁恢复权限，再按主键锁账号，启停只改变化项，删除前检查全部内容归属。注册与本人编辑仍在规划中。"
  ],
  "SysUserOAuth": [
   "sys_user_oauth",
   "oauth_id",
   "OAuth",
   "IOAuthService",
-  "同身份唯一，绑定与解绑核对账号，删用户时清理。"
+  "同身份唯一。B05 通过 OAuthMapper 按账号清除所有第三方绑定。"
  ],
  "SysUserRole": [
   "sys_user_role",
   "user_id, role_id",
-  "User",
+  "UserRole",
   "IUserService",
-  "注册在同一事务写 member。后台整体替换角色，删用户或角色时清理。"
+  "注册规划中，同一事务重验配置指定的角色后写入关联。分配和清理账号角色关联都使用 UserRoleMapper。"
  ]
 },
 "owners":{
- "User": "SysUser SysUserRole",
+ "User": "SysUser SysUserRole BlogArticle BlogFile BlogComment BlogMessage",
+ "UserRole": "SysUserRole",
+ "RolePermission": "SysRolePermission",
+ "RoleMenu": "SysRoleMenu",
+ "ArticleTag": "BlogArticleTag",
+ "FriendLinkQuota": "BlogFriendLinkQuota",
  "Role": "SysRole SysRolePermission SysRoleMenu SysUser SysUserRole SysPermission",
  "Menu": "SysMenu",
  "Permission": "SysPermission",
  "OAuth": "SysUserOAuth",
  "OperationLog": "SysOperationLog",
- "Article": "BlogArticle BlogArticleContent BlogArticleTag",
+ "Article": "BlogArticle BlogArticleContent",
  "ArticleLike": "BlogArticleLike",
  "Category": "BlogCategory",
  "Tag": "BlogTag",
@@ -856,10 +866,9 @@
  "Social": "HomeSocialLink",
  "Experience": "CvExperience",
  "Skill": "CvSkill",
- "FriendLink": "BlogFriendLink BlogFriendLinkQuota",
+ "FriendLink": "BlogFriendLink",
  "Visitor": "BlogVisitor",
  "PageView": "BlogPageView",
- "Grant": "SysUser SysUserRole SysRole SysRolePermission SysPermission",
  "Statistics": "BlogPageView BlogVisitor BlogArticle BlogCategory BlogTag BlogComment BlogMessage"
 },
 "extra":{
@@ -868,12 +877,12 @@
  "Session": "SessionCredentials SaTokenGrantCache SaTokenAuthorization",
  "OAuth": "OAuthClient OAuthProperties ISessionService",
  "Captcha": "MailSender SessionCredentials SiteProperties",
- "User": "AdminGuard SaTokenGrantCache ISessionService",
- "Role": "AdminGuard SaTokenGrantCache ISessionService",
+ "User": "AdminGuard SaTokenAuthorization SaTokenGrantCache",
+ "Role": "AdminGuard SaTokenAuthorization SaTokenGrantCache",
  "Menu": "AdminGuard",
  "Permission": "AdminGuard SaTokenGrantCache",
  "OperationLog": "OperationLog OperationLogAspect OperationType",
- "Article": "AdminGuard IFileReferenceService INotificationService",
+ "Article": "SaTokenAuthorization IFileReferenceService INotificationService",
  "ArticleRead": "ArticleVisibility",
  "ArticleLike": "ArticleVisibility",
  "Comment": "DiscussionTree",
@@ -884,7 +893,7 @@
  "FileRead": "FileStorage LocalFileStorage OssFileStorage ArticleVisibility",
  "AudioMetadata": "AudioTagReader FileStorage IFileReferenceService",
  "Music": "IFileReferenceService",
- "Dashboard": "AdminGuard",
+ "Dashboard": "SaTokenAuthorization",
  "Online": "OnlineHandshakeInterceptor WebSocketConfig IBlockService SessionCredentials",
  "Analytics": "IBlockService SiteProperties SessionCredentials",
  "Site": "SiteProperties"
@@ -895,17 +904,18 @@
   "SessionCredentials",
   "处理两站 Cookie、移动 Bearer 和统计身份，复用预期账号校验。"
  ],
+ "security": ["SecurityConst","维护 86 个内置防删码、18 个恢复必需码和 7 个注册允许码。实际授权按数据库关系计算。"],
  "security.authorization": [
-  "AdminGuard",
-  "B01 和 B02 通过 RoleMapper 锁定同一管理员角色。B01 另核对最终有效账号、范围和必要权限。操作权限由 Sa-Token 检查。"
+  "AdminGuard SaTokenAuthorization",
+  "B01～B05 先锁定并核齐 18 个恢复权限，包含停用项。账号、角色和权限写入再按整批最终状态逐账号核验 ALL 授权。操作权限由 Sa-Token 检查。"
  ],
  "security.password": [
   "PasswordHasher",
-  "使用 BCrypt 校验本站密码。具体登录、改密、清密规则留在 IAuthService 和 IAccountService。"
+  "登录和后台新增共用字符数、字节数限制和 BCrypt 校验或散列。"
  ],
  "service.article": [
   "ArticleVisibility",
-  "聚合公开条件，SQL 通过 ArticleMapper.xml 的公共片段筛选。按 ID 复核、附件、Feed 和采集走同一公开判断。"
+  "规划统一文章公开条件。当前浏览采集在 AnalyticsServiceImpl 中用 LambdaQueryWrapper 核对可见性和发布时间。"
  ],
  "service.discussion": [
   "DiscussionTree",
@@ -920,7 +930,7 @@
   "提交后读取订阅与内容的当前可见性，决定文章与留言通知对象。"
  ],
  "integration.oss": ["AliOssClient","共享 OSS SDK 客户端，按扩展名上传并编码访问地址。"],
- "security.cache": ["GrantMapper GrantRow SaTokenGrantCache","GrantMapper.xml 保留无角色的启用账号和无权限的角色。按权限码合并范围，提交后清除受影响账号的授权版本。"],
+ "security.cache": ["UserMapper GrantRow SaTokenGrantCache","UserMapper.xml 保留无角色的启用账号和无权限的角色。每请求按账号查 MySQL，按权限码合并范围，提交后撤销受影响会话。"],
  "captcha": ["CaptchaServiceImpl","邮件码使用 lua/consume-code.lua 原子核对并删除。"],
  "integration.mail": [
   "MailSender",
@@ -1028,15 +1038,23 @@ function infrastructure(method,url,k,db,args,ret){
   if(!/文件流|XML|303/.test(ret))add('Result JacksonConfig')
  }
  if(url.startsWith('/admin/')||url.startsWith('/me')||k==='ACCESS'||url.endsWith('/like')){
-  add('SaTokenAuthorization SaTokenGrantCache SessionInterceptor SessionCredentials SessionClient SiteOriginResolver SiteProperties UrlUtil AuthException Grants DataScope GrantMapper GrantRow')
+  add('SaTokenAuthorization SaTokenGrantCache SessionInterceptor SessionCredentials SessionClient SiteOriginResolver SiteProperties UrlUtil AuthException Grants DataScope UserMapper GrantRow')
  }
+ if(url==='/auth/register')add('IRoleService RoleServiceImpl AdminGuard RoleMapper')
+ if(method!=='GET'&&url.startsWith('/admin/menus'))add('RoleMapper')
  if(db.some(m=>D.owners[m])){
   add('MybatisPlusConfig')
   if(method!=='GET')add('TimeConfig MyMetaObjectHandler BaseEntity')
  }
- if(method!=='GET'&&url.startsWith('/admin/'))add('OperationLog OperationLogAspect IOperationLogService OperationType')
+ if(method!=='GET'&&url.startsWith('/admin/'))add('OperationLog OperationLogAspect IOperationLogService OperationType UserMapper')
  if(db.includes('Redis')||k==='ACCESS'||k==='BLOG'||url.startsWith('/admin/'))add('RedisConfig')
- if(args.includes('keyword'))add('LikeUtils')
+ if(args.includes('keyword')&&url!=='/admin/users')add('LikeUtils')
+ if(url==='/admin/users'&&method==='GET')add('KeywordPageQueryDTO PageQueryDTO')
+ if(url==='/admin/users'&&method==='POST')add('PasswordHasher')
+ if(url==='/admin/users/{userId}'&&method==='PATCH')add('IAccountService ICaptchaService')
+ if(k==='SYSTEM'&&db.includes('FileReference')&&method!=='DELETE')add('UserFormDTO IdListDTO AliOssProperties')
+ if(url==='/admin/users/status')add('BatchIdsDTO IdListDTO')
+ if(url.endsWith('/email-change-code'))add('MailSender ICaptchaService')
  if(url==='/site'||url.startsWith('/cv/')||url.startsWith('/analytics/')||url==='/ws/online')add('SiteProperties SiteOriginResolver UrlUtil IBlockService VisitorMapper RedisConfig IpUtil Ip2RegionConfig')
  if(url==='/site'||url.startsWith('/cv/')||url.startsWith('/analytics/'))add('AccessBlockInterceptor')
  if(url.startsWith('/cv/'))add('PageQueryDTO')
@@ -1052,7 +1070,8 @@ const R=D.routes.map(([k,path,title,ctrl,fn,dto,svc,call,db,vo,rule,ret,args,anc
  const more=withImpl([...(D.extra[key]||'').split(' '),...(ms.includes('FileReference')?['IFileReferenceService']:[])].map(x=>cid[x]).filter(n=>n!==undefined&&!main.includes(n)))
  const parts=componentTypes(words(vo)).filter(n=>!main.includes(n))
  const infra=withImpl(infrastructure(method,url,k,ms,args,ret)).filter(n=>!more.includes(n)&&!main.includes(n))
- const tbl=T.filter(t=>ms.some(m=>D.owners[m]&&words(D.owners[m]).includes(t.entity)))
+ // 只有删号时才需要检查文章、文件、评论和留言归属。
+ const tbl=T.filter(t=>ms.some(m=>D.owners[m]&&words(m==='User'&&path!=='DELETE /admin/users'?'SysUser SysUserRole':D.owners[m]).includes(t.entity)))
  return {k,path,title,ctrl,fn,dto,svc,call,ms,vo,rule,ret,args,anchor,i,method,url,key,main,more,tbl,parts,infra}
 })
 const refRoutes=c=>R.filter(r=>r.main.includes(c.i)||r.parts.includes(c.i)||r.more.includes(c.i)||r.infra.includes(c.i)||r.tbl.some(t=>t.entity===c.base))
@@ -1084,14 +1103,15 @@ function route(r){
  putLinks([[r.k.toLowerCase()+'.md#'+short(r.ctrl).toLowerCase(),'业务图与方法表'],['../../DriftingLeaves-server/src/main/resources/API/API_'+r.k+'.md#'+r.anchor,'接口字段与约束']])
 }
 function mapperSql(name){
- if(name==='UserMapper')return '<div class="path">登录和本人资料使用 MyBatis-Plus 的单表查询和更新。</div>'
- if(name==='OperationLogMapper'||name==='PageViewMapper')return '<div class="path">使用 '+name+'.insert 写入，无自定义 XML。</div>'
+ const custom=["CategoryMapper", "MenuMapper", "PermissionMapper", "RoleMapper", "RoleMenuMapper", "RolePermissionMapper", "TagMapper", "UserMapper", "UserRoleMapper", "VisitorMapper"]
+ if(!custom.includes(name))return '<div class="path">'+(C.some(c=>c.base===name&&c.state==='已有源码')?'使用 MyBatis-Plus 单表操作，无自定义 XML。':'规划中，尚无对应 SQL 文件。')+'</div>'
  return '<div class="path">自定义 SQL　DriftingLeaves-server/src/main/resources/mapper/'+name+'.xml</div>'
 }
 function codepage(c){
  const file='DriftingLeaves-'+c.module+'/src/main/java/com/xuan/'+c.name.replaceAll('.','/')+'.java'
  const peers=C.filter(x=>x!==c&&c.module===x.module&&x.pkg===c.pkg)
- const tabs=T.filter(t=>c.base===t.entity||c.base===t.map+'Mapper'||c.base==='StatisticsMapper'&&words(D.owners.Statistics).includes(t.entity)||c.base==='GrantMapper'&&words(D.owners.Grant).includes(t.entity))
+ const owned=c.pkg==='mapper'?words(D.owners[c.base.replace(/Mapper$/,'')]||''):[]
+ const tabs=T.filter(t=>c.base===t.entity||c.base===t.map+'Mapper'||owned.includes(t.entity))
  const note=Object.values(D.help).find(([n])=>words(n).includes(c.base))?.[1]||D.desc[c.pkg.split('.')[1]]||''
  let rs=refRoutes(c),direct=rs.filter(r=>r.main.includes(c.i)),indirect=rs.filter(r=>!r.main.includes(c.i))
  return '<div class="heading"><div class="crumb">DriftingLeaves-'+c.module+'　/　'+esc(c.pkg||'启动入口')+'</div><span class="badge">'+c.state+'</span></div><h2>'+esc(c.base)+'</h2><div class="path">'+file+'</div><p><code>com.xuan.'+c.name+'</code></p>'+
@@ -1106,10 +1126,11 @@ function codepage(c){
 }
 function dbpage(t){
  const rs=R.filter(r=>r.tbl.includes(t))
+ const cleanup=['BlogArticle','BlogFile','BlogComment','BlogMessage'].includes(t.entity)
  return '<div class="crumb">MySQL　/　持久化关系</div><h2>'+t.name+'</h2><div class="path">PRIMARY KEY ('+t.pk+')</div><p>'+esc(t.note)+'</p>'+
- '<div class="flow">'+stage('主要服务',t.owner.split(' / ').map(s=>node(s)).join(''))+stage('读写',node(t.map+'Mapper','',true))+stage('实体',node(t.entity))+'</div>'+
+ '<div class="flow">'+stage('主要服务',t.owner.split(' / ').map(s=>node(s)).join(''))+stage('读写',node(t.map+'Mapper','',true)+(cleanup?node('UserMapper','（删号前检查归属）'):''))+stage('实体',node(t.entity))+'</div>'+
  (t.pk.includes(',')?'<div class="guard">复合主键。单条修改需同时限定全部键列。</div>':'')+
- mapperSql(t.map+'Mapper')+related(rs)+putLinks([['storage.md','表关系与清理规则'],['../../DriftingLeaves-server/src/main/resources/sql/drifting_leaves_v2.sql','查看建表脚本']])
+ mapperSql(t.map+'Mapper')+(cleanup?mapperSql('UserMapper'):'')+related(rs)+putLinks([['storage.md','表关系与清理规则'],['../../DriftingLeaves-server/src/main/resources/sql/drifting_leaves_v2.sql','查看建表脚本']])
 }
 let v=0,id=R.find(r=>r.path==='POST /admin/articles').i
 const searchText=[r=>[D.names[r.k],r.title,r.path,'/api'+r.url,r.rule,r.fn,r.call,r.ret,r.args,...[...r.main,...r.more,...r.parts,...r.infra].map(i=>C[i].name),...r.tbl.flatMap(t=>[t.name,t.entity])].join(' '),c=>[c.module,'com.xuan.'+c.name,c.prev,c.state].join(' '),t=>[...Object.values(t),t.map+'Mapper'].join(' ')]

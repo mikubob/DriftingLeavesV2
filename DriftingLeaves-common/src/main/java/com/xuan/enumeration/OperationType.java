@@ -12,6 +12,8 @@ public enum OperationType {
 
     CREATE("create"),
     UPDATE("update"),
+    GRANT("grant"),
+    EMAIL_CODE("email-change-code"),
     DELETE("delete"),
     STATUS("status"),
     SORT_ORDER("sort-order");

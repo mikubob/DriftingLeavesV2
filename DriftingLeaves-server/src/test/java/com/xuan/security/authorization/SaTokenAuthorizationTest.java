@@ -9,6 +9,7 @@ import cn.dev33.satoken.filter.SaTokenContextFilterForJakartaServlet;
 import cn.dev33.satoken.stp.StpUtil;
 import cn.dev33.satoken.stp.parameter.SaLoginParameter;
 import com.xuan.annotation.RateLimit;
+import com.xuan.mapper.UserMapper;
 import com.xuan.security.cache.SaTokenGrantCache;
 import com.xuan.security.model.Grants;
 import jakarta.servlet.http.Cookie;
@@ -20,8 +21,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Import;
-import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
@@ -32,15 +33,16 @@ import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.context.WebApplicationContext;
-
-import java.time.Duration;
-import java.util.List;
-
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+import java.util.List;
 
 /** 使用独立 Redis 和 H2 验证真实会话、路径拦截、注解与数据库授权的组合行为。 */
 @EnabledIfEnvironmentVariable(named = "TEST_REDIS_PORT", matches = "[0-9]+")
@@ -58,37 +60,25 @@ class SaTokenAuthorizationTest {
     private MockMvc mockMvc;
     @Autowired private JdbcTemplate jdbcTemplate;
     @Autowired private SaTokenGrantCache satokenGrantCache;
-    @Autowired private StringRedisTemplate stringRedisTemplate;
+    @MockitoSpyBean private UserMapper userMapper;
     @Autowired private PlatformTransactionManager platformTransactionManager;
 
-    /** 单独提交失效通知，外层测试事务仍会回滚测试数据。 */
-    private void invalidate(long userId) {
-        TransactionTemplate transaction = new TransactionTemplate(platformTransactionManager);
-        transaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
-        transaction.executeWithoutResult(status -> satokenGrantCache.invalidateAfterCommit(List.of(userId)));
-    }
-
+    /** 提交前及回滚后令牌仍有效，提交仅撤销指定账号。 */
     @Test
-    void invalidatesOnlyAffectedAccountsAfterCommit() {
-        token(101);
-        token(102);
-        String key = "drifting-leaves:grants:version:101";
-        String otherKey = "drifting-leaves:grants:version:102";
+    void revokesOnlyAffectedAccountsAfterCommit() {
+        String first = token(101);
+        String other = token(102);
         TransactionTemplate transaction = new TransactionTemplate(platformTransactionManager);
         transaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
-
-        // 1. 事务内不提前删除版本，回滚后原授权仍可使用。
         transaction.executeWithoutResult(status -> {
-            satokenGrantCache.invalidateAfterCommit(List.of(101L));
-            assertThat(stringRedisTemplate.hasKey(key)).isTrue();
+            satokenGrantCache.revokeAfterCommit(List.of(101L));
+            assertThat(StpUtil.getLoginIdByToken(first)).isNotNull();
             status.setRollbackOnly();
         });
-        assertThat(stringRedisTemplate.hasKey(key)).isTrue();
-
-        // 2. 提交后只删除目标账号的版本，不改变其他用户的缓存。
-        transaction.executeWithoutResult(status -> satokenGrantCache.invalidateAfterCommit(List.of(101L, 101L)));
-        assertThat(stringRedisTemplate.hasKey(key)).isFalse();
-        assertThat(stringRedisTemplate.hasKey(otherKey)).isTrue();
+        assertThat(StpUtil.getLoginIdByToken(first)).isNotNull();
+        transaction.executeWithoutResult(status -> satokenGrantCache.revokeAfterCommit(List.of(101L, 101L)));
+        assertThat(StpUtil.getLoginIdByToken(first)).isNull();
+        assertThat(StpUtil.getLoginIdByToken(other)).isNotNull();
     }
 
     /** 建表一次，每个测试对授权关系的改动在结束时回滚。 */
@@ -222,18 +212,26 @@ class SaTokenAuthorizationTest {
         mockMvc.perform(get("/admin/article").header("Authorization", "Bearer " + author)).andExpect(content().string("SELF"));
         // 2. 为同一操作授予更大范围，原令牌在下一次请求即可使用。
         jdbcTemplate.update("INSERT INTO sys_role_permission VALUES(2,12)");
-        invalidate(101);
         mockMvc.perform(get("/admin/article").header("Authorization", "Bearer " + author)).andExpect(content().string("ALL"));
         // 3. 依次停用权限、停用角色和撤销后台入口权限。
         jdbcTemplate.update("UPDATE sys_permission SET status=0 WHERE permission_id=12");
-        invalidate(101);
         mockMvc.perform(get("/admin/article").header("Authorization", "Bearer " + author)).andExpect(status().isForbidden());
         jdbcTemplate.update("UPDATE sys_role SET status=0 WHERE role_id=1");
-        invalidate(101);
         mockMvc.perform(get("/author").header("Authorization", "Bearer " + author)).andExpect(status().isForbidden());
         jdbcTemplate.update("DELETE FROM sys_role_permission WHERE permission_id=1");
-        invalidate(101);
         mockMvc.perform(get("/admin/probe").header("Authorization", "Bearer " + author)).andExpect(status().isForbidden());
+    }
+
+    /** 手动录入的通配符不能扩大操作权限，也不能代替合法角色。 */
+    @Test
+    void ignoresWildcardGrants() throws Exception {
+        String token = token(101);
+        jdbcTemplate.update("INSERT INTO sys_permission VALUES(99,'*',1)");
+        jdbcTemplate.update("INSERT INTO sys_role_permission VALUES(2,99)");
+        jdbcTemplate.update("UPDATE sys_role SET role_code='*' WHERE role_id=1");
+        mockMvc.perform(get("/admin/article").header("Authorization", "Bearer " + token)).andExpect(status().isForbidden());
+        mockMvc.perform(get("/author").header("Authorization", "Bearer " + token)).andExpect(status().isForbidden());
+        mockMvc.perform(get("/admin/probe").header("Authorization", "Bearer " + token)).andExpect(status().isOk());
     }
 
     @Test
@@ -266,7 +264,6 @@ class SaTokenAuthorizationTest {
 
         // 2. 停用后继续拒绝已有令牌的访问，但允许用户退出。
         jdbcTemplate.update("UPDATE sys_user SET status=0 WHERE user_id=103");
-        invalidate(103);
         mockMvc.perform(get("/profile").with(blog(token))).andExpect(status().isForbidden());
         mockMvc.perform(get("/probe/me").with(blog(token))).andExpect(status().isForbidden());
         mockMvc.perform(get("/me").with(blog(token))).andExpect(status().isForbidden());
@@ -276,42 +273,30 @@ class SaTokenAuthorizationTest {
     }
 
     @Test
-    void refreshesExpiredGrantsWithoutExtendingLogin() throws Exception {
-        // 1. 模拟直接改库，手动让 Redis 版本到期，无需等待默认的五分钟。
+    void readsOncePerRequestWithoutExtendingLogin() throws Exception {
         String token = token(101);
         long remaining = StpUtil.getTokenTimeout(token);
+        clearInvocations(userMapper);
+        mockMvc.perform(get("/admin/article").header("Authorization", "Bearer " + token)).andExpect(status().isOk());
+        verify(userMapper).listGrants(101);
         jdbcTemplate.update("UPDATE sys_role SET status=0 WHERE role_id=1");
-        String key = "drifting-leaves:grants:version:101";
-        assertThat(stringRedisTemplate.expire(key, Duration.ZERO)).isTrue();
-
-        // 2. 重新加载授权后角色不可用，但原令牌继续有效且没有续期。
-        mockMvc.perform(get("/author").header("Authorization", "Bearer " + token)).andExpect(status().isForbidden());
-        assertThat(stringRedisTemplate.getExpire(key)).isPositive();
+        mockMvc.perform(get("/admin/article").header("Authorization", "Bearer " + token)).andExpect(status().isForbidden());
+        verify(userMapper, times(2)).listGrants(101);
         assertThat(StpUtil.getTokenTimeout(token)).isPositive().isLessThanOrEqualTo(remaining);
     }
 
     @Test
-    void sharesCachedGrantsAndRevokesAllDevices() throws Exception {
-        // 1. 登录完成后立即检查缓存，首次请求前已加载权限。
+    void reloadsDirectChangesAcrossDevices() throws Exception {
         String first = token(101);
         String second = token(101);
-        String key = "drifting-leaves:grants:version:101";
-        assertThat(stringRedisTemplate.getExpire(key)).isPositive();
-
-        // 2. 模拟直接修改数据库，确认连续请求读取的是共享会话。
+        // 直接改库后两端下一请求都不能沿用旧权限，登录态仍然有效。
         jdbcTemplate.update("DELETE FROM sys_role_permission WHERE permission_id=12");
-        for (String token : new String[]{first, second}) {
-            mockMvc.perform(get("/admin/article").header("Authorization", "Bearer " + token)).andExpect(content().string("SELF"));
-        }
-
-        // 3. 授权失效后两个终端均失去操作权限，登录态仍然有效。
-        invalidate(101);
         for (String token : new String[]{first, second}) {
             mockMvc.perform(get("/admin/article").header("Authorization", "Bearer " + token)).andExpect(status().isForbidden());
             mockMvc.perform(get("/probe/me").header("Authorization", "Bearer " + token)).andExpect(status().isOk());
         }
 
-        // 4. 停用账号后撤销全部终端的登录态。
+        // 停用账号后撤销全部终端的登录态。
         jdbcTemplate.update("UPDATE sys_user SET status=0 WHERE user_id=101");
         SaTokenContextMockUtil.setMockContext(() -> satokenGrantCache.revokeAccount(101));
         for (String token : new String[]{first, second}) {
@@ -319,6 +304,21 @@ class SaTokenAuthorizationTest {
         }
         assertThatThrownBy(() -> token(101)).isInstanceOf(NotPermissionException.class);
         assertThat(StpUtil.getTokenValueListByLoginId(101L)).isEmpty();
+    }
+
+    /** 同一权限取角色并集，多项权限再取交集，已限定本人也不能跳过后续权限。 */
+    @Test
+    void intersectsRequiredScopes() throws Exception {
+        String token = token(101);
+        String path = "/admin/intersection";
+        mockMvc.perform(get(path).header("Authorization", "Bearer " + token)).andExpect(status().isForbidden());
+        jdbcTemplate.update("INSERT INTO sys_permission VALUES(14,'blog:article:publish',1)");
+        jdbcTemplate.update("INSERT INTO sys_role_permission VALUES(2,14)");
+        mockMvc.perform(get(path).header("Authorization", "Bearer " + token)).andExpect(content().string("SELF"));
+        jdbcTemplate.update("INSERT INTO sys_role_permission VALUES(2,12)");
+        mockMvc.perform(get(path).header("Authorization", "Bearer " + token)).andExpect(content().string("ALL"));
+        jdbcTemplate.update("UPDATE sys_role_permission SET role_id=1 WHERE permission_id=14");
+        mockMvc.perform(get(path).header("Authorization", "Bearer " + token)).andExpect(content().string("SELF"));
     }
 
     /** 验证控制器类上的登录注解同样会检查账号状态。 */
@@ -350,6 +350,11 @@ class SaTokenAuthorizationTest {
         @GetMapping("/author")
         @SaCheckRole("author")
         public void author() {}
+
+        @GetMapping("/admin/intersection")
+        public String intersection() {
+            return satokenAuthorization.dataScope("blog:article:update", "blog:article:publish").name();
+        }
 
         @GetMapping({"/admin/article", "/edit"})
         @SaCheckPermission("blog:article:update")

@@ -14,6 +14,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.converter.json.JacksonJsonHttpMessageConverter;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.transaction.BeforeTransaction;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.transaction.annotation.Transactional;
@@ -73,12 +74,19 @@ class AdminTaxonomyListTest {
                 CREATE UNIQUE INDEX uk_category_slug ON blog_category(slug);
                 CREATE TABLE blog_article(article_id BIGINT PRIMARY KEY, category_id BIGINT);
                 CREATE TABLE blog_article_tag(article_id BIGINT, tag_id BIGINT);
+                CREATE TABLE sys_user(user_id BIGINT PRIMARY KEY);
                 CREATE TABLE sys_operation_log(
                     log_id BIGINT AUTO_INCREMENT PRIMARY KEY, user_id BIGINT, operation_type VARCHAR(32),
                     operation_target VARCHAR(100), target_id BIGINT, permission_code VARCHAR(100),
                     operation_data VARCHAR(10000), result INT, error_message VARCHAR(500),
                     ip_address VARCHAR(45), operation_time TIMESTAMP(3));
                 """);
+    }
+
+    /** 在测试事务开始前写入模拟登录账号，异步审计的独立事务才能核对操作者。 */
+    @BeforeTransaction
+    void prepareOperator(@Autowired JdbcTemplate jdbc) {
+        jdbc.update("INSERT INTO sys_user(user_id) VALUES(?)", userId);
     }
 
     @BeforeEach

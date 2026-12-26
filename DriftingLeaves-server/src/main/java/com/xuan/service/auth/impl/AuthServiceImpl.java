@@ -16,8 +16,6 @@ import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
-import java.nio.charset.StandardCharsets;
-
 /**
  * 登录认证服务实现类。
  */
@@ -41,8 +39,10 @@ public class AuthServiceImpl implements IAuthService {
      */
     @Override
     public SessionVO login(LoginDTO dto, SessionClient client, HttpServletRequest request, HttpServletResponse response) {
-        // 1. 发码时使用的图形码不能再次登录，两组凭据不能混传。
+        // 1. 每次登录都要用新的图形码，发邮件时用过的不能重复用。
         captchaService.checkImage(request, client);
+
+        // 2. 用户名和密码、邮箱和验证码只能选一组，不能混着传。
         SysUser user;
         if (dto.getUsername() != null && dto.getPassword() != null
                 && dto.getEmail() == null && dto.getEmailCode() == null) {
@@ -54,7 +54,7 @@ public class AuthServiceImpl implements IAuthService {
             throw new IllegalArgumentException("请提供一种完整的登录凭据");
         }
 
-        // 2. 密码和邮件码登录共用账号状态、后台入口及会话签发规则。
+        // 3. 两种方式验证通过后，都要检查账号状态和当前终端的入口权限。
         return sessionService.login(user.getUserId(), client, request, response);
     }
 
@@ -83,11 +83,10 @@ public class AuthServiceImpl implements IAuthService {
      * @return 已通过密码校验的账号
      */
     private SysUser byPassword(String username, String password) {
-        int length = password.codePointCount(0, password.length());
-        if (length < 8 || length > 64 || password.getBytes(StandardCharsets.UTF_8).length > 72) {
-            throw new IllegalArgumentException("密码长度不合法");
-        }
+        passwordHasher.validate(password);
         SysUser user = userMapper.selectOne(new LambdaQueryWrapper<SysUser>().eq(SysUser::getUsername, username));
+
+        // 账号不存在和密码错误返回相同提示，避免泄露用户名是否存在。
         if (user == null || !passwordHasher.matches(password, user.getPasswordHash())) {
             throw AuthException.failed();
         }

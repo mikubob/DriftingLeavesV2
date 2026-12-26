@@ -1,8 +1,10 @@
 package com.xuan.controller.admin;
 
+import com.xuan.exception.AuthException;
 import com.xuan.security.SecurityConst;
-import com.xuan.security.cache.SaTokenGrantCache;
+import com.xuan.security.authorization.AdminGuard;
 import com.xuan.service.system.IPermissionService;
+import com.xuan.service.system.IRoleService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -77,8 +79,8 @@ class AdminPermissionApiTest {
 
     @LocalServerPort private int port;
     @Autowired private JdbcTemplate jdbc;
+    @Autowired private AdminGuard adminGuard;
     @Autowired private StringRedisTemplate redis;
-    @Autowired private SaTokenGrantCache grants;
     @Autowired private IPermissionService permissions;
     @Autowired private TransactionTemplate transaction;
     @Autowired private JsonMapper mapper;
@@ -117,7 +119,7 @@ class AdminPermissionApiTest {
                 CREATE TABLE sys_operation_log(log_id BIGINT AUTO_INCREMENT PRIMARY KEY, user_id BIGINT,
                     operation_target VARCHAR, operation_type VARCHAR, target_id BIGINT, permission_code VARCHAR,
                     operation_data VARCHAR, result INT, error_message VARCHAR, ip_address VARCHAR, operation_time TIMESTAMP);
-                INSERT INTO sys_role VALUES(41,'admin','ALL',1),(42,'operator','SELF',1),(43,'reader','SELF',1);
+                INSERT INTO sys_role VALUES(41,'maintainer_7','ALL',1),(42,'operator','SELF',1),(43,'reader','SELF',1);
                 """);
         String sql = new ClassPathResource("sql/drifting_leaves_v2.sql").getContentAsString(StandardCharsets.UTF_8);
         int start = sql.indexOf("INSERT INTO sys_permission ");
@@ -136,7 +138,7 @@ class AdminPermissionApiTest {
                 DELETE FROM sys_role_permission;
                 DELETE FROM sys_user_role;
                 DELETE FROM sys_user;
-                UPDATE sys_role SET status=1, data_scope='ALL' WHERE role_code='admin';
+                UPDATE sys_role SET status=1, data_scope='ALL' WHERE role_id=41;
                 DELETE FROM sys_permission;
                 INSERT INTO sys_permission SELECT * FROM seed_permission;
                 INSERT INTO sys_role_permission SELECT 41, permission_id FROM sys_permission;
@@ -161,11 +163,90 @@ class AdminPermissionApiTest {
         verifyNoInteractions(sender);
     }
 
-    /** 每次调整初始化脚本时同步核对固定权限码，不能因遗漏或前缀匹配误删或误保。 */
+    /** 逐码核对原始种子与保护边界，权限主键已错开，扩展权限不参与。 */
     @Test
     void matchesSeedPermissions() {
-        assertThat(SecurityConst.FIXED_PERMISSIONS).containsExactlyInAnyOrderElementsOf(
-                jdbc.queryForList("SELECT permission_code FROM seed_permission", String.class));
+        // 1. 从初始化脚本读出权限码，逐项核对防删清单，避免数量相同但内容有误。
+        List<String> seeds = jdbc.queryForList("SELECT permission_code FROM seed_permission", String.class);
+        assertThat(SecurityConst.FIXED_PERMISSIONS).hasSize(86).containsExactlyInAnyOrderElementsOf(seeds);
+
+        // 2. 单独列出管理所需的权限，防止误把删除用户等操作也设成必需项。
+        assertThat(SecurityConst.RECOVERY_PERMISSIONS).containsExactlyInAnyOrder(
+                "admin:access", "sys:user:query", "sys:user:create", "sys:user:update", "sys:user:assignRole",
+                "sys:role:query", "sys:role:create", "sys:role:update", "sys:role:delete", "sys:role:grant",
+                "sys:menu:query", "sys:menu:create", "sys:menu:update", "sys:menu:delete",
+                "sys:permission:query", "sys:permission:create", "sys:permission:update", "sys:permission:delete");
+
+        // 3. 注册允许的权限和管理必需权限不能重叠，两组都要能在字典里找到。
+        assertThat(SecurityConst.REGISTRATION_PERMISSIONS).hasSize(7)
+                .doesNotContainAnyElementsOf(SecurityConst.RECOVERY_PERMISSIONS);
+        assertThat(seeds).containsAll(SecurityConst.RECOVERY_PERMISSIONS)
+                .containsAll(SecurityConst.REGISTRATION_PERMISSIONS);
+    }
+
+    /** 配置留空时，即使存在安全的同名角色也不能自动选用。 */
+    @Test
+    void leavesRegistrationClosedByDefault(@Autowired IRoleService roles) {
+        transaction.executeWithoutResult(status -> {
+            jdbc.update("INSERT INTO sys_role VALUES(90,'member','SELF',1)");
+            assertThat(roles.selectRegistrationRoleForUpdate()).isNull();
+            status.setRollbackOnly();
+        });
+    }
+
+    /** 内置权限按码防删。必需项被直接移除时，其他授权写入也不能按残缺字典放行。 */
+    @Test
+    void rejectsIncompleteRecoveryDictionary() throws Exception {
+        Session operator = login(ADMIN);
+
+        // 1. 内置权限不能删。和扩展权限一起删时，扩展权限也要保留。
+        check(request(operator, "DELETE", ROOT + "?ids=" + idOf("blog:message:deleteOwn"), null), 409);
+        check(request(operator, "DELETE", ROOT + "?ids=2," + idOf("sys:role:grant"), null), 409, "LAST_ADMIN");
+        assertThat(idOf("ext:note:save")).isEqualTo("2");
+
+        // 2. 直接从字典移除一项，模拟数据缺失。即使修改其他权限也要被拦住。
+        jdbc.update("DELETE FROM sys_permission WHERE permission_code='sys:role:grant'");
+        check(request(operator, "POST", ROOT, CREATE), 409, "LAST_ADMIN");
+        check(request(operator, "PUT", STATUS, HIDE), 409, "LAST_ADMIN");
+        assertThat(get(operator, ROOT + "?module=ext&status=1").size()).isEqualTo(2);
+    }
+
+    /**
+     * 入口缺失时 HTTP 鉴权会先拒绝请求，直接核验事务保护仍能独立拒绝残缺字典。
+     *
+     * @param empty 是否清空整个字典
+     */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void rejectsMissingEntryOrEmptyDictionary(boolean empty) {
+        transaction.executeWithoutResult(status -> {
+            if (empty) {
+                jdbc.update("DELETE FROM sys_permission");
+            } else {
+                jdbc.update("DELETE FROM sys_permission WHERE permission_code='admin:access'");
+            }
+            assertThatThrownBy(adminGuard::lockRecoveryPermissions)
+                    .isInstanceOfSatisfying(AuthException.class,
+                            error -> assertThat(error.getCode()).isEqualTo(AuthException.Code.LAST_ADMIN));
+            status.setRollbackOnly();
+        });
+    }
+
+    /** 必需项停用时禁止无关写入，允许同一批操作重新启用并恢复完整授权。 */
+    @Test
+    void allowsRepairOnlyWhenRecoveryIsComplete() throws Exception {
+        Session operator = login(ADMIN);
+        String id = idOf("sys:role:grant");
+
+        // 1. 模拟管理权限已被停用，验证无关的批量修改会回滚。
+        jdbc.update("UPDATE sys_permission SET status=0 WHERE permission_id=?", id);
+        check(request(operator, "PUT", STATUS, HIDE), 409, "LAST_ADMIN");
+        assertThat(get(operator, ROOT + "?module=ext&status=1").size()).isEqualTo(2);
+
+        // 2. 重新启用缺少的那一项后，管理员权限恢复完整，这次应允许提交。
+        write(operator, "PUT", STATUS, mapper.writeValueAsString(Map.of("ids", List.of(id), "status", 1)));
+        assertThat(jdbc.queryForObject("SELECT status FROM sys_permission WHERE permission_id=?", Integer.class, id))
+                .isOne();
     }
 
     /**
@@ -224,7 +305,7 @@ class AdminPermissionApiTest {
     private record Operation(String method, String path, String body, String permission) {}
 
     /**
-     * 逐个撤销操作权限和后台入口，即使角色码为 admin 也必须拒绝访问。
+     * 逐个撤销操作权限和后台入口，缺少任何一项必须拒绝访问。
      *
      * @param client 登录终端
      */
@@ -246,11 +327,9 @@ class AdminPermissionApiTest {
             }
             jdbc.update("UPDATE sys_permission SET status=CASE WHEN permission_code=? THEN 0 ELSE 1 END",
                     "sys:permission:" + op.permission());
-            grants.invalidateAfterCommit(List.of(adminId));
             check(request(session, op.method(), op.path(), op.body()), 403, "FORBIDDEN");
         }
         jdbc.update("UPDATE sys_permission SET status=CASE WHEN permission_code='admin:access' THEN 0 ELSE 1 END");
-        grants.invalidateAfterCommit(List.of(adminId));
         for (Operation op : operations) {
             check(request(session, op.method(), op.path(), op.body()), 403);
         }
@@ -297,7 +376,7 @@ class AdminPermissionApiTest {
         assertThat(get(session, ROOT + "?id=1").at("/0/permissionCode").asString()).isEqualTo("ext:note:edit");
     }
 
-    /** 校验查询串与 JSON 批量边界，缺失目标、固定权限和停用菜单引用都不得造成部分写入。 */
+    /** 校验查询串与 JSON 批量边界，缺失目标、受保护权限和停用菜单引用都不得造成部分写入。 */
     @Test
     void validatesBatchBeforeWriting() throws Exception {
         Session session = login(PHONE);
@@ -323,38 +402,34 @@ class AdminPermissionApiTest {
                 Integer.class)).isOne();
     }
 
-    /** 对入口及全部必要权限逐项模拟撤权，整批回滚时保留资料、原授权版本和登录态。 */
+    /** 对入口及全部必要权限逐项模拟撤权，整批回滚时保留资料、原授权和登录态。 */
     @Test
     void protectsRequiredGrantsAndRollsBack() throws Exception {
         Session session = login(ADMIN);
         Session reader = login(PHONE, readerId);
-        String version = version(readerId);
         String entry = idOf("admin:access");
         JsonNode before = get(session, ROOT + "?id=" + entry);
         check(request(session, "PUT", ROOT + "/" + entry, EDIT), 409, "LAST_ADMIN");
         check(request(session, "PUT", ROOT + "/" + idOf("sys:user:assignRole"), EDIT), 409, "LAST_ADMIN");
         assertThat(get(session, ROOT + "?id=" + entry)).isEqualTo(before);
-        for (String code : List.of("admin:access", "sys:user:query", "sys:user:create", "sys:user:update",
-                "sys:user:assignRole", "sys:role:grant", "sys:role:query", "sys:role:create", "sys:role:update",
-                "sys:role:delete", "sys:menu:query", "sys:menu:create", "sys:menu:update", "sys:menu:delete",
-                "sys:permission:query", "sys:permission:create", "sys:permission:update", "sys:permission:delete")) {
+        assertThat(SecurityConst.RECOVERY_PERMISSIONS).hasSize(18);
+        for (String code : SecurityConst.RECOVERY_PERMISSIONS) {
             check(request(session, "PUT", STATUS, HIDE.replace("\"2\"", "\"" + idOf(code) + "\"")), 409, "LAST_ADMIN");
         }
         assertThat(get(session, ROOT + "?status=0").isEmpty()).isTrue();
-        assertThat(version(readerId)).isNotNull().isEqualTo(version);
         get(reader, "/me");
         await().untilAsserted(() -> assertThat(jdbc.queryForObject("""
                 SELECT COUNT(*) FROM sys_operation_log WHERE user_id=? AND result=0 AND error_message='LAST_ADMIN'
                 """, Integer.class, userId)).isEqualTo(20));
     }
 
-    /** 即使操作者有另一角色授予的同名权限，仍要核对管理员角色及其有效账号。 */
+    /** 即使操作者有另一角色授予的同名权限，仍要逐账号核对 ALL 范围。 */
     @Test
     void checksDatabaseInsteadOfCachedGrants() throws Exception {
         Session session = login(PHONE);
-        jdbc.update("UPDATE sys_role SET data_scope='SELF' WHERE role_code='admin'");
+        jdbc.update("UPDATE sys_role SET data_scope='SELF' WHERE role_id=41");
         check(request(session, "PUT", STATUS, HIDE), 409, "LAST_ADMIN");
-        jdbc.update("UPDATE sys_role SET data_scope='ALL', status=0 WHERE role_code='admin'");
+        jdbc.update("UPDATE sys_role SET data_scope='ALL', status=0 WHERE role_id=41");
         check(request(session, "PUT", STATUS, HIDE), 409, "LAST_ADMIN");
         jdbc.update("UPDATE sys_role SET status=1");
         jdbc.update("UPDATE sys_user SET status=0 WHERE user_id=?", adminId);
@@ -372,26 +447,18 @@ class AdminPermissionApiTest {
         return jdbc.queryForObject("SELECT permission_id FROM sys_permission WHERE permission_code=?", String.class, code);
     }
 
-    private String version(long id) {
-        return redis.opsForValue().get("drifting-leaves:grants:version:" + id);
-    }
-
     /** 修改资料和重复启用不影响会话，启停及删除在提交后同时注销受影响账号的多端会话。 */
     @Test
     void revokesOnlyChangedGrants() throws Exception {
         Session operator = login(ADMIN);
         Session web = login(ADMIN, readerId);
         Session phone = login(PHONE, readerId);
-        String original = version(readerId);
-        String operatorVersion = version(userId);
         write(operator, "PUT", ROOT + "/1", EDIT.replace(":0", ":1"));
         write(operator, "PUT", STATUS, HIDE.replace(":0", ":1"));
-        assertThat(version(readerId)).isEqualTo(original);
         get(web, "/me");
         get(phone, "/me");
 
         write(operator, "PUT", ROOT + "/1", EDIT);
-        assertThat(version(readerId)).isNull();
         check(request(web, "GET", "/me", null), 401);
         check(request(phone, "GET", "/me", null), 401);
         Session disabled = login(PHONE, readerId);
@@ -401,9 +468,7 @@ class AdminPermissionApiTest {
         Session enabled = login(ADMIN, readerId);
         assertThat(get(enabled, "/me").path("permissionCodes").toString()).contains("ext:note:edit");
         write(operator, "DELETE", ROOT + "?ids=1", null);
-        assertThat(version(readerId)).isNull();
         check(request(enabled, "GET", "/me", null), 401);
-        assertThat(version(userId)).isEqualTo(operatorVersion);
         get(operator, ROOT);
     }
 
@@ -418,10 +483,8 @@ class AdminPermissionApiTest {
         jdbc.update("INSERT INTO sys_user_role VALUES(?,44)", readerId);
         Session operator = login(ADMIN);
         Session reader = login(PHONE, readerId);
-        String original = version(readerId);
         write(operator, "PUT", STATUS, HIDE);
         write(operator, "DELETE", ROOT + "?ids=1,2", null);
-        assertThat(version(readerId)).isNotNull().isEqualTo(original);
         get(reader, "/me");
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM sys_role_permission WHERE permission_id IN (1,2)",
                 Integer.class)).isZero();
@@ -445,10 +508,8 @@ class AdminPermissionApiTest {
     void rollbackKeepsSessionsAndRelations() throws Exception {
         Session operator = login(ADMIN);
         Session reader = login(PHONE, readerId);
-        String original = version(readerId);
         transaction.executeWithoutResult(status -> {
             permissions.changeStatus(List.of(1L), 0);
-            assertThat(version(readerId)).isNotNull().isEqualTo(original);
             assertThat(jdbc.queryForObject("SELECT status FROM sys_permission WHERE permission_id=1",
                     Integer.class)).isZero();
             status.setRollbackOnly();
@@ -458,17 +519,17 @@ class AdminPermissionApiTest {
         assertThat(get(operator, ROOT + "?module=ext&status=1").size()).isEqualTo(2);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM sys_role_permission WHERE permission_id=1",
                 Integer.class)).isOne();
-        assertThat(version(readerId)).isEqualTo(original);
         get(reader, "/me");
     }
 
-    /** 并发事务先停用管理员角色，等待角色锁的字典写入须看到提交后的状态。 */
+    /** 并发事务先停用唯一提供完整授权的角色，等待恢复权限锁的字典写入须看到提交后的状态。 */
     @Test
     void serializesConcurrentChanges() throws Exception {
         Session session = login(ADMIN);
         try (var executor = Executors.newSingleThreadExecutor()) {
             var pending = transaction.execute(status -> {
-                jdbc.update("UPDATE sys_role SET status=0 WHERE role_code='admin'");
+                adminGuard.lockRecoveryPermissions();
+                jdbc.update("UPDATE sys_role SET status=0 WHERE role_id=41");
                 var future = executor.submit(() -> check(request(session, "PUT", STATUS, HIDE), 409, "LAST_ADMIN"));
                 assertThatThrownBy(() -> future.get(200, TimeUnit.MILLISECONDS)).isInstanceOf(TimeoutException.class);
                 return future;

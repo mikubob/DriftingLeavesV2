@@ -44,4 +44,23 @@ public interface ICaptchaService {
      * @param client 登录终端
      */
     void checkLoginCode(String email, String code, SessionClient client);
+
+    /**
+     * 向新邮箱发送后台换绑码。
+     *
+     * @param operatorId 操作者 ID
+     * @param userId 目标账号 ID
+     * @param email 归一化的新邮箱
+     */
+    void sendAdminChangeCode(long operatorId, long userId, String email);
+
+    /**
+     * 原子消费指定操作者为目标账号申请的后台换绑码。
+     *
+     * @param operatorId 操作者 ID
+     * @param userId 目标账号 ID
+     * @param email 归一化的新邮箱
+     * @param code 换绑验证码
+     */
+    void checkAdminChangeCode(long operatorId, long userId, String email, String code);
 }

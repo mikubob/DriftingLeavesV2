@@ -18,7 +18,7 @@ import org.springframework.stereotype.Component;
 import java.util.List;
 
 /**
- * Sa-Token 鉴权入口，从账号会话读取角色、权限及各项操作的数据范围。
+ * Sa-Token 鉴权入口，按请求从数据库读取角色、权限及各项操作的数据范围。
  */
 @Component
 @RequiredArgsConstructor
@@ -36,23 +36,26 @@ public class SaTokenAuthorization extends SaTokenListenerForSimple implements St
      */
     @Override
     public void doLogin(String loginType, Object loginId, String token, SaLoginParameter parameter) {
-        // 1. 事件中心全局共享，只有当前生效的鉴权实例处理本站登录。
+        // 1. Sa-Token 会通知所有监听器，只处理当前应用自己的登录。
         if (SaManager.getStpInterface() != this || !StpUtil.TYPE.equals(loginType)) {
             return;
         }
 
-        // 2. 登录时主动刷新权限。初始化失败时撤销本次签发的令牌。
+        // 2. 令牌刚签发，再确认账号仍然可用。
         try {
-            Grants grants = satokenGrantCache.initialize(Long.parseLong(loginId.toString()));
+            Grants grants = satokenGrantCache.get(Long.parseLong(loginId.toString()));
             if (!grants.isEnabled()) {
                 throw new NotPermissionException("account:enabled");
             }
+
+            // 3. 管理网页和 Android 都要检查后台入口权限，博客登录不需要。
             String device = parameter.getDeviceType();
             if (("admin".equals(device) || "android".equals(device))
                     && !grants.getPermissions().containsKey(SecurityConst.ADMIN_ACCESS)) {
                 throw new NotPermissionException(SecurityConst.ADMIN_ACCESS);
             }
         } catch (RuntimeException ex) {
+            // 4. 检查失败只撤销这次签发的令牌，不影响其他设备。
             StpUtil.logoutByTokenValue(token);
             throw ex;
         }
@@ -75,7 +78,7 @@ public class SaTokenAuthorization extends SaTokenListenerForSimple implements St
         // 1. 未登录或令牌失效时，由 Sa-Token 抛出未登录异常。
         long userId = StpUtil.getLoginIdAsLong();
 
-        // 2. 账号即使没有角色，只要处于启用状态也可以访问登录接口。
+        // 2. 此处只检查账号是否启用。没有角色的账号仍可访问仅要求登录的接口。
         if (!satokenGrantCache.get(userId).isEnabled()) {
             throw new NotPermissionException("account:enabled");
         }
@@ -124,6 +127,27 @@ public class SaTokenAuthorization extends SaTokenListenerForSimple implements St
         DataScope scope = grants.getPermissions().get(permission);
         if (scope == null) {
             throw new NotPermissionException(permission);
+        }
+        return scope;
+    }
+
+    /**
+     * 同时需要多项权限时，按其中最小的数据范围处理。
+     *
+     * @param first 第一项操作权限码
+     * @param others 其余操作权限码
+     * @return 全部操作共同允许的数据范围
+     * @throws NotPermissionException 未获授任一必需权限
+     */
+    public DataScope dataScope(String first, String... others) {
+        // 1. 先取第一项权限的范围，缺少权限会直接拒绝。
+        DataScope scope = dataScope(first);
+
+        // 2. 任何一项只限本人，整个操作就只限本人。即使范围已确定，也要查完其余权限。
+        for (String permission : others) {
+            if (dataScope(permission) == DataScope.SELF) {
+                scope = DataScope.SELF;
+            }
         }
         return scope;
     }

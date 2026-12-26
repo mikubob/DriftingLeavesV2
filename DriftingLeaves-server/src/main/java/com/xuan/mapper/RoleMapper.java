@@ -2,10 +2,12 @@ package com.xuan.mapper;
 
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.xuan.entity.SysRole;
+import com.xuan.security.model.GrantRow;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 
 import java.util.List;
+import java.util.Set;
 
 /**
  * 角色及授权关系 Mapper。
@@ -14,27 +16,29 @@ import java.util.List;
 public interface RoleMapper extends BaseMapper<SysRole> {
 
     /**
-     * 锁定管理员角色，同一时刻只允许一个事务调整受保护的授权。
+     * 按主键顺序锁定管理恢复所需的权限。
      *
-     * @return 管理员角色 ID
+     * @param codes 管理恢复必需的权限码
+     * @return 字典中实际存在的必需权限码，含已停用项
      */
-    Long lockAdminRole();
+    List<String> lockRecoveryPermissions(@Param("codes") Set<String> codes);
 
     /**
-     * 查找仍具有全部数据范围的有效管理员。
+     * 查询整批修改后，每个启用账号通过 ALL 角色还拥有哪些管理权限。
      *
-     * @param roleId 管理员角色 ID
-     * @return 一个启用的管理员账号 ID，无匹配时为空
+     * @param codes 管理恢复必需的权限码
+     * @return 按账号和角色列出的权限，同一权限可能出现多次
      */
-    Long selectActiveAdminForUpdate(@Param("roleId") Long roleId);
+    List<GrantRow> listRecoveryGrantsForUpdate(@Param("codes") Set<String> codes);
 
     /**
-     * 读取指定角色直接获授且仍启用的权限。
+     * 只检查配置指定的注册角色，不符合条件就返回空。
      *
-     * @param roleId 角色 ID
-     * @return 有效权限码
+     * @param roleCode 配置指定的角色码
+     * @param codes 注册允许关联的前台权限码
+     * @return 唯一安全的注册角色 ID，无可用候选时为空
      */
-    List<String> selectPermissionCodesForUpdate(@Param("roleId") Long roleId);
+    Long selectRegistrationRoleForUpdate(@Param("roleCode") String roleCode, @Param("codes") Set<String> codes);
 
     /**
      * 在权限启停或解除关联前查询受影响的启用账号。
@@ -45,16 +49,18 @@ public interface RoleMapper extends BaseMapper<SysRole> {
     List<Long> listAffectedUserIds(@Param("ids") List<Long> ids);
 
     /**
-     * 清除所有角色对所选权限的授权。
+     * 锁定管理所需的权限后，再按角色 ID 从小到大锁定选中的角色。
      *
-     * @param ids 待删除的权限 ID 列表
+     * @param ids 角色 ID 列表
+     * @return 实际存在的角色及其原状态和范围
      */
-    void deletePermissionRelations(@Param("ids") List<Long> ids);
+    List<SysRole> selectForUpdate(@Param("ids") List<Long> ids);
 
     /**
-     * 清除所有角色对所选叶子菜单的关联，保留独立操作权限。
+     * 查询所选角色关联的启用账号，包括即将重新启用的角色。
      *
-     * @param ids 待删除的菜单 ID 列表
+     * @param ids 有效授权发生变化的角色 ID 列表
+     * @return 去重后的账号 ID 列表
      */
-    void deleteMenuRelations(@Param("ids") List<Long> ids);
+    List<Long> listUserIdsByRoleIds(@Param("ids") List<Long> ids);
 }

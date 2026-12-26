@@ -3,50 +3,59 @@ package com.xuan.security.authorization;
 import com.xuan.exception.AuthException;
 import com.xuan.mapper.RoleMapper;
 import com.xuan.security.SecurityConst;
+import com.xuan.security.model.GrantRow;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Map;
 import java.util.Set;
 
 /**
- * 最后管理员保护，写入前锁定角色，整批写入后在同一事务中核对授权。
+ * 修改账号、角色或权限时，确保至少还有一位管理员。
  */
 @Component
 @RequiredArgsConstructor
 public class AdminGuard {
 
-    /** 恢复后台入口、账号和授权管理所需的最小权限集合。 */
-    private static final Set<String> REQUIRED = Set.of(
-            SecurityConst.ADMIN_ACCESS,
-            "sys:user:query", "sys:user:create", "sys:user:update", "sys:user:assignRole",
-            "sys:role:query", "sys:role:create", "sys:role:update", "sys:role:delete", "sys:role:grant",
-            "sys:menu:query", "sys:menu:create", "sys:menu:update", "sys:menu:delete",
-            "sys:permission:query", "sys:permission:create", "sys:permission:update", "sys:permission:delete");
-
     private final RoleMapper roleMapper;
 
     /**
-     * 串行执行可能改变管理员授权的写操作。
+     * 锁定管理所需的权限，避免两个管理员同时撤权时，都以为对方还能管理。
      *
-     * @return 当前数据库中的管理员角色 ID
+     * @return 本事务必须保留的权限码集合
      */
-    public Long lockAdminRole() {
-        Long roleId = roleMapper.lockAdminRole();
-        if (roleId == null) {
+    public Set<String> lockRecoveryPermissions() {
+        // 1. 先锁清单里的全部权限，再锁账号或角色。停用项也要锁，方便本次重新启用。
+        Set<String> required = SecurityConst.RECOVERY_PERMISSIONS;
+        Set<String> locked = Set.copyOf(roleMapper.lockRecoveryPermissions(required));
+
+        // 2. 字典缺一项就拒绝修改，不能把缺失的权限当成可选项。
+        if (!locked.equals(required)) {
             throw AuthException.lastAdmin();
         }
-        return roleId;
+        return required;
     }
 
     /**
-     * 从数据库读取写入后的账号和角色授权，不使用当前登录人的会话缓存。
+     * 整批修改后，检查是否还剩至少一个具备完整权限的管理员。
      *
-     * @param roleId 已锁定的管理员角色 ID
+     * @param required 写入前锁定的恢复权限
      */
-    public void checkLastAdmin(Long roleId) {
-        if (roleMapper.selectActiveAdminForUpdate(roleId) == null
-                || !roleMapper.selectPermissionCodesForUpdate(roleId).containsAll(REQUIRED)) {
-            throw AuthException.lastAdmin();
+    public void checkLastAdmin(Set<String> required) {
+        // 1. 读取这批修改后的结果，只看启用账号通过 ALL 角色拿到的权限。
+        Map<Long, Set<String>> accounts = new HashMap<>();
+        for (GrantRow row : roleMapper.listRecoveryGrantsForUpdate(required)) {
+            // 2. 同一账号的几个角色可以互补，重复的权限只算一次。
+            Set<String> permissions = accounts.computeIfAbsent(row.userId(), id -> new HashSet<>());
+            permissions.add(row.permissionCode());
+
+            // 3. 只要有一个账号能独立管理系统，就允许本次修改。
+            if (permissions.size() == required.size() && permissions.containsAll(required)) {
+                return;
+            }
         }
+        throw AuthException.lastAdmin();
     }
 }

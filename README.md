@@ -37,7 +37,7 @@ HTTP 和 WebSocket 共用 `/api` 前缀。前端 HTTP 客户端使用 `baseURL: 
 
 ### 验证码、登录和本人账号
 
-已接入 [A01、A02 的 5 个操作](DriftingLeaves-server/src/main/resources/API/API_ACCESS.md#login)，需要 MySQL 和 Redis。注册、第三方登录和资料编辑仍在规划中。
+已接入 [A01、A02 的 5 个操作](DriftingLeaves-server/src/main/resources/API/API_ACCESS.md#login)，需要 MySQL 和 Redis。注册、第三方登录和本人资料编辑仍在规划中。
 
 | 请求 | 用法 |
 | --- | --- |
@@ -89,9 +89,9 @@ HTTP 和 WebSocket 共用 `/api` 前缀。前端 HTTP 客户端使用 `baseURL: 
 | POST 根路径 | 提交 `permissionCode, permissionName, module, description, status`，201 返回新记录，不自动授权 |
 | `PUT /{permissionId}` | 完整提交除权限码外的四项，说明传 `null` 清空 |
 | `PUT /status` | 批量启停，提交 `{"ids":["7","12"],"status":0}` |
-| DELETE 根路径 | 查询串传 `?ids=7` 或 `?ids=7,12`，固定权限及菜单引用项不可删 |
+| DELETE 根路径 | 查询串传 `?ids=7` 或 `?ids=7,12`，受保护权限及菜单引用项不可删 |
 
-无需改表。`SecurityConst.FIXED_PERMISSIONS` 按初始化权限码精确保护，变更种子时同步更新并运行 `AdminPermissionApiTest`。最后管理员必须保留全部必要权限，冲突返回 `409 LAST_ADMIN`。
+后端按[权限码清单](docs/architecture/storage.md#authorization-policy)保护 86 个内置权限，其中 18 个用于恢复管理。删除恢复必需项或使最后一个管理账号失去完整授权会返回 `409 LAST_ADMIN`。
 
 ### 菜单树与同级排序
 
@@ -106,7 +106,39 @@ HTTP 和 WebSocket 共用 `/api` 前缀。前端 HTTP 客户端使用 `baseURL: 
 | `PUT /order` | 用 `{"parentId":null,"ids":["12","7"]}` 重排根级，子级传父节点 ID。整组从 0 重排，可超过 100 项 |
 | DELETE 根路径 | `?ids=7,12` 仅删叶子，同步清除角色菜单关联 |
 
-启停和删除每批 1～100 个不同 ID。菜单变更后用 `GET /api/me` 刷新当前账号的授权树。停用父级会隐藏整条分支，保留独立的操作授权和登录会话。旧客户端调整见[对接记录](docs/admin-progress.md#b02-integration)。
+启停和删除每批 1～100 个不同 ID。菜单变更后用 `GET /api/me` 刷新当前账号的授权树。停用父级会隐藏整条分支，保留独立的操作授权和登录会话。客户端接入见[对接记录](docs/admin-progress.md#b02-integration)。
+
+### 角色与权限分配
+
+[B03 的 6 个操作](DriftingLeaves-server/src/main/resources/API/API_SYSTEM.md#roles)共用 `/api/admin/roles`。管理网页 Cookie 和 Android Bearer 均须具有 `admin:access` 和相应的 `sys:role:*` 权限。写请求传 `X-Expected-User-Id`。
+
+| 请求 | 用法 |
+| --- | --- |
+| GET 根路径 | 按 `keyword, status` 筛选，返回角色摘要数组 |
+| `GET /{roleId}` | 读取单个角色及保存的 `permissionIds, menuIds` |
+| POST 根路径 | 提交 `roleCode, roleName`，可选说明、数据范围和状态，201 返回默认无授权的角色 |
+| `PATCH /{roleId}` | 只提交要改的字段。资料、范围和状态查 `update`，授权查 `grant`，混合提交两者都查 |
+| `PUT /status` | 用 `{"ids":["7","12"],"status":0}` 停用，保留关联 |
+| DELETE 根路径 | `?ids=7,12` 删除角色，清理账号、权限和菜单关联 |
+
+授权时一起提交两个完整数组，各最多 1000 个不同的启用项。支持只授接口权限。选择按钮时还要显式授予上级页面所需权限，服务端补齐启用的祖先菜单。启停和删除每批 1～100 个不同 ID。所有角色适用相同规则，最后管理员保护失败返回 `409 LAST_ADMIN`。客户端接入见[对接记录](docs/admin-progress.md#b03-integration)。
+
+### 账号资料、换邮箱、分配角色与批量操作
+
+[B04、B05 的 6 个操作](DriftingLeaves-server/src/main/resources/API/API_SYSTEM.md#users)共用 `/api/admin/users`，支持管理网页 Cookie 和 Android Bearer。先检查 `admin:access`，再检查下表的 `sys:user` 操作权限。写请求带 `X-Expected-User-Id`。
+
+| 请求 | 权限和行为 |
+| --- | --- |
+| GET 根路径 | `query`。按 `id, keyword, roleId, status` 分页筛选，从 `data.records` 取账号和全部角色 |
+| POST 根路径 | `create`。默认启用、无角色，传 `roleIds` 另查 `assignRole`，201 返回账号 |
+| `PATCH /{userId}` | 资料和单条状态查 `update`，完整角色集合查 `assignRole`。混合提交同时查两项 |
+| `POST /{userId}/email-change-code` | `update`。只提交新邮箱 `email`，成功后在 PATCH 中提交 `email, emailCode` |
+| `PUT /status` | `update`。例如 `{"ids":["7","12"],"status":0}` 批量停用，`1` 启用 |
+| DELETE 根路径 | `delete`。用 `?ids=7` 或 `?ids=7,12` 物理删除 |
+
+角色数组省略时保留，传 `[]` 清空。换绑码 5 分钟内一次有效，限操作者、目标账号和新地址使用。邮件发送失败保留未过期旧码。换绑成功同时终止旧地址订阅。设备管理仍在规划中。客户端接入见 [B04](docs/admin-progress.md#b04-integration) 和 [B05](docs/admin-progress.md#b05-integration)。
+
+批量操作每次 1～100 个不同 ID，成功返回 200、`data=null`。任一目标缺失返回 404。删除时仍有文章、上传文件、评论或留言（含回复）返回 `409 CONFLICT`。两项操作均保护最后管理员，违反时返回 `409 LAST_ADMIN`。整批失败不改数据、不撤销会话。
 
 ### Home、CV 与三站公共接口
 
@@ -149,7 +181,9 @@ mvn test "-Dtest=CvControllerTest,HomeApiTest,OnlineWebSocketHandlerTest" "-Dsur
 
 建表脚本位于 `DriftingLeaves-server/src/main/resources/sql/drifting_leaves_v2.sql`，适用于空库，应用启动时不会自动执行。脚本包含初始管理员数据，部署前请更换初始凭据。
 
-`sys_user` 的登录名只允许 3～64 位英文字母、数字和下划线，查询和唯一性判断忽略大小写。邮箱在写入和查询前去掉首尾空白并转小写，数据库按完整地址区分重音等字符差异。本站密码使用 BCrypt，未设置密码时存 `NULL`。开发库若仍使用原来的账号表结构，须先同步字段和约束再运行登录接口。
+开发阶段以当前初始化脚本为准。首次启动前按[授权检查](docs/architecture/storage.md#authorization-policy)核对字典和有效管理账号。
+
+`sys_user` 的登录名只允许 3～64 位英文字母、数字和下划线，查询和唯一性判断忽略大小写。邮箱在写入和查询前去掉首尾空白并转小写，数据库按完整地址区分重音等字符差异。本站密码使用 BCrypt，未设置密码时存 `NULL`。
 
 单列主键使用 `@TableId`。复合主键表须使用包含全部键列的条件或自定义 SQL，不可直接调用 `selectById`、`updateById` 或 `deleteById`。
 
@@ -159,7 +193,7 @@ mvn test "-Dtest=CvControllerTest,HomeApiTest,OnlineWebSocketHandlerTest" "-Dsur
 
 MyBatis-Plus 插入实体时自动补齐空的 `createTime` 和 `updateTime`。调用 `updateById(entity)` 或 `update(entity, wrapper)` 时，数据库中的创建时间保持不变，更新时间自动刷新。时间精确到毫秒。
 
-数据库时区由 `DB_TIME_ZONE` 统一指定，默认 `Asia/Shanghai`。自定义 `DB_URL` 时请保持连接时区与已有数据一致。`LocalDateTime` 默认使用本地时间，格式为 `yyyy-MM-dd HH:mm`（如 `2026-10-29 10:00`）。`LocalDate` 使用 `yyyy-MM-dd`，`LocalTime` 使用 `HH:mm:ss`。格式集中在 `application.yml` 的 `spring.mvc.format` 中配置。账号、菜单和权限字典响应遵循共享契约，将数据库时间转换为 UTC 毫秒时间点，如 `2026-10-29T02:00:00.000Z`。
+数据库时区由 `DB_TIME_ZONE` 统一指定，默认 `Asia/Shanghai`。自定义 `DB_URL` 时请保持连接时区与已有数据一致。`LocalDateTime` 默认使用本地时间，格式为 `yyyy-MM-dd HH:mm`（如 `2026-10-29 10:00`）。`LocalDate` 使用 `yyyy-MM-dd`，`LocalTime` 使用 `HH:mm:ss`。格式集中在 `application.yml` 的 `spring.mvc.format` 中配置。账号、角色、菜单和权限字典响应遵循共享契约，将数据库时间转换为 UTC 毫秒时间点，如 `2026-10-29T02:00:00.000Z`。
 
 仅使用 Wrapper 且不传实体时不会触发实体填充。对于直接执行的 SQL，建表脚本中的 MySQL 默认值和 `ON UPDATE` 规则仍然有效。
 
@@ -171,9 +205,10 @@ Spring MVC 通过 [GlobalExceptionHandler](DriftingLeaves-server/src/main/java/c
 | --- | --- | --- |
 | 可向用户展示的 `BaseException` | 200 | `BUSINESS_ERROR` |
 | 参数校验失败 | 400 | `VALIDATION_ERROR` |
+| 换绑邮箱验证码缺失、错误或已过期 | 400 | `EMAIL_CODE_INVALID` |
 | 参数缺失、格式错误、上传超限、数据库约束冲突 | 400 | `BAD_REQUEST` |
 | 未登录、权限不足 | 401、403 | `UNAUTHORIZED`、`FORBIDDEN` |
-| 权限码重复、最后管理员保护 | 409 | `UNIQUE_CONFLICT`、`LAST_ADMIN` |
+| 用户名、邮箱、角色码或权限码等唯一键重复、最后管理员保护 | 409 | `UNIQUE_CONFLICT`、`LAST_ADMIN` |
 | 路径、请求方法、响应类型或请求内容类型不支持 | 404、405、406、415 | 对应的 HTTP 状态名称 |
 | 未处理异常 | 500 | `INTERNAL_SERVER_ERROR` |
 
@@ -181,7 +216,7 @@ Spring MVC 通过 [GlobalExceptionHandler](DriftingLeaves-server/src/main/java/c
 
 ## Sa-Token 会话与权限
 
-**兼容性变更**　分类、标签等后台接口已停止接收裸 `Authorization: <token>`。旧客户端须重新登录，按下表提供凭据。后台还须具有 `admin:access` 和对应的操作权限。
+各端按下表提供登录凭据。访问后台还须具有 `admin:access` 和对应的操作权限。
 
 | 终端 | 取图、发码和登录 | 会话凭据 | 固定有效期 |
 | --- | --- | --- | --- |
@@ -192,22 +227,21 @@ Spring MVC 通过 [GlobalExceptionHandler](DriftingLeaves-server/src/main/java/c
 - 四个站点来源必须互不相同。Web 写请求须传匹配的 `Origin`，GET 缺少来源时可用 `Referer`。网页 Cookie 使用 `Secure, HttpOnly, SameSite=Strict, Path=/`，不设置 Domain。浏览器联调请使用 HTTPS 同站代理，保留来源并开启凭据传递。网页 JSON 无令牌。
 - 使用会话的写操作，包括后台写入和退出，传当前 `account.user.userId` 到 `X-Expected-User-Id`。缺失返回 400，换号返回 `409 SESSION_ACCOUNT_CHANGED`，应刷新身份，避免自动重放。登录、取图和发码无需此头。
 - `SiteOriginResolver` 核验网页来源，`SessionCredentials` 解析凭据并校验终端。`SessionInterceptor` 在路径和注解鉴权前绑定本次会话并核对写请求账号。路径常量位于 server 的 `security.SecurityConst`。博客令牌不能进入后台。退出允许权限已撤销但会话仍有效的用户操作。身份响应设置 `Cache-Control: no-store`。
-- 每次登录生成独立的 64 位令牌，不随访问续期。`SA_TOKEN_MAX_LOGIN_COUNT` 默认 -1，表示不限数量。登录接口显式设置上表有效期，覆盖 Sa-Token 的全局默认值。
+- 每次登录生成独立的 64 位令牌，不随访问续期。`SA_TOKEN_MAX_LOGIN_COUNT` 默认 -1，表示不限数量。令牌、网页 Cookie 和登录响应的有效期统一取自 [SessionClient](DriftingLeaves-server/src/main/java/com/xuan/security/session/SessionClient.java)。
 - 使用 Redis 7 及以上版本。通过 `TEST_REDIS_PORT` 指向本机独立、无密码的测试实例后运行 `mvn verify`。账号接口测试使用 H2 和模拟的 JavaMailSender，不发送真实邮件。未设置端口时跳过依赖 Redis 的集成测试。
 
 ### 授权数据来源
 
-1. 登录成功时，`SaTokenAuthorization.doLogin` 触发授权加载。`GrantMapper.listGrants` 按本站 `sys_user.user_id` 执行 [GrantMapper.xml](DriftingLeaves-server/src/main/resources/mapper/GrantMapper.xml) 中的查询。`SaTokenGrantCache` 将账号状态、角色码及每项权限的数据范围写入 Redis 中的账号级 SaSession。多端共享授权，各自保留独立的令牌。
-2. `SaTokenAuthorization` 实现 `StpInterface`。首次鉴权读取账号会话并核对 Redis 授权版本，同一请求内复用结果。命中缓存时无需查询 MySQL。角色码不加 `ROLE_` 前缀，菜单可见性和管理员角色名均不直接授予操作权限。
-3. 授权版本有效期由 `AUTHORIZATION_CACHE_TTL` 控制，默认 `5m`。版本过期、被清除或旧会话没有缓存时，下次鉴权重新查库。刷新授权不会延长登录时间。
+1. Redis 管会话、验证码和限流。登录和后续每个需要鉴权的请求由 `SaTokenGrantCache` 按账号调用一次 [UserMapper.listGrants](DriftingLeaves-server/src/main/resources/mapper/UserMapper.xml)。入口、操作注解、数据范围和本人资料复用请求内结果。数据库提交后下个请求重新查询，直接改库不触发应用注销或审计，也绕过写入保护。
+2. 任意合法角色码都可使用。角色码创建后不可改，名称、主键、终端和菜单均不授予操作权限。初装种子 `admin`、`author`、`member` 与其他角色一样可编辑、启停和删除。角色之间无继承，新增权限需显式授权。
+3. [管理能力保护](docs/architecture/system.md)按同一启用账号汇总启用角色的权限。必须有一个账号对每项恢复权限都有有效的 `ALL`。替换管理角色时，先把新授权交给有效账号并验证登录，再撤销旧授权。
 
 ### 授权变更的接入方式
 
-- B01 在启停或删除前收集有效授权发生变化的账号，在写入事务内调用 `saTokenGrantCache.revokeAfterCommit(affectedUserIds)`。提交后清除授权版本并注销这些账号的所有终端。仅修改显示资料和回滚均不注销。只需刷新授权且保留登录态时可用 `invalidateAfterCommit`。
-- 禁用或删除账号时调用 `saTokenGrantCache.revokeAccount(userId)`，立即注销该用户的全部终端并清理授权版本。已撤销的令牌不会因数据库回滚而恢复。
-- 直接修改数据库不会触发通知，旧权限可能保留至版本过期，直接改库也不会主动注销会话。
+- B01、B03、B04、B05 在事务内登记 `SaTokenGrantCache.revokeAfterCommit`，提交后注销已删除、状态或有效授权变化的账号的全部终端。重复保存、仅改显示资料、B02 菜单维护和回滚保留会话。
+- 注册尚未开放。`REGISTRATION_ROLE_CODE` 对应 `app.registration-role-code`，默认留空。显式指定角色码后仅启用[候选校验](DriftingLeaves-server/src/main/resources/API/API_ACCESS.md#roles)，不会开放注册接口。后台新增账号默认无角色。
 
-涉及数据归属时，调用 `saTokenAuthorization.dataScope("blog:article:update")`。只有明确授予该操作的角色具有 `ALL` 范围时，才可操作全部数据。返回 `SELF` 时，业务查询和写入条件还需按当前用户 ID 限制数据。此配置不会自动改写 SQL。
+涉及数据归属时，调用 `saTokenAuthorization.dataScope("blog:article:update")`。只有明确授予该操作的角色具有 `ALL` 范围时，才可操作全部数据。返回 `SELF` 时，业务查询和写入条件还需按当前用户 ID 限制数据。同时需要多项权限时用 `saTokenAuthorization.dataScope("blog:article:update", "blog:article:publish")` 取交集，任一项未授权则拒绝。此配置不会自动改写 SQL。
 
 `SaTokenAuthorizationTest` 使用 H2 和独立 Redis 测试实例，端口通过 `TEST_REDIS_PORT` 指定。
 

@@ -31,7 +31,7 @@ flowchart TB
     HTTP --> O["resolver.SiteOriginResolver<br/>站点来源与路径校验"]
     S -.访问统计.-> O
     S --> M["mapper"]
-    M --> XML["server 资源目录 mapper/*.xml"]
+    M -->|自定义 SQL| XML["server 资源目录 mapper/*.xml"]
     XML --> DB[("MySQL · 32 表")]
     S --> IO["会话、缓存、邮件、文件存储"]
     IO --> Outside["Redis · SMTP · 本地或 OSS"]
@@ -53,7 +53,7 @@ flowchart TB
 | [文件与音乐](media.md) | 18 | `media` | 文件与曲库、解析结果、逐项删除 |
 | [站点与简历](site.md) | 37 | `site` | 站长资料与登录资料、简历、友链限额 |
 | [工作台与统计](stats.md) | 16 + WS | `stats` | 工作台只读、统计口径、在线连接 |
-| [用户与系统](system.md) | 30 | `system`、`auth` | [权限字典](system.md#adminpermissioncontroller)、[菜单树与同级排序](system.md#adminmenucontroller)、角色授权、最后管理员、审计 |
+| [用户与系统](system.md) | 30 | `system`、`auth` | [权限字典](system.md#adminpermissioncontroller)、[菜单树与同级排序](system.md#adminmenucontroller)、[角色授权](system.md#adminrolecontroller)、[账号、换绑、分配角色、批量启停与删除](system.md#adminusercontroller)、最后管理员、[授权表与权限规则](storage.md#authorization-policy)、审计 |
 
 ## 3　一次请求经过哪些包
 
@@ -64,21 +64,23 @@ flowchart TD
     Cred --> Origin["resolver.SiteOriginResolver<br/>识别博客或管理站"]
     B --> Gate["config.SaTokenConfig<br/>路径和注解鉴权"]
     Gate --> A["security.authorization.SaTokenAuthorization"]
-    A --> G["security.cache.SaTokenGrantCache<br/>权限快照与失效"]
-    G --> Q["GrantMapper.listGrants<br/>mapper/GrantMapper.xml"]
+    A --> G["security.cache.SaTokenGrantCache<br/>仅请求内复用授权"]
+    G --> Q["UserMapper.listGrants<br/>mapper/UserMapper.xml"]
     Q --> D
     Gate --> C["controller.*<br/>DTO 校验、粗粒度权限"]
     C --> I["service.业务包<br/>IXxxService"]
     I --> S["service.业务包.impl<br/>XxxServiceImpl 执行权限判断和事务"]
     S -.范围.-> A
+    S -.授权写入.-> Guard["AdminGuard<br/>锁定恢复权限并核验账号"]
+    Guard --> M
     S --> M["mapper.* + XML<br/>带范围查询或加锁写入"]
-    M --> D[("数据库")]
+    M --> D[("MySQL")]
     S --> V["vo.* / Page 或文件流"]
     V --> R["Result / HTTP 响应"]
     C -.异常.-> E["server · handler.GlobalExceptionHandler"]
     S -.异常.-> E
     E --> R
-    S -.提交成功.-> T["缓存失效、通知、清理"]
+    S -.提交成功.-> T["撤销会话、清理缓存、通知"]
 ```
 
 | 边界 | 传递内容 | 不能遗漏的条件 |
@@ -95,7 +97,7 @@ flowchart TD
 
 ## 5　图里各名称怎么读
 
-以 `GET /api/cv/experiences` 为例。`CvController.experiences` 通过 `service.site.IExperienceService` 调用 `publicList`，实现位于 `service.site.impl.ExperienceServiceImpl`。`ExperienceMapper.pagePublicExperiences` 和 `mapper/ExperienceMapper.xml` 查询分页数据，实现类渲染并过滤正文后返回 `Page<PublicExperienceVO>`。
+以 `GET /api/cv/experiences` 为例。`CvController.experiences` 通过 `service.site.IExperienceService` 调用 `publicList`，实现位于 `service.site.impl.ExperienceServiceImpl`。用 MyBatis-Plus 的 `lambdaQuery().page(...)` 按启用状态和经历类型分页，实现类渲染并过滤正文后返回 `Page<PublicExperienceVO>`。
 
 [服务接口与实现类对照表](packages.md#services)列出已落地的源码。各分册按接口名标注服务调用。未开放的功能仅列规划，接口名不代表所有方法均已接入。
 

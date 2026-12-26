@@ -14,6 +14,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -29,10 +30,12 @@ import java.util.List;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.CompletionStage;
+import java.util.concurrent.Executors;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /**
@@ -267,6 +270,29 @@ class HomeApiTest {
                 .isEqualTo(7L);
         assertThat(jdbc.queryForObject("SELECT view_count FROM blog_article WHERE article_id=7", Integer.class))
                 .isEqualTo(90);
+    }
+
+    /** 浏览请求通过会话校验后若遇到账号删除，等待提交并按匿名历史落库。 */
+    @Test
+    void detachesInFlightVisit(@Autowired TransactionTemplate transaction) throws Exception {
+        String token = login("blog");
+        String body = VISIT.replace("home", "blog").replace("/?token", "/posts/?token");
+        try (var executor = Executors.newSingleThreadExecutor()) {
+            var pending = transaction.execute(status -> {
+                jdbc.update("DELETE FROM sys_user WHERE user_id=9021");
+                var future = executor.submit(() -> send(VIEWS, BLOG, body, "Cookie", COOKIE + token,
+                        "X-Expected-User-Id", "9021"));
+                // 等待采集事务确实阻塞在账号锁上，避免仅靠延时推测请求已经通过会话校验。
+                await().pollInSameThread().atMost(1500, TimeUnit.MILLISECONDS).until(() -> jdbc.queryForObject(
+                        "SELECT COUNT(*) FROM INFORMATION_SCHEMA.SESSIONS WHERE BLOCKER_ID IS NOT NULL", Integer.class) > 0);
+                return future;
+            });
+            json(pending.get(5, TimeUnit.SECONDS), 200);
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM blog_page_view WHERE user_id IS NULL AND visitor_id IS NOT NULL",
+                    Integer.class)).isOne();
+        } finally {
+            jdbc.execute("DELETE FROM sys_user WHERE user_id=9021; INSERT INTO sys_user VALUES(9021,1)");
+        }
     }
 
     @Test

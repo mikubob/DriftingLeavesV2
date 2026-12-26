@@ -6,7 +6,9 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.xuan.dto.article.TagDTO;
 import com.xuan.dto.article.TagPageQueryDTO;
+import com.xuan.entity.BlogArticleTag;
 import com.xuan.entity.BlogTag;
+import com.xuan.mapper.ArticleTagMapper;
 import com.xuan.mapper.TagMapper;
 import com.xuan.service.article.ITagService;
 import com.xuan.utils.LikeUtils;
@@ -28,7 +30,7 @@ import java.util.List;
 @RequiredArgsConstructor
 public class TagServiceImpl extends ServiceImpl<TagMapper, BlogTag> implements ITagService {
 
-    private final TagMapper tagMapper;
+    private final ArticleTagMapper articleTagMapper;
 
     /**
      * 分页查询后台标签。
@@ -45,7 +47,7 @@ public class TagServiceImpl extends ServiceImpl<TagMapper, BlogTag> implements I
 
         // 2. 由 MyBatis-Plus 分页插件按相同条件统计总数并查询当前页。
         Page<BlogTag> page = new Page<>(queryDTO.getPage(), queryDTO.getPageSize());
-        return tagMapper.selectPage(page, new LambdaQueryWrapper<BlogTag>()
+        return page(page, new LambdaQueryWrapper<BlogTag>()
                 .like(keyword != null, BlogTag::getTagName, keyword)
                 .orderByAsc(BlogTag::getTagId));
     }
@@ -59,7 +61,7 @@ public class TagServiceImpl extends ServiceImpl<TagMapper, BlogTag> implements I
     @Override
     @Cacheable(value = "articleTags", key = "'detail:' + #tagId")
     public BlogTag getTagById(Long tagId) {
-        BlogTag tag = tagMapper.selectById(tagId);
+        BlogTag tag = getById(tagId);
         if (tag == null) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "标签不存在");
         }
@@ -85,7 +87,7 @@ public class TagServiceImpl extends ServiceImpl<TagMapper, BlogTag> implements I
                 .build();
 
         // 2. 保存标签并返回包含主键和时间的记录。
-        tagMapper.insert(tag);
+        save(tag);
         return tag;
     }
 
@@ -104,7 +106,7 @@ public class TagServiceImpl extends ServiceImpl<TagMapper, BlogTag> implements I
     })
     public BlogTag updateTag(Long tagId, TagDTO tagDTO) {
         // 1. 仅更新标签资料，保留创建时间和文章关联。
-        tagMapper.update(new LambdaUpdateWrapper<BlogTag>()
+        baseMapper.update(new LambdaUpdateWrapper<BlogTag>()
                 .eq(BlogTag::getTagId, tagId)
                 .set(BlogTag::getTagName, tagDTO.getTagName())
                 .set(BlogTag::getSlug, tagDTO.getSlug()));
@@ -129,10 +131,10 @@ public class TagServiceImpl extends ServiceImpl<TagMapper, BlogTag> implements I
         checkTagIds(ids);
 
         // 2. 删除文章与所选标签的关联，保留文章。
-        tagMapper.deleteArticleTagRelations(ids);
+        articleTagMapper.delete(new LambdaQueryWrapper<BlogArticleTag>().in(BlogArticleTag::getTagId, ids));
 
         // 3. 批量删除标签。
-        tagMapper.deleteByIds(ids);
+        removeByIds(ids);
     }
 
     /**
@@ -141,7 +143,7 @@ public class TagServiceImpl extends ServiceImpl<TagMapper, BlogTag> implements I
      * @param ids 标签 ID 列表
      */
     private void checkTagIds(List<Long> ids) {
-        if (tagMapper.selectIdsForUpdate(ids).size() != ids.size()) {
+        if (baseMapper.selectIdsForUpdate(ids).size() != ids.size()) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "标签不存在");
         }
     }

@@ -1,12 +1,15 @@
 package com.xuan.service.system.impl;
 
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
+import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.xuan.dto.system.MenuCreateDTO;
 import com.xuan.dto.system.MenuUpdateDTO;
 import com.xuan.entity.SysMenu;
+import com.xuan.entity.SysRoleMenu;
 import com.xuan.mapper.MenuMapper;
 import com.xuan.mapper.PermissionMapper;
-import com.xuan.mapper.RoleMapper;
+import com.xuan.mapper.RoleMenuMapper;
 import com.xuan.security.authorization.AdminGuard;
 import com.xuan.service.system.IMenuService;
 import com.xuan.vo.system.MenuNodeVO;
@@ -32,7 +35,7 @@ import java.util.Set;
  */
 @Service
 @RequiredArgsConstructor
-public class MenuServiceImpl implements IMenuService {
+public class MenuServiceImpl extends ServiceImpl<MenuMapper, SysMenu> implements IMenuService {
 
     /** 与管理网页的页面注册表和菜单图标选项同步，目录单独使用 Layout。 */
     private static final Set<String> PAGE_COMPONENTS = Set.of(
@@ -45,9 +48,8 @@ public class MenuServiceImpl implements IMenuService {
     private static final Set<String> ICONS = Set.of("document", "folder", "tag", "chat", "link", "picture",
             "music", "mail", "user", "lock", "menu", "key", "setting", "home", "chart");
 
-    private final MenuMapper menuMapper;
     private final PermissionMapper permissionMapper;
-    private final RoleMapper roleMapper;
+    private final RoleMenuMapper roleMenuMapper;
     private final AdminGuard adminGuard;
     private final Clock clock;
 
@@ -59,7 +61,7 @@ public class MenuServiceImpl implements IMenuService {
      */
     @Override
     public List<MenuNodeVO> tree(Long id) {
-        List<MenuNodeVO> nodes = menuMapper.listMenus(id);
+        List<MenuNodeVO> nodes = baseMapper.listMenus(id);
         if (id != null) {
             // 详情只返回命中的节点，保留原父级 ID，不展开子树。
             nodes.forEach(this::convertTime);
@@ -77,11 +79,13 @@ public class MenuServiceImpl implements IMenuService {
      */
     @Override
     public List<MenuNodeVO> grantedTree(Long userId, Set<String> permissions) {
-        // 角色菜单只决定入口，页面和按钮还须具备各自的操作权限。
-        List<MenuNodeVO> nodes = menuMapper.listGrantedMenus(userId).stream()
+        // 1. 先查角色分到的菜单。目录只做分组，页面和按钮还要检查对应的操作权限。
+        List<MenuNodeVO> nodes = baseMapper.listGrantedMenus(userId).stream()
                 .filter(node -> "D".equals(node.getMenuType()) || (node.getPermissionCode() != null
                         && permissions.contains(node.getPermissionCode())))
                 .toList();
+
+        // 2. 把通过检查的节点拼成树。上级被过滤掉时，下级也不会单独显示。
         return buildTree(nodes);
     }
 
@@ -92,11 +96,14 @@ public class MenuServiceImpl implements IMenuService {
      * @return 仅包含完整父链的菜单树
      */
     private List<MenuNodeVO> buildTree(List<MenuNodeVO> nodes) {
+        // 1. 先把所有节点按 ID 存好。即使子菜单排在前面，也能找到它的上级。
         Map<Long, MenuNodeVO> index = new HashMap<>();
         for (MenuNodeVO node : nodes) {
             convertTime(node);
             index.put(node.getMenuId(), node);
         }
+
+        // 2. 根节点直接返回，其他节点挂到上级下面。找不到上级的分支不展示。
         List<MenuNodeVO> roots = new ArrayList<>();
         for (MenuNodeVO node : nodes) {
             if (node.getParentId() == null) {
@@ -136,7 +143,7 @@ public class MenuServiceImpl implements IMenuService {
                 .build();
 
         // 2. 仅新增节点，角色菜单和操作授权均保留原状。
-        menuMapper.insert(menu);
+        save(menu);
         return toMenu(menu);
     }
 
@@ -150,11 +157,11 @@ public class MenuServiceImpl implements IMenuService {
     @Override
     @Transactional
     public MenuVO update(Long menuId, MenuUpdateDTO updateDTO) {
-        // 1. 移动或变更类型时，父链和原有子节点必须同时合法。
+        // 1. 移动菜单或修改类型时，既要看新上级，也要看原来的子菜单。
         checkMenu(menuId, updateDTO);
 
-        // 2. 显式写入可空列，支持移回根级和切换类型时清空原路由或权限。
-        menuMapper.update(new SysMenu(), new LambdaUpdateWrapper<SysMenu>()
+        // 2. 允许写入 null，菜单移回最外层时才能清掉原来的上级 ID。
+        baseMapper.update(new SysMenu(), new LambdaUpdateWrapper<SysMenu>()
                 .eq(SysMenu::getMenuId, menuId)
                 .set(SysMenu::getParentId, updateDTO.getParentId())
                 .set(SysMenu::getMenuName, updateDTO.getMenuName())
@@ -168,7 +175,7 @@ public class MenuServiceImpl implements IMenuService {
                 .set(SysMenu::getIsVisible, updateDTO.getIsVisible())
                 .set(SysMenu::getKeepAlive, updateDTO.getKeepAlive())
                 .set(SysMenu::getStatus, updateDTO.getStatus()));
-        return toMenu(menuMapper.selectById(menuId));
+        return toMenu(getById(menuId));
     }
 
     /**
@@ -182,7 +189,7 @@ public class MenuServiceImpl implements IMenuService {
     public void changeStatus(List<Long> ids, Integer status) {
         // 只改所选节点，重新启用上级时恢复各子节点原有的展示状态。
         checkTargets(ids);
-        menuMapper.update(SysMenu.builder().status(status).build(), new LambdaUpdateWrapper<SysMenu>()
+        baseMapper.update(SysMenu.builder().status(status).build(), new LambdaUpdateWrapper<SysMenu>()
                 .in(SysMenu::getMenuId, ids)
                 .ne(SysMenu::getStatus, status));
     }
@@ -196,18 +203,20 @@ public class MenuServiceImpl implements IMenuService {
     @Override
     @Transactional
     public void reorder(Long parentId, List<Long> ids) {
-        // 1. 完整同级集合包含隐藏和停用节点，根级按空父节点匹配。
-        adminGuard.lockAdminRole();
-        if (parentId != null && menuMapper.selectIdsForUpdate(List.of(parentId)).isEmpty()) {
+        // 1. 先锁定上级菜单。最外层菜单没有上级，直接查同级节点。
+        adminGuard.lockRecoveryPermissions();
+        if (parentId != null && baseMapper.selectIdsForUpdate(List.of(parentId)).isEmpty()) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "父菜单不存在");
         }
-        List<Long> siblings = menuMapper.selectSiblingIdsForUpdate(parentId);
+
+        // 2. 必须提交这一层的全部菜单，隐藏和停用的也算，防止漏排。
+        List<Long> siblings = baseMapper.selectSiblingIdsForUpdate(parentId);
         if (siblings.size() != ids.size() || !new HashSet<>(ids).containsAll(siblings)) {
             throw new IllegalArgumentException("请提交全部同级菜单的 ID，每个 ID 仅出现一次");
         }
 
-        // 2. 即使先后顺序相同，原排序值也可能不连续，仍从 0 开始重排。
-        menuMapper.updateOrder(ids);
+        // 3. 即使顺序没变，原来的序号也可能有空缺，统一从 0 重新编号。
+        baseMapper.updateOrder(ids);
     }
 
     /**
@@ -220,13 +229,13 @@ public class MenuServiceImpl implements IMenuService {
     public void delete(List<Long> ids) {
         // 1. 按删除前的结构检查叶子，父子一起提交也不能绕过。
         checkTargets(ids);
-        if (menuMapper.selectChildForUpdate(ids) != null) {
+        if (baseMapper.selectChildForUpdate(ids) != null) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "请先删除子菜单");
         }
 
         // 2. 清除角色菜单关系，不删除权限字典或角色的独立操作授权。
-        roleMapper.deleteMenuRelations(ids);
-        menuMapper.deleteByIds(ids);
+        roleMenuMapper.delete(new LambdaQueryWrapper<SysRoleMenu>().in(SysRoleMenu::getMenuId, ids));
+        removeByIds(ids);
     }
 
     /**
@@ -235,8 +244,8 @@ public class MenuServiceImpl implements IMenuService {
      * @param ids 菜单 ID 列表
      */
     private void checkTargets(List<Long> ids) {
-        adminGuard.lockAdminRole();
-        if (menuMapper.selectIdsForUpdate(ids).size() != ids.size()) {
+        adminGuard.lockRecoveryPermissions();
+        if (baseMapper.selectIdsForUpdate(ids).size() != ids.size()) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "菜单不存在");
         }
     }
@@ -248,18 +257,21 @@ public class MenuServiceImpl implements IMenuService {
      * @param form 菜单资料
      */
     private void checkMenu(Long menuId, MenuUpdateDTO form) {
-        // 与权限删除保持相同的加锁顺序，避免检查后引用的权限被并发删除。
+        // 1. 先检查表单，再按权限删除时的顺序加锁，防止刚选好的权限被删掉。
         checkFields(form);
-        adminGuard.lockAdminRole();
+        adminGuard.lockRecoveryPermissions();
         if (form.getPermissionId() != null
                 && permissionMapper.selectForUpdate(List.of(form.getPermissionId())).isEmpty()) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "关联权限不存在");
         }
 
-        Map<Long, SysMenu> menus = menuMapper.selectStructureForUpdate();
+        // 2. 锁住菜单结构，避免两个人同时移动菜单，把两个节点互相设成上级。
+        Map<Long, SysMenu> menus = baseMapper.selectStructureForUpdate();
         if (menuId != null && !menus.containsKey(menuId)) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "菜单不存在");
         }
+
+        // 3. 从新上级一直往上找。遇到自己或重复节点，就说明这条路径有循环。
         Long parentId = form.getParentId();
         Set<Long> visited = new HashSet<>();
         while (parentId != null) {
@@ -276,7 +288,7 @@ public class MenuServiceImpl implements IMenuService {
             parentId = parent.getParentId();
         }
 
-        // 改变类型时检查所有直接子节点，包括隐藏和停用的节点。
+        // 4. 修改类型后，原来的子菜单也要能挂在这里，隐藏和停用的都要检查。
         if (menuId != null && menus.values().stream().anyMatch(child -> menuId.equals(child.getParentId())
                 && !canContain(form.getMenuType(), child.getMenuType()))) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "现有子菜单与目标类型不匹配");

@@ -54,7 +54,9 @@ flowchart LR
 | --- | --- | --- |
 | 增加文章字段 | 表字段或派生逻辑、ArticleFormDTO、ArticleMapper、IArticleService、列表与详情 VO、IArticleReadService | 草稿、私密和公开详情分别查看，确认是否属于 RSS、搜索、缓存或排序字段 |
 | 改评论或留言审核 | DiscussionTree、对应 Service 和 Mapper、IDashboardService、公开计数、通知 | 目标在第二页、父级被驳回、只读账号、手机范围交集、悄悄话 |
-| 调整角色授权 | IRoleService、AdminGuard、RoleMapper、MenuMapper、GrantMapper.xml、SaTokenGrantCache | 改角色不丢未提交菜单，撤权后旧会话失效，最后管理员保护 |
+| 修改账号、换绑或分配角色 | IUserService、IAccountService、ICaptchaService、IFileReferenceService、AdminGuard、UserMapper、SubscriptionMapper | 双端分权、空数组与省略、凭据隔离、邮箱与订阅回滚、并发撤权与审计 |
+| 批量启停或删除账号 | IUserService、AdminGuard、UserMapper、IFileReferenceService、SaTokenGrantCache、IOperationLogService、IAnalyticsService | 整批回滚、实际变更、内容归属、关联保留、自操作、在途历史写入与会话注销 |
+| 调整角色授权 | IRoleService、SecurityConst、AdminGuard、RoleMapper、PermissionMapper、MenuMapper、SaTokenAuthorization、UserMapper.xml、SaTokenGrantCache | 核对原始种子、三组权限码和注册角色配置，直接改库后下一请求重查，验证多角色、并发交叉撤权与回滚 |
 | 调整菜单 | IMenuService、MenuMapper、RoleMapper、PermissionMapper、AdminGuard、IAccountService | 同步核对种子菜单、组件和图标键，验证同级全集、父链及授权树，不改变独立操作权限 |
 | 修改附件或曲目 | IFileReferenceService、IFileReadService、IAudioMetadataService、IMusicService | 草稿引用、派生图、人工覆盖、分段读取、部分删除失败和重试 |
 | 更换站点资料字段 | ISiteService、对应公开 VO、后台表单、展示图引用 | 主页、简历、博客分别预览，确认不暴露私有配置和登录邮箱 |
@@ -66,24 +68,25 @@ flowchart LR
 
 | 现有测试 | 回归重点 |
 | --- | --- |
-| `controller/admin/AdminPermissionApiTest` | Web 和 Android、字典校验与唯一约束、固定码与菜单引用、管理员并发保护、授权及会话在提交和回滚时的行为 |
+| `controller/admin/AdminPermissionApiTest` | Web 和 Android、字典校验与唯一约束、内置权限防删与菜单引用、恢复码缺失和停用、管理员并发保护、授权及会话在提交和回滚时的行为 |
 | `controller/admin/AdminMenuApiTest` | 双端六项操作、完整表单、初始化菜单、权限与账号隔离、父子和环、同级排序、叶子删除、回滚与并发引用、`/me` 和审计 |
+| `controller/admin/AdminUserApiTest` | 双端六项操作、过滤与分页、密码、发码及换绑隔离、头像引用、订阅事务、批量边界、归属阻断、关联与历史保留、并发保护、多端会话和自删异步审计 |
+| `controller/admin/AdminRoleApiTest` | Web 和 Android 六项操作、PATCH 分权、任意码与同名无特权、注册候选并发重验、批量边界、完整祖先链、并发与回滚、会话、授权树和自撤权审计 |
 | `controller/admin/AdminTaxonomyListTest`、`config/PaginationTest`、`service/article/SpringCacheTest` | 分类和标签的列表、详情、批量操作、分页和缓存失效 |
-| `security/authorization/SaTokenAuthorizationTest`、`security/session/SaTokenRedisTest`、`aspect/RateLimitTest` | 旧路由 404、请求会话清理、角色与权限范围、事务提交和回滚、会话有效期及限流 |
+| `security/authorization/SaTokenAuthorizationTest`、`security/session/SaTokenRedisTest`、`aspect/RateLimitTest` | 旧路由 404、请求内只查一次授权、直接改库后重查、拒绝通配符、同一权限范围合并和多项权限范围交集、事务提交和回滚、会话有效期及限流 |
 | `InfrastructureTest`、`config/OssConfigTest`、`handler/TimeFillTest` | 各业务接口与 Spring 实现的装配、基础组件、存储及数据库时间 |
 | `handler/GlobalExceptionHandlerTest` | MVC 响应头、参数校验、认证错误码与 HTTP 状态、异常信息脱敏 |
 | `controller/HealthControllerTest` | 应用存活检查 |
 | `resolver/SiteOriginResolverTest` | 公开站点与会话来源隔离、重复 Origin 拒绝及 GET 来源页回退 |
 | `controller/auth/AuthApiTest` | 图形和邮件码、三端登录、菜单与权限范围、后台写入、换号和退出 |
 | `controller/site/CvControllerTest` | 公开经历和技能的分页、类型筛选、展示字段和 Markdown 安全过滤 |
-| `controller/analytics/HomeApiTest`、`handler/OnlineWebSocketHandlerTest` | 真实 HTTP 和 WebSocket 地址、跨域、权限、采集、票据、心跳和人数去重 |
+| `controller/analytics/HomeApiTest`、`handler/OnlineWebSocketHandlerTest` | 真实 HTTP 和 WebSocket 地址、跨域、权限、采集、在途浏览与删号并发、票据、心跳和人数去重 |
 
 新增测试以 `DriftingLeaves-server/src/test/java/com/xuan/` 为根，按被测包放置。以下是优先覆盖的样例，不要求每个类机械配一份测试。
 
 | 建议文件 | 场景 |
 | --- | --- |
 | `controller/auth/AuthControllerTest.java` | 注册校验、默认角色与事务回滚 |
-| `service/system/RoleServiceTest.java` | 多角色、并发撤权、最后管理员保护 |
 | `service/article/ArticleServiceTest.java` | 发布权限、事务回滚、回收和恢复 |
 | `service/discussion/DiscussionTreeTest.java` | 目标页、父链、后代、删除重叠分支 |
 | `service/media/FileServiceTest.java`、`MusicServiceTest.java` | 多来源引用、对象删除失败、重解析 |

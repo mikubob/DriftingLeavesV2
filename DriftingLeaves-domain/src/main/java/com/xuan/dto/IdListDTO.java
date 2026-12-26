@@ -23,10 +23,20 @@ public class IdListDTO {
      * @throws IllegalArgumentException 列表为 null、ID 重复或无法转换为有效的正整数主键
      */
     public void setIds(List<?> ids) {
+        this.ids = parseIds(ids);
+    }
+
+    /**
+     * 按原顺序读取 ID。排序至少要有一项，清空授权却要用空数组，所以数量交给各自的表单检查。
+     *
+     * @param ids 原始 ID 字符串列表
+     * @return 按提交顺序排列的主键
+     */
+    public static List<Long> parseIds(List<?> ids) {
         if (ids == null || new HashSet<>(ids).size() != ids.size()) {
             throw new IllegalArgumentException("ID 不能为空或重复");
         }
-        this.ids = ids.stream().map(id -> {
+        return ids.stream().map(id -> {
             if (!(id instanceof String value) || !value.matches("[1-9][0-9]{0,18}")) {
                 throw new IllegalArgumentException("请提交正整数 ID 字符串");
             }

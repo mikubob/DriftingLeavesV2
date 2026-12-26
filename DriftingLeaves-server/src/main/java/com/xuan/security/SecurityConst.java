@@ -4,7 +4,7 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * 鉴权路径及固定权限码。Spring MVC 匹配时已去掉应用前缀 /api。
+ * 鉴权路径及权限码策略。角色和账号的实际授权由数据库决定。Spring MVC 匹配时已去掉应用前缀 /api。
  */
 public final class SecurityConst {
 
@@ -24,7 +24,7 @@ public final class SecurityConst {
     /** 对应 sys_permission 表中的后台入口权限码。 */
     public static final String ADMIN_ACCESS = "admin:access";
 
-    /** 建表脚本预置的权限码，仅用于删除保护，不代表任何账号已获授权。 */
+    /** 这些内置权限不能从字典删除。账号能否使用，仍要看角色分配。 */
     public static final Set<String> FIXED_PERMISSIONS = Set.of(
             ADMIN_ACCESS, "blog:article:query", "blog:article:create",
             "blog:article:update", "blog:article:delete", "blog:article:publish",
@@ -55,4 +55,16 @@ public final class SecurityConst {
             "blog:visitor:block", "blog:visitor:unblock", "blog:visitor:delete",
             "blog:view:query", "blog:view:delete", "blog:statistics:query",
             "sys:log:query", "sys:log:delete");
+
+    /** 至少一个启用账号要通过一个或多个 ALL 角色拿到以下全部权限。 */
+    public static final Set<String> RECOVERY_PERMISSIONS = Set.of(
+            ADMIN_ACCESS, "sys:user:query", "sys:user:create", "sys:user:update", "sys:user:assignRole",
+            "sys:role:query", "sys:role:create", "sys:role:update", "sys:role:delete", "sys:role:grant",
+            "sys:menu:query", "sys:menu:create", "sys:menu:update", "sys:menu:delete",
+            "sys:permission:query", "sys:permission:create", "sys:permission:update", "sys:permission:delete");
+
+    /** 注册默认角色只能从以下权限中选，已停用的权限也要检查。 */
+    public static final Set<String> REGISTRATION_PERMISSIONS = Set.of(
+            "blog:comment:create", "blog:comment:deleteOwn", "blog:article:like",
+            "blog:message:create", "blog:message:deleteOwn", "blog:rss:subscribe", "blog:rss:unsubscribe");
 }

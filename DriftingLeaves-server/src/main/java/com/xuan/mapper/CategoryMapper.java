@@ -2,7 +2,6 @@ package com.xuan.mapper;
 
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.xuan.entity.BlogCategory;
-import com.xuan.vo.article.CategorySortVO;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 
@@ -28,13 +27,6 @@ public interface CategoryMapper extends BaseMapper<BlogCategory> {
      * @return 按排序值和分类 ID 升序排列的全部分类 ID
      */
     List<Long> selectOrderedIdsForUpdate();
-
-    /**
-     * 按排序值、分类 ID 升序查询全部分类。
-     *
-     * @return 包含隐藏分类的排序列表
-     */
-    List<CategorySortVO> listCategorySortOrder();
 
     /**
      * 按列表下标批量更新分类排序值。

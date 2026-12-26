@@ -1,13 +1,15 @@
 package com.xuan.service.site;
 
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.baomidou.mybatisplus.spring.service.IService;
 import com.xuan.dto.page.PageQueryDTO;
+import com.xuan.entity.CvSkill;
 import com.xuan.vo.site.PublicSkillVO;
 
 /**
  * 简历技能服务接口。
  */
-public interface ISkillService {
+public interface ISkillService extends IService<CvSkill> {
 
     /**
      * 分页查询简历站可展示的技能。

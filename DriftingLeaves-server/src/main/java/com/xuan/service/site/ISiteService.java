@@ -1,11 +1,13 @@
 package com.xuan.service.site;
 
+import com.baomidou.mybatisplus.spring.service.IService;
+import com.xuan.entity.BlogSiteConfig;
 import com.xuan.vo.site.SiteVO;
 
 /**
  * 三站公共资料服务接口。
  */
-public interface ISiteService {
+public interface ISiteService extends IService<BlogSiteConfig> {
 
     /**
      * 查询当前站点可展示的公共资料。

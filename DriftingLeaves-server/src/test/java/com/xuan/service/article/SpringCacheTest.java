@@ -107,9 +107,11 @@ class SpringCacheTest {
         categoryService.getCategoryById(1L);
         verify(categoryMapper, times(1)).selectById(1L);
 
-        categoryService.listCategorySortOrder();
-        categoryService.listCategorySortOrder();
-        verify(categoryMapper, times(1)).listCategorySortOrder();
+        // 第二次从 Redis 读取时，仍须保留排序项的类型、顺序和隐藏分类。
+        List<CategorySortVO> sorted = categoryService.listCategorySortOrder();
+        assertThat(sorted).extracting(CategorySortVO::getLabel).containsExactly("Java", "Go");
+        assertThat(categoryService.listCategorySortOrder()).containsExactlyElementsOf(sorted);
+        verify(categoryMapper, times(1)).selectList(any());
 
         // 预设联动缓存，验证写操作会一并清空 articleCategories、articleList、blogReport
         cacheManager.getCache("articleList").put("page:1:10", "cached");

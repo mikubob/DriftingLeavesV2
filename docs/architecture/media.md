@@ -48,6 +48,7 @@ sequenceDiagram
 ```
 
 - `IFileReadService` 根据原文件、后台文章、公开文章、公开曲目、展示图五种来源分别授权。先查权限和真实引用，再处理 Range。控制器负责 200、206、302、416 以及 HEAD 输出。
+- B04 已接入 `IFileReferenceService.replaceAvatar`。展示图按 `/api/blog/display-images/{fileId}` 或配置的 OSS、CDN 直链查文件并锁定，限 `public/images/` 下的 PNG、JPEG、WebP。使用其他上传者的文件需要 `blog:file:query` 的 `ALL` 范围。按 `USER_AVATAR` 与账号 ID 替换关系，外链和清空仅释放原引用。B05 在删号事务内用 `removeAvatarReferences` 按账号 ID 字符串批量清除该来源，不动其他引用、原文件及 `blog_file_deletion` 任务。C 组上传、读取、删除仍在规划中。
 - `IFileReferenceService` 校验本站文件与引用关系，不决定文章是否发布。`IAudioMetadataService` 只更新解析结果与派生附件，不回调 `IMusicService`。派生文件走底层存储与 Mapper，防止与 `IFileService` 循环调用。
 - 单项事务可以在 `IFileService` 使用 Spring 事务模板划定，不依赖同类方法自调用触发事务。文件写入后数据库失败时清理未引用对象。批量执行途中凭据失效须停止。
 - **验证**　上传成功但解析失败仍可手填。重新解析保留人工覆盖。非公开文章不能用展示图路径绕过。删除部分失败仅重试失败项。

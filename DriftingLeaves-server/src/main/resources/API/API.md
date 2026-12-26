@@ -2,7 +2,7 @@
 
 **统一前缀 `/api`**　七份业务分册规划了 172 个 HTTP 操作和 1 个 WebSocket 入口。分册表格使用相对路径，前端将请求基址设为 `/api`，调用 `/site` 时实际请求 `/api/site`。代理转发时保留完整路径。
 
-**已接入**　[验证码、邮件码、登录与退出](API_ACCESS.md#login)、[当前账号](API_ACCESS.md#profile)、三站[公共资料](API_SITE.md#public)、[简历经历与技能](API_SITE.md#public)、[页面浏览采集](API_STATS.md#views)、[在线票据和 WebSocket](API_STATS.md#online)、[分类和标签管理](../../../../../README.md#taxonomy)、[权限字典](API_SYSTEM.md#permissions)、[菜单树与同级排序](API_SYSTEM.md#menus)。应用存活检查 `GET /api/health` 返回 `data.status="UP"`，独立于业务接口。
+**已接入**　[验证码、邮件码、登录与退出](API_ACCESS.md#login)、[当前账号](API_ACCESS.md#profile)、三站[公共资料](API_SITE.md#public)、[简历经历与技能](API_SITE.md#public)、[页面浏览采集](API_STATS.md#views)、[在线票据和 WebSocket](API_STATS.md#online)、[分类和标签管理](../../../../../README.md#taxonomy)、[权限字典](API_SYSTEM.md#permissions)、[菜单树与同级排序](API_SYSTEM.md#menus)、[角色与权限分配](API_SYSTEM.md#roles)、[后台账号资料、换绑、分配角色、批量启停与删除](API_SYSTEM.md#users)。应用存活检查 `GET /api/health` 返回 `data.status="UP"`，独立于业务接口。
 
 | 按业务查找 | HTTP 数 | 常用入口 |
 | --- | ---: | --- |
@@ -72,7 +72,7 @@ JSON 接口先看 HTTP 状态。成功时 `code="OK"`，表中列出 `data` 的�
 
 | 场景 | 负责决定的模块 | 调用方直接使用的结果 |
 | --- | --- | --- |
-| 登录、管理账号、分配权限 | 认证处理登录方式与会话，授权读取角色和菜单，用户管理只改账号资料与角色关联 | 当前身份由会话提供。授权检查无需再调用用户管理流程 |
+| 登录、管理账号、分配权限 | 认证处理登录方式与会话，授权读取角色和菜单，用户管理负责资料、角色关联、启停和删号清理 | 当前身份由会话提供。授权检查无需再调用用户管理流程 |
 | 阅读与点赞 | 公开正文和阅读量归文章，个人点赞状态归互动，访问统计单独采集 | 换号只刷新个人状态，不再加载正文或重复统计浏览 |
 | 发布文章 | 文章模块一次校验正文、权限、关联和状态。附件模块只核对文件和引用 | 保存后的完整文章。邮件、审计和缓存刷新不要求页面追加请求 |
 | 评论与留言 | 共用父链遍历和回复定位。文章决定是否开放评论，评论按文章归属审核。留言独立处理私密范围、审核与回复通知 | 仅返回当前人可看的内容、计数和回复对象 |
@@ -81,7 +81,7 @@ JSON 接口先看 HTTP 状态。成功时 `code="OK"`，表中列出 `data` 的�
 
 ## 权限
 
-所有 `/admin` 操作先查后台入口，再查对应权限。读取本人互动、友链申请及订阅需博客会话。文档给出权限组时，读取、新增、编辑、删除默认依次使用 `:query, :create, :update, :delete`，状态与排序默认用 `:update`。专用的排序读取同时查 `:query` 和 `:update`。审核、发布、授权等专门操作按各节标注。权限范围、菜单和角色由[数据库授权](API_ACCESS.md#roles)决定。
+所有 `/admin` 操作先查后台入口，再查对应权限。读取本人互动、友链申请及订阅需博客会话。文档给出权限组时，读取、新增、编辑、删除默认依次使用 `:query, :create, :update, :delete`，状态与排序默认用 `:update`。专用的排序读取同时查 `:query` 和 `:update`。审核、发布、授权等专门操作按各节标注。权限范围、菜单和角色按请求读取[数据库授权](API_ACCESS.md#roles)。`admin` 终端与路径不要求同名角色。操作权限码为接口契约，角色名称和 ID 不参与放行。内置权限防删、恢复管理和注册候选的限制见[授权策略](../../../../../docs/architecture/storage.md#authorization-policy)。
 
 <a id="status"></a>
 
