@@ -9,59 +9,96 @@ import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Size;
 import lombok.AccessLevel;
 import lombok.Getter;
+
 import java.util.List;
 
 /**
- * 新增和编辑账号共用的资料与角色参数。
+ * <p>
+ * 账号资料参数类 - 复用新增和编辑账号时的资料校验与角色选择规则。
+ * </p>
  */
 @Getter
 public abstract class UserFormDTO {
 
-    /** 账号昵称。 */
+    /**
+     * 账号昵称
+     */
     @Size(min = 1, max = 64)
     private String nickname;
 
-    /** 去掉首尾空格并转成小写的邮箱。 */
+    /**
+     * 去掉首尾空格并转成小写的邮箱
+     */
     @Email
     @Size(min = 1, max = 254)
     private String email;
 
-    /** 公开头像地址。 */
+    /**
+     * 公开头像地址
+     */
     @Size(max = 2048)
     private String avatar;
 
-    /** 个人简介。 */
+    /**
+     * 个人简介
+     */
     @Size(max = 500)
     private String intro;
 
-    /** 账号状态，0 停用、1 启用。 */
+    /**
+     * 账号状态，0停用、1启用
+     */
     @Min(0)
     @Max(1)
     private Integer status;
 
-    /** 本次选中的全部角色。编辑时省略就保留原角色，传空数组就清空。 */
+    /**
+     * 本次选中的全部角色，编辑时省略则保留原角色，空数组表示清空
+     */
     @Size(max = 100)
     private List<Long> roleIds;
 
-    /** 记录这三个字段有没有传。没传就保留原值，传了 null 再按各自规则处理。 */
+    /**
+     * 是否提交邮箱，用于区分未修改和显式传入null
+     */
     @Getter(AccessLevel.NONE)
     private boolean emailSubmitted;
+
+    /**
+     * 是否提交头像，未提交时保留原头像，显式传入null时清空
+     */
     @Getter(AccessLevel.NONE)
     private boolean avatarSubmitted;
+
+    /**
+     * 是否提交简介，未提交时保留原简介，显式传入null时清空
+     */
     @Getter(AccessLevel.NONE)
     private boolean introSubmitted;
 
-    /** @return 是否提交邮箱 */
+    /**
+     * 判断请求中是否包含邮箱字段。
+     *
+     * @return 已提交邮箱时返回 true，显式传入 null 也算提交
+     */
     public boolean hasEmail() {
         return emailSubmitted;
     }
 
-    /** @return 是否提交头像 */
+    /**
+     * 判断请求中是否包含头像字段。
+     *
+     * @return 已提交头像时返回 true，显式传入 null 也算提交
+     */
     public boolean hasAvatar() {
         return avatarSubmitted;
     }
 
-    /** @return 是否提交简介 */
+    /**
+     * 判断请求中是否包含简介字段。
+     *
+     * @return 已提交简介时返回 true，显式传入 null 也算提交
+     */
     public boolean hasIntro() {
         return introSubmitted;
     }

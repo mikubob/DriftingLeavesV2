@@ -77,11 +77,11 @@ flowchart TB
 | `blog_comment`<br>`comment_id` | `BlogComment` | `CommentMapper` | `ICommentService`。parent_id 为直接父级，root_id 用于定位。删除分支或审核后按公开链重算文章评论数。 |
 | `blog_message`<br>`message_id` | `BlogMessage` | `MessageMapper` | `IMessageService`。留言和回复发布后不能改写正文。保留私密范围和 notify_reply，审核不影响文章评论计数。 |
 | `blog_rss_subscription`<br>`subscription_id` | `BlogRssSubscription` | `SubscriptionMapper` | `IAccountService` / `ISubscriptionService`。一人一条。B04 换绑将旧地址的待验证和有效订阅转为退订，清除验证时间并记录退订时间。B05 删除账号时清除所有状态的订阅。 |
-| `blog_file`<br>`file_id` | `BlogFile` | `FileMapper` | `IFileService`。仅存文件元数据。publicImage 由可信存储键的展示图区分，不把 upload_usage 当公开权限。 |
+| `blog_file`<br>`file_id` | `BlogFile` | `FileMapper` | `IFileService`。C01 按 B05 顺序锁管理权限和上传者，记录实际上传者、分区键和写入字节数。仅 public/images/ 下的合规图片标记为公开。 |
 | `blog_file_deletion`<br>`file_id` | `BlogFileDeletion` | `FileMapper` | `IFileService`。保留待删对象位置和原上传者 ID。任务不阻止删除账号，删号也不移除任务。对象清理成功才移除，失败按原 ID 重试。 |
 | `blog_file_reference`<br>`source_type, source_key, file_id` | `BlogFileReference` | `FileReferenceMapper` | `IFileReferenceService`。账号头像按 USER_AVATAR 和字符串账号 ID 整体替换或释放。删除账号保留原文件、其他账号和其他来源的引用。 |
 | `blog_music`<br>`music_id` | `BlogMusic` | `MusicMapper` | `IMusicService`。保存生效值、override_fields 和 audio_file_id，外链音频 ID 可空。 |
-| `blog_audio_metadata`<br>`audio_file_id` | `BlogAudioMetadata` | `AudioMetadataMapper` | `IAudioMetadataService`。源音频对应一个解析结果，封面和歌词也要登记文件引用，重解析不改曲目。 |
+| `blog_audio_metadata`<br>`audio_file_id` | `BlogAudioMetadata` | `AudioMetadataMapper` | `IFileService` / `IAudioMetadataService`。C01 详情按音频 ID 读取最近结果。C03 提取封面和歌词并登记引用，重解析不改曲目。 |
 | `blog_site_config`<br>`config_key` | `BlogSiteConfig` | `ConfigMapper` | `IConfigService`。按 config_key 更新三个已知键。评论和留言策略仅内部读取。 |
 | `site_owner_profile`<br>`profile_id` | `SiteOwnerProfile` | `OwnerProfileMapper` | `IOwnerProfileService`。站长名片独立，public_email 不同步到 sys_user.email。 |
 | `home_social_link`<br>`social_id` | `HomeSocialLink` | `SocialMapper` | `ISocialService`。社交链接与图标引用，按 sort_order 排序。 |

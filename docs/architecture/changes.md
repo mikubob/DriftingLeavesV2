@@ -92,6 +92,7 @@ flowchart LR
 | `controller/auth/AuthControllerTest.java` | 注册校验、默认角色与事务回滚 |
 | `service/article/ArticleServiceTest.java` | 发布权限、事务回滚、回收和恢复 |
 | `service/discussion/DiscussionTreeTest.java` | 目标页、父链、后代、删除重叠分支 |
+| `controller/admin/AdminFileApiTest.java`、`AdminOssFileApiTest.java`、`validator/media/FileUploadValidatorTest.java`、`service/media/impl/FileStorageServiceImplTest.java` | 文件查询范围、真实上传、格式和体积、头像引用、撤权与存储补偿 |
 | `service/media/FileServiceTest.java`、`MusicServiceTest.java` | 多来源引用、对象删除失败、重解析 |
 | `service/site/FriendLinkServiceTest.java` | 每用户唯一绑定、配额跨日 |
 | `service/subscription/SubscriptionServiceTest.java` | 换邮、重发、重复退订与邮件受理失败 |

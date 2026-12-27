@@ -9,13 +9,17 @@ import lombok.Data;
 import lombok.EqualsAndHashCode;
 
 /**
- * 新增权限参数。
+ * <p>
+ * 新增权限参数类 - 在权限资料中指定唯一的权限码。
+ * </p>
  */
 @Data
 @EqualsAndHashCode(callSuper = true)
 public class PermissionCreateDTO extends PermissionUpdateDTO {
 
-    /** 后台入口使用独立权限码，其他权限按模块、资源和操作命名。 */
+    /**
+     * 后台入口使用独立权限码，其他权限按模块、资源和操作命名
+     */
     @NotBlank
     @Size(max = 100)
     @Pattern(regexp = "admin:access|[a-z][a-z0-9_]*(:[a-z][A-Za-z0-9_]*){2}")

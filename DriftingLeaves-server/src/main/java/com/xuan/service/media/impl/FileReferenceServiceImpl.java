@@ -12,6 +12,7 @@ import com.xuan.security.authorization.SaTokenAuthorization;
 import com.xuan.security.model.DataScope;
 import com.xuan.service.media.IFileReferenceService;
 import com.xuan.utils.UrlUtil;
+import com.xuan.validator.media.FileUploadValidator;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.http.HttpStatus;
@@ -22,7 +23,6 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.net.URI;
 import java.util.List;
-import java.util.Set;
 
 /**
  * 站内文件引用服务实现类。
@@ -34,7 +34,6 @@ public class FileReferenceServiceImpl extends ServiceImpl<FileReferenceMapper, B
 
     private static final String AVATAR = "USER_AVATAR";
     private static final String DISPLAY_PATH = "/api/blog/display-images/";
-    private static final Set<String> IMAGES = Set.of("image/png", "image/jpeg", "image/webp");
 
     private final FileMapper fileMapper;
     private final ObjectProvider<AliOssProperties> ossProperties;
@@ -118,7 +117,7 @@ public class FileReferenceServiceImpl extends ServiceImpl<FileReferenceMapper, B
         BlogFile file = fileMapper.selectOne(query.last("FOR UPDATE"));
 
         // 4. 只允许公开目录里的图片。使用他人上传的图片还要有 ALL 范围的文件查询权限。
-        if (file == null || !file.getObjectKey().startsWith("public/images/") || !IMAGES.contains(file.getMimeType())
+        if (file == null || !FileUploadValidator.isDisplayImage(file)
                 || (file.getUploaderId() != StpUtil.getLoginIdAsLong()
                 && authorization.dataScope("blog:file:query") != DataScope.ALL)) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "展示图不存在");

@@ -30,7 +30,9 @@ import java.util.List;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.CompletionStage;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 
@@ -74,6 +76,11 @@ class HomeApiTest {
     private final HttpClient http = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).build();
     private final List<Socket> sockets = new ArrayList<>();
 
+    /**
+     * 为站点资料、浏览统计和在线访问准备独立的内存表。
+     *
+     * @param jdbc 当前用例的内存库访问对象
+     */
     @BeforeAll
     static void createTables(@Autowired JdbcTemplate jdbc) {
         jdbc.execute("""
@@ -111,6 +118,9 @@ class HomeApiTest {
                 """);
     }
 
+    /**
+     * 恢复每个用例需要的站点、账号和访问数据。
+     */
     @BeforeEach
     void reset() {
         jdbc.execute("""
@@ -119,6 +129,9 @@ class HomeApiTest {
                 """);
     }
 
+    /**
+     * 测试结束后关闭本次打开的客户端连接。
+     */
     @AfterEach
     void closeClients() {
         for (Socket socket : sockets) {
@@ -127,6 +140,9 @@ class HomeApiTest {
         http.close();
     }
 
+    /**
+     * 站点资料只返回可公开的字段，展示项按配置顺序排列。
+     */
     @Test
     void readsOnlyPublicFieldsInDisplayOrder() throws Exception {
         jdbc.execute("""
@@ -160,10 +176,13 @@ class HomeApiTest {
         assertThat(data.path("socials").toString()).isEqualTo("[]");
     }
 
+    /**
+     * 简历列表仅对简历站来源或允许的同站引用开放。
+     */
     @Test
     void restrictsResumeListsToCvOriginOrSameSiteReferer() throws Exception {
         for (String path : List.of("/cv/experiences", "/cv/skills")) {
-            var response = send(path, CV, null);
+            HttpResponse<String> response = send(path, CV, null);
             assertThat(json(response, 200).at("/data/records").size()).isOne();
             assertThat(response.headers().firstValue("Access-Control-Allow-Origin")).contains(CV);
             assertThat(response.headers().firstValue("Cache-Control")).contains("no-store");
@@ -176,6 +195,9 @@ class HomeApiTest {
         }
     }
 
+    /**
+     * 即使浏览器带有有效博客会话，简历访问仍按匿名处理。
+     */
     @Test
     void keepsCvAnonymousWithValidBlogSession() throws Exception {
         String token = login("blog");
@@ -200,6 +222,9 @@ class HomeApiTest {
         org.awaitility.Awaitility.await().until(() -> onlineService.counts().guests() == 0);
     }
 
+    /**
+     * 匿名访问可以记录浏览量，写入失败时回滚相关统计。
+     */
     @Test
     void recordsAnonymousViewsAndRollsBackFailedWrites() throws Exception {
         for (int i = 0; i < 2; i++) {
@@ -219,6 +244,9 @@ class HomeApiTest {
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM blog_visitor", Integer.class)).isOne();
     }
 
+    /**
+     * 延迟到达的访问记录不能覆盖已有封禁或较新的访问时间。
+     */
     @Test
     void lateVisitKeepsOriginalBanAndLatestVisitTime() throws Exception {
         // 模拟较晚的访问已先入库，当前请求从新地址到达。
@@ -236,6 +264,9 @@ class HomeApiTest {
                 """, Integer.class)).isOne();
     }
 
+    /**
+     * 浏览采集需核对来源、路径、字段和文章公开状态。
+     */
     @Test
     void validatesSourcePathFieldsAndArticleVisibility() throws Exception {
         for (String bad : List.of("short", "bad_fingerprint_000", "a".repeat(151))) {
@@ -272,16 +303,21 @@ class HomeApiTest {
                 .isEqualTo(90);
     }
 
-    /** 浏览请求通过会话校验后若遇到账号删除，等待提交并按匿名历史落库。 */
+    /**
+     * 浏览请求通过会话校验后若遇到账号删除，等待提交并按匿名历史落库。
+     *
+     * @param transaction 控制并发删号提交时机的事务模板
+     */
     @Test
     void detachesInFlightVisit(@Autowired TransactionTemplate transaction) throws Exception {
         String token = login("blog");
         String body = VISIT.replace("home", "blog").replace("/?token", "/posts/?token");
-        try (var executor = Executors.newSingleThreadExecutor()) {
-            var pending = transaction.execute(status -> {
+        try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
+            Future<HttpResponse<String>> pending = transaction.execute(status -> {
                 jdbc.update("DELETE FROM sys_user WHERE user_id=9021");
-                var future = executor.submit(() -> send(VIEWS, BLOG, body, "Cookie", COOKIE + token,
-                        "X-Expected-User-Id", "9021"));
+                Future<HttpResponse<String>> future = executor.submit(() ->
+                        send(VIEWS, BLOG, body, "Cookie", COOKIE + token,
+                                "X-Expected-User-Id", "9021"));
                 // 等待采集事务确实阻塞在账号锁上，避免仅靠延时推测请求已经通过会话校验。
                 await().pollInSameThread().atMost(1500, TimeUnit.MILLISECONDS).until(() -> jdbc.queryForObject(
                         "SELECT COUNT(*) FROM INFORMATION_SCHEMA.SESSIONS WHERE BLOCKER_ID IS NOT NULL", Integer.class) > 0);
@@ -295,6 +331,9 @@ class HomeApiTest {
         }
     }
 
+    /**
+     * 后台操作检查权限，公开采集检查站点来源和跨域预检。
+     */
     @Test
     void checksAdminPermissionsAndPublicOrigins() throws Exception {
         json(send("/admin/categories", null, null), 401);
@@ -303,11 +342,11 @@ class HomeApiTest {
         json(send("/api/site", HOME, null), 404);
         json(send(SITE, null, null), 403);
         json(send(SITE, "https://admin.test", null), 403);
-        var preflight = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/api" + VIEWS))
+        HttpRequest preflight = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/api" + VIEWS))
                 .header("Origin", HOME).header("Access-Control-Request-Method", "POST")
                 .header("Access-Control-Request-Headers", "content-type")
                 .method("OPTIONS", HttpRequest.BodyPublishers.noBody()).build();
-        var response = http.send(preflight, HttpResponse.BodyHandlers.ofString());
+        HttpResponse<String> response = http.send(preflight, HttpResponse.BodyHandlers.ofString());
         assertThat(response.statusCode()).isEqualTo(200);
         assertThat(response.headers().firstValue("Access-Control-Allow-Origin")).contains(HOME);
         json(send(TICKETS, BLOG, ticketBody("blog", BROWSER), "Cookie", COOKIE + login("other"),
@@ -316,6 +355,9 @@ class HomeApiTest {
         json(send(TICKETS, HOME, ticketBody("blog", BROWSER)), 403);
     }
 
+    /**
+     * 仅未知路径计入封禁次数，封禁期间重复访问不延长到期时间。
+     */
     @Test
     void blocksOnlyUnknownRoutesAndDoesNotExtendTheBan() throws Exception {
         String missing = "drifting-leaves:security:missing:127.0.0.1";
@@ -338,29 +380,64 @@ class HomeApiTest {
         }
     }
 
+    /**
+     * 为指定设备建立测试会话。
+     *
+     * @param device 会话所属终端
+     * @return 指定设备的会话令牌
+     */
     private String login(String device) {
         return SaTokenContextMockUtil.setMockContext(() ->
                 StpUtil.createLoginSession(9021L, new SaLoginParameter().setDeviceType(device)));
     }
 
+    /**
+     * 使用指定来源和附加请求头发送本地 HTTP 请求。
+     *
+     * @param path 接口路径
+     * @param origin 请求来源站点
+     * @param body 请求体，无请求体时为空
+     * @param headers 附加的请求头名称和值
+     * @return 测试接口的原始响应
+     */
     private HttpResponse<String> send(String path, String origin, String body, String... headers) throws Exception {
-        var builder = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/api" + path))
+        HttpRequest.Builder builder = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/api" + path))
                 .timeout(Duration.ofSeconds(10));
-        if (origin != null) builder.header("Origin", origin);
-        if (headers.length > 0) builder.headers(headers);
-        if (body != null) builder.header("Content-Type", "application/json").POST(HttpRequest.BodyPublishers.ofString(body));
+        if (origin != null) {
+            builder.header("Origin", origin);
+        }
+        if (headers.length > 0) {
+            builder.headers(headers);
+        }
+        if (body != null) {
+            builder.header("Content-Type", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString(body));
+        }
         return http.send(builder.build(), HttpResponse.BodyHandlers.ofString());
     }
 
+    /**
+     * 核对接口状态和统一响应结构。
+     *
+     * @param response 待校验的 HTTP 响应
+     * @param status 预期 HTTP 状态
+     * @return 完整的 JSON 响应体
+     */
     private JsonNode json(HttpResponse<String> response, int status) {
         assertThat(response.statusCode()).as(response.body()).isEqualTo(status);
         JsonNode body = mapper.readTree(response.body());
         assertThat(body.path("code").asString()).isNotBlank();
-        if (status == 200) assertThat(body.path("code").asString()).isEqualTo("OK");
-        else assertThat(body.path("data").isNull()).isTrue();
+        if (status == 200) {
+            assertThat(body.path("code").asString()).isEqualTo("OK");
+        } else {
+            assertThat(body.path("data").isNull()).isTrue();
+        }
         return body;
     }
 
+    /**
+     * 封禁同时阻止 HTTP 请求和在线握手，到期后可以重新访问。
+     */
     @Test
     void blocksHttpAndHandshakeUntilExpiry() throws Exception {
         jdbc.execute("""
@@ -382,13 +459,18 @@ class HomeApiTest {
         rejected(HOME, "?ticket=secret", 400);
     }
 
+    /**
+     * 同一浏览器申请票据超限时，页面浏览采集仍可使用。
+     */
     @Test
     void limitsOneBrowserWithoutConsumingViews() throws Exception {
         String id = java.util.UUID.randomUUID().toString().replace("-", "");
         HttpResponse<String> response = null;
         for (int i = 0; i < 35; i++) {
             response = send(TICKETS, HOME, ticketBody("home", id));
-            if (response.statusCode() == 429) break;
+            if (response.statusCode() == 429) {
+                break;
+            }
             json(response, 200);
         }
         json(response, 429);
@@ -396,6 +478,9 @@ class HomeApiTest {
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM blog_page_view", Integer.class)).isZero();
     }
 
+    /**
+     * 重复使用、已过期或跨站使用的票据不能入场。
+     */
     @Test
     void rejectsReplayedExpiredAndCrossOriginTickets() throws Exception {
         String ticket = ticket(HOME, BROWSER, null);
@@ -422,6 +507,9 @@ class HomeApiTest {
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM blog_page_view", Integer.class)).isZero();
     }
 
+    /**
+     * 同一账号多端在线只计一次，退出后仍连接的匿名页面恢复访客计数。
+     */
     @Test
     void deduplicatesAccountsAndRestoresGuestsAfterLogout() throws Exception {
         Socket home = joined(HOME, BROWSER, null);
@@ -454,6 +542,9 @@ class HomeApiTest {
         org.awaitility.Awaitility.await().until(() -> onlineService.counts().guests() == 0);
     }
 
+    /**
+     * 入场前不接受心跳，超时未入场的连接应关闭。
+     */
     @Test
     void requiresJoinBeforeHeartbeatAndClosesIdleHandshake() throws Exception {
         Socket early = open(HOME, null);
@@ -463,6 +554,9 @@ class HomeApiTest {
         idle.expectClosed();
     }
 
+    /**
+     * 匿名票据即使带上浏览器的登录凭据也不能变成登录身份。
+     */
     @Test
     void keepsAnonymousBlogTicketAnonymousWithBrowserCookie() throws Exception {
         String token = login("blog");
@@ -474,6 +568,9 @@ class HomeApiTest {
         socket.close();
     }
 
+    /**
+     * 登录票据只能由原会话使用，退出后不能再凭该票据入场。
+     */
     @Test
     void bindsTicketToOriginalBlogSessionAndChecksLogout() throws Exception {
         String token = login("blog");
@@ -490,12 +587,27 @@ class HomeApiTest {
         assertThat(onlineService.counts().users()).isZero();
     }
 
+    /**
+     * 根据站点和浏览器标识构造在线票据申请参数。
+     *
+     * @param site 站点编码
+     * @param browser 匿名浏览器标识
+     * @return 申请票据的请求体
+     */
     private String ticketBody(String site, String browser) {
         String path = site.equals("blog") ? "/posts/" : "/";
         return "{\"siteCode\":\"" + site + "\",\"fingerprint\":\"visitor-12345678\",\"pagePath\":\"" + path
                 + "\"" + (browser == null ? "" : ",\"browserId\":\"" + browser + "\"") + "}";
     }
 
+    /**
+     * 申请当前站点的一次性入场票据。
+     *
+     * @param origin 请求来源站点
+     * @param browser 匿名浏览器标识
+     * @param token 博客登录凭据，匿名访问时为空
+     * @return 一次性入场票据
+     */
     private String ticket(String origin, String browser, String token) throws Exception {
         String site = origin.equals(HOME) ? "home" : origin.equals(CV) ? "cv" : "blog";
         String[] headers = token == null ? new String[0]
@@ -505,6 +617,14 @@ class HomeApiTest {
         return data.path("ticket").asString();
     }
 
+    /**
+     * 使用票据入场并保留连接，供后续核对人数。
+     *
+     * @param origin 请求来源站点
+     * @param browser 匿名浏览器标识
+     * @param token 博客登录凭据，匿名访问时为空
+     * @return 本次建立的在线连接
+     */
     private Socket joined(String origin, String browser, String token) throws Exception {
         String ticket = ticket(origin, browser, token);
         Socket socket = open(origin, token);
@@ -512,29 +632,64 @@ class HomeApiTest {
         return socket;
     }
 
+    /**
+     * 建立在线连接，暂不发送入场消息。
+     *
+     * @param origin 请求来源站点
+     * @param token 博客登录凭据，匿名访问时为空
+     * @return 本次建立的在线连接
+     */
     private Socket open(String origin, String token) {
         Socket socket = new Socket(origin, token, "");
         sockets.add(socket);
         return socket;
     }
 
+    /**
+     * 验证不符合要求的握手被拒绝，并核对响应状态。
+     *
+     * @param origin 请求来源站点
+     * @param query 握手地址附加的查询串
+     * @param status 预期 HTTP 状态
+     */
     private void rejected(String origin, String query, int status) {
-        var ex = assertThrows(CompletionException.class, () -> new Socket(origin, null, query));
+        CompletionException ex = assertThrows(CompletionException.class, () -> new Socket(origin, null, query));
         assertThat(((WebSocketHandshakeException) ex.getCause()).getResponse().statusCode()).isEqualTo(status);
     }
 
-    /** 客户端按收到的顺序检查快照和心跳，避免固定休眠。 */
+    /**
+     * 客户端按收到的顺序检查快照和心跳，避免固定休眠。
+     */
     private class Socket implements WebSocket.Listener {
         private final BlockingQueue<String> messages = new LinkedBlockingQueue<>();
         private final WebSocket socket;
 
+        /**
+         * 按指定来源和会话发起在线握手。
+         *
+         * @param origin 请求来源站点
+         * @param token 博客登录凭据，匿名访问时为空
+         * @param query 握手地址附加的查询串
+         */
         Socket(String origin, String token, String query) {
-            var builder = http.newWebSocketBuilder().connectTimeout(Duration.ofSeconds(5));
-            if (origin != null) builder.header("Origin", origin);
-            if (token != null) builder.header("Cookie", COOKIE + token);
+            WebSocket.Builder builder = http.newWebSocketBuilder().connectTimeout(Duration.ofSeconds(5));
+            if (origin != null) {
+                builder.header("Origin", origin);
+            }
+            if (token != null) {
+                builder.header("Cookie", COOKIE + token);
+            }
             socket = builder.buildAsync(URI.create("ws://127.0.0.1:" + port + "/api/ws/online" + query), this).join();
         }
 
+        /**
+         * 将收到的文本放入队列，再请求下一帧。
+         *
+         * @param ws 当前在线连接
+         * @param data 本次收到的文本
+         * @param last 是否为消息的最后一段
+         * @return 处理已同步完成，返回 null
+         */
         @Override
         public CompletionStage<?> onText(WebSocket ws, CharSequence data, boolean last) {
             messages.add(data.toString());
@@ -542,26 +697,55 @@ class HomeApiTest {
             return null;
         }
 
+        /**
+         * 记录服务端关闭状态，供连接断言使用。
+         *
+         * @param ws 当前在线连接
+         * @param code 连接关闭状态码
+         * @param reason 连接关闭原因
+         * @return 处理已同步完成，返回 null
+         */
         @Override
         public CompletionStage<?> onClose(WebSocket ws, int code, String reason) {
             messages.add("closed:" + code);
             return null;
         }
 
+        /**
+         * 通过当前在线连接发送一条完整的文本消息。
+         *
+         * @param text 待发送的文本消息
+         */
         void send(String text) {
             socket.sendText(text, true).join();
         }
 
+        /**
+         * 发送带有一次性票据的入场消息。
+         *
+         * @param ticket 在线入场票据
+         */
         void join(String ticket) {
             send("{\"type\":\"join\",\"ticket\":\"" + ticket + "\"}");
         }
 
+        /**
+         * 等待下一条消息并确认收到 JSON 对象。
+         *
+         * @return 解析后的消息内容
+         */
         JsonNode next() throws InterruptedException {
             String frame = messages.poll(4, TimeUnit.SECONDS);
             assertThat(frame).isNotNull().startsWith("{");
             return mapper.readTree(frame);
         }
 
+        /**
+         * 核对登录人数、访客人数、总数和服务器时间格式。
+         *
+         * @param users 预期登录人数
+         * @param guests 预期匿名访客数
+         */
         void count(int users, int guests) throws InterruptedException {
             JsonNode frame = next();
             assertThat(frame.path("type").asString()).isEqualTo("online.count");
@@ -572,10 +756,16 @@ class HomeApiTest {
             assertThat(data.path("serverTime").asString()).matches("[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}");
         }
 
+        /**
+         * 验证服务端按策略关闭连接，关闭码应为1008。
+         */
         void expectClosed() throws InterruptedException {
             assertThat(messages.poll(8, TimeUnit.SECONDS)).isEqualTo("closed:1008");
         }
 
+        /**
+         * 主动关闭仍在线的测试连接。
+         */
         void close() {
             if (!socket.isInputClosed() && !socket.isOutputClosed()) {
                 socket.sendClose(1000, "done").join();

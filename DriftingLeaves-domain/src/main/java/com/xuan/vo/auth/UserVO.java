@@ -9,7 +9,9 @@ import lombok.Data;
 import java.time.LocalDateTime;
 
 /**
- * 本人账号资料，不返回密码哈希和登录地址。
+ * <p>
+ * 账号资料视图类 - 展示账号基本信息，不返回密码哈希和登录地址。
+ * </p>
  */
 @Data
 @Builder
@@ -17,37 +19,59 @@ import java.time.LocalDateTime;
 @AllArgsConstructor
 public class UserVO {
 
-    /** 用户 ID。 */
+    /**
+     * 账号ID，关联sys_user.user_id
+     */
     @JsonFormat(shape = JsonFormat.Shape.STRING)
     private Long userId;
 
-    /** 登录名。 */
+    /**
+     * 登录名
+     */
     private String username;
 
-    /** 昵称。 */
+    /**
+     * 昵称
+     */
     private String nickname;
 
-    /** 已绑定的邮箱。 */
+    /**
+     * 已绑定的邮箱
+     */
     private String email;
 
-    /** 头像地址。 */
+    /**
+     * 头像地址
+     */
     private String avatar;
 
-    /** 个人简介。 */
+    /**
+     * 个人简介
+     */
     private String intro;
 
-    /** 账号状态。 */
+    /**
+     * 账号状态，0停用，1启用
+     */
     private Integer status;
 
-    /** 是否已设置本站密码。 */
+    /**
+     * 是否已设置本站密码
+     */
     private boolean hasPassword;
 
-    /** 最近登录时间。 */
+    /**
+     * 最近登录时间
+     */
     private LocalDateTime lastLoginTime;
 
-    /** 创建时间。 */
+    /**
+     * 创建时间
+     */
     private LocalDateTime createTime;
 
-    /** 更新时间。 */
+    /**
+     * 更新时间
+     */
     private LocalDateTime updateTime;
 }

@@ -58,14 +58,23 @@ public class IpUtil {
     public String getIpLocation(String ip) {
         // 1. 先处理无效地址和本地地址，避免无意义的查询。
         InetAddress address = parse(ip);
-        if (address == null) return "未知";
-        if (address.isLoopbackAddress()) return "本地";
-        if (isLocal(address)) return "内网";
+        if (address == null) {
+            return "未知";
+        }
+        if (address.isLoopbackAddress()) {
+            return "本地";
+        }
+        if (isLocal(address)) {
+            return "内网";
+        }
+
         // 2. 合并有效的省市名称，缺少省市时使用国家名称。
         Map<String, String> geo = lookup(address);
         String location = Stream.of(geo.get("province"), geo.get("city"))
                 .filter(part -> !part.isBlank()).distinct().collect(joining(" "));
-        if (!location.isEmpty()) return location;
+        if (!location.isEmpty()) {
+            return location;
+        }
         return geo.get("country").isEmpty() ? "未知" : geo.get("country");
     }
 
@@ -87,7 +96,9 @@ public class IpUtil {
      * @return 解析后的网络地址，格式无效时返回 null
      */
     private static InetAddress parse(String ip) {
-        if (ip == null) return null;
+        if (ip == null) {
+            return null;
+        }
         String value = ip.strip();
         // 仅允许 IP 字面量，避免解析主机名触发外部 DNS 请求。
         if (!Validator.isIpv4(value) && !(value.contains(":") && value.matches("[0-9a-fA-F:.]+"))) {
@@ -120,7 +131,9 @@ public class IpUtil {
     private Map<String, String> lookup(InetAddress address) {
         try {
             String region = database.search(address.getAddress());
-            if (region == null) return UNKNOWN;
+            if (region == null) {
+                return UNKNOWN;
+            }
             // 随项目提供的 XDB 格式为国家|省份|城市|运营商|国家代码。
             String[] parts = region.split("\\|", -1);
             return Map.of("country", part(parts, 0), "province", part(parts, 1), "city", part(parts, 2));

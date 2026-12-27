@@ -21,6 +21,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.util.HashSet;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -51,7 +52,8 @@ public class OnlineServiceImpl implements IOnlineService {
      * @param userId 博客账号 ID，匿名票据为空
      * @param sessionHash 博客会话令牌摘要，匿名票据为空
      */
-    private record Binding(String site, String origin, String browser, Long userId, String sessionHash) {}
+    private record Binding(String site, String origin, String browser, Long userId, String sessionHash) {
+    }
 
     /**
      * 签发 30 秒内有效的一次性票据。
@@ -90,6 +92,7 @@ public class OnlineServiceImpl implements IOnlineService {
      */
     @Override
     public Connection join(String ticket, String origin, String token) {
+        // 1. 先读取票据，核对连接身份前不消耗入场机会。
         if (ticket == null || !ticket.matches("[0-9a-f-]{36}")) {
             throw new IllegalArgumentException("票据格式错误");
         }
@@ -99,7 +102,8 @@ public class OnlineServiceImpl implements IOnlineService {
             throw new IllegalArgumentException("票据已过期或已使用");
         }
         Binding binding = jsonMapper.readValue(value, Binding.class);
-        // 匿名票据不因握手时浏览器自动携带 Cookie 而变成登录身份。
+
+        // 2. 匿名票据不因握手时浏览器自动携带 Cookie 而变成登录身份。
         if (binding.userId() == null) {
             token = null;
         }
@@ -108,7 +112,8 @@ public class OnlineServiceImpl implements IOnlineService {
                 || !Objects.equals(binding.userId(), credentials.userId(token))) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "票据与当前连接不匹配");
         }
-        // 读取后可能并发入场或恰好到期，只有取到原值的连接可以加入。
+
+        // 3. 读取后可能并发入场或恰好到期，只有取到原值的连接可以加入。
         if (!value.equals(redis.opsForValue().getAndDelete(key))) {
             throw new IllegalArgumentException("票据已过期或已使用");
         }
@@ -148,10 +153,13 @@ public class OnlineServiceImpl implements IOnlineService {
      */
     @Override
     public Counts counts() {
+        // 1. 先清理过期连接，避免异常断开的客户端继续计入人数。
         redis.opsForZSet().removeRangeByScore(CONNECTIONS, 0, clock.millis());
-        var users = new HashSet<Long>();
-        var guests = new HashSet<String>();
-        var loggedBrowsers = new HashSet<String>();
+
+        // 2. 登录用户按账号去重，匿名访客按浏览器去重。
+        Set<Long> users = new HashSet<>();
+        Set<String> guests = new HashSet<>();
+        Set<String> loggedBrowsers = new HashSet<>();
         for (String value : redis.opsForZSet().range(CONNECTIONS, 0, -1)) {
             Connection connection = jsonMapper.readValue(value, Connection.class);
             if (connection.userId() == null) {
@@ -161,7 +169,8 @@ public class OnlineServiceImpl implements IOnlineService {
                 loggedBrowsers.add(connection.browser());
             }
         }
-        // 登录连接退出后，仍在线的匿名标签页自动恢复计数。
+
+        // 3. 登录连接退出后，仍在线的匿名标签页自动恢复计数。
         guests.removeAll(loggedBrowsers);
         return new Counts(users.size(), guests.size());
     }

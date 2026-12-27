@@ -8,13 +8,17 @@ import lombok.Data;
 import lombok.EqualsAndHashCode;
 
 /**
- * 新增菜单参数。
+ * <p>
+ * 新增菜单参数类 - 在菜单资料中指定创建后不可修改的菜单编码。
+ * </p>
  */
 @Data
 @EqualsAndHashCode(callSuper = true)
 public class MenuCreateDTO extends MenuUpdateDTO {
 
-    /** 创建后不可修改的菜单编码。 */
+    /**
+     * 创建后不可修改的菜单编码
+     */
     @NotNull
     @Pattern(regexp = "[A-Za-z0-9:_-]{1,64}")
     private String menuCode;

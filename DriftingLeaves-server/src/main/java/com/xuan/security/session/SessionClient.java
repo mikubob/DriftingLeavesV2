@@ -14,13 +14,19 @@ public enum SessionClient {
     ADMIN("admin", "__Host-dl-admin-session", 7 * 86400),
     ANDROID("android", null, 7 * 86400);
 
-    /** Sa-Token 签发令牌时记录的设备类型。 */
+    /**
+     * Sa-Token 签发令牌时记录的设备类型。
+     */
     private final String device;
 
-    /** 网页会话使用的 Cookie 名称，Android 通过 Bearer 传递令牌。 */
+    /**
+     * 网页会话使用的 Cookie 名称，Android 通过 Bearer 传递令牌。
+     */
     private final String cookieName;
 
-    /** 当前终端的会话有效期，单位为秒。 */
+    /**
+     * 当前终端的会话有效期，单位为秒。
+     */
     private final int expiresIn;
 
     /**

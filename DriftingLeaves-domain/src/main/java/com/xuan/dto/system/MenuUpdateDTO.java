@@ -12,58 +12,84 @@ import jakarta.validation.constraints.Size;
 import lombok.Data;
 
 /**
- * 菜单完整编辑参数，不接受菜单编码。
+ * <p>
+ * 菜单编辑参数类 - 接收完整的菜单资料，编辑时不允许更改菜单编码。
+ * </p>
  */
 @Data
 public class MenuUpdateDTO {
 
-    /** 父节点 ID，根级为空。 */
+    /**
+     * 父节点ID，根级为空
+     */
     private final Long parentId;
 
-    /** 菜单名称。 */
+    /**
+     * 菜单名称
+     */
     @NotBlank
     @Size(max = 64)
     private String menuName;
 
-    /** 节点类型，D 目录、M 页面、B 按钮。 */
+    /**
+     * 节点类型，D 目录、M 页面、B 按钮
+     */
     @NotNull
     @Pattern(regexp = "[DMB]")
     private String menuType;
 
-    /** 前端路由名。 */
+    /**
+     * 前端路由名
+     */
     @Pattern(regexp = "[A-Za-z][A-Za-z0-9_]{0,63}")
     private final String routeName;
 
-    /** 站内路由路径。 */
+    /**
+     * 站内路由路径
+     */
     @Pattern(regexp = "/(?!/)[A-Za-z0-9/_-]{0,254}")
     private final String path;
 
-    /** 前端组件注册键。 */
+    /**
+     * 前端组件注册键
+     */
     private final String component;
 
-    /** 菜单图标键。 */
+    /**
+     * 菜单图标键
+     */
     private final String icon;
 
-    /** 页面或按钮对应的权限 ID。 */
+    /**
+     * 页面或按钮对应的权限ID
+     */
     private final Long permissionId;
 
-    /** 同级排序值。 */
+    /**
+     * 同级排序值
+     */
     @NotNull
     private Integer sortOrder;
 
-    /** 是否在导航中显示。 */
+    /**
+     * 是否在导航中显示
+     */
     @NotNull
     @Min(0)
     @Max(1)
     private Integer isVisible;
 
-    /** 是否缓存页面。 */
+    /**
+     * 是否缓存页面
+     */
     @NotNull
     @Min(0)
     @Max(1)
     private Integer keepAlive;
 
-    /** 菜单状态，0 停用、1 启用。 */
+    /**
+     * 菜单状态，0停用、1启用
+     */
     @NotNull
     @Min(0)
     @Max(1)

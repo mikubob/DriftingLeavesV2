@@ -17,12 +17,18 @@ import java.util.Map;
 @AllArgsConstructor
 public class Grants {
 
-    /** 账号是否存在且处于启用状态。 */
+    /**
+     * 账号是否存在且处于启用状态。
+     */
     private boolean enabled;
 
-    /** 去重后的有效角色码。 */
+    /**
+     * 去重后的有效角色码。
+     */
     private List<String> roles;
 
-    /** 按权限码合并后的数据范围。 */
+    /**
+     * 按权限码合并后的数据范围。
+     */
     private Map<String, DataScope> permissions;
 }

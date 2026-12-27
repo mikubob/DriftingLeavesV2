@@ -27,10 +27,25 @@ public interface UserMapper extends BaseMapper<SysUser> {
 
     /**
      * 账号列表需要的字段。密码只查有没有设置，不读取哈希值。
+     *
+     * @param userId 账号 ID，用于批量查询所属角色
+     * @param username 登录名
+     * @param nickname 显示昵称
+     * @param email 已绑定的邮箱
+     * @param avatar 头像地址
+     * @param intro 个人简介
+     * @param status 账号状态，1 启用，0 停用
+     * @param hasPassword 是否已设置本站密码
+     * @param lastLoginIp 最近登录 IP 地址
+     * @param lastLoginLocation 最近登录地点
+     * @param lastLoginTime 最近登录时间
+     * @param createTime 账号创建时间
+     * @param updateTime 账号更新时间
      */
     record Profile(Long userId, String username, String nickname, String email, String avatar, String intro,
                    Integer status, boolean hasPassword, String lastLoginIp, String lastLoginLocation,
-                   LocalDateTime lastLoginTime, LocalDateTime createTime, LocalDateTime updateTime) {}
+                   LocalDateTime lastLoginTime, LocalDateTime createTime, LocalDateTime updateTime) {
+    }
 
     /**
      * 按账号分页，角色条件只用于筛选账号。

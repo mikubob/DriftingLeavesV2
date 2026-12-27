@@ -9,7 +9,9 @@ import lombok.NoArgsConstructor;
 import java.time.LocalDateTime;
 
 /**
- * 新增或修改后返回的菜单资料。
+ * <p>
+ * 菜单资料视图类 - 返回新增或修改后的菜单配置和关联权限。
+ * </p>
  */
 @Data
 @Builder
@@ -17,54 +19,86 @@ import java.time.LocalDateTime;
 @AllArgsConstructor
 public class MenuVO {
 
-    /** 菜单 ID。 */
+    /**
+     * 菜单ID
+     */
     @JsonFormat(shape = JsonFormat.Shape.STRING)
     private Long menuId;
 
-    /** 父节点 ID，根节点为空。 */
+    /**
+     * 父节点ID，根节点为空
+     */
     @JsonFormat(shape = JsonFormat.Shape.STRING)
     private Long parentId;
 
-    /** 菜单编码。 */
+    /**
+     * 菜单编码
+     */
     private String menuCode;
 
-    /** 菜单名称。 */
+    /**
+     * 菜单名称
+     */
     private String menuName;
 
-    /** 节点类型，D 目录、M 页面、B 按钮。 */
+    /**
+     * 节点类型，D 目录、M 页面、B 按钮
+     */
     private String menuType;
 
-    /** 前端路由名。 */
+    /**
+     * 前端路由名
+     */
     private String routeName;
 
-    /** 路由路径。 */
+    /**
+     * 路由路径
+     */
     private String path;
 
-    /** 前端组件注册键。 */
+    /**
+     * 前端组件注册键
+     */
     private String component;
 
-    /** 图标标识。 */
+    /**
+     * 图标标识
+     */
     private String icon;
 
-    /** 关联权限 ID。 */
+    /**
+     * 关联权限ID
+     */
     @JsonFormat(shape = JsonFormat.Shape.STRING)
     private Long permissionId;
 
-    /** 同级展示顺序。 */
+    /**
+     * 同级展示顺序
+     */
     private Integer sortOrder;
 
-    /** 是否在导航显示。 */
+    /**
+     * 是否在导航显示
+     */
     private Integer isVisible;
 
-    /** 是否缓存页面。 */
+    /**
+     * 是否缓存页面
+     */
     private Integer keepAlive;
 
-    /** 启用状态。 */
+    /**
+     * 菜单状态，0停用，1启用
+     */
     private Integer status;
 
-    /** 创建时间。 */
+    /**
+     * 创建时间
+     */
     private LocalDateTime createTime;
 
-    /** 更新时间。 */
+    /**
+     * 更新时间
+     */
     private LocalDateTime updateTime;
 }

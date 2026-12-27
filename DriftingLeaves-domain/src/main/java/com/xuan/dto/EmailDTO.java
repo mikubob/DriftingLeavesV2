@@ -8,12 +8,16 @@ import jakarta.validation.constraints.Size;
 import lombok.Getter;
 
 /**
- * 换绑邮箱的发码参数，用途由服务端确定。
+ * <p>
+ * 邮箱换绑参数类 - 接收待验证的新邮箱，验证码用途由服务端确定。
+ * </p>
  */
 @Getter
 public class EmailDTO {
 
-    /** 待验证的新邮箱。 */
+    /**
+     * 待验证的新邮箱
+     */
     @NotBlank
     @Email
     @Size(max = 254)

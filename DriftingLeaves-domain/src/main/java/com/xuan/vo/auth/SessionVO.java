@@ -6,19 +6,27 @@ import lombok.Data;
 import lombok.ToString;
 
 /**
- * 登录结果，网页会话仅通过 Cookie 传递。
+ * <p>
+ * 登录结果视图类 - 返回当前账号和会话有效期，网页端通过 Cookie 接收凭据。
+ * </p>
  */
 @Data
 @Builder
 public class SessionVO {
 
-    /** 会话有效秒数。 */
+    /**
+     * 会话有效秒数
+     */
     private int expiresIn;
 
-    /** 当前账号和授权。 */
+    /**
+     * 当前账号和授权
+     */
     private AccountVO account;
 
-    /** 仅 Android 返回移动端令牌。 */
+    /**
+     * 仅 Android 返回移动端令牌
+     */
     @JsonInclude(JsonInclude.Include.NON_NULL)
     @ToString.Exclude
     private String token;

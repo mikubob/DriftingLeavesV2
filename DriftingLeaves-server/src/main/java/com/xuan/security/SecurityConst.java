@@ -11,20 +11,30 @@ public final class SecurityConst {
     private SecurityConst() {
     }
 
-    /** 后台管理接口，除了登录还需要后台入口权限。 */
+    /**
+     * 后台管理接口，除了登录还需要后台入口权限。
+     */
     public static final String ADMIN_PATH = "/admin/**";
 
-    /** 取图、发码和登录使用新凭据，不校验旧会话。 */
+    /**
+     * 取图、发码和登录使用新凭据，不校验旧会话。
+     */
     public static final List<String> PUBLIC_AUTH_PATHS = List.of(
             "/auth/captcha", "/auth/email-codes", "/auth/login");
 
-    /** 用户失去后台权限后仍可退出当前会话。 */
+    /**
+     * 用户失去后台权限后仍可退出当前会话。
+     */
     public static final String LOGOUT_PATH = "/auth/logout";
 
-    /** 对应 sys_permission 表中的后台入口权限码。 */
+    /**
+     * 对应 sys_permission 表中的后台入口权限码。
+     */
     public static final String ADMIN_ACCESS = "admin:access";
 
-    /** 这些内置权限不能从字典删除。账号能否使用，仍要看角色分配。 */
+    /**
+     * 这些内置权限不能从字典删除。账号能否使用，仍要看角色分配。
+     */
     public static final Set<String> FIXED_PERMISSIONS = Set.of(
             ADMIN_ACCESS, "blog:article:query", "blog:article:create",
             "blog:article:update", "blog:article:delete", "blog:article:publish",
@@ -56,14 +66,18 @@ public final class SecurityConst {
             "blog:view:query", "blog:view:delete", "blog:statistics:query",
             "sys:log:query", "sys:log:delete");
 
-    /** 至少一个启用账号要通过一个或多个 ALL 角色拿到以下全部权限。 */
+    /**
+     * 至少一个启用账号要通过一个或多个 ALL 角色拿到以下全部权限。
+     */
     public static final Set<String> RECOVERY_PERMISSIONS = Set.of(
             ADMIN_ACCESS, "sys:user:query", "sys:user:create", "sys:user:update", "sys:user:assignRole",
             "sys:role:query", "sys:role:create", "sys:role:update", "sys:role:delete", "sys:role:grant",
             "sys:menu:query", "sys:menu:create", "sys:menu:update", "sys:menu:delete",
             "sys:permission:query", "sys:permission:create", "sys:permission:update", "sys:permission:delete");
 
-    /** 注册默认角色只能从以下权限中选，已停用的权限也要检查。 */
+    /**
+     * 注册默认角色只能从以下权限中选，已停用的权限也要检查。
+     */
     public static final Set<String> REGISTRATION_PERMISSIONS = Set.of(
             "blog:comment:create", "blog:comment:deleteOwn", "blog:article:like",
             "blog:message:create", "blog:message:deleteOwn", "blog:rss:subscribe", "blog:rss:unsubscribe");

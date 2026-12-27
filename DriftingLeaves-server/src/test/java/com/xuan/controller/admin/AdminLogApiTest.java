@@ -89,7 +89,9 @@ class AdminLogApiTest {
         jdbc.execute("CREATE TABLE log_guard(id BIGINT REFERENCES sys_operation_log(log_id))");
     }
 
-    /** 每个用例使用单独的操作者，按权限码分配入口、查询和清理权限。 */
+    /**
+     * 每个用例使用单独的操作者，按权限码分配入口、查询和清理权限。
+     */
     @BeforeEach
     void prepare() {
         redis.delete(redis.keys("drifting-leaves:rate-limit:*AuthController*"));
@@ -116,6 +118,9 @@ class AdminLogApiTest {
                 """, userId, userId);
     }
 
+    /**
+     * 关闭当前测试使用的 HTTP 客户端。
+     */
     @AfterEach
     void close() {
         http.close();
@@ -158,7 +163,9 @@ class AdminLogApiTest {
         check(request(session, "GET", ROOT + "/6"), 404, "NOT_FOUND");
     }
 
-    /** 所有条件取交集，数据库在上海时区，起点计入、终点排除，同毫秒按 ID 倒序。 */
+    /**
+     * 所有条件取交集，数据库在上海时区，起点计入、终点排除，同毫秒按 ID 倒序。
+     */
     @Test
     void filtersAndPaginates() throws Exception {
         Session session = login(ADMIN);
@@ -192,7 +199,9 @@ class AdminLogApiTest {
         assertThat(records.at("/0/operationTime").stringValue()).isEqualTo(FIRST);
     }
 
-    /** 分页、ID、精确匹配码、结果和时间格式错误时不能退化成无条件查询。 */
+    /**
+     * 分页、ID、精确匹配码、结果和时间格式错误时不能退化成无条件查询。
+     */
     @Test
     void rejectsInvalidQueries() throws Exception {
         Session session = login(PHONE);
@@ -208,7 +217,9 @@ class AdminLogApiTest {
         }
     }
 
-    /** 默认每页十条，超过前端安全整数范围的日志和目标 ID 必须精确查询、回显和删除。 */
+    /**
+     * 默认每页十条，超过前端安全整数范围的日志和目标 ID 必须精确查询、回显和删除。
+     */
     @Test
     void keepsLargeIdsAcrossPages() throws Exception {
         Session session = login(ADMIN);
@@ -229,7 +240,9 @@ class AdminLogApiTest {
         assertThat(get(session, query).path("total").stringValue()).isEqualTo("10");
     }
 
-    /** 实际撤销一次手机登录，再从日志详情核对旧审计的目标和结果，不暴露摘要及登录凭据。 */
+    /**
+     * 实际撤销一次手机登录，再从日志详情核对旧审计的目标和结果，不暴露摘要及登录凭据。
+     */
     @Test
     void readsSessionAudit() throws Exception {
         jdbc.update("""
@@ -251,7 +264,9 @@ class AdminLogApiTest {
         assertThat(detail.toString()).doesNotContain(digest, phone.token(), web.token());
     }
 
-    /** 历史快照中即使有嵌套敏感值、恶意数组项或 SQL 异常，也只能返回允许展示的业务字段。 */
+    /**
+     * 历史快照中即使有嵌套敏感值、恶意数组项或 SQL 异常，也只能返回允许展示的业务字段。
+     */
     @Test
     void filtersLegacyData() throws Exception {
         Session session = login(ADMIN);
@@ -282,7 +297,9 @@ class AdminLogApiTest {
                 """));
     }
 
-    /** 空快照、残缺 JSON 以及旧格式数组不应让整个列表或详情报错。 */
+    /**
+     * 空快照、残缺 JSON 以及旧格式数组不应让整个列表或详情报错。
+     */
     @Test
     void handlesUnreadableSnapshots() throws Exception {
         Session session = login(PHONE);
@@ -344,7 +361,9 @@ class AdminLogApiTest {
         assertThat(remaining()).containsExactly(7L, 8L, 9L);
     }
 
-    /** 匿名、博客会话及混用的 Cookie 和 Bearer 均不能读取或清理日志。 */
+    /**
+     * 匿名、博客会话及混用的 Cookie 和 Bearer 均不能读取或清理日志。
+     */
     @Test
     void isolatesClients() throws Exception {
         Session web = login(ADMIN);
@@ -391,7 +410,9 @@ class AdminLogApiTest {
         assertThat(get(session, query + "&result=0").at("/records/0/errorMessage").stringValue()).isEqualTo("HTTP_404");
     }
 
-    /** 不允许无条件清空，重复、超限、错误 ID 或只传筛选条件均保留原记录。 */
+    /**
+     * 不允许无条件清空，重复、超限、错误 ID 或只传筛选条件均保留原记录。
+     */
     @Test
     void validatesSelection() throws Exception {
         Session session = login(ADMIN);
@@ -411,7 +432,9 @@ class AdminLogApiTest {
         assertThat(remaining()).containsExactly(7L, 8L, 9L);
     }
 
-    /** 外键阻止删除时整批回滚，失败记录只能展示通用错误码。 */
+    /**
+     * 外键阻止删除时整批回滚，失败记录只能展示通用错误码。
+     */
     @Test
     void rollsBackCleanup() throws Exception {
         Session session = login(PHONE);
@@ -422,7 +445,9 @@ class AdminLogApiTest {
                 .at("/records/0/errorMessage").stringValue()).isEqualTo("INTERNAL_SERVER_ERROR"));
     }
 
-    /** 等待授权锁期间撤回清理权限，写入前重新核验，原日志必须保留。 */
+    /**
+     * 等待授权锁期间撤回清理权限，写入前重新核验，原日志必须保留。
+     */
     @Test
     void rechecksPermissionAfterLock() throws Exception {
         Session session = login(ADMIN);
@@ -430,7 +455,8 @@ class AdminLogApiTest {
             Future<JsonNode> pending = transaction.execute(status -> {
                 jdbc.update("UPDATE sys_permission SET status=0 WHERE permission_code='sys:log:delete'");
                 jdbc.queryForList("SELECT permission_id FROM sys_permission WHERE permission_code='admin:access' FOR UPDATE");
-                Future<JsonNode> future = executor.submit(() -> check(request(session, "DELETE", DELETE + "7"), 403, "FORBIDDEN"));
+                Future<JsonNode> future = executor.submit(() ->
+                        check(request(session, "DELETE", DELETE + "7"), 403, "FORBIDDEN"));
                 await().pollInSameThread().atMost(1500, TimeUnit.MILLISECONDS).until(() -> jdbc.queryForObject(
                         "SELECT COUNT(*) FROM INFORMATION_SCHEMA.SESSIONS WHERE BLOCKER_ID IS NOT NULL", Integer.class) > 0);
                 return future;
@@ -461,12 +487,24 @@ class AdminLogApiTest {
         }
     }
 
-    /** 只核对测试准备的三条历史记录，排除清理操作新产生的审计。 */
+    /**
+     * 只核对测试准备的三条历史记录，排除清理操作新产生的审计。
+     *
+     * @return 仍存在的原始日志 ID
+     */
     private List<Long> remaining() {
         return jdbc.queryForList("SELECT log_id FROM sys_operation_log WHERE log_id IN (7,8,9) ORDER BY log_id", Long.class);
     }
 
-    private record Session(String client, String token, String accountId) {}
+    /**
+     * 保存本次测试登录取得的终端凭据和账号信息。
+     *
+     * @param client 站点来源或移动端标记
+     * @param token 当前终端的登录凭据
+     * @param accountId 当前账号 ID
+     */
+    private record Session(String client, String token, String accountId) {
+    }
 
     /**
      * 从独立 Redis 读取图形码答案，通过登录接口取得当前终端凭据。
@@ -499,11 +537,24 @@ class AdminLogApiTest {
         return new Session(client, cookie.substring(prefix.length(), cookie.indexOf(';')), accountId);
     }
 
+    /**
+     * 使用当前测试的回环地址和随机端口构造请求。
+     *
+     * @param path 接口路径
+     * @return 使用本地测试端口的请求构造器
+     */
     private HttpRequest.Builder builder(String path) {
         return HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/api" + path.replace(" ", "%20")));
     }
 
-    /** 网页只带来源和 Cookie，手机只带登录签发的 Bearer。 */
+    /**
+     * 网页只带来源和 Cookie，手机只带登录签发的 Bearer。
+     *
+     * @param session 当前登录会话
+     * @param method HTTP 方法
+     * @param path 接口路径
+     * @return 携带对应终端凭据的请求
+     */
     private HttpRequest.Builder authenticated(Session session, String method, String path) {
         HttpRequest.Builder request = builder(path);
         if (PHONE.equals(session.client())) {
@@ -518,16 +569,36 @@ class AdminLogApiTest {
         return request;
     }
 
-    /** 受保护的写操作使用登录响应中的账号 ID。 */
+    /**
+     * 受保护的写操作使用登录响应中的账号 ID。
+     *
+     * @param session 当前登录会话
+     * @param method HTTP 方法
+     * @param path 接口路径
+     * @return 按读写要求设置请求头的请求
+     */
     private HttpRequest.Builder request(Session session, String method, String path) {
         HttpRequest.Builder request = authenticated(session, method, path);
         return "GET".equals(method) ? request : request.header(EXPECTED, session.accountId());
     }
 
+    /**
+     * 查询指定资源，核对成功响应并取出业务数据。
+     *
+     * @param session 当前登录会话
+     * @param path 接口路径
+     * @return 响应中的业务数据
+     */
     private JsonNode get(Session session, String path) throws Exception {
         return check(request(session, "GET", path), 200, "OK").path("data");
     }
 
+    /**
+     * 发送请求并核对 HTTP 状态和统一响应结构。
+     *
+     * @param request 待发送的请求
+     * @param status 预期 HTTP 状态
+     */
     private void check(HttpRequest.Builder request, int status) throws Exception {
         check(request, status, null);
     }
@@ -544,7 +615,9 @@ class AdminLogApiTest {
         HttpResponse<String> response = http.send(request.build(), HttpResponse.BodyHandlers.ofString());
         assertThat(response.statusCode()).as("%s %s", response.request().method(), response.uri()).isEqualTo(status);
         JsonNode result = mapper.readTree(response.body());
-        if (code != null) assertThat(result.path("code").asString()).isEqualTo(code);
+        if (code != null) {
+            assertThat(result.path("code").asString()).isEqualTo(code);
+        }
         assertThat(result.path("errors").isArray()).isTrue();
         if (status == 200 || status == 201) {
             assertThat(response.headers().firstValue("Cache-Control")).contains("no-store");

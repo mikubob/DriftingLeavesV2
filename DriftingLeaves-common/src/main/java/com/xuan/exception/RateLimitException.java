@@ -5,7 +5,9 @@ package com.xuan.exception;
  */
 public class RateLimitException extends RuntimeException {
 
-    /** 距离下次重试的秒数，限流服务不可用时为空。 */
+    /**
+     * 距离下次重试的秒数，限流服务不可用时为空。
+     */
     private final Long retryAfterSeconds;
 
     /**

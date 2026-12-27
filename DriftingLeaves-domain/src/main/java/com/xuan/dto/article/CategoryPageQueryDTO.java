@@ -9,7 +9,9 @@ import lombok.NoArgsConstructor;
 import lombok.experimental.SuperBuilder;
 
 /**
- * 后台分类分页查询参数。
+ * <p>
+ * 分类查询参数类 - 按关键词和展示状态分页查询后台分类。
+ * </p>
  */
 @Data
 @SuperBuilder
@@ -18,7 +20,7 @@ import lombok.experimental.SuperBuilder;
 public class CategoryPageQueryDTO extends KeywordPageQueryDTO {
 
     /**
-     * 分类状态，0 隐藏、1 展示，不传时查询全部状态。
+     * 分类状态，0隐藏、1展示，不传时查询全部状态
      */
     @Min(0)
     @Max(1)

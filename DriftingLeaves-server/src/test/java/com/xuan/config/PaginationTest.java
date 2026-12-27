@@ -16,7 +16,9 @@ import org.springframework.jdbc.core.JdbcTemplate;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** 在 MySQL 兼容模式下验证自定义页码、每页条数和总记录数。 */
+/**
+ * 在 MySQL 兼容模式下验证自定义页码、每页条数和总记录数。
+ */
 @SpringBootTest(properties = {
         "spring.datasource.url=jdbc:h2:mem:pagination;MODE=MySQL",
         "spring.datasource.username=sa",
@@ -25,9 +27,19 @@ import static org.assertj.core.api.Assertions.assertThat;
         "spring.datasource.druid.validation-query=SELECT 1"
 })
 class PaginationTest {
-    interface TagMapper extends BaseMapper<BlogTag> {}
 
-    /** 使用连续主键构造固定顺序的测试数据，便于检查分页边界。 */
+    /**
+     * 为分页测试提供标签单表查询。
+     */
+    interface TagMapper extends BaseMapper<BlogTag> {
+    }
+
+    /**
+     * 使用连续主键构造固定顺序的测试数据，便于检查分页边界。
+     *
+     * @param factory 当前测试使用的 SQL 会话工厂
+     * @param jdbc 当前用例的内存库访问对象
+     */
     @BeforeAll
     static void prepareTags(@Autowired SqlSessionFactory factory, @Autowired JdbcTemplate jdbc) {
         jdbc.execute("""
@@ -38,7 +50,15 @@ class PaginationTest {
         factory.getConfiguration().addMapper(TagMapper.class);
     }
 
-    /** 覆盖首页、完整末页、不满一页的末页及每页条数大于总数的情况。 */
+    /**
+     * 覆盖首页、完整末页、不满一页的末页及每页条数大于总数的情况。
+     *
+     * @param current 请求的页码
+     * @param pageSize 每页条数
+     * @param expectedPages 预期总页数
+     * @param expectedIds 当前页预期的标签 ID 顺序
+     * @param factory 当前测试使用的 SQL 会话工厂
+     */
     @ParameterizedTest
     @CsvSource({
             "1, 3, 4, '1,2,3'",

@@ -4,12 +4,16 @@ import lombok.AllArgsConstructor;
 import lombok.Data;
 
 /**
- * 页面浏览采集结果。
+ * <p>
+ * 浏览采集结果视图类 - 标明本次访问是否已写入浏览明细。
+ * </p>
  */
 @Data
 @AllArgsConstructor
 public class TrackingVO {
 
-    /** 是否已保存浏览明细。 */
+    /**
+     * 是否已保存浏览明细
+     */
     private boolean recorded;
 }

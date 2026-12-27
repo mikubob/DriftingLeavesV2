@@ -12,26 +12,36 @@ import jakarta.validation.constraints.Size;
 import lombok.Data;
 
 /**
- * 后台权限资料，编辑时不能提交权限码。
+ * <p>
+ * 权限编辑参数类 - 更新权限资料和启停状态，保留原权限码。
+ * </p>
  */
 @Data
 public class PermissionUpdateDTO {
 
-    /** 权限显示名称。 */
+    /**
+     * 权限显示名称
+     */
     @NotBlank
     @Size(max = 64)
     private String permissionName;
 
-    /** 所属业务模块。 */
+    /**
+     * 所属业务模块
+     */
     @NotBlank
     @Pattern(regexp = "[a-z][a-z0-9_]{0,31}")
     private String module;
 
-    /** 权限说明，传 null 可清空。 */
+    /**
+     * 权限说明，传 null 可清空
+     */
     @Size(max = 255)
     private String description;
 
-    /** 权限状态，0 停用、1 启用。 */
+    /**
+     * 权限状态，0停用、1启用
+     */
     @NotNull
     @Min(0)
     @Max(1)

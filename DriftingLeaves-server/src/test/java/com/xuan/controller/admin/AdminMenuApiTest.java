@@ -31,7 +31,9 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicLong;
@@ -139,7 +141,9 @@ class AdminMenuApiTest {
         jdbc.execute("CREATE TABLE seed_permission AS SELECT * FROM sys_permission");
     }
 
-    /** 操作者和管理员使用不同角色，另一账号获授菜单但缺少按钮权限。 */
+    /**
+     * 操作者和管理员使用不同角色，另一账号获授菜单但缺少按钮权限。
+     */
     @BeforeEach
     void prepare() {
         redis.delete(redis.keys("drifting-leaves:rate-limit:*AuthController*"));
@@ -178,13 +182,22 @@ class AdminMenuApiTest {
         jdbc.update("INSERT INTO sys_user_role VALUES(?,42),(?,43),(?,41)", userId, readerId, adminId);
     }
 
+    /**
+     * 关闭当前测试使用的 HTTP 客户端。
+     */
     @AfterEach
     void close() {
         http.close();
         verifyNoInteractions(sender);
     }
 
-    /** 新增比编辑多提交一个固定编码。 */
+    /**
+     * 新增比编辑多提交一个固定编码。
+     *
+     * @param code 新菜单编码
+     * @param form 待修改的菜单表单
+     * @return 包含菜单编码的新增表单
+     */
     private static String createForm(String code, String form) {
         return "{\"menuCode\":\"" + code + "\"," + form.substring(1);
     }
@@ -258,7 +271,9 @@ class AdminMenuApiTest {
                 """, String.class, userId)).contains("\"parentId\":1", "\"count\":2"));
     }
 
-    /** 菜单修改跨端即时生效，隐藏按钮保留，缺少权限的节点和停用上级下的整条分支不返回。 */
+    /**
+     * 菜单修改跨端即时生效，隐藏按钮保留，缺少权限的节点和停用上级下的整条分支不返回。
+     */
     @Test
     void refreshesGrantedTreeWithoutChangingPermissions() throws Exception {
         Session web = login(ADMIN);
@@ -283,7 +298,9 @@ class AdminMenuApiTest {
         assertThat(get(web, "/me").path("permissionCodes")).isEqualTo(before.path("permissionCodes"));
     }
 
-    /** 完整表单必须包含所有可空列，ID、开关、排序值和文本严格区分 JSON 类型。 */
+    /**
+     * 完整表单必须包含所有可空列，ID、开关、排序值和文本严格区分 JSON 类型。
+     */
     @Test
     void validatesCompleteForm() throws Exception {
         Session session = login(ADMIN);
@@ -312,11 +329,15 @@ class AdminMenuApiTest {
         }
     }
 
-    /** 三个唯一索引分别定位冲突字段，更新失败时保留旧资料。 */
+    /**
+     * 三个唯一索引分别定位冲突字段，更新失败时保留旧资料。
+     */
     @Test
     void reportsUniqueConflicts() throws Exception {
         Session session = login(PHONE);
-        for (var entry : Map.of("menuCode", createForm("list", PAGE), "routeName", CREATE.replace("Note", "List"),
+        for (Map.Entry<String, String> entry : Map.of(
+                "menuCode", createForm("list", PAGE),
+                "routeName", CREATE.replace("Note", "List"),
                 "path", CREATE.replace("/notes/list", "/list")).entrySet()) {
             JsonNode result = check(request(session, "POST", ROOT, entry.getValue()), 409, "UNIQUE_CONFLICT");
             assertThat(result.at("/errors/0/field").asString()).isEqualTo(entry.getKey());
@@ -325,7 +346,16 @@ class AdminMenuApiTest {
         assertThat(get(session, ROOT + "?id=2").at("/0/routeName").asString()).isEqualTo("List");
     }
 
-    private record Operation(String method, String path, String body, String permission) {}
+    /**
+     * 记录需要逐项核对权限的后台请求。
+     *
+     * @param method HTTP 方法
+     * @param path 接口路径
+     * @param body 请求体
+     * @param permission 操作所需的权限码
+     */
+    private record Operation(String method, String path, String body, String permission) {
+    }
 
     /**
      * 逐个撤销操作权限和后台入口，缺少任何一项必须拒绝访问。
@@ -362,7 +392,9 @@ class AdminMenuApiTest {
                 Integer.class, adminId)).isZero();
     }
 
-    /** 博客会话和跨端混用的凭据不能访问后台菜单。 */
+    /**
+     * 博客会话和跨端混用的凭据不能访问后台菜单。
+     */
     @Test
     void isolatesClients() throws Exception {
         Session web = login(ADMIN);
@@ -374,7 +406,9 @@ class AdminMenuApiTest {
         check(request(phone, "GET", ROOT, null).header("Cookie", COOKIE + web.token()), 403);
     }
 
-    /** 核对三类菜单各自的路由、权限、父级、缓存和可见性。 */
+    /**
+     * 核对三类菜单各自的路由、权限、父级、缓存和可见性。
+     */
     @Test
     void checksNodeTypesAndReferences() throws Exception {
         Session session = login(ADMIN);
@@ -402,7 +436,9 @@ class AdminMenuApiTest {
         assertThat(moved.path("path").isNull()).isTrue();
     }
 
-    /** 目录移动先检查整条父链，变更类型不能破坏已有子节点。 */
+    /**
+     * 目录移动先检查整条父链，变更类型不能破坏已有子节点。
+     */
     @Test
     void rejectsCyclesAndIncompatibleChildren() throws Exception {
         Session session = login(PHONE);
@@ -418,14 +454,22 @@ class AdminMenuApiTest {
         assertThat(get(session, ROOT)).isEqualTo(before);
     }
 
-    /** 按同一表单切换父节点，根级显式传 null。 */
+    /**
+     * 按同一表单切换父节点，根级显式传 null。
+     *
+     * @param form 待修改的菜单表单
+     * @param parentId 父菜单 ID，根级传 null
+     * @return 切换父节点后的菜单表单
+     */
     private String parent(String form, String parentId) {
-        var body = (ObjectNode) mapper.readTree(form);
+        ObjectNode body = (ObjectNode) mapper.readTree(form);
         body.put("parentId", parentId);
         return body.toString();
     }
 
-    /** 非叶子、缺失记录和重复 ID 均整批拒绝，数据库删除异常还须回滚先清理的角色关联。 */
+    /**
+     * 非叶子、缺失记录和重复 ID 均整批拒绝，数据库删除异常还须回滚先清理的角色关联。
+     */
     @Test
     void validatesAndRollsBackBatches() throws Exception {
         Session session = login(ADMIN);
@@ -446,7 +490,9 @@ class AdminMenuApiTest {
                 Integer.class)).isEqualTo(3);
     }
 
-    /** 同级排序拒绝漏项、多项、重复、跨级、错误类型和省略父级。 */
+    /**
+     * 同级排序拒绝漏项、多项、重复、跨级、错误类型和省略父级。
+     */
     @Test
     void rejectsIncompleteOrders() throws Exception {
         Session session = login(PHONE);
@@ -462,7 +508,9 @@ class AdminMenuApiTest {
         assertThat(get(session, ROOT)).isEqualTo(before);
     }
 
-    /** 超过 100 项的完整排序不截断，普通启停和删除仍限制 100 项。 */
+    /**
+     * 超过 100 项的完整排序不截断，普通启停和删除仍限制 100 项。
+     */
     @Test
     void reordersLargeGroup() throws Exception {
         Session web = login(ADMIN);
@@ -489,7 +537,9 @@ class AdminMenuApiTest {
         assertThat(get(web, ROOT).at("/1/children").size()).isOne();
     }
 
-    /** B01 删除权限仍检查隐藏或停用菜单。删除按钮不影响权限，解除最后引用后才能删除字典项。 */
+    /**
+     * B01 删除权限仍检查隐藏或停用菜单。删除按钮不影响权限，解除最后引用后才能删除字典项。
+     */
     @Test
     void protectsPermissionUntilLastReferenceIsRemoved() throws Exception {
         Session session = login(ADMIN);
@@ -503,7 +553,9 @@ class AdminMenuApiTest {
         check(request(login(PHONE), "POST", ROOT, createForm("new", BUTTON)), 404);
     }
 
-    /** 逐项回存建表脚本生成的目录、页面和按钮，防止组件、图标与初始化数据脱节。 */
+    /**
+     * 逐项回存建表脚本生成的目录、页面和按钮，防止组件、图标与初始化数据脱节。
+     */
     @Test
     void acceptsSeedMenus() throws Exception {
         String sql = new ClassPathResource("sql/drifting_leaves_v2.sql").getContentAsString(StandardCharsets.UTF_8);
@@ -536,15 +588,18 @@ class AdminMenuApiTest {
         assertThat(pending).hasSize(jdbc.queryForObject("SELECT COUNT(*) FROM sys_menu", Integer.class));
     }
 
-    /** 删除父级的事务先取得锁，等待中的新增必须重新核对父级，不能创建孤立页面。 */
+    /**
+     * 删除父级的事务先取得锁，等待中的新增必须重新核对父级，不能创建孤立页面。
+     */
     @Test
     void rechecksParentAfterConcurrentDelete() throws Exception {
         Session session = login(ADMIN);
-        try (var executor = Executors.newSingleThreadExecutor()) {
-            var pending = transaction.execute(status -> {
+        try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
+            Future<JsonNode> pending = transaction.execute(status -> {
                 menus.delete(List.of(4L));
-                var future = executor.submit(() -> check(request(session, "POST", ROOT, parent(CREATE, "4")),
-                        404, "NOT_FOUND"));
+                Future<JsonNode> future = executor.submit(() ->
+                        check(request(session, "POST", ROOT, parent(CREATE, "4")),
+                                404, "NOT_FOUND"));
                 assertThatThrownBy(() -> future.get(200, TimeUnit.MILLISECONDS)).isInstanceOf(TimeoutException.class);
                 return future;
             });
@@ -553,15 +608,18 @@ class AdminMenuApiTest {
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM sys_menu WHERE parent_id=4", Integer.class)).isZero();
     }
 
-    /** 先移动一个目录，另一个事务必须按提交后的父链识别反向移动形成的环。 */
+    /**
+     * 先移动一个目录，另一个事务必须按提交后的父链识别反向移动形成的环。
+     */
     @Test
     void serializesConcurrentMoves() throws Exception {
         Session session = login(ADMIN);
-        try (var executor = Executors.newSingleThreadExecutor()) {
-            var pending = transaction.execute(status -> {
+        try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
+            Future<JsonNode> pending = transaction.execute(status -> {
                 menus.update(4L, mapper.readValue(parent(DIRECTORY, "1"), MenuUpdateDTO.class));
-                var future = executor.submit(() -> check(request(session, "PUT", ROOT + "/1",
-                        parent(DIRECTORY.replace("Notes", "Other").replace("/notes", "/other"), "4")), 409, "CONFLICT"));
+                Future<JsonNode> future = executor.submit(() ->
+                        check(request(session, "PUT", ROOT + "/1",
+                                parent(DIRECTORY.replace("Notes", "Other").replace("/notes", "/other"), "4")), 409, "CONFLICT"));
                 assertThatThrownBy(() -> future.get(200, TimeUnit.MILLISECONDS)).isInstanceOf(TimeoutException.class);
                 return future;
             });
@@ -570,17 +628,20 @@ class AdminMenuApiTest {
         assertThat(get(session, ROOT + "?id=1").at("/0/parentId").isNull()).isTrue();
     }
 
-    /** 菜单修改尚未提交时并发删除新引用的权限，字典服务须等待并重新核对引用。 */
+    /**
+     * 菜单修改尚未提交时并发删除新引用的权限，字典服务须等待并重新核对引用。
+     */
     @Test
     void serializesPermissionDeletion() throws Exception {
         Session session = login(ADMIN);
         jdbc.update("INSERT INTO sys_permission(permission_id,permission_code,status) VALUES(7,'ext:note:new',0)");
-        try (var executor = Executors.newSingleThreadExecutor()) {
-            var pending = transaction.execute(status -> {
+        try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
+            Future<JsonNode> pending = transaction.execute(status -> {
                 menus.update(3L, mapper.readValue(BUTTON.replace("permissionId\":\"2\"", "permissionId\":\"7\""),
                         MenuUpdateDTO.class));
-                var future = executor.submit(() -> check(request(session, "DELETE", "/admin/permissions?ids=7", null),
-                        409, "CONFLICT"));
+                Future<JsonNode> future = executor.submit(() ->
+                        check(request(session, "DELETE", "/admin/permissions?ids=7", null),
+                                409, "CONFLICT"));
                 assertThatThrownBy(() -> future.get(200, TimeUnit.MILLISECONDS)).isInstanceOf(TimeoutException.class);
                 return future;
             });
@@ -590,7 +651,15 @@ class AdminMenuApiTest {
         assertThat(get(session, "/me").at("/menus/0/children/0/children").isEmpty()).isTrue();
     }
 
-    private record Session(String client, String token, String accountId) {}
+    /**
+     * 保存本次测试登录取得的终端凭据和账号信息。
+     *
+     * @param client 站点来源或移动端标记
+     * @param token 当前终端的登录凭据
+     * @param accountId 当前账号 ID
+     */
+    private record Session(String client, String token, String accountId) {
+    }
 
     /**
      * 从独立 Redis 读取图形码答案，通过登录接口取得当前终端凭据。
@@ -602,17 +671,23 @@ class AdminMenuApiTest {
         return login(client, userId);
     }
 
-    /** 指定账号登录，核对变更只影响获授对应权限的用户。 */
+    /**
+     * 指定账号登录，核对变更只影响获授对应权限的用户。
+     *
+     * @param client 站点来源或移动端标记
+     * @param userId 测试账号 ID
+     * @return 登录成功后的终端会话
+     */
     private Session login(String client, long userId) throws Exception {
         String header = PHONE.equals(client) ? "X-Client" : "Origin";
         String id = check(builder("/auth/captcha?type=image").header(header, client), 200, "OK")
                 .at("/data/captchaId").asString();
         String answer = redis.opsForValue().get("drifting-leaves:captcha:" + id);
         String body = mapper.writeValueAsString(Map.of("username", "user" + userId, "password", "test1234"));
-        var login = builder("/auth/login").header(header, client).header("X-Captcha-Id", id)
+        HttpRequest.Builder login = builder("/auth/login").header(header, client).header("X-Captcha-Id", id)
                 .header("X-Captcha-Code", answer.substring(answer.lastIndexOf(':') + 1))
                 .header("Content-Type", "application/json").POST(HttpRequest.BodyPublishers.ofString(body));
-        var response = http.send(login.build(), HttpResponse.BodyHandlers.ofString());
+        HttpResponse<String> response = http.send(login.build(), HttpResponse.BodyHandlers.ofString());
         assertThat(response.statusCode()).isEqualTo(200);
         JsonNode data = mapper.readTree(response.body()).path("data");
         String accountId = data.at("/account/user/userId").stringValue();
@@ -628,13 +703,27 @@ class AdminMenuApiTest {
         return new Session(client, cookie.substring(prefix.length(), cookie.indexOf(';')), accountId);
     }
 
+    /**
+     * 使用当前测试的回环地址和随机端口构造请求。
+     *
+     * @param path 接口路径
+     * @return 使用本地测试端口的请求构造器
+     */
     private HttpRequest.Builder builder(String path) {
         return HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/api" + path));
     }
 
-    /** 网页只带来源和 Cookie，手机只带登录签发的 Bearer。 */
+    /**
+     * 网页只带来源和 Cookie，手机只带登录签发的 Bearer。
+     *
+     * @param session 当前登录会话
+     * @param method HTTP 方法
+     * @param path 接口路径
+     * @param body 请求体，无请求体时为空
+     * @return 携带对应终端凭据的请求
+     */
     private HttpRequest.Builder authenticated(Session session, String method, String path, String body) {
-        var request = builder(path);
+        HttpRequest.Builder request = builder(path);
         if (PHONE.equals(session.client())) {
             request.header("Authorization", "Bearer " + session.token());
         } else {
@@ -649,20 +738,50 @@ class AdminMenuApiTest {
         return request;
     }
 
-    /** 受保护的写操作使用登录响应中的账号 ID。 */
+    /**
+     * 受保护的写操作使用登录响应中的账号 ID。
+     *
+     * @param session 当前登录会话
+     * @param method HTTP 方法
+     * @param path 接口路径
+     * @param body 请求体，无请求体时为空
+     * @return 按读写要求设置请求头的请求
+     */
     private HttpRequest.Builder request(Session session, String method, String path, String body) {
-        var request = authenticated(session, method, path, body);
+        HttpRequest.Builder request = authenticated(session, method, path, body);
         return "GET".equals(method) ? request : request.header(EXPECTED, session.accountId());
     }
 
+    /**
+     * 查询指定资源，核对成功响应并取出业务数据。
+     *
+     * @param session 当前登录会话
+     * @param path 接口路径
+     * @return 响应中的业务数据
+     */
     private JsonNode get(Session session, String path) throws Exception {
         return check(request(session, "GET", path, null), 200, "OK").path("data");
     }
 
+    /**
+     * 执行授权后的写请求，核对响应并取出业务数据。
+     *
+     * @param session 当前登录会话
+     * @param method HTTP 方法
+     * @param path 接口路径
+     * @param body 请求体，无请求体时为空
+     * @return 响应中的业务数据
+     */
     private JsonNode write(Session session, String method, String path, String body) throws Exception {
         return check(request(session, method, path, body), "POST".equals(method) ? 201 : 200, "OK").path("data");
     }
 
+    /**
+     * 发送请求并核对 HTTP 状态和统一响应结构。
+     *
+     * @param request 待发送的请求
+     * @param status 预期 HTTP 状态
+     */
     private void check(HttpRequest.Builder request, int status) throws Exception {
         check(request, status, null);
     }
@@ -676,10 +795,12 @@ class AdminMenuApiTest {
      * @return 完整响应体
      */
     private JsonNode check(HttpRequest.Builder request, int status, String code) throws Exception {
-        var response = http.send(request.build(), HttpResponse.BodyHandlers.ofString());
+        HttpResponse<String> response = http.send(request.build(), HttpResponse.BodyHandlers.ofString());
         assertThat(response.statusCode()).as("%s %s", response.request().method(), response.uri()).isEqualTo(status);
         JsonNode result = mapper.readTree(response.body());
-        if (code != null) assertThat(result.path("code").asString()).isEqualTo(code);
+        if (code != null) {
+            assertThat(result.path("code").asString()).isEqualTo(code);
+        }
         assertThat(result.path("errors").isArray()).isTrue();
         if (status == 200 || status == 201) {
             assertThat(response.headers().firstValue("Cache-Control")).contains("no-store");

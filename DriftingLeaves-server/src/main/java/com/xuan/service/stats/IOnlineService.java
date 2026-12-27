@@ -11,7 +11,9 @@ import java.util.UUID;
  */
 public interface IOnlineService {
 
-    /** 连接心跳超时时间，单位为毫秒。 */
+    /**
+     * 连接心跳超时时间，单位为毫秒。
+     */
     long HEARTBEAT_TIMEOUT = 75_000L;
 
     /**
@@ -21,7 +23,8 @@ public interface IOnlineService {
      * @param browser 用于访客去重的浏览器标识摘要
      * @param userId 博客账号 ID，匿名连接时为空
      */
-    record Connection(UUID id, String browser, Long userId) {}
+    record Connection(UUID id, String browser, Long userId) {
+    }
 
     /**
      * 已去重的登录人数和访客人数。
@@ -29,7 +32,8 @@ public interface IOnlineService {
      * @param users 按账号去重后的登录人数
      * @param guests 排除已登录浏览器后按浏览器去重的访客人数
      */
-    record Counts(int users, int guests) {}
+    record Counts(int users, int guests) {
+    }
 
     /**
      * 签发 30 秒内有效的一次性票据。

@@ -34,7 +34,9 @@ import java.util.Set;
 @RequiredArgsConstructor
 public class MenuServiceImpl extends ServiceImpl<MenuMapper, SysMenu> implements IMenuService {
 
-    /** 与管理网页的页面注册表和菜单图标选项同步，目录单独使用 Layout。 */
+    /**
+     * 与管理网页的页面注册表和菜单图标选项同步，目录单独使用 Layout。
+     */
     private static final Set<String> PAGE_COMPONENTS = Set.of(
             "content/article/index", "content/category/index", "content/tag/index", "content/comment/index",
             "content/link/index", "content/file/index", "content/message/index", "content/music/index",
@@ -306,6 +308,7 @@ public class MenuServiceImpl extends ServiceImpl<MenuMapper, SysMenu> implements
      * @param form 菜单资料
      */
     private void checkFields(MenuUpdateDTO form) {
+        // 1. 先按节点类型核对权限、图标和页面缓存设置。
         boolean directory = "D".equals(form.getMenuType());
         boolean button = "B".equals(form.getMenuType());
         if (directory ? form.getPermissionId() != null : form.getPermissionId() == null) {
@@ -317,6 +320,8 @@ public class MenuServiceImpl extends ServiceImpl<MenuMapper, SysMenu> implements
         if (!"M".equals(form.getMenuType()) && form.getKeepAlive() != 0) {
             throw new IllegalArgumentException("仅页面可缓存");
         }
+
+        // 2. 按钮不参与页面路由，检查挂载和显示设置后即可返回。
         if (button) {
             if (form.getParentId() == null || form.getIsVisible() != 0 || form.getRouteName() != null
                     || form.getPath() != null || form.getComponent() != null) {
@@ -324,6 +329,8 @@ public class MenuServiceImpl extends ServiceImpl<MenuMapper, SysMenu> implements
             }
             return;
         }
+
+        // 3. 目录和页面必须提供完整路由，并使用对应的已注册组件。
         if (form.getRouteName() == null || form.getPath() == null || form.getComponent() == null) {
             throw new IllegalArgumentException("请提供路由名、路径和组件");
         }

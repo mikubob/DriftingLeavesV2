@@ -312,10 +312,13 @@ public class OperationLogServiceImpl extends ServiceImpl<OperationLogMapper, Sys
      * @param fields 允许展示的字段名
      */
     private static void copyForm(JsonNode data, Map<String, Object> result, String name, String... fields) {
+        // 1. 历史日志中的表单可能缺失或格式不同，无法识别时忽略该表单。
         JsonNode form = data.path(name);
         if (!form.isObject()) {
             return;
         }
+
+        // 2. 按允许展示的字段逐项核对类型，不能直接返回原始表单。
         Map<String, Object> values = new LinkedHashMap<>();
         for (String field : fields) {
             JsonNode value = form.path(field);
@@ -339,6 +342,8 @@ public class OperationLogServiceImpl extends ServiceImpl<OperationLogMapper, Sys
                 }
             }
         }
+
+        // 3. 没有可展示字段时省略整个表单。
         if (!values.isEmpty()) {
             result.put(name, values);
         }

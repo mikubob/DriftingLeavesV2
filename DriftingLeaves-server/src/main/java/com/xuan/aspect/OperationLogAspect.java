@@ -119,7 +119,8 @@ public class OperationLogAspect {
 
         // 2. 新增成功后才有新 ID，其他操作从请求里取目标 ID。
         if (config.value() != OperationType.CREATE || error == null) {
-            var context = new MethodBasedEvaluationContext(point.getTarget(), method, point.getArgs(), parameterNames);
+            MethodBasedEvaluationContext context = new MethodBasedEvaluationContext(
+                    point.getTarget(), method, point.getArgs(), parameterNames);
             context.setVariable("result", result);
             Object target = parser.parseExpression(config.targetId()).getValue(context);
             if (target instanceof List<?> ids) {

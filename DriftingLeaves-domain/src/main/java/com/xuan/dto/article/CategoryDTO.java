@@ -10,20 +10,22 @@ import jakarta.validation.constraints.Size;
 import lombok.Data;
 
 /**
- * 后台分类资料。
+ * <p>
+ * 分类资料参数类 - 接收分类名称、别名、说明和排序值。
+ * </p>
  */
 @Data
 public class CategoryDTO {
 
     /**
-     * 分类名称。
+     * 分类名称
      */
     @NotBlank
     @Size(max = 64)
     private String categoryName;
 
     /**
-     * URL 别名，保留字母大小写。
+     * URL 别名，保留字母大小写
      */
     @NotBlank
     @Size(max = 100)
@@ -31,13 +33,13 @@ public class CategoryDTO {
     private String slug;
 
     /**
-     * 分类说明，修改时显式传 null 可清空。
+     * 分类说明，修改时显式传 null 可清空
      */
     @Size(max = 255)
     private String description;
 
     /**
-     * 排序值，越小越靠前。
+     * 排序值，越小越靠前
      */
     @NotNull
     private Integer sortOrder;

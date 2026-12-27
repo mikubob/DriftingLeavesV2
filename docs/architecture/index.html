@@ -107,8 +107,8 @@
 ["ADMIN","PUT /admin/subscriptions/status","激活或退订","controller.admin.AdminSubscriptionController","changeStatus","dto.subscription.SubscriptionStatusDTO","service.subscription.ISubscriptionService","changeStatus","Subscription User","-","blog:rss:update ALL","null","ids, status","subscriptions"],
 ["ADMIN","DELETE /admin/subscriptions","删除记录","controller.admin.AdminSubscriptionController","delete","dto.BatchIdsDTO","service.subscription.ISubscriptionService","delete","Subscription","-","blog:rss:delete ALL","null","ids","subscriptions"],
 ["MEDIA","GET /admin/files","查找文件","controller.admin.AdminFileController","list","dto.media.FileQueryDTO","service.media.IFileService","list","File","vo.media.FileVO","blog:file:query，按上传者","Page\u003cFile>","分页，keyword?, uploaderId?, mimeType?","files"],
-["MEDIA","GET /admin/files/{fileId}","查看文件和已解析音频","controller.admin.AdminFileController","detail","-","service.media.IFileService","detail","File AudioMetadata","vo.media.FileDetailVO","blog:file:query","File 加 metadata","—","files"],
-["MEDIA","POST /admin/files","上传单个文件","controller.admin.AdminFileController","upload","dto.media.FileUploadDTO","service.media.IFileService","upload","File AudioMetadata","vo.media.FileVO","blog:file:upload","201 · File","表单 file, usage?, publicImage?","files"],
+["MEDIA","GET /admin/files/{fileId}","查看文件和已解析音频","controller.admin.AdminFileController","detail","-","service.media.IFileService","detail","File AudioMetadata","vo.media.FileDetailVO","blog:file:query，按上传者","File 加 metadata","—","files"],
+["MEDIA","POST /admin/files","上传单个文件","controller.admin.AdminFileController","upload","dto.media.FileUploadDTO","service.media.IFileService","upload","File","vo.media.FileVO","blog:file:upload","201 · File","表单 file, usage?, publicImage?","files"],
 ["MEDIA","POST /admin/files/{fileId}/reparse","重新解析音频","controller.admin.AdminFileController","reparse","-","service.media.IAudioMetadataService","reparse","File AudioMetadata FileReference","vo.media.AudioMetadataVO","blog:file:query + upload，按范围交集","AudioMetadata","—","files"],
 ["MEDIA","DELETE /admin/files","删除文件","controller.admin.AdminFileController","delete","dto.BatchIdsDTO","service.media.IFileService","delete","File FileReference AudioMetadata","vo.media.BatchFileResultsVO","blog:file:delete，逐项事务","results 数组，每项 {id,httpStatus,code,msg}","ids","files"],
 ["MEDIA","GET /admin/files/{fileId}/content","原文件","controller.admin.AdminFileContentController","original","Range","service.media.IFileReadService","original","File","STREAM","blog:file:query","文件流","Range? 请求头","read"],
@@ -234,7 +234,7 @@
 ["controller.admin.AdminDashboardController","server",""],
 ["controller.admin.AdminExperienceController","server",""],
 ["controller.admin.AdminFileContentController","server",""],
-["controller.admin.AdminFileController","server",""],
+["controller.admin.AdminFileController","server","controller.admin.AdminFileController"],
 ["controller.admin.AdminLinkController","server",""],
 ["controller.admin.AdminLogController","server","controller.admin.AdminLogController"],
 ["controller.admin.AdminMenuController","server","controller.admin.AdminMenuController"],
@@ -309,8 +309,8 @@
 ["dto.discussion.MyCommentQueryDTO","domain",""],
 ["dto.discussion.MyMessageQueryDTO","domain",""],
 ["dto.discussion.ReviewStatusDTO","domain",""],
-["dto.media.FileQueryDTO","domain",""],
-["dto.media.FileUploadDTO","domain",""],
+["dto.media.FileQueryDTO","domain","dto.media.FileQueryDTO"],
+["dto.media.FileUploadDTO","domain","dto.media.FileUploadDTO"],
 ["dto.media.MusicFormDTO","domain",""],
 ["dto.media.MusicQueryDTO","domain",""],
 ["dto.page.PageQueryDTO","domain","dto.page.PageQueryDTO"],
@@ -395,7 +395,7 @@
 ["mapper.ArticleLikeMapper","server","mapper.ArticleLikeMapper"],
 ["mapper.ArticleMapper","server","mapper.ArticleMapper"],
 ["mapper.ArticleTagMapper","server","mapper.ArticleTagMapper"],
-["mapper.AudioMetadataMapper","server",""],
+["mapper.AudioMetadataMapper","server","mapper.AudioMetadataMapper"],
 ["mapper.CategoryMapper","server","mapper.CategoryMapper"],
 ["mapper.CommentMapper","server",""],
 ["mapper.ConfigMapper","server","mapper.ConfigMapper"],
@@ -427,7 +427,7 @@
 ["properties.MailProperties","server",""],
 ["properties.OAuthProperties","server",""],
 ["properties.SiteProperties","server","properties.SiteProperties"],
-["properties.StorageProperties","server",""],
+["properties.StorageProperties","server","properties.StorageProperties"],
 ["result.Result","common","result.Result"],
 ["security.authorization.AdminGuard","server","security.authorization.AdminGuard"],
 ["security.authorization.SaTokenAuthorization","server","security.authorization.SaTokenAuthorization"],
@@ -458,11 +458,11 @@
 ["service.media.AudioTagReader","server",""],
 ["service.media.IFileReadService","server",""],
 ["service.media.IFileReferenceService","server","service.media.IFileReferenceService"],
-["service.media.IFileService","server",""],
-["service.media.FileStorage","server",""],
-["service.media.LocalFileStorage","server",""],
+["service.media.IFileService","server","service.media.IFileService"],
+["service.media.IFileStorageService","server","service.media.IFileStorageService"],
+["service.media.impl.FileStorageServiceImpl","server","service.media.impl.FileStorageServiceImpl"],
 ["service.media.IMusicService","server",""],
-["service.media.OssFileStorage","server",""],
+["validator.media.FileUploadValidator","server","validator.media.FileUploadValidator"],
 ["service.site.IConfigService","server",""],
 ["service.site.IExperienceService","server","service.site.IExperienceService"],
 ["service.site.IFriendLinkService","server",""],
@@ -523,10 +523,10 @@
 ["vo.discussion.OwnMessageVO","domain",""],
 ["vo.discussion.ReplyTargetVO","domain",""],
 ["vo.media.AdminTrackVO","domain",""],
-["vo.media.AudioMetadataVO","domain",""],
+["vo.media.AudioMetadataVO","domain","vo.media.AudioMetadataVO"],
 ["vo.media.BatchFileResultsVO","domain",""],
-["vo.media.FileDetailVO","domain",""],
-["vo.media.FileVO","domain",""],
+["vo.media.FileDetailVO","domain","vo.media.FileDetailVO"],
+["vo.media.FileVO","domain","vo.media.FileVO"],
 ["vo.media.TrackVO","domain",""],
 ["vo.site.AdminLinkVO","domain",""],
 ["vo.site.AdminProfileVO","domain",""],
@@ -587,7 +587,7 @@
 ["service.media.impl.AudioMetadataServiceImpl","server",""],
 ["service.media.impl.FileReadServiceImpl","server",""],
 ["service.media.impl.FileReferenceServiceImpl","server","service.media.impl.FileReferenceServiceImpl"],
-["service.media.impl.FileServiceImpl","server",""],
+["service.media.impl.FileServiceImpl","server","service.media.impl.FileServiceImpl"],
 ["service.media.impl.MusicServiceImpl","server",""],
 ["service.site.impl.ConfigServiceImpl","server",""],
 ["service.site.impl.ExperienceServiceImpl","server","service.site.impl.ExperienceServiceImpl"],
@@ -610,7 +610,8 @@
 ["service.system.impl.OperationLogServiceImpl","server","service.system.impl.OperationLogServiceImpl"],
 ["service.system.impl.PermissionServiceImpl","server","service.system.impl.PermissionServiceImpl"],
 ["service.system.impl.RoleServiceImpl","server","service.system.impl.RoleServiceImpl"],
-["service.system.impl.UserServiceImpl","server","service.system.impl.UserServiceImpl"]
+["service.system.impl.UserServiceImpl","server","service.system.impl.UserServiceImpl"],
+["validator.media.AudioFormatValidator","server","validator.media.AudioFormatValidator"]
 ],
 "tables":{
  "BlogArticle": [
@@ -645,8 +646,8 @@
   "blog_audio_metadata",
   "audio_file_id",
   "AudioMetadata",
-  "IAudioMetadataService",
-  "源音频对应一个解析结果，封面和歌词也要登记文件引用，重解析不改曲目。"
+  "IFileService / IAudioMetadataService",
+  "C01 详情按音频 ID 读取最近结果。C03 提取封面和歌词并登记引用，重解析不改曲目。"
  ],
  "BlogCategory": [
   "blog_category",
@@ -667,7 +668,7 @@
   "file_id",
   "File",
   "IFileService",
-  "仅存文件元数据。publicImage 由可信存储键的展示图区分，不把 upload_usage 当公开权限。"
+  "C01 按 B05 顺序锁管理权限和上传者，记录实际上传者、分区键和写入字节数。仅 public/images/ 下的合规图片标记为公开。"
  ],
  "BlogFileDeletion": [
   "blog_file_deletion",
@@ -889,9 +890,9 @@
  "Message": "DiscussionTree INotificationService",
  "Subscription": "MailSender INotificationService",
  "Feed": "ArticleVisibility",
- "File": "FileStorage LocalFileStorage OssFileStorage AliOssClient StorageProperties IFileReferenceService",
- "FileRead": "FileStorage LocalFileStorage OssFileStorage ArticleVisibility",
- "AudioMetadata": "AudioTagReader FileStorage IFileReferenceService",
+ "File": "FileUploadValidator SaTokenAuthorization",
+ "FileRead": "IFileStorageService ArticleVisibility",
+ "AudioMetadata": "AudioTagReader IFileStorageService IFileReferenceService",
  "Music": "IFileReferenceService",
  "Dashboard": "SaTokenAuthorization",
  "Online": "OnlineHandshakeInterceptor WebSocketConfig IBlockService SessionCredentials",
@@ -922,14 +923,18 @@
   "纯父链、根定位、子树收集和目标分页。私密性与审核条件仍由调用者提供。"
  ],
  "service.media": [
-  "IFileReferenceService FileStorage LocalFileStorage OssFileStorage AudioTagReader",
-  "引用表由 IFileReferenceService 维护。FileStorage 的两个实现只处理对象 I/O。OssFileStorage 复用 AliOssClient，AudioTagReader 只提取标签。"
+  "IFileReferenceService IFileStorageService AudioTagReader",
+  "引用表由 IFileReferenceService 维护，IFileStorageService 负责本地或 OSS 写入及登记失败后的清理。AudioTagReader 计划用于提取标签。"
+ ],
+ "validator.media": [
+  "FileUploadValidator AudioFormatValidator",
+  "校验上传文件的用途、大小和内容，音频按容器或帧检查。"
  ],
  "service.subscription": [
   "INotificationService",
   "提交后读取订阅与内容的当前可见性，决定文章与留言通知对象。"
  ],
- "integration.oss": ["AliOssClient","共享 OSS SDK 客户端，按扩展名上传并编码访问地址。"],
+ "integration.oss": ["AliOssClient","共享 OSS SDK 客户端，流式上传、设置分区权限和清理未入库对象。"],
  "security.cache": ["UserMapper GrantRow SaTokenGrantCache","UserMapper.xml 保留无角色的启用账号和无权限的角色。每请求按账号查 MySQL，按权限码合并范围。设备撤销等锁后重查，提交后注销单台手机或全部终端。"],
  "captcha": ["CaptchaServiceImpl","邮件码使用 lua/consume-code.lua 原子核对并删除。"],
  "integration.mail": [
@@ -1053,9 +1058,12 @@ function infrastructure(method,url,k,db,args,ret){
  if(url==='/admin/users'&&method==='GET')add('KeywordPageQueryDTO PageQueryDTO')
  if(url==='/admin/users'&&method==='POST')add('PasswordHasher')
  if(url==='/admin/users/{userId}'&&method==='PATCH')add('IAccountService ICaptchaService')
- if(k==='SYSTEM'&&db.includes('FileReference')&&method!=='DELETE')add('UserFormDTO IdListDTO AliOssProperties')
+ if(k==='SYSTEM'&&db.includes('FileReference')&&method!=='DELETE')add('UserFormDTO IdListDTO AliOssProperties FileUploadValidator')
  if(method==='DELETE'&&url.startsWith('/admin/users/{userId}/'))add('AdminGuard')
  if(url==='/admin/logs'&&method==='DELETE')add('AdminGuard RoleMapper')
+ if((url==='/admin/files'||url==='/admin/files/{fileId}')&&method!=='DELETE')add('SiteProperties UrlUtil')
+ if(url==='/admin/files'&&method==='GET')add('KeywordPageQueryDTO PageQueryDTO')
+ if(url==='/admin/files'&&method==='POST')add('AdminGuard UserMapper RoleMapper IFileStorageService StorageProperties AudioFormatValidator')
  if(url==='/admin/logs'&&method==='GET')add('PageQueryDTO TimeConfig')
  if(url==='/admin/users/{userId}/mobile-sessions')add('TimeConfig')
  if(method==='WS')add('TimeConfig JacksonConfig')
@@ -1065,9 +1073,10 @@ function infrastructure(method,url,k,db,args,ret){
  if(url==='/site'||url.startsWith('/cv/')||url.startsWith('/analytics/'))add('AccessBlockInterceptor')
  if(url.startsWith('/cv/'))add('PageQueryDTO')
  if(url==='/site'||url.startsWith('/cv/')||/captcha|email-code|email-change-code|login$|register$|\/analytics\/|\/ws\/|\/like$|\/subscription$/.test(url)||
-   method==='POST'&&/\/comments$|\/messages$|\/replies$|\/files$|\/link-application$/.test(url)||args.includes('keyword'))add('RateLimit RateLimitAspect RateLimitException IRateLimitService')
+   method==='POST'&&/\/comments$|\/messages$|\/replies$|\/link-application$/.test(url)||args.includes('keyword')&&url!=='/admin/files')add('RateLimit RateLimitAspect RateLimitException IRateLimitService')
  if(method==='POST'&&/\/comments$|\/messages$|\/replies$|\/page-views$|\/login$/.test(url))add('IpUtil Ip2RegionConfig')
- if(k==='MEDIA'&&db.includes('File'))add('OssConfig AliOssProperties AliOssClient')
+ if(k==='MEDIA'&&db.includes('File'))add('OssConfig AliOssProperties')
+ if(k==='MEDIA'&&db.includes('File')&&!(method==='GET'&&(url==='/admin/files'||url==='/admin/files/{fileId}')))add('AliOssClient')
  return unique(a.map(x=>cid[x]).filter(n=>n!==undefined))
 }
 const R=D.routes.map(([k,path,title,ctrl,fn,dto,svc,call,db,vo,rule,ret,args,anchor],i)=>{
@@ -1076,8 +1085,8 @@ const R=D.routes.map(([k,path,title,ctrl,fn,dto,svc,call,db,vo,rule,ret,args,anc
  const more=withImpl([...(D.extra[key]||'').split(' '),...(ms.includes('FileReference')?['IFileReferenceService']:[])].map(x=>cid[x]).filter(n=>n!==undefined&&!main.includes(n)))
  const parts=componentTypes(words(vo)).filter(n=>!main.includes(n))
  const infra=withImpl(infrastructure(method,url,k,ms,args,ret)).filter(n=>!more.includes(n)&&!main.includes(n))
- // 只有删号时才需要检查文章、文件、评论和留言归属。
- const tbl=T.filter(t=>ms.some(m=>D.owners[m]&&words(m==='User'&&path!=='DELETE /admin/users'?'SysUser SysUserRole':D.owners[m]).includes(t.entity)))
+ // 删号时检查内容归属，文件库的查询和上传不涉及待删除记录。
+ const tbl=T.filter(t=>!(t.entity==='BlogFileDeletion'&&method!=='DELETE')&&ms.some(m=>D.owners[m]&&words(m==='User'&&path!=='DELETE /admin/users'?'SysUser SysUserRole':D.owners[m]).includes(t.entity)))
  return {k,path,title,ctrl,fn,dto,svc,call,ms,vo,rule,ret,args,anchor,i,method,url,key,main,more,tbl,parts,infra}
 })
 const refRoutes=c=>R.filter(r=>r.main.includes(c.i)||r.parts.includes(c.i)||r.more.includes(c.i)||r.infra.includes(c.i)||r.tbl.some(t=>t.entity===c.base))

@@ -15,6 +15,7 @@ import org.springframework.web.socket.WebSocketSession;
 import org.springframework.web.socket.handler.ConcurrentWebSocketSessionDecorator;
 import org.springframework.web.socket.handler.TextWebSocketHandler;
 import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.io.IOException;
@@ -38,7 +39,9 @@ public class OnlineWebSocketHandler extends TextWebSocketHandler {
     private final JsonMapper jsonMapper;
     private final Clock clock;
 
-    /** 最近一次推送的人数快照，用于跳过人数未变化的广播。 */
+    /**
+     * 最近一次推送的人数快照，用于跳过人数未变化的广播。
+     */
     private Counts lastCounts;
 
     /**
@@ -48,10 +51,14 @@ public class OnlineWebSocketHandler extends TextWebSocketHandler {
 
         final WebSocketSession session;
 
-        /** 通过入场校验后关联的在线记录，尚未入场时为空。 */
+        /**
+         * 通过入场校验后关联的在线记录，尚未入场时为空。
+         */
         volatile Connection connection;
 
-        /** 等待入场或下一次心跳的截止时间，单位为毫秒。 */
+        /**
+         * 等待入场或下一次心跳的截止时间，单位为毫秒。
+         */
         volatile long deadline;
 
         /**
@@ -94,7 +101,7 @@ public class OnlineWebSocketHandler extends TextWebSocketHandler {
         }
         try {
             // 1. 读取消息类型，博客身份沿用握手时保存的会话。
-            var frame = jsonMapper.readTree(message.getPayload());
+            JsonNode frame = jsonMapper.readTree(message.getPayload());
             String type = frame.path("type").asString("");
             String token = (String) session.getAttributes().get("blogToken");
             synchronized (client) {
@@ -159,6 +166,7 @@ public class OnlineWebSocketHandler extends TextWebSocketHandler {
      */
     @Scheduled(fixedDelay = 1000)
     public void checkTimeouts() {
+        // 1. 先筛出可能超时的连接，再逐个加锁，避免阻塞正常心跳。
         if (clients.isEmpty()) {
             return;
         }
@@ -172,6 +180,8 @@ public class OnlineWebSocketHandler extends TextWebSocketHandler {
                 }
             }
         }
+
+        // 2. 处理完本轮超时连接后再统一检查人数变化。
         pushCounts(null);
     }
 
@@ -181,15 +191,20 @@ public class OnlineWebSocketHandler extends TextWebSocketHandler {
      * @param joined 刚入场的连接，定时检查或断开时为空
      */
     private synchronized void pushCounts(Client joined) {
+        // 1. 当前实例没有已入场的连接时，清空快照并跳过统计。
         if (clients.values().stream().noneMatch(client -> client.connection != null)) {
             lastCounts = null;
             return;
         }
+
+        // 2. 人数未变且没有新连接时，不重复推送同一份快照。
         Counts counts = onlineService.counts();
         boolean changed = !counts.equals(lastCounts);
         if (!changed && joined == null) {
             return;
         }
+
+        // 3. 人数变化时通知所有在线连接，否则只给新入场的连接发送首份快照。
         lastCounts = counts;
         Map<String, Object> data = Map.of("onlineCount", String.valueOf(counts.users() + counts.guests()),
                 "userCount", String.valueOf(counts.users()), "guestCount", String.valueOf(counts.guests()),

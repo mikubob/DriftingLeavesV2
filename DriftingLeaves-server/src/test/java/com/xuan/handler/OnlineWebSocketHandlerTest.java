@@ -14,7 +14,12 @@ import java.time.ZoneId;
 import java.util.Map;
 import java.util.UUID;
 
-import static org.mockito.Mockito.*;
+import static org.mockito.Mockito.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 /**
  * 使用可控时钟验证入场和心跳边界，无需等待完整的 75 秒。
@@ -26,6 +31,9 @@ class OnlineWebSocketHandlerTest {
     private final OnlineWebSocketHandler handler = new OnlineWebSocketHandler(service, JsonMapper.builder().build(), clock);
     private final WebSocketSession session = mock(WebSocketSession.class);
 
+    /**
+     * 心跳续期后连接仍有效，多次关闭只清理一次在线记录。
+     */
     @Test
     void heartbeatRenewsDeadlineAndCleanupRunsOnce() throws Exception {
         HttpHeaders headers = new HttpHeaders();
@@ -35,7 +43,7 @@ class OnlineWebSocketHandlerTest {
         when(session.getAttributes()).thenReturn(Map.of());
         when(clock.instant()).thenReturn(Instant.EPOCH);
         when(clock.getZone()).thenReturn(ZoneId.of("Asia/Shanghai"));
-        var connection = new IOnlineService.Connection(UUID.randomUUID(), "browser", null);
+        IOnlineService.Connection connection = new IOnlineService.Connection(UUID.randomUUID(), "browser", null);
         when(service.join("ticket", headers.getOrigin(), null)).thenReturn(connection);
         when(service.counts()).thenReturn(new IOnlineService.Counts(0, 1));
         handler.afterConnectionEstablished(session);
@@ -55,6 +63,9 @@ class OnlineWebSocketHandlerTest {
         verify(session).close(CloseStatus.POLICY_VIOLATION);
     }
 
+    /**
+     * 入场超时先关闭连接，不消费请求中的票据。
+     */
     @Test
     void rejectsLateJoinBeforeConsumingTicket() throws Exception {
         when(session.getId()).thenReturn("pending");

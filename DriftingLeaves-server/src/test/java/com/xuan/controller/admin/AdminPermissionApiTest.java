@@ -32,7 +32,9 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicLong;
@@ -128,7 +130,9 @@ class AdminPermissionApiTest {
         jdbc.execute("CREATE TABLE seed_permission AS SELECT * FROM sys_permission");
     }
 
-    /** 操作者与受保护的管理员使用不同角色，另设一个只获授权限的账号。 */
+    /**
+     * 操作者与受保护的管理员使用不同角色，另设一个只获授权限的账号。
+     */
     @BeforeEach
     void prepare() {
         redis.delete(redis.keys("drifting-leaves:rate-limit:*AuthController*"));
@@ -157,13 +161,18 @@ class AdminPermissionApiTest {
         jdbc.update("INSERT INTO sys_user_role VALUES(?,42),(?,43),(?,41)", userId, readerId, adminId);
     }
 
+    /**
+     * 关闭当前测试使用的 HTTP 客户端。
+     */
     @AfterEach
     void close() {
         http.close();
         verifyNoInteractions(sender);
     }
 
-    /** 逐码核对原始种子与保护边界，权限主键已错开，扩展权限不参与。 */
+    /**
+     * 逐码核对原始种子与保护边界，权限主键已错开，扩展权限不参与。
+     */
     @Test
     void matchesSeedPermissions() {
         // 1. 从初始化脚本读出权限码，逐项核对防删清单，避免数量相同但内容有误。
@@ -184,7 +193,11 @@ class AdminPermissionApiTest {
                 .containsAll(SecurityConst.REGISTRATION_PERMISSIONS);
     }
 
-    /** 配置留空时，即使存在安全的同名角色也不能自动选用。 */
+    /**
+     * 配置留空时，即使存在安全的同名角色也不能自动选用。
+     *
+     * @param roles 测试使用的角色服务
+     */
     @Test
     void leavesRegistrationClosedByDefault(@Autowired IRoleService roles) {
         transaction.executeWithoutResult(status -> {
@@ -194,7 +207,9 @@ class AdminPermissionApiTest {
         });
     }
 
-    /** 内置权限按码防删。必需项被直接移除时，其他授权写入也不能按残缺字典放行。 */
+    /**
+     * 内置权限按码防删。必需项被直接移除时，其他授权写入也不能按残缺字典放行。
+     */
     @Test
     void rejectsIncompleteRecoveryDictionary() throws Exception {
         Session operator = login(ADMIN);
@@ -232,7 +247,9 @@ class AdminPermissionApiTest {
         });
     }
 
-    /** 必需项停用时禁止无关写入，允许同一批操作重新启用并恢复完整授权。 */
+    /**
+     * 必需项停用时禁止无关写入，允许同一批操作重新启用并恢复完整授权。
+     */
     @Test
     void allowsRepairOnlyWhenRecoveryIsComplete() throws Exception {
         Session operator = login(ADMIN);
@@ -302,7 +319,16 @@ class AdminPermissionApiTest {
                 """, String.class, userId)).contains("\"ids\":[\"2\",\"1\"]", "\"count\":2"));
     }
 
-    private record Operation(String method, String path, String body, String permission) {}
+    /**
+     * 记录需要逐项核对权限的后台请求。
+     *
+     * @param method HTTP 方法
+     * @param path 接口路径
+     * @param body 请求体
+     * @param permission 操作所需的权限码
+     */
+    private record Operation(String method, String path, String body, String permission) {
+    }
 
     /**
      * 逐个撤销操作权限和后台入口，缺少任何一项必须拒绝访问。
@@ -338,7 +364,9 @@ class AdminPermissionApiTest {
                 Integer.class, adminId)).isZero();
     }
 
-    /** 博客会话和跨端混用的凭据不能访问后台字典。 */
+    /**
+     * 博客会话和跨端混用的凭据不能访问后台字典。
+     */
     @Test
     void isolatesClients() throws Exception {
         Session web = login(ADMIN);
@@ -350,7 +378,9 @@ class AdminPermissionApiTest {
         check(request(phone, "GET", ROOT, null).header("Cookie", COOKIE + web.token()), 403);
     }
 
-    /** 拒绝修改权限码、重复创建、非法格式和不完整的表单。 */
+    /**
+     * 拒绝修改权限码、重复创建、非法格式和不完整的表单。
+     */
     @Test
     void validatesFormsAndUniqueIndex() throws Exception {
         Session session = login(ADMIN);
@@ -376,7 +406,9 @@ class AdminPermissionApiTest {
         assertThat(get(session, ROOT + "?id=1").at("/0/permissionCode").asString()).isEqualTo("ext:note:edit");
     }
 
-    /** 校验查询串与 JSON 批量边界，缺失目标、受保护权限和停用菜单引用都不得造成部分写入。 */
+    /**
+     * 校验查询串与 JSON 批量边界，缺失目标、受保护权限和停用菜单引用都不得造成部分写入。
+     */
     @Test
     void validatesBatchBeforeWriting() throws Exception {
         Session session = login(PHONE);
@@ -402,7 +434,9 @@ class AdminPermissionApiTest {
                 Integer.class)).isOne();
     }
 
-    /** 对入口及全部必要权限逐项模拟撤权，整批回滚时保留资料、原授权和登录态。 */
+    /**
+     * 对入口及全部必要权限逐项模拟撤权，整批回滚时保留资料、原授权和登录态。
+     */
     @Test
     void protectsRequiredGrantsAndRollsBack() throws Exception {
         Session session = login(ADMIN);
@@ -423,7 +457,9 @@ class AdminPermissionApiTest {
                 """, Integer.class, userId)).isEqualTo(20));
     }
 
-    /** 即使操作者有另一角色授予的同名权限，仍要逐账号核对 ALL 范围。 */
+    /**
+     * 即使操作者有另一角色授予的同名权限，仍要逐账号核对 ALL 范围。
+     */
     @Test
     void checksDatabaseInsteadOfCachedGrants() throws Exception {
         Session session = login(PHONE);
@@ -443,11 +479,19 @@ class AdminPermissionApiTest {
                 Integer.class)).isOne();
     }
 
+    /**
+     * 根据权限码查询当前测试库中的权限ID。
+     *
+     * @param code 权限码
+     * @return 权限 ID 的字符串形式
+     */
     private String idOf(String code) {
         return jdbc.queryForObject("SELECT permission_id FROM sys_permission WHERE permission_code=?", String.class, code);
     }
 
-    /** 修改资料和重复启用不影响会话，启停及删除在提交后同时注销受影响账号的多端会话。 */
+    /**
+     * 修改资料和重复启用不影响会话，启停及删除在提交后同时注销受影响账号的多端会话。
+     */
     @Test
     void revokesOnlyChangedGrants() throws Exception {
         Session operator = login(ADMIN);
@@ -472,7 +516,9 @@ class AdminPermissionApiTest {
         get(operator, ROOT);
     }
 
-    /** 同一批中已停用的权限不应导致无关账号退出，停用角色也不产生有效授权。 */
+    /**
+     * 同一批中已停用的权限不应导致无关账号退出，停用角色也不产生有效授权。
+     */
     @Test
     void excludesUnchangedAndInactiveGrants() throws Exception {
         jdbc.update("UPDATE sys_permission SET status=0 WHERE permission_id=1");
@@ -490,7 +536,9 @@ class AdminPermissionApiTest {
                 Integer.class)).isZero();
     }
 
-    /** 操作者停用自己获授的非必要权限后，原令牌失效，审计仍能定位本人。 */
+    /**
+     * 操作者停用自己获授的非必要权限后，原令牌失效，审计仍能定位本人。
+     */
     @Test
     void auditsSelfRevocation() throws Exception {
         Session session = login(PHONE);
@@ -503,7 +551,9 @@ class AdminPermissionApiTest {
                 """, Integer.class, userId, id)).isOne());
     }
 
-    /** 外层事务主动回滚和关系删除后的数据库异常均不应误注销。 */
+    /**
+     * 外层事务主动回滚和关系删除后的数据库异常均不应误注销。
+     */
     @Test
     void rollbackKeepsSessionsAndRelations() throws Exception {
         Session operator = login(ADMIN);
@@ -522,15 +572,18 @@ class AdminPermissionApiTest {
         get(reader, "/me");
     }
 
-    /** 并发事务先停用唯一提供完整授权的角色，等待恢复权限锁的字典写入须看到提交后的状态。 */
+    /**
+     * 并发事务先停用唯一提供完整授权的角色，等待恢复权限锁的字典写入须看到提交后的状态。
+     */
     @Test
     void serializesConcurrentChanges() throws Exception {
         Session session = login(ADMIN);
-        try (var executor = Executors.newSingleThreadExecutor()) {
-            var pending = transaction.execute(status -> {
+        try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
+            Future<JsonNode> pending = transaction.execute(status -> {
                 adminGuard.lockRecoveryPermissions();
                 jdbc.update("UPDATE sys_role SET status=0 WHERE role_id=41");
-                var future = executor.submit(() -> check(request(session, "PUT", STATUS, HIDE), 409, "LAST_ADMIN"));
+                Future<JsonNode> future = executor.submit(() ->
+                        check(request(session, "PUT", STATUS, HIDE), 409, "LAST_ADMIN"));
                 assertThatThrownBy(() -> future.get(200, TimeUnit.MILLISECONDS)).isInstanceOf(TimeoutException.class);
                 return future;
             });
@@ -539,7 +592,15 @@ class AdminPermissionApiTest {
         assertThat(get(session, ROOT + "?module=ext&status=1").size()).isEqualTo(2);
     }
 
-    private record Session(String client, String token, String accountId) {}
+    /**
+     * 保存本次测试登录取得的终端凭据和账号信息。
+     *
+     * @param client 站点来源或移动端标记
+     * @param token 当前终端的登录凭据
+     * @param accountId 当前账号 ID
+     */
+    private record Session(String client, String token, String accountId) {
+    }
 
     /**
      * 从独立 Redis 读取图形码答案，通过登录接口取得当前终端凭据。
@@ -551,17 +612,23 @@ class AdminPermissionApiTest {
         return login(client, userId);
     }
 
-    /** 指定账号登录，核对变更只影响获授对应权限的用户。 */
+    /**
+     * 指定账号登录，核对变更只影响获授对应权限的用户。
+     *
+     * @param client 站点来源或移动端标记
+     * @param userId 测试账号 ID
+     * @return 登录成功后的终端会话
+     */
     private Session login(String client, long userId) throws Exception {
         String header = PHONE.equals(client) ? "X-Client" : "Origin";
         String id = check(builder("/auth/captcha?type=image").header(header, client), 200, "OK")
                 .at("/data/captchaId").asString();
         String answer = redis.opsForValue().get("drifting-leaves:captcha:" + id);
         String body = mapper.writeValueAsString(Map.of("username", "user" + userId, "password", "test1234"));
-        var login = builder("/auth/login").header(header, client).header("X-Captcha-Id", id)
+        HttpRequest.Builder login = builder("/auth/login").header(header, client).header("X-Captcha-Id", id)
                 .header("X-Captcha-Code", answer.substring(answer.lastIndexOf(':') + 1))
                 .header("Content-Type", "application/json").POST(HttpRequest.BodyPublishers.ofString(body));
-        var response = http.send(login.build(), HttpResponse.BodyHandlers.ofString());
+        HttpResponse<String> response = http.send(login.build(), HttpResponse.BodyHandlers.ofString());
         assertThat(response.statusCode()).isEqualTo(200);
         JsonNode data = mapper.readTree(response.body()).path("data");
         String accountId = data.at("/account/user/userId").stringValue();
@@ -577,13 +644,27 @@ class AdminPermissionApiTest {
         return new Session(client, cookie.substring(prefix.length(), cookie.indexOf(';')), accountId);
     }
 
+    /**
+     * 使用当前测试的回环地址和随机端口构造请求。
+     *
+     * @param path 接口路径
+     * @return 使用本地测试端口的请求构造器
+     */
     private HttpRequest.Builder builder(String path) {
         return HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/api" + path));
     }
 
-    /** 网页只带来源和 Cookie，手机只带登录签发的 Bearer。 */
+    /**
+     * 网页只带来源和 Cookie，手机只带登录签发的 Bearer。
+     *
+     * @param session 当前登录会话
+     * @param method HTTP 方法
+     * @param path 接口路径
+     * @param body 请求体，无请求体时为空
+     * @return 携带对应终端凭据的请求
+     */
     private HttpRequest.Builder authenticated(Session session, String method, String path, String body) {
-        var request = builder(path);
+        HttpRequest.Builder request = builder(path);
         if (PHONE.equals(session.client())) {
             request.header("Authorization", "Bearer " + session.token());
         } else {
@@ -598,20 +679,50 @@ class AdminPermissionApiTest {
         return request;
     }
 
-    /** 受保护的写操作使用登录响应中的账号 ID。 */
+    /**
+     * 受保护的写操作使用登录响应中的账号 ID。
+     *
+     * @param session 当前登录会话
+     * @param method HTTP 方法
+     * @param path 接口路径
+     * @param body 请求体，无请求体时为空
+     * @return 按读写要求设置请求头的请求
+     */
     private HttpRequest.Builder request(Session session, String method, String path, String body) {
-        var request = authenticated(session, method, path, body);
+        HttpRequest.Builder request = authenticated(session, method, path, body);
         return "GET".equals(method) ? request : request.header(EXPECTED, session.accountId());
     }
 
+    /**
+     * 查询指定资源，核对成功响应并取出业务数据。
+     *
+     * @param session 当前登录会话
+     * @param path 接口路径
+     * @return 响应中的业务数据
+     */
     private JsonNode get(Session session, String path) throws Exception {
         return check(request(session, "GET", path, null), 200, "OK").path("data");
     }
 
+    /**
+     * 执行授权后的写请求，核对响应并取出业务数据。
+     *
+     * @param session 当前登录会话
+     * @param method HTTP 方法
+     * @param path 接口路径
+     * @param body 请求体，无请求体时为空
+     * @return 响应中的业务数据
+     */
     private JsonNode write(Session session, String method, String path, String body) throws Exception {
         return check(request(session, method, path, body), "POST".equals(method) ? 201 : 200, "OK").path("data");
     }
 
+    /**
+     * 发送请求并核对 HTTP 状态和统一响应结构。
+     *
+     * @param request 待发送的请求
+     * @param status 预期 HTTP 状态
+     */
     private void check(HttpRequest.Builder request, int status) throws Exception {
         check(request, status, null);
     }
@@ -625,10 +736,12 @@ class AdminPermissionApiTest {
      * @return 完整响应体
      */
     private JsonNode check(HttpRequest.Builder request, int status, String code) throws Exception {
-        var response = http.send(request.build(), HttpResponse.BodyHandlers.ofString());
+        HttpResponse<String> response = http.send(request.build(), HttpResponse.BodyHandlers.ofString());
         assertThat(response.statusCode()).as("%s %s", response.request().method(), response.uri()).isEqualTo(status);
         JsonNode result = mapper.readTree(response.body());
-        if (code != null) assertThat(result.path("code").asString()).isEqualTo(code);
+        if (code != null) {
+            assertThat(result.path("code").asString()).isEqualTo(code);
+        }
         assertThat(result.path("errors").isArray()).isTrue();
         if (status == 200 || status == 201) {
             assertThat(response.headers().firstValue("Cache-Control")).contains("no-store");

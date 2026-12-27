@@ -5,6 +5,7 @@ import cn.dev33.satoken.filter.SaTokenContextFilterForJakartaServlet;
 import com.xuan.entity.SysOperationLog;
 import com.xuan.handler.GlobalExceptionHandler;
 import com.xuan.mapper.OperationLogMapper;
+import org.mockito.MockedStatic;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.junit.jupiter.api.BeforeAll;
@@ -25,6 +26,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicLong;
 
 import static org.awaitility.Awaitility.await;
@@ -39,8 +41,14 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+/**
+ * 验证后台分类和标签的查询、编辑、关联保护及操作审计。
+ */
 @SpringBootTest(properties = {
         "app.database-zone=Asia/Shanghai",
         "spring.cache.type=none",
@@ -51,6 +59,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 })
 @Transactional
 class AdminTaxonomyListTest {
+
     private static final String TAGS = "/admin/tags";
     private static final String CATEGORIES = "/admin/categories";
     private static final AtomicLong USER_IDS = new AtomicLong(100);
@@ -60,6 +69,11 @@ class AdminTaxonomyListTest {
     @MockitoSpyBean
     private OperationLogMapper operationLogMapper;
 
+    /**
+     * 准备分类、标签、文章关联和审计测试所需的数据表。
+     *
+     * @param jdbc 当前用例的内存库访问对象
+     */
     @BeforeAll
     static void seed(@Autowired JdbcTemplate jdbc) {
         jdbc.execute("""
@@ -83,12 +97,24 @@ class AdminTaxonomyListTest {
                 """);
     }
 
-    /** 在测试事务开始前写入模拟登录账号，异步审计的独立事务才能核对操作者。 */
+    /**
+     * 在测试事务开始前写入模拟登录账号，异步审计的独立事务才能核对操作者。
+     *
+     * @param jdbc 当前用例的内存库访问对象
+     */
     @BeforeTransaction
     void prepareOperator(@Autowired JdbcTemplate jdbc) {
         jdbc.update("INSERT INTO sys_user(user_id) VALUES(?)", userId);
     }
 
+    /**
+     * 注册分类和标签控制器，统一使用项目的异常处理与 JSON 转换规则。
+     *
+     * @param adminTagController 后台标签控制器
+     * @param adminCategoryController 后台分类控制器
+     * @param globalExceptionHandler 统一异常处理器
+     * @param mapper 应用使用的 JSON 映射器
+     */
     @BeforeEach
     void setup(@Autowired AdminTagController adminTagController,
                @Autowired AdminCategoryController adminCategoryController,
@@ -96,7 +122,7 @@ class AdminTaxonomyListTest {
                @Autowired JsonMapper mapper) {
         mvc = MockMvcBuilders.standaloneSetup(adminTagController, adminCategoryController)
                 .addFilters((jakarta.servlet.Filter) (request, response, chain) -> {
-                    try (var login = mockStatic(StpUtil.class)) {
+                    try (MockedStatic<StpUtil> login = mockStatic(StpUtil.class)) {
                         login.when(StpUtil::getLoginIdAsLong).thenReturn(userId);
                         chain.doFilter(request, response);
                     }
@@ -105,6 +131,11 @@ class AdminTaxonomyListTest {
                 .setControllerAdvice(globalExceptionHandler).build();
     }
 
+    /**
+     * 核对日期和时间的序列化格式，保证接口使用统一的本地时间。
+     *
+     * @param mapper 应用使用的 JSON 映射器
+     */
     @Test
     void usesLocalTimeFormats(@Autowired JsonMapper mapper) {
         String json = "\"2026-10-29 00:01\"";
@@ -117,6 +148,11 @@ class AdminTaxonomyListTest {
         assertEquals(local.toLocalTime(), mapper.readValue("\"00:01:00\"", LocalTime.class));
     }
 
+    /**
+     * 匿名访问后台分类和标签时应被拒绝。
+     *
+     * @param context 测试应用上下文
+     */
     @Test
     void requiresLogin(@Autowired WebApplicationContext context) throws Exception {
         MockMvc securedMvc = MockMvcBuilders.webAppContextSetup(context)
@@ -125,6 +161,9 @@ class AdminTaxonomyListTest {
         securedMvc.perform(get("/api" + CATEGORIES).contextPath("/api")).andExpect(status().isUnauthorized());
     }
 
+    /**
+     * 没有匹配记录时返回空列表和正确的分页信息。
+     */
     @Test
     void returnsEmptyPages() throws Exception {
         for (String path : new String[]{TAGS, CATEGORIES}) {
@@ -136,6 +175,11 @@ class AdminTaxonomyListTest {
         }
     }
 
+    /**
+     * 分页查询标签时按主键稳定排序，避免翻页重复。
+     *
+     * @param jdbc 当前用例的内存库访问对象
+     */
     @Test
     void pagesTagsInIdOrder(@Autowired JdbcTemplate jdbc) throws Exception {
         jdbc.execute("""
@@ -170,6 +214,11 @@ class AdminTaxonomyListTest {
                 .andExpect(jsonPath("$.data.records").isEmpty());
     }
 
+    /**
+     * 后台查询包含隐藏分类，排序值相同时结果顺序保持稳定。
+     *
+     * @param jdbc 当前用例的内存库访问对象
+     */
     @Test
     void includesHiddenCategoriesInStableOrder(@Autowired JdbcTemplate jdbc) throws Exception {
         jdbc.execute("""
@@ -186,6 +235,11 @@ class AdminTaxonomyListTest {
                 .andExpect(jsonPath("$.data.records[2].categoryId").value("1"));
     }
 
+    /**
+     * 标签名中的通配符按普通字符匹配。
+     *
+     * @param jdbc 当前用例的内存库访问对象
+     */
     @Test
     void matchesLiteralTagNames(@Autowired JdbcTemplate jdbc) throws Exception {
         jdbc.execute("""
@@ -198,6 +252,11 @@ class AdminTaxonomyListTest {
                 .andExpect(jsonPath("$.data.records[0].tagId").value("1"));
     }
 
+    /**
+     * 分类名中的通配符按普通字符匹配。
+     *
+     * @param jdbc 当前用例的内存库访问对象
+     */
     @Test
     void matchesLiteralCategoryNames(@Autowired JdbcTemplate jdbc) throws Exception {
         jdbc.update("INSERT INTO blog_category(category_id, category_name, slug) VALUES (1, ?, 'a'), (2, ?, 'b'), (3, ?, 'c')",
@@ -208,6 +267,11 @@ class AdminTaxonomyListTest {
                 .andExpect(jsonPath("$.data.records[0].categoryId").value("1"));
     }
 
+    /**
+     * 先按状态和关键词筛选分类，再统计总数并分页。
+     *
+     * @param jdbc 当前用例的内存库访问对象
+     */
     @Test
     void filtersCategoriesBeforePaging(@Autowired JdbcTemplate jdbc) throws Exception {
         jdbc.execute("""
@@ -224,6 +288,9 @@ class AdminTaxonomyListTest {
                 .andExpect(jsonPath("$.data.records[0].categoryId").value("4"));
     }
 
+    /**
+     * 分页参数或筛选条件不合法时应返回参数错误。
+     */
     @Test
     void rejectsInvalidFilters() throws Exception {
         for (String path : new String[]{TAGS, CATEGORIES}) {
@@ -237,6 +304,11 @@ class AdminTaxonomyListTest {
         mvc.perform(get(CATEGORIES).param("status", "2")).andExpect(status().isBadRequest());
     }
 
+    /**
+     * 修改分类资料时保留原来的展示状态。
+     *
+     * @param jdbc 当前用例的内存库访问对象
+     */
     @Test
     void editsCategoryWithoutChangingVisibility(@Autowired JdbcTemplate jdbc) throws Exception {
         mvc.perform(post(CATEGORIES + "/add").contentType("application/json").content("""
@@ -264,6 +336,11 @@ class AdminTaxonomyListTest {
                 .andExpect(jsonPath("$.data.slug").value("Back-End"));
     }
 
+    /**
+     * 标签资料可以修改，名称或别名冲突时应拒绝保存。
+     *
+     * @param jdbc 当前用例的内存库访问对象
+     */
     @Test
     void editsTagAndReportsConflicts(@Autowired JdbcTemplate jdbc) throws Exception {
         mvc.perform(post(TAGS + "/add").contentType("application/json").content("""
@@ -286,6 +363,11 @@ class AdminTaxonomyListTest {
                 .andExpect(jsonPath("$.errors[0].field").value("tagName"));
     }
 
+    /**
+     * 批量删除中有无效目标时保留原有文章关联。
+     *
+     * @param jdbc 当前用例的内存库访问对象
+     */
     @Test
     void validatesAllTargetsBeforeDetachingArticles(@Autowired JdbcTemplate jdbc) throws Exception {
         jdbc.execute("""
@@ -311,6 +393,9 @@ class AdminTaxonomyListTest {
         assertEquals(3, jdbc.queryForObject("SELECT SUM(category_id) FROM blog_article", Integer.class));
     }
 
+    /**
+     * 写入内容或目标ID不合法时拒绝修改。
+     */
     @Test
     void rejectsInvalidWritesAndIds() throws Exception {
         for (String id : List.of("0", "01", "-1", "+2", "9223372036854775808")) {
@@ -335,6 +420,11 @@ class AdminTaxonomyListTest {
                 """)).andExpect(status().isBadRequest()).andExpect(jsonPath("$.errors[0].field").value("slug"));
     }
 
+    /**
+     * 完整排序必须包含隐藏分类，缺少记录时不改动顺序。
+     *
+     * @param jdbc 当前用例的内存库访问对象
+     */
     @Test
     void sortsCompleteCategoryListIncludingHiddenRows(@Autowired JdbcTemplate jdbc) throws Exception {
         jdbc.execute("""
@@ -352,6 +442,11 @@ class AdminTaxonomyListTest {
                 .andExpect(jsonPath("$.data[1].sortOrder").value(1));
     }
 
+    /**
+     * 删除指定标签时只解除该标签的关联。
+     *
+     * @param jdbc 当前用例的内存库访问对象
+     */
     @Test
     void deletesSingleTag(@Autowired JdbcTemplate jdbc) throws Exception {
         jdbc.update("INSERT INTO blog_tag(tag_id, tag_name, slug) VALUES (1,'Go','go')");
@@ -360,6 +455,9 @@ class AdminTaxonomyListTest {
         assertEquals(0, jdbc.queryForObject("SELECT COUNT(*) FROM blog_tag", Integer.class));
     }
 
+    /**
+     * 已移除的旧路由不能继续访问。
+     */
     @Test
     void rejectsRemovedRoutes() throws Exception {
         for (String path : List.of(TAGS, CATEGORIES)) {
@@ -373,6 +471,12 @@ class AdminTaxonomyListTest {
         mvc.perform(put(CATEGORIES + "/sort-order")).andExpect(status().isMethodNotAllowed());
     }
 
+    /**
+     * 创建成功记录新主键，失败记录结果，两种情况都不保存请求头。
+     *
+     * @param jdbc 当前用例的内存库访问对象
+     * @param mapper 应用使用的 JSON 映射器
+     */
     @Test
     void auditsCreatedIdAndFailureWithoutSavingHeaders(@Autowired JdbcTemplate jdbc,
                                                         @Autowired JsonMapper mapper) throws Exception {
@@ -391,18 +495,26 @@ class AdminTaxonomyListTest {
 
         await().untilAsserted(() -> assertEquals(2, jdbc.queryForObject(
                 "SELECT COUNT(*) FROM sys_operation_log WHERE user_id=?", Integer.class, userId)));
-        var row = jdbc.queryForMap("SELECT * FROM sys_operation_log WHERE user_id=? AND result=1", userId);
+        Map<String, Object> row = jdbc.queryForMap(
+                "SELECT * FROM sys_operation_log WHERE user_id=? AND result=1", userId);
         assertEquals("blog:tag", row.get("operation_target"));
         assertEquals("create", row.get("operation_type"));
         assertEquals("blog:tag:create", row.get("permission_code"));
         assertEquals(id, row.get("target_id"));
         assertEquals("127.0.0.1", row.get("ip_address"));
         assertEquals(mapper.readTree("{\"tagDTO\":" + json + "}"), mapper.readTree((String) row.get("operation_data")));
-        var failure = jdbc.queryForMap("SELECT * FROM sys_operation_log WHERE user_id=? AND result=0", userId);
+        Map<String, Object> failure = jdbc.queryForMap(
+                "SELECT * FROM sys_operation_log WHERE user_id=? AND result=0", userId);
         assertNull(failure.get("target_id"));
         assertEquals("UNIQUE_CONFLICT", failure.get("error_message"));
     }
 
+    /**
+     * 单个目标与批量目标分别记录，避免将整批操作归到一个主键。
+     *
+     * @param jdbc 当前用例的内存库访问对象
+     * @param mapper 应用使用的 JSON 映射器
+     */
     @Test
     void auditsSingleAndMultipleTargets(@Autowired JdbcTemplate jdbc, @Autowired JsonMapper mapper) throws Exception {
         jdbc.execute("INSERT INTO blog_category(category_id, status) VALUES (1,1),(2,1)");
@@ -413,16 +525,23 @@ class AdminTaxonomyListTest {
 
         await().untilAsserted(() -> assertEquals(2, jdbc.queryForObject(
                 "SELECT COUNT(*) FROM sys_operation_log WHERE user_id=?", Integer.class, userId)));
-        var single = jdbc.queryForMap("SELECT * FROM sys_operation_log WHERE user_id=? AND operation_type='status'", userId);
+        Map<String, Object> single = jdbc.queryForMap(
+                "SELECT * FROM sys_operation_log WHERE user_id=? AND operation_type='status'", userId);
         assertEquals(1L, single.get("target_id"));
         assertEquals("blog:category:update", single.get("permission_code"));
         assertEquals(0, mapper.readTree((String) single.get("operation_data")).at("/statusDTO/status").intValue());
-        var batch = jdbc.queryForMap("SELECT * FROM sys_operation_log WHERE user_id=? AND operation_type='batch-delete'", userId);
+        Map<String, Object> batch = jdbc.queryForMap(
+                "SELECT * FROM sys_operation_log WHERE user_id=? AND operation_type='batch-delete'", userId);
         assertNull(batch.get("target_id"));
         assertEquals(mapper.readTree("{\"ids\":[\"2\",\"1\"],\"count\":2}"),
                 mapper.readTree((String) batch.get("operation_data")));
     }
 
+    /**
+     * 审计记录使用数据库生成的主键，并保留操作发生时间。
+     *
+     * @param jdbc 当前用例的内存库访问对象
+     */
     @Test
     void insertsAuditWithGeneratedIdAndOriginalTime(@Autowired JdbcTemplate jdbc) {
         LocalDateTime time = LocalDateTime.of(2026, 10, 29, 10, 1, 2, 123_000_000);
@@ -436,6 +555,11 @@ class AdminTaxonomyListTest {
                 LocalDateTime.class, record.getLogId(), userId));
     }
 
+    /**
+     * 异步写日志失败时，已完成的业务更新仍然成功。
+     *
+     * @param jdbc 当前用例的内存库访问对象
+     */
     @Test
     void logWriteFailureDoesNotChangeUpdateResult(@Autowired JdbcTemplate jdbc) throws Exception {
         jdbc.update("INSERT INTO blog_tag(tag_id, tag_name, slug) VALUES (8, 'Java', 'java')");

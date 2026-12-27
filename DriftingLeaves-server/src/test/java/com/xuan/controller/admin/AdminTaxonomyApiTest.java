@@ -129,7 +129,9 @@ class AdminTaxonomyApiTest {
                 """);
     }
 
-    /** 每次使用独立账号核对异步日志，避免上一条用例的写入影响断言。 */
+    /**
+     * 每次使用独立账号核对异步日志，避免上一条用例的写入影响断言。
+     */
     @BeforeEach
     void prepare() {
         redis.delete(redis.keys("drifting-leaves:rate-limit:*AuthController*"));
@@ -154,6 +156,9 @@ class AdminTaxonomyApiTest {
         jdbc.update("INSERT INTO sys_user_role VALUES(?,1)", userId);
     }
 
+    /**
+     * 关闭当前测试使用的 HTTP 客户端。
+     */
     @AfterEach
     void close() {
         http.close();
@@ -225,7 +230,9 @@ class AdminTaxonomyApiTest {
                 "blog:category:update", "blog:tag:update", "blog:category:update", "blog:category:update"));
     }
 
-    /** 读取完整顺序不受分页限制，手机保存后网页应立即看到新顺序和显隐状态。 */
+    /**
+     * 读取完整顺序不受分页限制，手机保存后网页应立即看到新顺序和显隐状态。
+     */
     @Test
     void sharesFullOrderAcrossClientsBeyondBatchLimit() throws Exception {
         jdbc.execute("""
@@ -387,7 +394,16 @@ class AdminTaxonomyApiTest {
         return options;
     }
 
-    private record Operation(String method, String path, String body, String permission) {}
+    /**
+     * 记录需要逐项核对权限的后台请求。
+     *
+     * @param method HTTP 方法
+     * @param path 接口路径
+     * @param body 请求体
+     * @param permission 操作所需的权限码
+     */
+    private record Operation(String method, String path, String body, String permission) {
+    }
 
     private static final List<Operation> WRITES = List.of(
             new Operation("POST", CATEGORIES + "/add", CATEGORY, "blog:category:create"),
@@ -409,7 +425,7 @@ class AdminTaxonomyApiTest {
     void checksEachPermissionAndExpectedAccount(String client) throws Exception {
         Session session = login(client);
         for (Operation op : WRITES) {
-            var request = request(session, op.method(), op.path(), op.body());
+            HttpRequest.Builder request = request(session, op.method(), op.path(), op.body());
             check(request.setHeader(EXPECTED, "1"), 409, "SESSION_ACCOUNT_CHANGED");
             check(authenticated(session, op.method(), op.path(), op.body()), 400);
         }
@@ -434,7 +450,9 @@ class AdminTaxonomyApiTest {
                 .isZero();
     }
 
-    /** 只有后台入口的账号不能读取字典，网页和手机也不能互换令牌或混用凭据。 */
+    /**
+     * 只有后台入口的账号不能读取字典，网页和手机也不能互换令牌或混用凭据。
+     */
     @Test
     void rejectsMissingPermissionsAndMixedCredentials() throws Exception {
         Session web = login(ADMIN);
@@ -481,7 +499,15 @@ class AdminTaxonomyApiTest {
                 """, Integer.class, userId)).isEqualTo(4));
     }
 
-    private record Session(String client, String token, String accountId) {}
+    /**
+     * 保存本次测试登录取得的终端凭据和账号信息。
+     *
+     * @param client 站点来源或移动端标记
+     * @param token 当前终端的登录凭据
+     * @param accountId 当前账号 ID
+     */
+    private record Session(String client, String token, String accountId) {
+    }
 
     /**
      * 从独立 Redis 读取图形码答案，通过登录接口取得当前终端凭据。
@@ -495,10 +521,10 @@ class AdminTaxonomyApiTest {
                 .at("/data/captchaId").asString();
         String answer = redis.opsForValue().get("drifting-leaves:captcha:" + id);
         String body = mapper.writeValueAsString(Map.of("username", "user" + userId, "password", "test1234"));
-        var login = builder("/auth/login").header(header, client).header("X-Captcha-Id", id)
+        HttpRequest.Builder login = builder("/auth/login").header(header, client).header("X-Captcha-Id", id)
                 .header("X-Captcha-Code", answer.substring(answer.lastIndexOf(':') + 1))
                 .header("Content-Type", "application/json").POST(HttpRequest.BodyPublishers.ofString(body));
-        var response = http.send(login.build(), HttpResponse.BodyHandlers.ofString());
+        HttpResponse<String> response = http.send(login.build(), HttpResponse.BodyHandlers.ofString());
         assertThat(response.statusCode()).isEqualTo(200);
         JsonNode data = mapper.readTree(response.body()).path("data");
         String accountId = data.at("/account/user/userId").stringValue();
@@ -514,13 +540,27 @@ class AdminTaxonomyApiTest {
         return new Session(client, cookie.substring(prefix.length(), cookie.indexOf(';')), accountId);
     }
 
+    /**
+     * 使用当前测试的回环地址和随机端口构造请求。
+     *
+     * @param path 接口路径
+     * @return 使用本地测试端口的请求构造器
+     */
     private HttpRequest.Builder builder(String path) {
         return HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/api" + path));
     }
 
-    /** 网页只带来源和 Cookie，手机只带登录签发的 Bearer。 */
+    /**
+     * 网页只带来源和 Cookie，手机只带登录签发的 Bearer。
+     *
+     * @param session 当前登录会话
+     * @param method HTTP 方法
+     * @param path 接口路径
+     * @param body 请求体，无请求体时为空
+     * @return 携带对应终端凭据的请求
+     */
     private HttpRequest.Builder authenticated(Session session, String method, String path, String body) {
-        var request = builder(path);
+        HttpRequest.Builder request = builder(path);
         if (PHONE.equals(session.client())) {
             request.header("Authorization", "Bearer " + session.token());
         } else {
@@ -533,20 +573,50 @@ class AdminTaxonomyApiTest {
         return request;
     }
 
-    /** 受保护的写操作使用登录响应中的账号 ID。 */
+    /**
+     * 受保护的写操作使用登录响应中的账号 ID。
+     *
+     * @param session 当前登录会话
+     * @param method HTTP 方法
+     * @param path 接口路径
+     * @param body 请求体，无请求体时为空
+     * @return 按读写要求设置请求头的请求
+     */
     private HttpRequest.Builder request(Session session, String method, String path, String body) {
-        var request = authenticated(session, method, path, body);
+        HttpRequest.Builder request = authenticated(session, method, path, body);
         return body == null ? request : request.header(EXPECTED, session.accountId());
     }
 
+    /**
+     * 查询指定资源，核对成功响应并取出业务数据。
+     *
+     * @param session 当前登录会话
+     * @param path 接口路径
+     * @return 响应中的业务数据
+     */
     private JsonNode get(Session session, String path) throws Exception {
         return check(request(session, "GET", path, null), 200, "OK").path("data");
     }
 
+    /**
+     * 执行授权后的写请求，核对响应并取出业务数据。
+     *
+     * @param session 当前登录会话
+     * @param method HTTP 方法
+     * @param path 接口路径
+     * @param body 请求体，无请求体时为空
+     * @return 响应中的业务数据
+     */
     private JsonNode write(Session session, String method, String path, String body) throws Exception {
         return check(request(session, method, path, body), 200, "OK").path("data");
     }
 
+    /**
+     * 发送请求并核对 HTTP 状态和统一响应结构。
+     *
+     * @param request 待发送的请求
+     * @param status 预期 HTTP 状态
+     */
     private void check(HttpRequest.Builder request, int status) throws Exception {
         check(request, status, null);
     }
@@ -560,10 +630,12 @@ class AdminTaxonomyApiTest {
      * @return 完整响应体
      */
     private JsonNode check(HttpRequest.Builder request, int status, String code) throws Exception {
-        var response = http.send(request.build(), HttpResponse.BodyHandlers.ofString());
+        HttpResponse<String> response = http.send(request.build(), HttpResponse.BodyHandlers.ofString());
         assertThat(response.statusCode()).as("%s %s", response.request().method(), response.uri()).isEqualTo(status);
         JsonNode result = mapper.readTree(response.body());
-        if (code != null) assertThat(result.path("code").asString()).isEqualTo(code);
+        if (code != null) {
+            assertThat(result.path("code").asString()).isEqualTo(code);
+        }
         assertThat(result.path("errors").isArray()).isTrue();
         if (status == 200) {
             assertThat(response.headers().firstValue("Cache-Control")).contains("no-store");

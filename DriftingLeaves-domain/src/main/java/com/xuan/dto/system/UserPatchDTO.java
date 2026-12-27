@@ -3,12 +3,16 @@ package com.xuan.dto.system;
 import lombok.Getter;
 
 /**
- * 后台账号部分更新参数，未提交的字段保持原值。
+ * <p>
+ * 账号更新参数类 - 只修改本次提交的资料、状态和角色，未提交的字段保留原值。
+ * </p>
  */
 @Getter
 public class UserPatchDTO extends UserFormDTO {
 
-    /** 仅实际换绑时使用的新邮箱验证码。 */
+    /**
+     * 仅实际换绑时使用的新邮箱验证码
+     */
     private String emailCode;
 
     /**

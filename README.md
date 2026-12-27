@@ -158,6 +158,20 @@ HTTP 和 WebSocket 共用 `/api` 前缀。前端 HTTP 客户端使用 `baseURL: 
 
 清理本身也会异步记录，写审计失败不影响业务结果。两端迁移方式见 [B07 对接记录](docs/admin-progress.md#b07-integration)。
 
+### 后台文件库与上传
+
+[文件接口](DriftingLeaves-server/src/main/resources/API/API_MEDIA.md#files)统一使用管理网页 Cookie 或 Android Bearer。需要 `admin:access`，查询和上传分别授权。
+
+| 请求 | 权限 | 结果 |
+| --- | --- | --- |
+| `GET /api/admin/files` | `blog:file:query` | 按上传者范围分页，可传 `keyword, uploaderId, mimeType` |
+| `GET /api/admin/files/{fileId}` | `blog:file:query` | 文件详情含最近的 `metadata`，未解析为空 |
+| `POST /api/admin/files` | `blog:file:upload` | 带 `X-Expected-User-Id`，表单传单个 `file` 和可选 `usage, publicImage`，成功返回 201 |
+
+[文件存储服务](DriftingLeaves-server/src/main/java/com/xuan/service/media/IFileStorageService.java)默认存入 `FILE_LOCAL_ROOT`，未设置时用运行账号主目录下的 `.drifting-leaves/files`。请使用应用独占的持久目录，勿映射为静态资源。配置 [OSS](#阿里云-oss) 后新上传改用云端。设置 `FILE_COMPRESS_IMAGES=true` 可尝试同格式重编码 PNG、JPEG，仅缩小时替换。WebP 解码后保留原图。
+
+请求上限 129 MiB，图片 10 MiB、音频 128 MiB、歌词 1 MiB。公开图片显式传 `publicImage=1`。未配置 CDN 时展示图地址取 `BLOG_BASE_URL` 的来源加 `/api/blog/display-images/{fileId}`，部署时由博客域名转发 `/api`。受限文件 `url=null`。C01 只返回地址，原文件流和展示图读取见后续 C02，音频上传时提取标签、封面和歌词见 C03。
+
 ### Home、CV 与三站公共接口
 
 公共接口需要 MySQL 和 Redis，默认前端基址可通过环境变量覆盖。
@@ -224,7 +238,8 @@ Spring MVC 通过 [GlobalExceptionHandler](DriftingLeaves-server/src/main/java/c
 | 可向用户展示的 `BaseException` | 200 | `BUSINESS_ERROR` |
 | 参数校验失败 | 400 | `VALIDATION_ERROR` |
 | 换绑邮箱验证码缺失、错误或已过期 | 400 | `EMAIL_CODE_INVALID` |
-| 参数缺失、格式错误、上传超限、数据库约束冲突 | 400 | `BAD_REQUEST` |
+| 参数缺失、格式错误、数据库约束冲突 | 400 | `BAD_REQUEST` |
+| 上传文件或请求超限 | 413 | `CONTENT_TOO_LARGE` |
 | 未登录、权限不足 | 401、403 | `UNAUTHORIZED`、`FORBIDDEN` |
 | 用户名、邮箱、角色码或权限码等唯一键重复、最后管理员保护 | 409 | `UNIQUE_CONFLICT`、`LAST_ADMIN` |
 | 路径、请求方法、响应类型或请求内容类型不支持 | 404、405、406、415 | 对应的 HTTP 状态名称 |
@@ -265,20 +280,20 @@ Spring MVC 通过 [GlobalExceptionHandler](DriftingLeaves-server/src/main/java/c
 
 ## 阿里云 OSS
 
-未设置 `ALIOSS_ENDPOINT` 时不创建 OSS SDK 客户端和 `AliOssClient`。需要上传时，在运行环境配置以下变量并重启应用。密钥不要写入仓库。
+未设置 `ALIOSS_ENDPOINT` 时不创建 OSS SDK 客户端和 `AliOssClient`。需要切换到 OSS 时，在运行环境配置以下变量并重启应用。密钥不要写入仓库。
 
 | 环境变量 | 说明 |
 | --- | --- |
 | `ALIOSS_ENDPOINT` | Bucket 所在地域的服务域名，如 `oss-cn-hangzhou.aliyuncs.com`，不含 Bucket 名 |
-| `ALIOSS_ACCESS_KEY_ID` | 有目标 Bucket 上传权限的 AccessKey ID |
+| `ALIOSS_ACCESS_KEY_ID` | 有目标分区写入、设置对象 ACL 和清理失败对象权限的 AccessKey ID |
 | `ALIOSS_ACCESS_KEY_SECRET` | 对应的 AccessKey Secret |
 | `ALIOSS_BUCKET_NAME` | 已创建的 Bucket 名称 |
 | `ALIOSS_REGION` | V4 签名地域，如 `cn-hangzhou`。标准地域 Endpoint 可省略 |
 | `ALIOSS_CDN_DOMAIN` | 可选的 CDN 访问域名，如 `cdn.example.com` |
 
-启用后可通过构造器注入 `com.xuan.integration.oss.AliOssClient`，调用 `aliOssClient.upload(bytes, "png", "cover.png")` 上传到 `image/cover.png`。调用方应校验文件内容、类型和大小，使用唯一文件名避免覆盖。上传失败会抛出 SDK 异常。
+文件库经 `AliOssClient.putFile` 流式写入。Bucket 保持私有，仅允许 `public/images/` 下的展示图公开读，`private/` 显式私有。若接入 CDN，只开放展示图分区，禁止对受限前缀回源或缓存。存储故障返回 503，入库失败尝试清理本次对象。清理也失败时按日志中的随机存储名对账。
 
-返回的 HTTPS 地址优先使用 CDN 域名，未配置时使用 Bucket 直链。地址不附带签名，私有 Bucket 需另行配置访问授权。使用内网 Endpoint 时，请配置可供外部用户访问的 CDN 域名。
+文件库只对当前桶的展示图返回已配置的 CDN 地址。未配置 CDN 时使用本站展示图接口地址。受限对象不返回 Bucket 直链或签名地址。
 
 ## Redis 令牌桶限流
 

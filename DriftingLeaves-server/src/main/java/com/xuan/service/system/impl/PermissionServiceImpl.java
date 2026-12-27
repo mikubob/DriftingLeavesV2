@@ -71,8 +71,10 @@ public class PermissionServiceImpl extends ServiceImpl<PermissionMapper, SysPerm
     @Override
     @Transactional
     public PermissionVO create(PermissionCreateDTO createDTO) {
+        // 1. 先锁定恢复管理所需的权限，和其他授权写入保持相同的加锁顺序。
         Set<String> required = adminGuard.lockRecoveryPermissions();
-        // 新增只写入字典，不自动分给任何角色。重复的权限码由数据库拦住。
+
+        // 2. 新增只写入字典，不自动分给任何角色。重复的权限码由数据库拦住。
         SysPermission permission = SysPermission.builder()
                 .permissionCode(createDTO.getPermissionCode())
                 .permissionName(createDTO.getPermissionName())
@@ -81,6 +83,8 @@ public class PermissionServiceImpl extends ServiceImpl<PermissionMapper, SysPerm
                 .status(createDTO.getStatus())
                 .build();
         save(permission);
+
+        // 3. 提交前确认仍有账号能管理系统。
         adminGuard.checkLastAdmin(required);
         return toPermission(permission);
     }

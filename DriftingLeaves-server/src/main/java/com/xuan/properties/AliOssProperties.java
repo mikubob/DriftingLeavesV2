@@ -25,27 +25,39 @@ import java.util.regex.Matcher;
 @ConfigurationProperties("alioss")
 public class AliOssProperties {
 
-    /** OSS 服务地址，初始化时统一转换为主机名。 */
+    /**
+     * OSS 服务地址，初始化时统一转换为主机名。
+     */
     @NotBlank
     private String endpoint;
 
-    /** V4 签名地域，未指定时从标准服务地址推导。 */
+    /**
+     * V4 签名地域，未指定时从标准服务地址推导。
+     */
     private String region;
 
-    /** 访问密钥 ID。 */
+    /**
+     * 访问密钥 ID。
+     */
     @NotBlank
     private String accessKeyId;
 
-    /** 访问密钥，禁止写入日志。 */
+    /**
+     * 访问密钥，禁止写入日志。
+     */
     @NotBlank
     private String accessKeySecret;
 
-    /** 接收上传对象的存储空间名称。 */
+    /**
+     * 接收上传对象的存储空间名称。
+     */
     @NotBlank
     @Pattern(regexp = "[a-z0-9][a-z0-9-]{1,61}[a-z0-9]")
     private String bucketName;
 
-    /** 可选的 CDN 域名，未配置时使用存储空间直链。 */
+    /**
+     * 可选的 CDN 域名，未配置时使用存储空间直链。
+     */
     private String cdnDomain;
 
     /**

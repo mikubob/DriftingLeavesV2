@@ -1,8 +1,8 @@
 # DriftingLeaves · Admin 开发进度手册
 
-**已完成 10 / 38 项（26.3%）**　·　28 项未开始　·　0 项进行中　·　更新于 2026-12-27
+**已完成 11 / 38 项（28.9%）**　·　27 项未开始　·　0 项进行中　·　更新于 2026-12-27
 
-**下一项为 [C01 文件库与上传](#group-c)**。A 组和 B 组已完成。客户端接入前请核对 [A03 分类与标签](#a03-integration)、[B01 权限字典](#b01-integration)、[B02 菜单树与同级排序](#b02-integration)、[B03 角色与权限分配](#b03-integration)、[B04 账号资料、换邮箱与分配角色](#b04-integration)、[B05 批量启停与删除账号](#b05-integration)、[B06 手机设备与强制退出](#b06-integration)和 [B07 操作日志查询与清理](#b07-integration)的对接记录。
+**下一项为 [C02 原文件预览与公开展示图](#group-c)**。A 组和 B 组已完成。客户端接入前请核对 [A03 分类与标签](#a03-integration)、[B01 权限字典](#b01-integration)、[B02 菜单树与同级排序](#b02-integration)、[B03 角色与权限分配](#b03-integration)、[B04 账号资料、换邮箱与分配角色](#b04-integration)、[B05 批量启停与删除账号](#b05-integration)、[B06 手机设备与强制退出](#b06-integration)、[B07 操作日志查询与清理](#b07-integration)和 [C01 文件库与上传](#c01-integration)的对接记录。
 
 [进度维护](#maintenance) · [开发约定](#rules) · [验收记录](#evidence) · [MySQL 授权调整](#mysql-authorization) · [API 总览](../DriftingLeaves-server/src/main/resources/API/API.md) · [架构导航](architecture/README.md)
 
@@ -28,14 +28,14 @@
 | --- | --- | ---: | --- |
 | [A　登录与接入](#group-a) | A01–A03 | 3 / 3 | 验证码、会话、分类标签回归 |
 | [B　用户与系统](#group-b) | B01–B07 | 7 / 7 | 权限、菜单、角色、账号、设备、日志 |
-| [C　文件与图片](#group-c) | C01–C04 | 0 / 4 | 上传、预览、展示图、音频解析、引用保护 |
+| [C　文件与图片](#group-c) | C01–C04 | 1 / 4 | 上传、预览、展示图、音频解析、引用保护 |
 | [D　站点、简历与友链](#group-d) | D01–D06 | 0 / 6 | 配置、名片、社交、经历、技能、友链 |
 | [E　内容与订阅](#group-e) | E01–E06 | 0 / 6 | 订阅、文章、回收站、曲库 |
 | [F　审核与工作台](#group-f) | F01–F03 | 0 / 3 | 评论、私密留言、待审队列、移动提醒 |
 | [G　访客与统计](#group-g) | G01–G05 | 0 / 5 | 封禁、浏览明细、趋势报表、未知路由 |
 | [H　个人中心与第三方账号](#group-h) | H01–H04 | 0 / 4 | 资料、邮箱、密码、OAuth 登录与绑定 |
 
-**接口统计**　规划中的 `/admin` 操作有 116 个。分类、标签占其中 10 个规划操作，联调以现有 13 个接口为准，统一归入 A03 回归。其余 106 个后台操作、16 个共享操作和 1 个公开展示图读取操作合计 123 个开发操作。A01、A02 覆盖其中 5 个共享操作，B01～B07 分别覆盖 5 个、6 个、6 个、4 个、2 个、3 个和 4 个后台操作，累计完成 35 个开发操作，剩余 88 个。A03 只计回归任务。
+**接口统计**　规划中的 `/admin` 操作有 116 个。分类、标签占其中 10 个规划操作，联调以现有 13 个接口为准，统一归入 A03 回归。其余 106 个后台操作、16 个共享操作和 1 个公开展示图读取操作合计 123 个开发操作。A01、A02 覆盖其中 5 个共享操作，B01～B07 分别覆盖 5 个、6 个、6 个、4 个、2 个、3 个和 4 个后台操作，C01 覆盖 3 个后台操作，累计完成 38 个开发操作，剩余 85 个。A03 只计回归任务。
 
 各模块末尾可展开查看 HTTP 方法、路径和用途。路径统一省略 `/api`。每项的契约链接列出请求参数、返回字段和权限细节。
 
@@ -51,7 +51,7 @@
 
 ## 开发约定
 
-代码分层、命名、中文分点注释和验收示例见[后端开发约定](../AGENTSAGENTS.md)。
+代码分层、命名、中文分点注释和验收示例见[后端开发约定](../AGENTS.md)。
 
 - 开工前先核对工作区、当前接口与相关测试，保留其他窗口的改动。延续分类、标签、Home 和 CV 的代码组织、中文注释与日志风格。
 - Controller 处理接入，Service 负责业务、事务与权限范围，Mapper 读写数据。按实际用例创建类型。有对应实体的服务统一使用 `IService<T>`、`ServiceImpl<M, T>` 和 `BaseMapper<T>`。单表读写优先用 MyBatis-Plus，联表、加锁和批量排序等复杂 SQL 写在 [MyBatis XML](architecture/storage.md) 中。
@@ -79,6 +79,9 @@
 | 2026-12-27 | B07 | [AdminLogController](../DriftingLeaves-server/src/main/java/com/xuan/controller/admin/AdminLogController.java) 和 [OperationLogServiceImpl](../DriftingLeaves-server/src/main/java/com/xuan/service/system/impl/OperationLogServiceImpl.java) 接入类型、分页、详情和指定清理。[AdminLogApiTest](../DriftingLeaves-server/src/test/java/com/xuan/controller/admin/AdminLogApiTest.java) 新增 20 项，专项 215 项、全量 250 项通过。见[复核与对接记录](#b07-integration)。 |
 | 2026-12-27 | 全局时间格式复核 | [统一时间配置](#date-time)覆盖登录和本人资料、后台管理、手机会话、日志筛选和在线快照。专项 191 项、全量 251 项通过。未新增开发操作。 |
 | 2026-12-27 | B07 代码归属复核 | [OperationLogServiceImpl](../DriftingLeaves-server/src/main/java/com/xuan/service/system/impl/OperationLogServiceImpl.java) 通过私有方法筛选展示参数、统计选中数量和处理错误码。`AdminLogApiTest` 专项 20 项、全量 `mvn -o -B verify` 251 项通过，均无失败、错误或跳过。接口和任务计数不变。 |
+| 2026-12-27 | C01 | [AdminFileController](../DriftingLeaves-server/src/main/java/com/xuan/controller/admin/AdminFileController.java) 和 [FileServiceImpl](../DriftingLeaves-server/src/main/java/com/xuan/service/media/impl/FileServiceImpl.java) 接入文件分页、详情和单文件上传。新增 32 项，最终专项 127 项、全量 283 项通过，无失败、错误或跳过。见[复核与对接记录](#c01-integration)。 |
+| 2026-12-27 | C01 命名与注释复核 | [IFileStorageService](../DriftingLeaves-server/src/main/java/com/xuan/service/media/IFileStorageService.java) 与 [FileStorageServiceImpl](../DriftingLeaves-server/src/main/java/com/xuan/service/media/impl/FileStorageServiceImpl.java) 按项目约定配对。专项 132 项、全量 284 项通过，接口和任务计数不变。见[复核记录](#c01-integration)。 |
+| 2026-12-27 | 既有代码风格复核 | 统一原有 53 个 DTO、VO 的中文注释，补充业务步骤和测试场景说明，改用显式类型。专项 268 项、全量 284 项通过。[复核记录](#existing-style-review)。接口和任务计数不变。 |
 
 **A03 复核**　使用 H2、仅绑定回环随机端口的独立 Redis 和 `JavaMailSender` 测试替身，未实发邮件。设置 `TEST_REDIS_PORT` 指向该测试实例后，在仓库根目录执行以下命令。针对性回归通过 59 项，含新增 12 项、[AdminTaxonomyListTest](../DriftingLeaves-server/src/test/java/com/xuan/controller/admin/AdminTaxonomyListTest.java) 20 项、认证 12 项、授权 12 项和缓存 3 项。全量回归通过 109 项，包含上述 59 项。两次均为 0 失败、0 错误、0 跳过。报告位于 `DriftingLeaves-server/target/surefire-reports/`。
 
@@ -191,6 +194,39 @@ mvn -o -B verify
 - **管理网页**　只读核对 `Logs.vue`、`api/log.js`、`api/resource.js`。旧 `/admin/operation-logs` 迁移到 `/api/admin/logs`，筛选项取 `GET /types` 数组，列表取 `data.records`。时间选择器按服务端时区提交 `yyyy-MM-dd HH:mm`，空格编码为 `%20`。起点计入、终点排除。数量读列表 `selectedCount`，详情用 `GET /{logId}` 取 `operationData` 对象，允许操作者 ID 为空。
 - **Android**　只读核对 `api/system.ts`、`system-screen.tsx`、`system-detail.tsx`、`system-filter-drawer.tsx`、`MobileSessionModule.kt`。同步管理前缀和原生白名单，允许 `GET /logs/types`、`GET /logs`、`GET /logs/{logId}` 和 `DELETE /logs`。两端旧 `POST …/batch-delete` 统一改为 `DELETE /api/admin/logs?ids=7,12`，携带操作者的 `X-Expected-User-Id`。成功返回 200、`data=null`，刷新时可能新增清理审计。
 - **核对范围**　七份 API 分册的 172 个 HTTP 操作和 1 个 WebSocket 入口与离线导航一致。已核对 JAR 中的日志类、Mapper XML、SQL 和 Lua，API 文档未打入 JAR。测试实例均已停止，未连接业务库、已有 Redis 或真实外部服务。未实测 MySQL、浏览器、Android 模拟器或真机，未改客户端。
+
+<a id="c01-integration"></a>
+
+**C01 复核**　2026-12-27 在仓库根目录执行。每轮使用独立 H2、邮件替身、临时文件目录和 OSS SDK 替身。临时 Redis 仅绑定 `127.0.0.1` 随机端口，关闭持久化，通过 `TEST_REDIS_PORT` 传入，结束后只停止该轮实例。
+
+```powershell
+mvn -o -B '-Dtest=AdminFileApiTest,AdminOssFileApiTest,FileUploadValidatorTest,OssConfigTest,GlobalExceptionHandlerTest,FileStorageServiceImplTest,AdminUserApiTest,AdminLogApiTest,AdminRoleApiTest,AdminMenuApiTest,AdminPermissionApiTest,AdminTaxonomyApiTest,AdminTaxonomyListTest,AuthApiTest,SaTokenAuthorizationTest,SpringCacheTest,HomeApiTest' '-Dsurefire.failIfNoSpecifiedTests=false' test
+mvn -o -B '-Dtest=AdminFileApiTest,AdminOssFileApiTest,FileUploadValidatorTest,FileStorageServiceImplTest,OssConfigTest,GlobalExceptionHandlerTest,AdminUserApiTest,AdminLogApiTest,SaTokenAuthorizationTest' '-Dsurefire.failIfNoSpecifiedTests=false' test
+mvn -o -B verify
+```
+
+- **结果**　初测修正了摘要字段计数，补查 AAC 残缺的下一帧。关联专项 253 项、首轮全量 282 项通过。随后补充上传者行锁、并发删号场景和音频截断检查。最终专项 127 项、全量 283 项均为 0 失败、0 错误、0 跳过。新增 [本地 HTTP 14 项](../DriftingLeaves-server/src/test/java/com/xuan/controller/admin/AdminFileApiTest.java)、[OSS HTTP 3 项](../DriftingLeaves-server/src/test/java/com/xuan/controller/admin/AdminOssFileApiTest.java)、[格式与上限 13 项](../DriftingLeaves-server/src/test/java/com/xuan/validator/media/FileUploadValidatorTest.java)、[本地存储 2 项](../DriftingLeaves-server/src/test/java/com/xuan/service/media/impl/FileStorageServiceImplTest.java)。
+- **权限与查询**　管理网页 Cookie、Android Bearer 均通过真实 HTTP 取图登录并调用三项操作。核对匿名、博客和混用凭据，分别撤销入口、查询、上传权限。列表按上传者范围取交集，关键词中字面匹配 `%` 和 `_`。按上传时间和 ID 倒序，越界返回空页。详情越权或不存在返回 404，ID 与字节数使用字符串，时间跟随全局配置。
+- **上传与存储**　走 `POST /api/admin/files`，携带当前账号的 `X-Expected-User-Id`，缺失返回 400，换号返回 409。验证三类图片解码、压缩开关、七种静音音频样本、UTF-8 歌词与用途、伪装及体积边界。真实 128 MiB WAV 上传成功，整请求超 129 MiB 返回 413。受限文件 `url=null`，公开图按配置返回 CDN 直链或博客来源下的展示图地址。核验 B04 头像引用、B05 上传者删除保护、并发撤权及删号、本地和 OSS 补偿、异步审计不含文件内容。
+- **客户端接入**　只读核对管理网页 `Files.vue`、`api/file.js` 和 Android `api/file.ts`、`MobileSessionModule.kt`。统一使用 `/api/admin/files`，列表读 `data.records`，关键词最多 100 字。普通附件和展示图共用单文件表单 `file, usage?, publicImage?`，旧 `/files/display-images` 改为传 `publicImage=1`，201 响应取 `data.url`。详情直接读 `data.metadata`，不再另调 `/audio-metadata`。移动端同步请求白名单。
+- **后续边界**　C01 校验音频容器或帧，只读已有解析结果，未解析为 `null`。后台 `previewUrl`、本站展示图地址待 C02 接入读取。上传时提取标签、封面和歌词及重新解析由 C03 接入，删除由 C04 接入。未改客户端，未实测浏览器、Android 设备、MySQL、真实 OSS 或 CDN。
+- **命名与注释复核**　文件存储服务负责本地和 OSS 写入、失败清理，文件记录仍由 `IFileService` 管理。上传及音频校验放在 `validator.media`。2 个 DTO、3 个 VO 共 32 个字段按实体格式补齐中文注释。新增 1 项跨桶清理保护测试，复核服务装配。专项 132 项、全量 284 项均为 0 失败、0 错误、0 跳过。以下为本次复核命令，上方原批次命令的测试类名已同步为现名。
+
+```powershell
+mvn -o -B '-Dtest=AdminFileApiTest,AdminOssFileApiTest,FileUploadValidatorTest,FileStorageServiceImplTest,OssConfigTest,GlobalExceptionHandlerTest,AdminUserApiTest,AdminLogApiTest,SaTokenAuthorizationTest,InfrastructureTest' '-Dsurefire.failIfNoSpecifiedTests=false' test
+mvn -o -B verify
+```
+
+<a id="existing-style-review"></a>
+
+**既有代码风格复核**　2026-12-27 核对三个模块的 249 个 Java 文件和 10 份 Mapper XML。DTO、VO 的普通字段沿用实体类的多行注释，`record` 组件在类型注释中逐项说明。复核 21 组服务接口与实现的命名、包路径及装配，保留接口契约和原有 SQL。
+
+在仓库根目录执行以下命令。每轮使用 H2、仅监听 `127.0.0.1` 随机端口的临时 Redis（`TEST_REDIS_PORT`）、邮件替身、独立上传目录及 OSS 测试替身。专项 268 项、全量 284 项均为 0 失败、0 错误、0 跳过，报告见 `DriftingLeaves-server/target/surefire-reports/`。
+
+```powershell
+mvn -o -B '-Dtest=*ApiTest,AdminTaxonomyListTest,*ControllerTest,*HandlerTest,InfrastructureTest,SaTokenAuthorizationTest,SaTokenRedisTest,SpringCacheTest,SiteOriginResolverTest,TimeFillTest,RateLimitTest,OssConfigTest,PaginationTest' '-Dsurefire.failIfNoSpecifiedTests=false' test
+mvn -o -B verify
+```
 
 <a id="date-time"></a>
 
@@ -352,9 +388,9 @@ mvn -o -B verify
 
 ## C　文件与图片
 
-- [ ] **C01　文件库与上传** · 未开始 · 3 个操作 · [接口契约](../DriftingLeaves-server/src/main/resources/API/API_MEDIA.md#files)
+- [x] **C01　文件库与上传** · **已完成** · 3 个操作 · [接口契约](../DriftingLeaves-server/src/main/resources/API/API_MEDIA.md#files) · [2026-12-27 验收与对接](#c01-integration)
   - 依赖 A02。
-  - 按上传者限制查询范围，校验文件类型、实际格式和大小。区分公开图和受限文件，覆盖本地及 OSS 存储，供各业务核验和登记引用。
+  - 已接入分页、详情和单文件上传。按上传者限制查询范围，校验文件类型、实际格式和大小。区分公开图和受限文件，覆盖本地及 OSS 存储，供各业务核验和登记引用。
 
 - [ ] **C02　原文件预览与公开展示图** · 未开始 · 2 个操作 · [接口契约](../DriftingLeaves-server/src/main/resources/API/API_MEDIA.md#read)
   - 依赖 C01。

@@ -65,6 +65,11 @@ class SpringCacheTest {
     @MockitoSpyBean
     private TagMapper tagMapper;
 
+    /**
+     * 准备分类和标签缓存的测试数据。
+     *
+     * @param jdbc 当前用例的内存库访问对象
+     */
     @BeforeAll
     static void seed(@Autowired JdbcTemplate jdbc) {
         jdbc.execute("""
@@ -80,6 +85,9 @@ class SpringCacheTest {
                 """);
     }
 
+    /**
+     * 清空分类和标签缓存，防止前一用例的读取结果影响断言。
+     */
     @BeforeEach
     void clearCaches() {
         for (String name : cacheManager.getCacheNames()) {
@@ -91,6 +99,11 @@ class SpringCacheTest {
         clearInvocations(categoryMapper, tagMapper);
     }
 
+    /**
+     * 重复查询分类命中缓存，清除后再次读取最新数据。
+     *
+     * @param jdbc 当前用例的内存库访问对象
+     */
     @Test
     void cachesAndEvictsCategoryQueries(@Autowired JdbcTemplate jdbc) {
         jdbc.execute("""
@@ -151,6 +164,11 @@ class SpringCacheTest {
         assertThat(cacheManager.getCache("articleCategories").get("detail:" + created.getCategoryId())).isNull();
     }
 
+    /**
+     * 重复查询标签命中缓存，清除后再次读取最新数据。
+     *
+     * @param jdbc 当前用例的内存库访问对象
+     */
     @Test
     void cachesAndEvictsTagQueries(@Autowired JdbcTemplate jdbc) {
         jdbc.execute("""
@@ -189,6 +207,9 @@ class SpringCacheTest {
         assertThat(cacheManager.getCache("articleTags").get("detail:" + created.getTagId())).isNull();
     }
 
+    /**
+     * 缓存模型写入后应能还原原始类型和字段值。
+     */
     @Test
     void serializesAndDeserializesCachedModels() {
         LocalDateTime now = LocalDateTime.of(2026, 12, 24, 2, 30, 0);

@@ -50,7 +50,7 @@ flowchart TB
 | [账号与登录](access.md) | 16 | `auth` | 登录与后台用户管理、角色失效 |
 | [博客与互动](blog.md) | 25 | `article`、`discussion`、`subscription` | 阅读量与 PV、本人点赞、私密父链 |
 | [写作与审核](admin.md) | 30 | `article`、`discussion`、`subscription` | 文章发布与附件、两类审核、回收和恢复 |
-| [文件与音乐](media.md) | 18 | `media` | 文件与曲库、解析结果、逐项删除 |
+| [文件与音乐](media.md) | 18 | `media` | [C01 文件库与上传](media.md#adminfilecontroller)、曲库、解析结果、逐项删除 |
 | [站点与简历](site.md) | 37 | `site` | 站长资料与登录资料、简历、友链限额 |
 | [工作台与统计](stats.md) | 16 + WS | `stats` | 工作台只读、统计口径、在线连接 |
 | [用户与系统](system.md) | 30 | `system`、`auth` | [权限字典](system.md#adminpermissioncontroller)、[菜单树与同级排序](system.md#adminmenucontroller)、[角色授权](system.md#adminrolecontroller)、[账号、换绑、分配角色、批量操作和设备会话](system.md#adminusercontroller)、最后管理员、[授权表与权限规则](storage.md#authorization-policy)、[操作日志查询与清理](system.md#adminlogcontroller) |

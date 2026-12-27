@@ -1,9 +1,13 @@
 package com.xuan.integration.oss;
 
 import com.aliyun.oss.OSS;
+import com.aliyun.oss.model.CannedAccessControlList;
+import com.aliyun.oss.model.ObjectMetadata;
+import lombok.Getter;
 import org.springframework.web.util.UriUtils;
 
 import java.io.ByteArrayInputStream;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 
@@ -13,7 +17,13 @@ import java.util.Locale;
 public final class AliOssClient {
 
     private final OSS client;
+
+    /**
+     * 当前客户端写入的存储桶名称，供文件库记录实际存储位置。
+     */
+    @Getter
     private final String bucketName;
+
     private final String baseUrl;
 
     /**
@@ -48,6 +58,32 @@ public final class AliOssClient {
         // OSS 对象键保留文件名原文，仅对访问地址中的文件名编码。上传失败时直接抛出 SDK 异常。
         client.putObject(bucketName, directory + fileName, new ByteArrayInputStream(bytes));
         return baseUrl + "/" + directory + UriUtils.encodePathSegment(fileName, StandardCharsets.UTF_8);
+    }
+
+    /**
+     * 按文件库生成的分区键流式上传，受限对象显式设置为私有。
+     *
+     * @param key 服务端生成的对象键
+     * @param input 文件内容流
+     * @param size 实际文件大小
+     * @param mimeType 校验后的媒体类型
+     */
+    public void putFile(String key, InputStream input, long size, String mimeType) {
+        ObjectMetadata metadata = new ObjectMetadata();
+        metadata.setContentLength(size);
+        metadata.setContentType(mimeType);
+        metadata.setObjectAcl(key.startsWith("public/images/") && mimeType.startsWith("image/")
+                ? CannedAccessControlList.PublicRead : CannedAccessControlList.Private);
+        client.putObject(bucketName, key, input, metadata);
+    }
+
+    /**
+     * 清理本次上传未入库的对象。
+     *
+     * @param key 本次生成的对象键
+     */
+    public void deleteFile(String key) {
+        client.deleteObject(bucketName, key);
     }
 
     /**

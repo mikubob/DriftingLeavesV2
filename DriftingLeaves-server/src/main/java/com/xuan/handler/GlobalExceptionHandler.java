@@ -27,6 +27,7 @@ import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.multipart.MultipartException;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
 import java.sql.SQLIntegrityConstraintViolationException;
@@ -156,7 +157,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
         // 2. 单独处理上传大小限制，其他框架异常按状态码返回可公开的提示。
         if (ex instanceof MaxUploadSizeExceededException) {
-            return error(HttpStatus.BAD_REQUEST, "上传文件大小超过限制");
+            return error(HttpStatus.CONTENT_TOO_LARGE, "上传文件大小超过限制");
         }
         if (status.is5xxServerError()) {
             logger.error("MVC 请求处理失败", ex);
@@ -184,6 +185,16 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     }
 
     /**
+     * 表单边界缺失等解析失败时不输出底层临时文件信息。
+     *
+     * @return 上传表单格式错误
+     */
+    @ExceptionHandler(MultipartException.class)
+    public ResponseEntity<Object> invalidMultipart() {
+        return error(HttpStatus.BAD_REQUEST, "上传表单格式错误");
+    }
+
+    /**
      * 兼容被持久层包装的约束异常，其余异常记录完整堆栈并返回通用提示。
      *
      * @param ex 未被其他处理方法接管的异常
@@ -191,7 +202,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
      */
     @ExceptionHandler(Exception.class)
     public ResponseEntity<Object> unexpected(Exception ex) {
-        // JDBC 约束异常可能由 MyBatis 或 Spring 再次包装，不将 SQL 或冲突值返回客户端。
+        // 1. JDBC 约束异常可能经过多层包装，沿异常链查找并限制检查深度。
         boolean constraint = false;
         Throwable cause = ex;
         for (int depth = 0; cause != null && depth < 10; depth++, cause = cause.getCause()) {
@@ -247,6 +258,8 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
             }
             constraint |= cause instanceof DataIntegrityViolationException;
         }
+
+        // 2. 约束冲突只返回通用提示，避免将 SQL 和冲突值带入响应。
         if (constraint) {
             return error(HttpStatus.BAD_REQUEST, "数据校验失败，请检查提交的内容");
         }

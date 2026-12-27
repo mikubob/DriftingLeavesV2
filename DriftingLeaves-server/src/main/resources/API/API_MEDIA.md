@@ -6,7 +6,7 @@
 
 ## 上传和文件库
 
-`blog:file` 按上传者限制范围。上传、查询、删除分别需要 `upload, query, delete`。
+**C01 已接入前三项**。管理网页 Cookie 或 Android Bearer 均先核验 `admin:access`。上传带 `X-Expected-User-Id`，上传者取登录账号。`blog:file` 按上传者限制范围。上传、查询、删除分别需要 `upload, query, delete`。
 
 | 操作 | 方法与路径 | 参数 | 返回内容 |
 | --- | --- | --- | --- |
@@ -16,17 +16,19 @@
 | 重新解析音频 | `POST /admin/files/{fileId}/reparse` | — | `AudioMetadata` |
 | 删除文件 | `DELETE /admin/files` | `ids` | `results` 数组，每项 `{id,httpStatus,code,msg}` |
 
-`File` 含 `fileId, uploaderId, originalName, storedName, mimeType, sizeBytes, storageType, createTime, usage, publicImage, url, previewUrl`。列表不传文件内容。上传使用 `multipart/form-data`，单次请求最多 129 MiB。用途默认按类型推断，指定时须与文件匹配。
+`File` 含 `fileId, uploaderId, originalName, storedName, mimeType, sizeBytes, storageType, createTime, usage, publicImage, url, previewUrl`。列表不传文件内容和解析结果。`keyword` 去首尾空白后 1～100 字，按原名或存储键字面包含匹配。`mimeType` 按完整类型匹配。`SELF` 仅本人，传他人 `uploaderId` 返回空页。按上传时间、文件 ID 倒序，详情不可见返回 404。上传使用 `multipart/form-data`，单次请求最多 129 MiB。用途默认按类型推断，指定时须与文件匹配。
 
 | 文件 | 限制 | `usage` |
 | --- | --- | --- |
-| PNG、JPEG、WebP | 10 MiB，校验解码，可按配置压缩 | `IMAGE` 或 `ARTICLE_COVER, ARTICLE_IMAGE, MUSIC_COVER, AVATAR, LINK_AVATAR, EXPERIENCE_LOGO, ICON` |
-| MP3、WAV、OGG、FLAC、M4A、AAC、OPUS | 128 MiB | `SONG`，上传时解析标签 |
+| PNG、JPEG、WebP | 10 MiB，解码前限 2400 万像素，PNG、JPEG 可按配置压缩 | `IMAGE` 或 `ARTICLE_COVER, ARTICLE_IMAGE, MUSIC_COVER, AVATAR, LINK_AVATAR, EXPERIENCE_LOGO, ICON` |
+| MP3、WAV、OGG、FLAC、M4A、AAC、OPUS | 128 MiB | `SONG`，C01 校验容器或音频帧，C03 接入标签解析 |
 | LRC、TXT、JSON 歌词 | 1 MiB，UTF-8，检查对应格式 | `LYRIC` |
 
+- 文件名最多 255 字且不能含路径或控制字符。扩展名、声明类型与内容须匹配。缺省类型或 `application/octet-stream` 也要检验内容。超限返回 413，不支持的扩展名或声明类型不匹配返回 415，空文件、损坏内容、用途不符等返回 400。存储服务不可用返回 503。
+- LRC 至少一行以合法时间轴开头，如 `[00:10.50]`。JSON 为非空数组，每项含非负有限数值 `time` 和字符串 `text`。TXT 不得为空白，三种格式均拒绝非法 UTF-8 和非换行、制表的控制字符。
 - 表单默认 `publicImage=0`，响应中 `publicImage` 为布尔值。保存文章时登记附件引用。正文或封面使用本站文章路径时先建草稿取得文章 ID。已知 ID 后可一次保存正文与发布状态。
-- `publicImage=1` 仅限图片，上传后即公开。头像、图标和标志图使用展示图或合规外链。展示图的 `url` 可直接使用，未配置 CDN 时返回下表展示图的绝对地址。其他文件无直链时 `url=null`。`previewUrl` 用于有权限的后台预览，不能写入公开正文。
-- [后台账号头像](API_SYSTEM.md#users)已接入引用维护。使用展示图绝对地址或已配置的 OSS、CDN 直链时，核验公开分区、图片类型和上传者。使用他人上传的图须有 `blog:file:query` 的 `ALL` 范围。外链不发起网络请求。删除账号仅释放对应头像引用，保留原文件及其他引用。已移出文件库的存储清理任务保留原上传者 ID，继续用于重试范围校验。上传和展示图读取仍在规划中。
+- `publicImage=1` 仅限图片，上传后即公开。头像、图标和标志图使用展示图或合规外链。当前 OSS 桶配置 CDN 后，展示图的 `url` 为 CDN 直链。其他展示图返回博客来源下的绝对地址，本站读取待 C02 接入。其他文件无直链时 `url=null`。`previewUrl` 用于有权限的后台预览，不能写入公开正文。
+- [后台账号头像](API_SYSTEM.md#users)已接入引用维护。使用展示图绝对地址或已配置的 OSS、CDN 直链时，核验公开分区、图片类型和上传者。使用他人上传的图须有 `blog:file:query` 的 `ALL` 范围。外链不发起网络请求。删除账号仅释放对应头像引用，保留原文件及其他引用。已移出文件库的存储清理任务保留原上传者 ID，继续用于重试范围校验。C01 返回 `/api/admin/files/{fileId}/content` 作为预览路径。后台预览和本站展示图读取由 C02 接入。
 - 保留本地和 OSS 存储、图片压缩和可选 CDN。本站直链也核对文件、归属和引用。固定公开直链可能被缓存，受限文件只能走带权限检查的读取路径。
 - 删除前先校验请求和权限，未通过时整批返回 400、401 或 403，不执行删除。已执行的批次返回 200 和按输入顺序排列的 `data.results`，逐项看 `httpStatus`。途中遇到 401 或 403 时停止，剩余项标记同一错误。只重试失败项。
 - 单项 409 表示文件仍被引用。草稿、回收站、私密文章、隐藏曲目、展示资料和解析结果的引用都算在内。删除业务记录只解除引用。
@@ -76,7 +78,7 @@
 
 ## 内嵌信息和手动覆盖
 
-`AudioMetadata` 含 `audioFileId, parseStatus, parserVersion, parsedAt, errorCode, title, artist, album, durationSeconds, durationMs, coverFileId, coverUrl, lyricFileId, lyricUrl, lyricType`。文件详情只读最近结果，未解析为 `null`。重新解析须同时满足文件查询和上传范围，更新默认值与派生引用，不改已保存的曲目。
+`AudioMetadata` 含 `audioFileId, parseStatus, parserVersion, parsedAt, errorCode, title, artist, album, durationSeconds, durationMs, coverFileId, coverUrl, lyricFileId, lyricUrl, lyricType`。文件详情只读最近结果，未解析为 `null`。可见的封面和歌词使用 `/api/blog/music/files/{fileId}/content` 路径，读取待公开音乐接口接入。C01 上传不写解析记录，以下提取、状态和重新解析规则在 C03 接入。重新解析须同时满足文件查询和上传范围，更新默认值与派生引用，不改已保存的曲目。
 
 `parseStatus` 为 `READY`（成功）、`PARTIAL`（部分成功）、`EMPTY`（无标签）、`UNSUPPORTED`（AAC、Opus 含 OGG Opus）或 `FAILED`（解析失败）。支持 MP3、FLAC、M4A、非 Opus 的 OGG 和 WAV。`durationSeconds` 取毫秒换算后的整数部分。解析失败仍可上传和手填。
 

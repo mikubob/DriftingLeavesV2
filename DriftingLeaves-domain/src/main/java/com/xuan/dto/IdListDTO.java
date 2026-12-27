@@ -7,12 +7,16 @@ import java.util.HashSet;
 import java.util.List;
 
 /**
- * 按提交顺序保存 ID，完整排序不限制条数。
+ * <p>
+ * ID列表参数类 - 按提交顺序保存目标ID，完整排序不限制条数。
+ * </p>
  */
 @Data
 public class IdListDTO {
 
-    /** 按提交顺序保存的目标 ID，至少一项且不能重复。 */
+    /**
+     * 按提交顺序排列的目标ID列表，至少一项且不能重复
+     */
     @NotEmpty
     private List<Long> ids;
 

@@ -50,6 +50,7 @@ public class CaptchaServiceImpl implements ICaptchaService {
      */
     @Override
     public CaptchaVO captcha(String type, SessionClient client) {
+        // 1. 根据题型生成题面和答案，响应只携带题面及校验所需的标识。
         String id = UUID.randomUUID().toString();
         CaptchaVO.CaptchaVOBuilder result = CaptchaVO.builder().captchaId(id).expiresIn(CAPTCHA_SECONDS);
         String answer;
@@ -65,6 +66,8 @@ public class CaptchaServiceImpl implements ICaptchaService {
         } else {
             throw new IllegalArgumentException("验证码类型不合法");
         }
+
+        // 2. 将答案与终端、题型一起保存，防止不同入口混用验证码。
         redis.opsForValue().set(CAPTCHA + id, client.getDevice() + ":" + type + ":" + answer,
                 Duration.ofSeconds(CAPTCHA_SECONDS));
         return result.build();

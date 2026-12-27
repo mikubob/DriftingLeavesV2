@@ -6,15 +6,21 @@ import lombok.EqualsAndHashCode;
 import java.util.List;
 
 /**
- * 后台角色详情，包含已保存的权限和菜单关联。
+ * <p>
+ * 角色详情视图类 - 在角色摘要中补充已保存的权限和菜单关联。
+ * </p>
  */
 @Data
 @EqualsAndHashCode(callSuper = true)
 public class RoleVO extends RoleSummaryVO {
 
-    /** 直接获授的权限 ID 列表。 */
+    /**
+     * 角色直接获授的权限ID列表
+     */
     private List<String> permissionIds;
 
-    /** 包含祖先节点的菜单 ID 列表。 */
+    /**
+     * 角色关联的菜单ID列表，包含祖先节点
+     */
     private List<String> menuIds;
 }

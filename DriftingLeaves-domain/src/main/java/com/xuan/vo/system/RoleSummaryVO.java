@@ -6,33 +6,51 @@ import lombok.Data;
 import java.time.LocalDateTime;
 
 /**
- * 后台角色摘要，不包含授权列表。
+ * <p>
+ * 角色摘要视图类 - 返回角色基本资料和数据范围，不包含授权列表。
+ * </p>
  */
 @Data
 public class RoleSummaryVO {
 
-    /** 角色 ID。 */
+    /**
+     * 角色ID
+     */
     @JsonFormat(shape = JsonFormat.Shape.STRING)
     private Long roleId;
 
-    /** 角色码。 */
+    /**
+     * 角色码
+     */
     private String roleCode;
 
-    /** 角色显示名称。 */
+    /**
+     * 角色显示名称
+     */
     private String roleName;
 
-    /** 角色数据范围。 */
+    /**
+     * 角色数据范围，SELF仅本人，ALL全部
+     */
     private String dataScope;
 
-    /** 角色说明。 */
+    /**
+     * 角色说明
+     */
     private String description;
 
-    /** 角色状态，0 停用、1 启用。 */
+    /**
+     * 角色状态，0停用、1启用
+     */
     private Integer status;
 
-    /** 创建时间。 */
+    /**
+     * 创建时间
+     */
     private LocalDateTime createTime;
 
-    /** 更新时间。 */
+    /**
+     * 更新时间
+     */
     private LocalDateTime updateTime;
 }

@@ -6,16 +6,22 @@ import jakarta.validation.constraints.Size;
 import lombok.Data;
 
 /**
- * 后台角色筛选参数。
+ * <p>
+ * 角色查询参数类 - 按角色码、名称关键词和启停状态筛选角色。
+ * </p>
  */
 @Data
 public class RoleQueryDTO {
 
-    /** 角色码或名称关键词。 */
+    /**
+     * 角色码或名称关键词
+     */
     @Size(min = 1, max = 64)
     private String keyword;
 
-    /** 角色状态，0 停用、1 启用。 */
+    /**
+     * 角色状态，0停用、1启用
+     */
     @Min(0)
     @Max(1)
     private Integer status;

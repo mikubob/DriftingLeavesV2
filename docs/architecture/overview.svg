@@ -58,7 +58,7 @@
 <text x="79" y="906" fill="#425f6a" font-family="Consolas, monospace" font-size="17" font-weight="500">resources/mapper/*.xml</text>
 <text x="522" y="845" fill="#142f39" font-family="Segoe UI, Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="20" font-weight="700">04   外部能力</text>
 <text x="522" y="879" fill="#142f39" font-family="Consolas, monospace" font-size="18" font-weight="500">integration.mail / oss / oauth</text>
-<text x="522" y="906" fill="#425f6a" font-family="Segoe UI, Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="17" font-weight="400">FileStorage 与会话、缓存组件</text>
+<text x="522" y="906" fill="#425f6a" font-family="Segoe UI, Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="17" font-weight="400">IFileStorageService 与会话、缓存</text>
 <path d="M272 926 V955" stroke="#52757d" fill="none" stroke-width="2.2" marker-end="url(#head)"/>
 <path d="M708 926 V955" stroke="#52757d" fill="none" stroke-width="2.2" marker-end="url(#head)"/>
 <rect x="58" y="959" width="421" height="70" rx="14" fill="#142f39" stroke="none" stroke-width="1.4"/>

@@ -14,11 +14,19 @@ import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** 在独立 Redis 中验证 Sa-Token 默认存储实现的更新语义。 */
+/**
+ * 在独立 Redis 中验证 Sa-Token 默认存储实现的更新语义。
+ */
 @EnabledIfEnvironmentVariable(named = "TEST_REDIS_PORT", matches = "[0-9]+")
 @SpringBootTest(properties = {"spring.data.redis.host=127.0.0.1", "spring.data.redis.port=${TEST_REDIS_PORT}",
         "spring.data.redis.password=", "spring.data.redis.database=0"})
 class SaTokenRedisTest {
+
+    /**
+     * 更新已有会话值时保留原到期时间。
+     *
+     * @param redis 测试实例的 Redis 访问对象
+     */
     @Test
     void updatesExistingKeyWithoutExtendingSession(@Autowired StringRedisTemplate redis) {
         SaTokenDao dao = SaManager.getSaTokenDao();

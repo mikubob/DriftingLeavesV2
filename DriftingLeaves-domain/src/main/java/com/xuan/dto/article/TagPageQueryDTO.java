@@ -7,7 +7,9 @@ import lombok.NoArgsConstructor;
 import lombok.experimental.SuperBuilder;
 
 /**
- * 后台标签分页查询参数。
+ * <p>
+ * 标签查询参数类 - 按关键词分页查询后台标签。
+ * </p>
  */
 @Data
 @SuperBuilder

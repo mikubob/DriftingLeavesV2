@@ -40,11 +40,16 @@ import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.util.List;
 
-/** 使用独立 Redis 和 H2 验证真实会话、路径拦截、注解与数据库授权的组合行为。 */
+/**
+ * 使用独立 Redis 和 H2 验证真实会话、路径拦截、注解与数据库授权的组合行为。
+ */
 @EnabledIfEnvironmentVariable(named = "TEST_REDIS_PORT", matches = "[0-9]+")
 @SpringBootTest(properties = {
         "app.sites.blog-base-url=https://blog.test",
@@ -57,13 +62,16 @@ import java.util.List;
 @Import({SaTokenAuthorizationTest.Probe.class, SaTokenAuthorizationTest.LoginProbe.class})
 @Transactional
 class SaTokenAuthorizationTest {
+
     private MockMvc mockMvc;
     @Autowired private JdbcTemplate jdbcTemplate;
     @Autowired private SaTokenGrantCache satokenGrantCache;
     @MockitoSpyBean private UserMapper userMapper;
     @Autowired private PlatformTransactionManager platformTransactionManager;
 
-    /** 提交前及回滚后令牌仍有效，提交仅撤销指定账号。 */
+    /**
+     * 提交前及回滚后令牌仍有效，提交仅撤销指定账号。
+     */
     @Test
     void revokesOnlyAffectedAccountsAfterCommit() {
         String first = token(101);
@@ -81,7 +89,11 @@ class SaTokenAuthorizationTest {
         assertThat(StpUtil.getLoginIdByToken(other)).isNotNull();
     }
 
-    /** 建表一次，每个测试对授权关系的改动在结束时回滚。 */
+    /**
+     * 建表一次，每个测试对授权关系的改动在结束时回滚。
+     *
+     * @param jdbcTemplate 授权测试的内存库访问对象
+     */
     @BeforeAll
     static void createTables(@Autowired JdbcTemplate jdbcTemplate) {
         jdbcTemplate.execute("""
@@ -93,6 +105,11 @@ class SaTokenAuthorizationTest {
                 """);
     }
 
+    /**
+     * 装配鉴权过滤器并恢复账号与角色授权关系。
+     *
+     * @param context 测试应用上下文
+     */
     @BeforeEach
     void prepare(@Autowired WebApplicationContext context) {
         mockMvc = MockMvcBuilders.webAppContextSetup(context)
@@ -106,13 +123,23 @@ class SaTokenAuthorizationTest {
                 """);
     }
 
-    /** 在测试上下文直接建立会话，无需开放测试登录接口。 */
+    /**
+     * 在测试上下文直接建立会话，无需开放测试登录接口。
+     *
+     * @param userId 测试账号 ID
+     * @return 测试账号的会话令牌
+     */
     private String token(long userId) {
         return SaTokenContextMockUtil.setMockContext(() -> StpUtil.createLoginSession(userId,
                 new SaLoginParameter().setDeviceType(userId == 101 ? "android" : "blog")));
     }
 
-    /** 博客会话只能由对应来源的 Cookie 提供。 */
+    /**
+     * 博客会话只能由对应来源的 Cookie 提供。
+     *
+     * @param token 当前博客会话的登录凭据
+     * @return 携带博客来源和会话的请求处理器
+     */
     private RequestPostProcessor blog(String token) {
         return request -> {
             request.addHeader("Origin", "https://blog.test");
@@ -121,6 +148,9 @@ class SaTokenAuthorizationTest {
         };
     }
 
+    /**
+     * 同一账号的会话共享限流额度，不同账号相互独立。
+     */
     @Test
     void sharesQuotaAcrossSessionsButSeparatesAccounts() throws Exception {
         String first = token(101);
@@ -135,6 +165,9 @@ class SaTokenAuthorizationTest {
         mockMvc.perform(get("/quota").with(blog(token(102)))).andExpect(status().isOk());
     }
 
+    /**
+     * 匿名请求按来源IP限流，避免不同访客共用账号额度。
+     */
     @Test
     void fallsBackToIpForAnonymousVisitors() throws Exception {
         mockMvc.perform(get("/quota")).andExpect(status().isOk());
@@ -145,6 +178,9 @@ class SaTokenAuthorizationTest {
         })).andExpect(status().isOk());
     }
 
+    /**
+     * 公开路由允许匿名访问，受保护路由分别检查登录、角色和权限。
+     */
     @Test
     void separatesPublicAndProtectedRoutes() throws Exception {
         // 1. 存活检查允许匿名访问，取图、发码、登录之外的认证接口仍受保护。
@@ -167,6 +203,9 @@ class SaTokenAuthorizationTest {
         mockMvc.perform(get("/author").with(blog(member))).andExpect(status().isForbidden());
     }
 
+    /**
+     * 已移除的旧地址不能命中现有控制器。
+     */
     @Test
     void legacyPathsHaveNoController() throws Exception {
         for (String path : new String[]{"/article/auth/me", "/blog/comment/auth/me", "/sys/users",
@@ -175,6 +214,9 @@ class SaTokenAuthorizationTest {
         }
     }
 
+    /**
+     * 来源或预期账号存在歧义时拒绝请求。
+     */
     @Test
     void rejectsAmbiguousOriginsAndExpectedAccounts() throws Exception {
         String member = token(102);
@@ -193,6 +235,9 @@ class SaTokenAuthorizationTest {
         mockMvc.perform(get("/probe/me").with(blog(member))).andExpect(status().isOk());
     }
 
+    /**
+     * 无论请求成功还是被拒绝，都要清理当前请求的会话上下文。
+     */
     @Test
     void clearsSessionAfterSuccessfulAndRejectedRequests() throws Exception {
         String member = token(102);
@@ -204,6 +249,9 @@ class SaTokenAuthorizationTest {
         mockMvc.perform(get("/probe/me")).andExpect(status().isUnauthorized());
     }
 
+    /**
+     * 授权变化后重新读取权限，各权限独立计算数据范围。
+     */
     @Test
     void refreshesGrantsAndKeepsDataScopeSpecificToEachPermission() throws Exception {
         // 1. 另一个角色的后台入口权限不能扩大文章编辑范围。
@@ -222,7 +270,9 @@ class SaTokenAuthorizationTest {
         mockMvc.perform(get("/admin/probe").header("Authorization", "Bearer " + author)).andExpect(status().isForbidden());
     }
 
-    /** 手动录入的通配符不能扩大操作权限，也不能代替合法角色。 */
+    /**
+     * 手动录入的通配符不能扩大操作权限，也不能代替合法角色。
+     */
     @Test
     void ignoresWildcardGrants() throws Exception {
         String token = token(101);
@@ -234,6 +284,9 @@ class SaTokenAuthorizationTest {
         mockMvc.perform(get("/admin/probe").header("Authorization", "Bearer " + token)).andExpect(status().isOk());
     }
 
+    /**
+     * 未分配权限时仍能识别启用的账号和角色。
+     */
     @Test
     void keepsEnabledAccountsAndRolesWithoutPermissions() {
         // 1. 没有角色时仍有一行账号记录，空权限不能被解释为账号停用。
@@ -255,6 +308,9 @@ class SaTokenAuthorizationTest {
         assertThat(member.getPermissions()).isEmpty();
     }
 
+    /**
+     * 未分配角色的账号也要检查启停状态。
+     */
     @Test
     void checksAccountStatusEvenWithoutRoles() throws Exception {
         // 1. 没有角色的启用账号可以通过方法级和类级登录校验。
@@ -272,6 +328,9 @@ class SaTokenAuthorizationTest {
         mockMvc.perform(get("/probe/me").with(blog(token))).andExpect(status().isUnauthorized());
     }
 
+    /**
+     * 同一请求重复鉴权只读一次授权信息，查询不延长会话有效期。
+     */
     @Test
     void readsOncePerRequestWithoutExtendingLogin() throws Exception {
         String token = token(101);
@@ -285,6 +344,9 @@ class SaTokenAuthorizationTest {
         assertThat(StpUtil.getTokenTimeout(token)).isPositive().isLessThanOrEqualTo(remaining);
     }
 
+    /**
+     * 数据库直接修改授权后，不同终端的后续请求都能读取新结果。
+     */
     @Test
     void reloadsDirectChangesAcrossDevices() throws Exception {
         String first = token(101);
@@ -306,7 +368,9 @@ class SaTokenAuthorizationTest {
         assertThat(StpUtil.getTokenValueListByLoginId(101L)).isEmpty();
     }
 
-    /** 同一权限取角色并集，多项权限再取交集，已限定本人也不能跳过后续权限。 */
+    /**
+     * 同一权限取角色并集，多项权限再取交集，已限定本人也不能跳过后续权限。
+     */
     @Test
     void intersectsRequiredScopes() throws Exception {
         String token = token(101);
@@ -321,41 +385,75 @@ class SaTokenAuthorizationTest {
         mockMvc.perform(get(path).header("Authorization", "Bearer " + token)).andExpect(content().string("SELF"));
     }
 
-    /** 验证控制器类上的登录注解同样会检查账号状态。 */
+    /**
+     * 验证控制器类上的登录注解同样会检查账号状态。
+     */
     @TestConfiguration(proxyBeanMethods = false)
     @RestController
     @SaCheckLogin
     static class LoginProbe {
+        /**
+         * 验证控制器类上的登录注解对当前请求生效。
+         */
         @GetMapping("/profile")
-        public void profile() {}
+        public void profile() {
+        }
     }
 
-    /** 仅在测试上下文注册，用于触发不同层级的访问规则。 */
+    /**
+     * 仅在测试上下文注册，用于触发不同层级的访问规则。
+     */
     @TestConfiguration(proxyBeanMethods = false)
     @RestController
     static class Probe {
         @Autowired private SaTokenAuthorization satokenAuthorization;
 
+        /**
+         * 触发按用户限流的测试入口。
+         */
         @GetMapping("/quota")
         @RateLimit(type = RateLimit.Type.USER, tokens = 1, burstCapacity = 1, timeWindow = 30)
-        public void quota() {}
+        public void quota() {
+        }
 
+        /**
+         * 单独验证后台路径的入口权限。
+         */
         @GetMapping("/admin/probe")
-        public void route() {}
+        public void route() {
+        }
 
+        /**
+         * 验证方法上的登录检查。
+         */
         @GetMapping("/probe/me")
         @SaCheckLogin
-        public void me() {}
+        public void me() {
+        }
 
+        /**
+         * 验证当前账号是否拥有指定角色。
+         */
         @GetMapping("/author")
         @SaCheckRole("author")
-        public void author() {}
+        public void author() {
+        }
 
+        /**
+         * 计算编辑和发布权限共同允许的数据范围。
+         *
+         * @return 两项权限的数据范围交集
+         */
         @GetMapping("/admin/intersection")
         public String intersection() {
             return satokenAuthorization.dataScope("blog:article:update", "blog:article:publish").name();
         }
 
+        /**
+         * 查询当前账号的文章编辑范围。
+         *
+         * @return 当前账号的文章编辑范围
+         */
         @GetMapping({"/admin/article", "/edit"})
         @SaCheckPermission("blog:article:update")
         public String edit() {

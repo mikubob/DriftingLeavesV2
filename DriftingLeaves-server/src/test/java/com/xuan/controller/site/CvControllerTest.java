@@ -44,6 +44,11 @@ class CvControllerTest {
     @MockitoBean
     private IRateLimitService rateLimitService;
 
+    /**
+     * 创建经历和技能分页所需的内存表。
+     *
+     * @param jdbc 当前用例的内存库访问对象
+     */
     @BeforeAll
     static void createTables(@Autowired JdbcTemplate jdbc) {
         jdbc.execute("""
@@ -55,6 +60,14 @@ class CvControllerTest {
                 """);
     }
 
+    /**
+     * 准备公开与隐藏记录，并按应用配置组装简历接口。
+     *
+     * @param controller 简历控制器
+     * @param handler 统一异常处理器
+     * @param mapper 应用使用的 JSON 映射器
+     * @param jdbc 当前用例的内存库访问对象
+     */
     @BeforeEach
     void setup(@Autowired CvController controller, @Autowired GlobalExceptionHandler handler,
                @Autowired JsonMapper mapper, @Autowired JdbcTemplate jdbc) {
@@ -76,6 +89,9 @@ class CvControllerTest {
                 """);
     }
 
+    /**
+     * 公开经历列表不能返回后台维护字段或未公开的记录。
+     */
     @Test
     void returnsOnlyPublicExperienceFields() throws Exception {
         mvc.perform(get(EXPERIENCES)).andExpect(status().isOk())
@@ -105,6 +121,9 @@ class CvControllerTest {
                 .andExpect(jsonPath("$.data.records[3].logoUrl").value(nullValue()));
     }
 
+    /**
+     * 按经历类型筛选后再计数，排序值相同时按经历ID确定顺序。
+     */
     @Test
     void filtersBeforeCountingAndBreaksTiesByExperienceId() throws Exception {
         for (int page = 1; page <= 2; page++) {
@@ -124,6 +143,12 @@ class CvControllerTest {
                 .andExpect(jsonPath("$.data.records[0].title").value("项目"));
     }
 
+    /**
+     * 经历正文渲染为 HTML 后移除危险内容，保留安全格式。
+     *
+     * @param jdbc 当前用例的内存库访问对象
+     * @param mapper 应用使用的 JSON 映射器
+     */
     @Test
     void cleansRenderedMarkdown(@Autowired JdbcTemplate jdbc, @Autowired JsonMapper mapper) throws Exception {
         jdbc.update("UPDATE cv_experience SET content=? WHERE experience_type=2", """
@@ -147,6 +172,11 @@ class CvControllerTest {
                 .doesNotContain("**上线**", "<script", "<iframe", "onerror", "onclick", "javascript:", "data:", "alert(");
     }
 
+    /**
+     * 按展示顺序分页返回公开技能。
+     *
+     * @param jdbc 当前用例的内存库访问对象
+     */
     @Test
     void pagesSkillsInDisplayOrder(@Autowired JdbcTemplate jdbc) throws Exception {
         mvc.perform(get(SKILLS).param("pageSize", "2")).andExpect(status().isOk())
@@ -171,6 +201,9 @@ class CvControllerTest {
         mvc.perform(get(SKILLS)).andExpect(jsonPath("$.data.records[0].icon").value(nullValue()));
     }
 
+    /**
+     * 页码超过末页时返回空记录，保留实际总数。
+     */
     @Test
     void returnsEmptyRecordsPastTheLastPage() throws Exception {
         for (String path : new String[]{EXPERIENCES, SKILLS}) {
@@ -182,6 +215,11 @@ class CvControllerTest {
         }
     }
 
+    /**
+     * 全部记录隐藏时，公开列表总数为零。
+     *
+     * @param jdbc 当前用例的内存库访问对象
+     */
     @Test
     void returnsZeroTotalsWhenAllRecordsAreHidden(@Autowired JdbcTemplate jdbc) throws Exception {
         jdbc.execute("UPDATE cv_experience SET status=0; UPDATE cv_skill SET status=0");
@@ -193,6 +231,9 @@ class CvControllerTest {
         }
     }
 
+    /**
+     * 拒绝超出约定范围的分页和经历类型参数。
+     */
     @Test
     void rejectsInvalidQueryParameters() throws Exception {
         for (String type : new String[]{"-1", "3", "work"}) {

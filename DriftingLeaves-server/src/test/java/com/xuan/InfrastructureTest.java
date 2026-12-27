@@ -14,6 +14,8 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.ApplicationContext;
 import org.springframework.stereotype.Service;
 
+import java.util.Map;
+
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
@@ -30,7 +32,7 @@ class InfrastructureTest {
      */
     @Test
     void resolvesServicesByBusinessInterface(@Autowired ApplicationContext context) throws ClassNotFoundException {
-        var services = context.getBeansWithAnnotation(Service.class);
+        Map<String, Object> services = context.getBeansWithAnnotation(Service.class);
         assertThat(services).isNotEmpty();
         for (Object bean : services.values()) {
             // 从代理取得原始实现类，按接口取回的应是同一个 Spring Bean。

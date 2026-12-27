@@ -36,11 +36,18 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
         "spring.datasource.druid.validation-query=SELECT 1"
 })
 class TimeFillTest {
+
     /**
      * 测试专用标签 Mapper，复用 MyBatis-Plus 的新增和按主键更新方法。
      */
-    interface TagMapper extends BaseMapper<BlogTag> {}
+    interface TagMapper extends BaseMapper<BlogTag> {
+    }
 
+    /**
+     * 应用时钟应使用配置的数据库时区。
+     *
+     * @param clock 应用时钟
+     */
     @Test
     void usesConfiguredDatabaseZone(@Autowired Clock clock) {
         assertThat(clock.getZone()).isEqualTo(ZoneId.of("UTC"));

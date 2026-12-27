@@ -21,7 +21,9 @@ class SiteOriginResolverTest {
             URI.create("https://home.test"), URI.create("https://blog.test"),
             URI.create("https://cv.test"), URI.create("https://admin.test")));
 
-    /** 管理站可以使用网页会话，不能作为公开站点上报访问记录。 */
+    /**
+     * 管理站可以使用网页会话，不能作为公开站点上报访问记录。
+     */
     @Test
     void separatesSessionOriginsFromPublicSites() {
         MockHttpServletRequest request = new MockHttpServletRequest("POST", "/auth/login");
@@ -32,7 +34,9 @@ class SiteOriginResolverTest {
                 .extracting(ResponseStatusException::getStatusCode).isEqualTo(HttpStatus.FORBIDDEN);
     }
 
-    /** 即使两个来源都在允许列表内，也不能任选一个作为会话来源。 */
+    /**
+     * 即使两个来源都在允许列表内，也不能任选一个作为会话来源。
+     */
     @Test
     void rejectsMultipleOrigins() {
         MockHttpServletRequest request = new MockHttpServletRequest("GET", "/me");
@@ -43,7 +47,9 @@ class SiteOriginResolverTest {
                 .extracting(ResponseStatusException::getStatusCode).isEqualTo(HttpStatus.FORBIDDEN);
     }
 
-    /** 缺少 Origin 时，仅 GET 请求可以根据来源页识别站点。 */
+    /**
+     * 缺少 Origin 时，仅 GET 请求可以根据来源页识别站点。
+     */
     @Test
     void acceptsRefererOnlyForGet() {
         MockHttpServletRequest request = new MockHttpServletRequest("GET", "/me");

@@ -12,40 +12,58 @@ import lombok.Getter;
 import java.util.List;
 
 /**
- * 角色资料和授权的部分更新参数，未提交的字段保留原值。
+ * <p>
+ * 角色更新参数类 - 按提交的字段修改角色资料和授权，未提交的字段保留原值。
+ * </p>
  */
 @Getter
 public class RolePatchDTO {
 
-    /** 权限和菜单分别计数，自动补齐的上级菜单也占名额。 */
+    /**
+     * 权限和菜单分别计数，自动补齐的上级菜单也占名额
+     */
     public static final int MAX_GRANTS = 1000;
 
-    /** 角色显示名称。 */
+    /**
+     * 角色显示名称
+     */
     @Size(min = 1, max = 64)
     private String roleName;
 
-    /** 角色说明，传 null 或空白文本清空。 */
+    /**
+     * 角色说明，传 null 或空白文本清空
+     */
     @Size(max = 255)
     private String description;
 
-    /** 数据范围，SELF 本人、ALL 全部。 */
+    /**
+     * 数据范围，SELF 本人、ALL 全部
+     */
     @Pattern(regexp = "SELF|ALL")
     private String dataScope;
 
-    /** 角色状态，0 停用、1 启用。 */
+    /**
+     * 角色状态，0停用、1启用
+     */
     @Min(0)
     @Max(1)
     private Integer status;
 
-    /** 没传说明时保留原值，传 null 时清空。只看字段值无法区分这两种情况。 */
+    /**
+     * 是否提交角色说明，未提交时保留原说明，显式传入null时清空
+     */
     @Getter(AccessLevel.NONE)
     private boolean descriptionSubmitted;
 
-    /** 完整的操作权限，空数组表示清空。 */
+    /**
+     * 完整的操作权限，空数组表示清空
+     */
     @Size(max = MAX_GRANTS)
     private List<Long> permissionIds;
 
-    /** 选中的菜单，保存时补齐祖先节点。 */
+    /**
+     * 选中的菜单，保存时补齐祖先节点
+     */
     @Size(max = MAX_GRANTS)
     private List<Long> menuIds;
 

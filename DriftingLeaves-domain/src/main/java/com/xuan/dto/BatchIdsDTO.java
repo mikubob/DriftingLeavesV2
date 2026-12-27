@@ -6,7 +6,9 @@ import jakarta.validation.constraints.Size;
 import java.util.List;
 
 /**
- * 批量操作参数，每次最多选择 100 项。
+ * <p>
+ * 批量操作参数类 - 校验本次操作的目标ID，每次最多选择100项。
+ * </p>
  */
 public class BatchIdsDTO extends IdListDTO {
 

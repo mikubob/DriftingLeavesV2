@@ -8,13 +8,17 @@ import lombok.Data;
 import lombok.EqualsAndHashCode;
 
 /**
- * 同级菜单完整排序参数，包含隐藏和停用的节点。
+ * <p>
+ * 菜单排序参数类 - 提交同一父节点下的完整顺序，包含隐藏和停用的节点。
+ * </p>
  */
 @Data
 @EqualsAndHashCode(callSuper = true)
 public class MenuOrderDTO extends IdListDTO {
 
-    /** 本次排序的父节点 ID。 */
+    /**
+     * 本次排序的父节点ID，根级排序时显式传入null
+     */
     private final Long parentId;
 
     /**

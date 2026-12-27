@@ -43,11 +43,12 @@ DriftingLeavesBackend/
         │   ├── handler/                        全局异常、字段自动填充、在线消息处理
         │   ├── interceptor/                    会话、公开封禁、404 统计和在线握手
         │   ├── resolver/                       站点来源识别与页面路径校验
+        │   ├── validator/media/                文件上传和音频格式校验
         │   ├── service/
         │   │   ├── auth/                     IAuthService 等业务接口
         │   │   │   └── impl/                  AuthServiceImpl 等实现类
-        │   │   ├── article/  site/  stats/  system/  各自包含 impl/
-        │   │   └── discussion/  media/  subscription/  规划中的业务包
+        │   │   ├── article/  media/  site/  stats/  system/  各自包含 impl/
+        │   │   └── discussion/  subscription/  规划中的业务包
         │   ├── integration/
         │   │   └── mail/  oss/  oauth/         邮件、对象存储及第三方平台通信
         │   └── mapper/                         MyBatis 接口，维持现有扫描路径
@@ -140,6 +141,8 @@ DriftingLeavesBackend/
 | 菜单树与同级排序 | `service.system` | [IMenuService](../../DriftingLeaves-server/src/main/java/com/xuan/service/system/IMenuService.java) | [MenuServiceImpl](../../DriftingLeaves-server/src/main/java/com/xuan/service/system/impl/MenuServiceImpl.java) |
 | 角色与权限分配 | `service.system` | [IRoleService](../../DriftingLeaves-server/src/main/java/com/xuan/service/system/IRoleService.java) | [RoleServiceImpl](../../DriftingLeaves-server/src/main/java/com/xuan/service/system/impl/RoleServiceImpl.java) |
 | 账号资料、分配角色、批量启停与删除 | `service.system` | [IUserService](../../DriftingLeaves-server/src/main/java/com/xuan/service/system/IUserService.java) | [UserServiceImpl](../../DriftingLeaves-server/src/main/java/com/xuan/service/system/impl/UserServiceImpl.java) |
+| 文件库与上传 | `service.media` | [IFileService](../../DriftingLeaves-server/src/main/java/com/xuan/service/media/IFileService.java) | [FileServiceImpl](../../DriftingLeaves-server/src/main/java/com/xuan/service/media/impl/FileServiceImpl.java) |
+| 文件存储与失败清理 | `service.media` | [IFileStorageService](../../DriftingLeaves-server/src/main/java/com/xuan/service/media/IFileStorageService.java) | [FileStorageServiceImpl](../../DriftingLeaves-server/src/main/java/com/xuan/service/media/impl/FileStorageServiceImpl.java) |
 | 账号头像引用 | `service.media` | [IFileReferenceService](../../DriftingLeaves-server/src/main/java/com/xuan/service/media/IFileReferenceService.java) | [FileReferenceServiceImpl](../../DriftingLeaves-server/src/main/java/com/xuan/service/media/impl/FileReferenceServiceImpl.java) |
 | 后台操作日志 | `service.system` | [IOperationLogService](../../DriftingLeaves-server/src/main/java/com/xuan/service/system/IOperationLogService.java) | [OperationLogServiceImpl](../../DriftingLeaves-server/src/main/java/com/xuan/service/system/impl/OperationLogServiceImpl.java) |
 | 请求限流 | `service.system` | [IRateLimitService](../../DriftingLeaves-server/src/main/java/com/xuan/service/system/IRateLimitService.java) | [RateLimitServiceImpl](../../DriftingLeaves-server/src/main/java/com/xuan/service/system/impl/RateLimitServiceImpl.java) |
@@ -153,7 +156,7 @@ DriftingLeavesBackend/
 | `service.article` | `IArticleLikeService`、`IArticleReadService`、`IArticleService` | `ArticleVisibility` |
 | `service.auth` | `IOAuthService` | — |
 | `service.discussion` | `ICommentService`、`IMessageService` | `DiscussionTree` |
-| `service.media` | `IAudioMetadataService`、`IFileReadService`、`IFileService`、`IMusicService` | `AudioTagReader`、`FileStorage`、`LocalFileStorage`、`OssFileStorage` |
+| `service.media` | `IAudioMetadataService`、`IFileReadService`、`IMusicService` | `AudioTagReader` |
 | `service.site` | `IConfigService`、`IFriendLinkService`、`IOwnerProfileService`、`ISocialService` | — |
 | `service.stats` | `IDashboardService`、`IPageViewService`、`IStatisticsService`、`IVisitorService` | — |
 | `service.subscription` | `IFeedService`、`INotificationService`、`ISubscriptionService` | — |
@@ -169,7 +172,7 @@ DriftingLeavesBackend/
 | `service.stats` | 采集、报表、访客、在线人数和待审摘要。 |
 | `service.system` | 账号管理、数据库角色与权限菜单、操作审计和请求限流。 |
 
-两种存储后端通过 `FileStorage` 替换。仅供本服务使用的处理逻辑保留为实现类的私有方法。
+`IFileService` 负责文件记录，`IFileStorageService` 负责本地或 OSS 写入及登记失败后的清理。仅供本服务使用的处理逻辑保留为实现类的私有方法。
 
 | 包 | 协作类 | 职责 |
 | --- | --- | --- |
@@ -180,10 +183,11 @@ DriftingLeavesBackend/
 | `security.password` | `PasswordHasher` | 登录和后台新增共用字符数、字节数限制和 BCrypt 校验或散列。 |
 | `service.article` | `ArticleVisibility` | 规划统一文章公开条件。当前浏览采集在 AnalyticsServiceImpl 中用 LambdaQueryWrapper 核对可见性和发布时间。 |
 | `service.discussion` | `DiscussionTree` | 纯父链、根定位、子树收集和目标分页。私密性与审核条件仍由调用者提供。 |
-| `service.media` | `IFileReferenceService`、`FileStorage`、`LocalFileStorage`、`OssFileStorage`、`AudioTagReader` | 引用表由 IFileReferenceService 维护。FileStorage 的两个实现只处理对象 I/O。OssFileStorage 复用 AliOssClient，AudioTagReader 只提取标签。 |
+| `service.media` | `IFileReferenceService`、`AudioTagReader` | 引用表由 IFileReferenceService 维护，AudioTagReader 计划用于提取标签。 |
+| `validator.media` | `FileUploadValidator`、`AudioFormatValidator` | 校验上传文件的用途、大小和内容，音频按容器或帧检查。 |
 | `service.subscription` | `INotificationService` | 提交后读取订阅与内容的当前可见性，决定文章与留言通知对象。 |
 | `integration.mail` | `MailSender` | 只负责邮件投递及受理结果，验证码、订阅和通知共用。 |
-| `integration.oss` | `AliOssClient` | 复用 OSS SDK 客户端，按扩展名上传并编码访问地址。 |
+| `integration.oss` | `AliOssClient` | 复用 OSS SDK 客户端，流式写入分区，设置对象权限并清理失败对象。 |
 | `resolver` | `SiteOriginResolver` | 识别公开站点和会话来源，校验页面路径。 |
 | `interceptor` | `SessionInterceptor`、`AccessBlockInterceptor`、`NotFoundInterceptor` | 绑定会话并核对写入账号，公开接口检查封禁，未匹配路由单独计数。 |
 | `integration.oauth` | `OAuthClient` | 对接已启用平台，兑换授权信息。站点、state、账号和票据归 IOAuthService。 |

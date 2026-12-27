@@ -9,17 +9,30 @@ import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 
 import java.io.InputStream;
 
-import static org.assertj.core.api.Assertions.*;
-import static org.mockito.Mockito.*;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.any;
+import static org.mockito.Mockito.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
-/** 使用测试配置和模拟客户端检查 OSS 装配及上传行为，不写入云端。 */
+/**
+ * 使用测试配置和模拟客户端检查 OSS 装配及上传行为，不写入云端。
+ */
 class OssConfigTest {
+
     private final ApplicationContextRunner runner = new ApplicationContextRunner()
             .withUserConfiguration(OssConfig.class)
             .withPropertyValues("alioss.endpoint=https://oss-cn-hangzhou.aliyuncs.com/",
                     "alioss.access-key-id=test-id", "alioss.access-key-secret=test-secret",
                     "alioss.bucket-name=test-bucket", "alioss.region=", "alioss.cdn-domain=");
 
+    /**
+     * 未配置端点时跳过 OSS，配置完整时复用同一个客户端。
+     */
     @Test
     void createsSharedClientOnlyWhenConfigured() {
         runner.withPropertyValues("alioss.endpoint=").run(context ->
@@ -34,6 +47,9 @@ class OssConfigTest {
         });
     }
 
+    /**
+     * 上传时保留原文件名，生成 CDN 地址时编码空格和特殊字符。
+     */
     @Test
     void uploadsOriginalNameAndEncodesCdnUrl() {
         OSS client = mock(OSS.class);
@@ -46,6 +62,9 @@ class OssConfigTest {
                 });
     }
 
+    /**
+     * 拒绝带路径的文件名，上传异常应传给调用方。
+     */
     @Test
     void rejectsPathsAndPropagatesUploadFailure() {
         OSS client = mock(OSS.class);

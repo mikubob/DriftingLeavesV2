@@ -5,9 +5,13 @@ package com.xuan.security.model;
  */
 public enum DataScope {
 
-    /** 仅允许访问当前账号本人的数据。 */
+    /**
+     * 仅允许访问当前账号本人的数据。
+     */
     SELF,
 
-    /** 允许访问该操作覆盖的全部数据。 */
+    /**
+     * 允许访问该操作覆盖的全部数据。
+     */
     ALL
 }

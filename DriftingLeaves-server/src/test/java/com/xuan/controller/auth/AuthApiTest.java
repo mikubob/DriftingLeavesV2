@@ -27,7 +27,10 @@ import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.Base64;
 import java.util.List;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -72,6 +75,11 @@ class AuthApiTest {
     private final HttpClient http = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).build();
     private volatile SimpleMailMessage message;
 
+    /**
+     * 准备登录、授权及操作日志测试所需的内存表。
+     *
+     * @param jdbc 当前用例的内存库访问对象
+     */
     @BeforeAll
     static void createTables(@Autowired JdbcTemplate jdbc) {
         jdbc.execute("""
@@ -113,6 +121,9 @@ class AuthApiTest {
                 """, hash, hash, hash);
     }
 
+    /**
+     * 重置账号、验证码和邮件替身，隔离每次登录测试。
+     */
     @BeforeEach
     void prepare() {
         redis.delete(redis.keys("drifting-leaves:rate-limit:*AuthController*"));
@@ -124,18 +135,24 @@ class AuthApiTest {
         }).when(sender).send(any(SimpleMailMessage.class));
     }
 
+    /**
+     * 关闭当前测试使用的 HTTP 客户端。
+     */
     @AfterEach
     void close() {
         http.close();
     }
 
+    /**
+     * 允许已配置站点使用网页认证请求头，拒绝越权的跨域预检。
+     */
     @Test
     void allowsOnlyWebAuthenticationHeadersFromConfiguredSites() throws Exception {
-        var builder = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/api/auth/login"))
+        HttpRequest.Builder builder = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/api/auth/login"))
                 .header("Origin", ADMIN).header("Access-Control-Request-Method", "POST")
                 .header("Access-Control-Request-Headers", "content-type,x-captcha-id,x-captcha-code")
                 .method("OPTIONS", HttpRequest.BodyPublishers.noBody());
-        var accepted = http.send(builder.build(), HttpResponse.BodyHandlers.ofString());
+        HttpResponse<String> accepted = http.send(builder.build(), HttpResponse.BodyHandlers.ofString());
         assertThat(accepted.statusCode()).isEqualTo(200);
         assertThat(accepted.headers().firstValue("Access-Control-Allow-Origin")).contains(ADMIN);
         assertThat(accepted.headers().firstValue("Access-Control-Allow-Credentials")).contains("true");
@@ -143,6 +160,9 @@ class AuthApiTest {
         json(http.send(builder.build(), HttpResponse.BodyHandlers.ofString()), 403);
     }
 
+    /**
+     * 图形验证码只能使用一次，题型、有效期和终端均须匹配。
+     */
     @Test
     void checksImageOnceAndRejectsMathExpiredOrWrongClient() throws Exception {
         json(send("/auth/captcha?type=other", BLOG, null), 400);
@@ -166,17 +186,23 @@ class AuthApiTest {
         verifyNoInteractions(sender);
     }
 
+    /**
+     * 并发提交同一图形验证码时，只有一次请求可以消费答案。
+     */
     @Test
     void consumesImageOnlyOnceUnderConcurrentRequests() throws Exception {
         Image image = image(PHONE);
         String wrong = PASSWORD.replace("READER", "unknown");
-        try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {
-            var first = pool.submit(() -> login(PHONE, wrong, image));
-            var second = pool.submit(() -> login(PHONE, wrong, image));
+        try (ExecutorService pool = Executors.newVirtualThreadPerTaskExecutor()) {
+            Future<HttpResponse<String>> first = pool.submit(() -> login(PHONE, wrong, image));
+            Future<HttpResponse<String>> second = pool.submit(() -> login(PHONE, wrong, image));
             assertThat(List.of(first.get().statusCode(), second.get().statusCode())).containsExactlyInAnyOrder(400, 401);
         }
     }
 
+    /**
+     * 手机邮箱登录后可以执行授权的后台写入，并留下操作审计。
+     */
     @Test
     void mobileEmailLoginUsesExistingAdminWriteAndAudit() throws Exception {
         // 管理网页取得的邮件码可用于手机登录，两个入口仍须各自取得图形码。
@@ -201,6 +227,9 @@ class AuthApiTest {
         }
     }
 
+    /**
+     * 邮件码按用途隔离，并发登录时只有一次校验成功。
+     */
     @Test
     void separatesPurposesAndConsumesOnlyOneConcurrentLogin() throws Exception {
         Image used = image(ADMIN);
@@ -214,9 +243,9 @@ class AuthApiTest {
         // 两个终端各自持有新图形码，只有先消费后台邮件码的请求成功。
         Image phone = image(PHONE);
         Image web = image(ADMIN);
-        try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {
-            var first = pool.submit(() -> login(PHONE, byEmail(code), phone));
-            var second = pool.submit(() -> login(ADMIN, byEmail(code), web));
+        try (ExecutorService pool = Executors.newVirtualThreadPerTaskExecutor()) {
+            Future<HttpResponse<String>> first = pool.submit(() -> login(PHONE, byEmail(code), phone));
+            Future<HttpResponse<String>> second = pool.submit(() -> login(ADMIN, byEmail(code), web));
             assertThat(List.of(first.get().statusCode(), second.get().statusCode())).containsExactlyInAnyOrder(200, 401);
         }
         assertThat(redis.hasKey(key)).isFalse();
@@ -230,6 +259,9 @@ class AuthApiTest {
         json(post("/auth/email-codes", BLOG, SEND, image(BLOG)), 429);
     }
 
+    /**
+     * 不同邮箱的验证码不能相互使用。
+     */
     @Test
     void keepsDistinctEmailAddressesSeparate() throws Exception {
         // 只改变重音的邮箱可以收到自己的邮件码，但不能用它登录另一个地址的账号。
@@ -240,6 +272,9 @@ class AuthApiTest {
         json(login(BLOG, body, image(BLOG)), 401, "AUTH_FAILED");
     }
 
+    /**
+     * 过期邮件码不能登录，投递失败后不保留可用验证码。
+     */
     @Test
     void expiresEmailAndHandlesDeliveryFailure() throws Exception {
         json(post("/auth/email-codes", ADMIN, SEND, image(ADMIN)), 200);
@@ -247,12 +282,15 @@ class AuthApiTest {
         redis.expire(key, Duration.ZERO);
         json(login(PHONE, byEmail(delivered()), image(PHONE)), 401, "AUTH_FAILED");
         doThrow(new MailSendException("private")).when(sender).send(any(SimpleMailMessage.class));
-        var failed = post("/auth/email-codes", ADMIN, SEND, image(ADMIN));
+        HttpResponse<String> failed = post("/auth/email-codes", ADMIN, SEND, image(ADMIN));
         json(failed, 503);
         assertThat(failed.body()).doesNotContain("private", EMAIL);
         assertThat(redis.hasKey(key)).isFalse();
     }
 
+    /**
+     * 图形验证码和邮件验证码分别限流，耗尽一种额度不影响另一种。
+     */
     @Test
     void limitsImagesAndEmailRequestsSeparately() throws Exception {
         for (int i = 0; i < 6; i++) {
@@ -266,6 +304,9 @@ class AuthApiTest {
         verifyNoInteractions(sender);
     }
 
+    /**
+     * 拒绝无效凭据，登录被拒绝后不保留可用会话。
+     */
     @Test
     void validatesCredentialsAndRevokesRejectedSessions() throws Exception {
         for (String body : List.of(PASSWORD.replace("READER", "unknown"), PASSWORD.replace("READER", "oauth"),
@@ -287,9 +328,12 @@ class AuthApiTest {
         json(login(BLOG, PASSWORD.replace("READER", "member"), image(BLOG)), 200);
     }
 
+    /**
+     * 登录只返回有效权限和已授权的菜单分支。
+     */
     @Test
     void returnsOnlyEffectiveGrantsAndAuthorizedBranches() throws Exception {
-        var response = login(ADMIN, PASSWORD, image(ADMIN));
+        HttpResponse<String> response = login(ADMIN, PASSWORD, image(ADMIN));
         String cookie = cookie(response, ADMIN_COOKIE, 604800);
         JsonNode session = json(response, 200);
         JsonNode account = session.path("account");
@@ -319,11 +363,14 @@ class AuthApiTest {
         json(send("/me", null, null, "Cookie", cookie, "Referer", ADMIN + "/settings"), 200);
     }
 
+    /**
+     * 不同终端的凭据相互隔离，退出只注销当前会话。
+     */
     @Test
     void isolatesClientsAndLogsOutOnlyTheSelectedSession() throws Exception {
         String blog = cookie(login(BLOG, PASSWORD, image(BLOG)), BLOG_COOKIE, 259200);
         String admin = cookie(login(ADMIN, PASSWORD, image(ADMIN)), ADMIN_COOKIE, 604800);
-        var mobile = login(PHONE, PASSWORD, image(PHONE));
+        HttpResponse<String> mobile = login(PHONE, PASSWORD, image(PHONE));
         JsonNode session = json(mobile, 200);
         assertThat(mobile.headers().firstValue("Set-Cookie")).isEmpty();
         assertThat(session.path("expiresIn").asInt()).isEqualTo(604800);
@@ -351,11 +398,11 @@ class AuthApiTest {
         // 换号后的旧表单和缺少预期账号的退出均不得撤销新会话。
         json(send("/auth/logout", ADMIN, "{}", "Cookie", both), 400);
         json(send("/auth/logout", ADMIN, "{}", "Cookie", both, EXPECTED, "802"), 409, "SESSION_ACCOUNT_CHANGED");
-        var logout = send("/auth/logout", ADMIN, "{}", "Cookie", both, EXPECTED, "801");
+        HttpResponse<String> logout = send("/auth/logout", ADMIN, "{}", "Cookie", both, EXPECTED, "801");
         cookie(logout, ADMIN_COOKIE, 0);
         json(send("/me", ADMIN, null, "Cookie", admin), 401);
         json(send("/me", BLOG, null, "Cookie", blog), 200);
-        var phoneLogout = send("/auth/logout", null, "{}", "Authorization", bearer, EXPECTED, "801");
+        HttpResponse<String> phoneLogout = send("/auth/logout", null, "{}", "Authorization", bearer, EXPECTED, "801");
         json(phoneLogout, 200);
         assertThat(phoneLogout.headers().firstValue("Set-Cookie")).isEmpty();
         json(send("/me", null, null, "Authorization", bearer), 401);
@@ -363,6 +410,9 @@ class AuthApiTest {
         json(send("/me", BLOG, null, "Cookie", blog), 401);
     }
 
+    /**
+     * 后台入口权限被撤回后，原会话仍可主动退出。
+     */
     @Test
     void permitsLogoutAfterLosingAdminAccess() throws Exception {
         String admin = cookie(login(ADMIN, PASSWORD, image(ADMIN)), ADMIN_COOKIE, 604800);
@@ -376,9 +426,21 @@ class AuthApiTest {
         }
     }
 
-    private record Image(String id, String code) {}
+    /**
+     * 保存图形验证码及测试库中的答案。
+     *
+     * @param id 验证码标识
+     * @param code 验证码答案
+     */
+    private record Image(String id, String code) {
+    }
 
-    /** 测试只从独立 Redis 读取图形答案，不给业务接口增加测试参数。 */
+    /**
+     * 测试只从独立 Redis 读取图形答案，不给业务接口增加测试参数。
+     *
+     * @param client 站点来源或移动端标记
+     * @return 验证码标识和对应的答案
+     */
     private Image image(String client) throws Exception {
         JsonNode data = json(send("/auth/captcha?type=image", client, null), 200);
         assertThat(data.path("expiresIn").asInt()).isEqualTo(120);
@@ -390,23 +452,45 @@ class AuthApiTest {
         return new Image(id, answer.substring(answer.lastIndexOf(':') + 1));
     }
 
-    /** 只使用模拟邮箱收到的邮件码验证登录。 */
+    /**
+     * 只使用模拟邮箱收到的邮件码验证登录。
+     *
+     * @return 发送至预期邮箱的验证码
+     */
     private String delivered() {
         assertThat(message.getTo()).containsExactly(EMAIL);
         return mailCode();
     }
 
-    /** 从测试替身收到的正文提取六位数字。 */
+    /**
+     * 从测试替身收到的正文提取六位数字。
+     *
+     * @return 邮件正文中的六位验证码
+     */
     private String mailCode() {
-        var matcher = Pattern.compile("[0-9]{6}").matcher(message.getText());
+        Matcher matcher = Pattern.compile("[0-9]{6}").matcher(message.getText());
         assertThat(matcher.find()).isTrue();
         return matcher.group();
     }
 
+    /**
+     * 构造带有首尾空格和混合大小写的邮箱登录请求。
+     *
+     * @param code 邮箱登录验证码
+     * @return 邮箱登录请求体
+     */
     private String byEmail(String code) {
         return "{\"email\":\" Reader@example.test \",\"emailCode\":\"" + code + "\"}";
     }
 
+    /**
+     * 核对网页会话的有效期与 Cookie 属性，登录响应中不应出现令牌。
+     *
+     * @param response 待校验的 HTTP 响应
+     * @param prefix 预期的 Cookie 名称前缀
+     * @param age 预期有效秒数
+     * @return 不含属性的 Cookie 名称和值
+     */
     private String cookie(HttpResponse<String> response, String prefix, int age) {
         JsonNode result = json(response, 200);
         if (age > 0) {
@@ -419,35 +503,89 @@ class AuthApiTest {
         return cookie.split(";")[0];
     }
 
+    /**
+     * 携带指定终端的图形验证码提交登录请求。
+     *
+     * @param client 站点来源或移动端标记
+     * @param body 请求体，无请求体时为空
+     * @param image 图形验证码及答案
+     * @return 测试接口的原始响应
+     */
     private HttpResponse<String> login(String client, String body, Image image) throws Exception {
         return post("/auth/login", client, body, image);
     }
 
+    /**
+     * 将验证码标识和答案放入请求头后提交 JSON 请求。
+     *
+     * @param path 接口路径
+     * @param client 站点来源或移动端标记
+     * @param body 请求体，无请求体时为空
+     * @param image 图形验证码及答案
+     * @return 测试接口的原始响应
+     */
     private HttpResponse<String> post(String path, String client, String body, Image image) throws Exception {
         return send(path, client, body, "X-Captcha-Id", image.id(), "X-Captcha-Code", image.code());
     }
 
+    /**
+     * 使用指定来源和附加请求头发送本地 HTTP 请求。
+     *
+     * @param path 接口路径
+     * @param client 站点来源或移动端标记
+     * @param body 请求体，无请求体时为空
+     * @param headers 附加的请求头名称和值
+     * @return 测试接口的原始响应
+     */
     private HttpResponse<String> send(String path, String client, String body, String... headers) throws Exception {
-        var builder = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/api" + path));
+        HttpRequest.Builder builder = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/api" + path));
         if (client != null) {
             builder.header(PHONE.equals(client) ? "X-Client" : "Origin", client);
         }
-        if (headers.length > 0) builder.headers(headers);
-        if (body != null) builder.header("Content-Type", "application/json").POST(HttpRequest.BodyPublishers.ofString(body));
+        if (headers.length > 0) {
+            builder.headers(headers);
+        }
+        if (body != null) {
+            builder.header("Content-Type", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString(body));
+        }
         return http.send(builder.build(), HttpResponse.BodyHandlers.ofString());
     }
 
+    /**
+     * 核对接口状态和统一响应结构。
+     *
+     * @param response 待校验的 HTTP 响应
+     * @param status 预期 HTTP 状态
+     * @return 响应中的业务数据
+     */
     private JsonNode json(HttpResponse<String> response, int status) {
         return json(response, status, status == 200 ? "OK" : null);
     }
 
+    /**
+     * 核对接口状态和统一响应结构。
+     *
+     * @param response 待校验的 HTTP 响应
+     * @param status 预期 HTTP 状态
+     * @param code 预期业务码，为空时不检查业务码
+     * @return 响应中的业务数据
+     */
     private JsonNode json(HttpResponse<String> response, int status, String code) {
         assertThat(response.statusCode()).as(response.uri().getPath()).isEqualTo(status);
         JsonNode body = mapper.readTree(response.body());
-        if (code != null) assertThat(body.path("code").asString()).isEqualTo(code);
-        if (status >= 400) assertThat(body.path("data").isNull()).isTrue();
-        if (status == 200) assertThat(response.headers().firstValue("Cache-Control")).contains("no-store");
-        if (status == 429) assertThat(response.headers().firstValue("Retry-After")).isPresent();
+        if (code != null) {
+            assertThat(body.path("code").asString()).isEqualTo(code);
+        }
+        if (status >= 400) {
+            assertThat(body.path("data").isNull()).isTrue();
+        }
+        if (status == 200) {
+            assertThat(response.headers().firstValue("Cache-Control")).contains("no-store");
+        }
+        if (status == 429) {
+            assertThat(response.headers().firstValue("Retry-After")).isPresent();
+        }
         return body.path("data");
     }
 }

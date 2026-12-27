@@ -5,7 +5,7 @@ import com.xuan.entity.BlogFile;
 import org.apache.ibatis.annotations.Mapper;
 
 /**
- * 文件元数据 Mapper，保存头像前核对站内展示图。
+ * 文件库记录 Mapper，供文件查询、上传和头像引用核验使用。
  */
 @Mapper
 public interface FileMapper extends BaseMapper<BlogFile> {

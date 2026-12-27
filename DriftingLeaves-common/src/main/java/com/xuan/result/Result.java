@@ -18,13 +18,21 @@ import java.util.List;
 @AllArgsConstructor
 public class Result<T> {
 
-    /** 业务状态码，成功时为 {@code OK} */
+    /**
+     * 业务状态码，成功时为 {@code OK}
+     */
     private String code;
-    /** 面向调用方的提示信息 */
+    /**
+     * 面向调用方的提示信息
+     */
     private String msg;
-    /** 返回给调用方的数据 */
+    /**
+     * 返回给调用方的数据
+     */
     private T data;
-    /** 字段错误列表，无错误时为空列表 */
+    /**
+     * 字段错误列表，无错误时为空列表
+     */
     private List<FieldError> errors;
 
     /**
@@ -58,9 +66,13 @@ public class Result<T> {
     @AllArgsConstructor
     public static class FieldError {
 
-        /** 请求字段名 */
+        /**
+         * 请求字段名
+         */
         private String field;
-        /** 该字段的校验提示 */
+        /**
+         * 该字段的校验提示
+         */
         private String message;
     }
 }

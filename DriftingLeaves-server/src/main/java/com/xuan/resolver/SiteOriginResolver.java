@@ -52,6 +52,7 @@ public class SiteOriginResolver {
      * @throws ResponseStatusException 来源缺失、重复或未获允许
      */
     private String resolve(HttpServletRequest request, Map<String, String> allowed) {
+        // 1. 优先使用 Origin。只有 GET 请求缺少该头时，才从唯一的 Referer 提取来源。
         String source = request.getHeader(HttpHeaders.ORIGIN);
         if (source == null && "GET".equals(request.getMethod())) {
             String referer = request.getHeader(HttpHeaders.REFERER);
@@ -63,6 +64,8 @@ public class SiteOriginResolver {
                 }
             }
         }
+
+        // 2. 来源必须唯一且在当前入口的允许列表中。
         String site = source == null ? null : allowed.get(source);
         if (site == null || Collections.list(request.getHeaders(HttpHeaders.ORIGIN)).size() > 1) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "站点来源不合法");

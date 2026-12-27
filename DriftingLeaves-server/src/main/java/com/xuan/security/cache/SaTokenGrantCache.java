@@ -88,6 +88,9 @@ public class SaTokenGrantCache {
             return;
         }
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            /**
+             * 事务成功提交后再执行注销，回滚时保留原会话。
+             */
             @Override
             public void afterCommit() {
                 revoke.run();

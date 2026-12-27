@@ -8,35 +8,49 @@ import jakarta.validation.constraints.Size;
 import lombok.Data;
 
 /**
- * 页面浏览采集参数。
+ * <p>
+ * 浏览采集参数类 - 记录本次访问的页面、来源和访客标识。
+ * </p>
  */
 @Data
 public class PageViewCreateDTO {
 
-    /** 公开站点编码。 */
+    /**
+     * 公开站点编码
+     */
     @NotBlank
     @Pattern(regexp = "home|blog|cv")
     private String siteCode;
 
-    /** 访客统计指纹，不用于认证。 */
+    /**
+     * 访客统计指纹，不用于认证
+     */
     @NotBlank
     @Pattern(regexp = "[A-Za-z0-9-]{16,150}")
     private String fingerprint;
 
-    /** 当前站内绝对路径。 */
+    /**
+     * 当前站内绝对路径
+     */
     @NotBlank
     @Size(max = 2048)
     private String pagePath;
 
-    /** 页面标题。 */
+    /**
+     * 页面标题
+     */
     @Size(max = 200)
     private String pageTitle;
 
-    /** 来源页面地址。 */
+    /**
+     * 来源页面地址
+     */
     @Size(max = 2048)
     private String referer;
 
-    /** 博客文章 ID，须与公开文章路径匹配。 */
+    /**
+     * 博客文章ID，须与公开文章路径匹配
+     */
     @Pattern(regexp = "[1-9][0-9]{0,18}")
     @Max(Long.MAX_VALUE)
     private String articleId;

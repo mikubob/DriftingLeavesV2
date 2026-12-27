@@ -7,14 +7,16 @@ import lombok.Data;
 import lombok.EqualsAndHashCode;
 
 /**
- * 新增分类参数。
+ * <p>
+ * 新增分类参数类 - 在分类资料中补充初始展示状态。
+ * </p>
  */
 @Data
 @EqualsAndHashCode(callSuper = true)
 public class CategoryAddDTO extends CategoryDTO {
 
     /**
-     * 初始状态，0 隐藏、1 展示。
+     * 初始状态，0隐藏、1展示
      */
     @NotNull
     @Min(0)

@@ -148,7 +148,9 @@ class AdminRoleApiTest {
         jdbc.execute("ALTER TABLE sys_role ALTER COLUMN role_id RESTART WITH 100");
     }
 
-    /** 操作者、普通读者、受保护的管理员分别登录，避免测试依赖管理员特例。 */
+    /**
+     * 操作者、普通读者、受保护的管理员分别登录，避免测试依赖管理员特例。
+     */
     @BeforeEach
     void prepare() {
         redis.delete(redis.keys("drifting-leaves:rate-limit:*AuthController*"));
@@ -171,6 +173,9 @@ class AdminRoleApiTest {
         jdbc.update("INSERT INTO sys_user_role VALUES(?,1),(?,2),(?,41)", userId, readerId, adminId);
     }
 
+    /**
+     * 关闭当前测试使用的 HTTP 客户端。
+     */
     @AfterEach
     void close() {
         http.close();
@@ -241,7 +246,16 @@ class AdminRoleApiTest {
                 """, String.class, userId)).contains("\"ids\":[\"3\",\"2\"]", "\"count\":2"));
     }
 
-    private record Operation(String method, String path, String body, String permission) {}
+    /**
+     * 记录需要逐项核对权限的后台请求。
+     *
+     * @param method HTTP 方法
+     * @param path 接口路径
+     * @param body 请求体
+     * @param permission 操作所需的权限码
+     */
+    private record Operation(String method, String path, String body, String permission) {
+    }
 
     /**
      * 拥有管理能力的账号也须逐项具有权限。写请求先核对预期账号。
@@ -277,7 +291,9 @@ class AdminRoleApiTest {
         check(builder(ROOT), 401);
     }
 
-    /** 博客会话、终端混用和裸令牌均不能操作角色。 */
+    /**
+     * 博客会话、终端混用和裸令牌均不能操作角色。
+     */
     @Test
     void isolatesClients() throws Exception {
         Session web = login(ADMIN);
@@ -290,7 +306,9 @@ class AdminRoleApiTest {
         check(request(phone, "GET", ROOT, null).header("Cookie", COOKIE + web.token()), 403);
     }
 
-    /** 按实际提交字段分权，清空说明、空数组及未改变值也不能绕过检查。 */
+    /**
+     * 按实际提交字段分权，清空说明、空数组及未改变值也不能绕过检查。
+     */
     @Test
     void checksPatchPermissionsSeparately() throws Exception {
         Session operator = login(ADMIN);
@@ -327,7 +345,9 @@ class AdminRoleApiTest {
                 .doesNotContain("roleName"));
     }
 
-    /** 校验角色码、唯一索引及可选字段，拒绝未声明的属性和类型转换。 */
+    /**
+     * 校验角色码、唯一索引及可选字段，拒绝未声明的属性和类型转换。
+     */
     @Test
     void validatesFormsAndUniqueCode() throws Exception {
         Session session = login(ADMIN);
@@ -371,7 +391,9 @@ class AdminRoleApiTest {
         assertThat(get(session, path).path("description").asString()).isEqualTo("只读");
     }
 
-    /** 单独提交一组、非字符串主键、重复主键和非法数组均须整体拒绝。 */
+    /**
+     * 单独提交一组、非字符串主键、重复主键和非法数组均须整体拒绝。
+     */
     @Test
     void validatesGrantArrays() throws Exception {
         Session operator = login(PHONE);
@@ -387,7 +409,9 @@ class AdminRoleApiTest {
         assertThat(get(operator, path)).isEqualTo(original);
     }
 
-    /** 两组授权各自允许 1000 个不同的启用项，不能沿用普通批量 100 项的限制。 */
+    /**
+     * 两组授权各自允许 1000 个不同的启用项，不能沿用普通批量 100 项的限制。
+     */
     @Test
     void supportsLargeGrantSets() throws Exception {
         Session session = login(ADMIN);
@@ -419,7 +443,9 @@ class AdminRoleApiTest {
         return mapper.writeValueAsString(Map.of("permissionIds", permissions, "menuIds", menus));
     }
 
-    /** 页面和按钮必须同时具备本次显式授权，逐层验证缺失、停用、错误类型及环。 */
+    /**
+     * 页面和按钮必须同时具备本次显式授权，逐层验证缺失、停用、错误类型及环。
+     */
     @Test
     void checksFullMenuPathBeforeWriting() throws Exception {
         Session session = login(ADMIN);
@@ -451,7 +477,9 @@ class AdminRoleApiTest {
         assertThat(granted.path("menuIds").toString()).isEqualTo("[\"100\",\"110\",\"200\",\"1012\"]");
     }
 
-    /** 修改资料无需重交停用项。允许只授接口权限，不额外授予菜单或后台入口。 */
+    /**
+     * 修改资料无需重交停用项。允许只授接口权限，不额外授予菜单或后台入口。
+     */
     @Test
     void keepsStoredGrantsAndAllowsApiOnly() throws Exception {
         Session session = login(ADMIN);
@@ -469,7 +497,9 @@ class AdminRoleApiTest {
         assertThat(me.path("menus").isEmpty()).isTrue();
     }
 
-    /** 名称和主键均可替换，旧角色与其他角色一样允许删除，也不会因重名得到授权。 */
+    /**
+     * 名称和主键均可替换，旧角色与其他角色一样允许删除，也不会因重名得到授权。
+     */
     @Test
     void replacesLegacyRolesWithoutPrivileges() throws Exception {
         // 1. 先改掉三个初始角色码，确认查询和编辑不依赖这些名字。
@@ -502,7 +532,9 @@ class AdminRoleApiTest {
         get(operator, ROOT + "/2");
     }
 
-    /** 同一账号的两个角色可补足全部能力，不能跨账号合并或使用 SELF 补齐。 */
+    /**
+     * 同一账号的两个角色可补足全部能力，不能跨账号合并或使用 SELF 补齐。
+     */
     @Test
     void combinesAllGrantsOnlyWithinOneAccount() throws Exception {
         Session operator = login(PHONE);
@@ -523,7 +555,9 @@ class AdminRoleApiTest {
         assertThat(get(operator, ROOT + "/2").path("dataScope").asString()).isEqualTo("ALL");
     }
 
-    /** 两个账号都能独立恢复管理时，并发撤权只能有一笔提交。 */
+    /**
+     * 两个账号都能独立恢复管理时，并发撤权只能有一笔提交。
+     */
     @Test
     void serializesCrossRevocation() throws Exception {
         // 1. 给第二个账号配齐管理权限，让两个账号都能独立管理。
@@ -533,10 +567,11 @@ class AdminRoleApiTest {
         Session operator = login(PHONE);
 
         // 2. 第一笔先停用角色 41，暂不提交。另一笔想停用剩下的管理角色，只能等锁。
-        try (var executor = Executors.newSingleThreadExecutor()) {
-            var pending = transaction.execute(status -> {
+        try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
+            Future<JsonNode> pending = transaction.execute(status -> {
                 roles.changeStatus(List.of(41L), 0);
-                var future = executor.submit(() -> check(request(operator, "PUT", STATUS, HIDE), 409, "LAST_ADMIN"));
+                Future<JsonNode> future = executor.submit(() ->
+                        check(request(operator, "PUT", STATUS, HIDE), 409, "LAST_ADMIN"));
                 assertThatThrownBy(() -> future.get(200, TimeUnit.MILLISECONDS)).isInstanceOf(TimeoutException.class);
                 return future;
             });
@@ -548,7 +583,9 @@ class AdminRoleApiTest {
         assertThat(get(operator, ROOT + "/3").path("status").asInt()).isOne();
     }
 
-    /** 检查注册时只选配置指定的安全角色。 */
+    /**
+     * 检查注册时只选配置指定的安全角色。
+     */
     @Test
     void selectsOnlySafeRegistrationRole() {
         transaction.executeWithoutResult(status -> {
@@ -588,7 +625,9 @@ class AdminRoleApiTest {
         });
     }
 
-    /** 候选检查须等待授权写入提交，随后拒绝刚刚获得后台权限的角色。 */
+    /**
+     * 候选检查须等待授权写入提交，随后拒绝刚刚获得后台权限的角色。
+     */
     @Test
     void rechecksRegistrationAfterConcurrentGrant() throws Exception {
         jdbc.update("UPDATE sys_role SET role_code='public_reader' WHERE role_id=43");
@@ -610,7 +649,9 @@ class AdminRoleApiTest {
         }
     }
 
-    /** 批量目标数量为 1～100，重复、未知及非法主键均不得造成部分写入。 */
+    /**
+     * 批量目标数量为 1～100，重复、未知及非法主键均不得造成部分写入。
+     */
     @Test
     void checksBatchBoundaries() throws Exception {
         Session operator = login(PHONE);
@@ -639,7 +680,9 @@ class AdminRoleApiTest {
         assertThat(get(operator, ROOT + "?keyword=test_").size()).isOne();
     }
 
-    /** 最后管理员必须经启用角色获得全部 ALL 授权，SELF 无法补齐缺项。 */
+    /**
+     * 最后管理员必须经启用角色获得全部 ALL 授权，SELF 无法补齐缺项。
+     */
     @Test
     void protectsLastAdminAndRollsBackWholeBatch() throws Exception {
         jdbc.update("INSERT INTO sys_user_role VALUES(?,1)", adminId);
@@ -680,7 +723,9 @@ class AdminRoleApiTest {
                 """, Integer.class, userId)).isEqualTo(22));
     }
 
-    /** 资料、同一集合及重复启用不注销，菜单或权限实质变更后重新登录读取最新授权树。 */
+    /**
+     * 资料、同一集合及重复启用不注销，菜单或权限实质变更后重新登录读取最新授权树。
+     */
     @Test
     void refreshesTreeAndRevokesOnlyAffectedSessions() throws Exception {
         Session operator = login(ADMIN);
@@ -706,7 +751,9 @@ class AdminRoleApiTest {
         get(operator, ROOT);
     }
 
-    /** 多角色合并仅扩大同一项操作的范围，停用及重新启用应分别刷新角色和范围。 */
+    /**
+     * 多角色合并仅扩大同一项操作的范围，停用及重新启用应分别刷新角色和范围。
+     */
     @Test
     void mergesScopesAcrossActiveRoles() throws Exception {
         jdbc.update("INSERT INTO sys_user_role VALUES(?,3)", readerId);
@@ -736,7 +783,9 @@ class AdminRoleApiTest {
         assertThat(get(login(ADMIN, readerId), "/me").path("roleCodes").size()).isEqualTo(2);
     }
 
-    /** 仅删除已停用角色不注销，删除启用角色时撤销会话，三张关系表均清理。 */
+    /**
+     * 仅删除已停用角色不注销，删除启用角色时撤销会话，三张关系表均清理。
+     */
     @Test
     void deletesRelationsWithoutDeletingMasterData() throws Exception {
         jdbc.update("INSERT INTO sys_user_role VALUES(?,3)", readerId);
@@ -756,7 +805,9 @@ class AdminRoleApiTest {
         assertThat(get(operator, ROOT + "/41").path("menuIds").isEmpty()).isFalse();
     }
 
-    /** 自撤授权的请求仍须记下实际操作者，省略的资料不应被记录为清空。 */
+    /**
+     * 自撤授权的请求仍须记下实际操作者，省略的资料不应被记录为清空。
+     */
     @Test
     void auditsSelfRevocation() throws Exception {
         Session operator = login(PHONE);
@@ -769,7 +820,9 @@ class AdminRoleApiTest {
                 .doesNotContain("description", "roleName", "token"));
     }
 
-    /** 外层事务主动回滚以及删除被外键拦截时，全部关联和多端会话均保留。 */
+    /**
+     * 外层事务主动回滚以及删除被外键拦截时，全部关联和多端会话均保留。
+     */
     @Test
     void rollbackKeepsRelationsAndSessions() throws Exception {
         Session operator = login(ADMIN);
@@ -788,15 +841,18 @@ class AdminRoleApiTest {
         get(reader, "/me");
     }
 
-    /** 等待恢复权限锁的批量写入不能沿用另一事务已撤销的必要权限。 */
+    /**
+     * 等待恢复权限锁的批量写入不能沿用另一事务已撤销的必要权限。
+     */
     @Test
     void checksAdminAfterConcurrentRevocation() throws Exception {
         Session operator = login(ADMIN);
-        try (var executor = Executors.newSingleThreadExecutor()) {
-            var pending = transaction.execute(status -> {
+        try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
+            Future<JsonNode> pending = transaction.execute(status -> {
                 adminGuard.lockRecoveryPermissions();
                 jdbc.update("DELETE FROM sys_role_permission WHERE role_id=41 AND permission_id=94");
-                var future = executor.submit(() -> check(request(operator, "PUT", STATUS, HIDE), 409, "LAST_ADMIN"));
+                Future<JsonNode> future = executor.submit(() ->
+                        check(request(operator, "PUT", STATUS, HIDE), 409, "LAST_ADMIN"));
                 assertThatThrownBy(() -> future.get(200, TimeUnit.MILLISECONDS)).isInstanceOf(TimeoutException.class);
                 return future;
             });
@@ -816,14 +872,15 @@ class AdminRoleApiTest {
         Session operator = login(ADMIN);
         String path = ROOT + "/3";
         JsonNode before = get(operator, path);
-        try (var executor = Executors.newSingleThreadExecutor()) {
-            var pending = transaction.execute(status -> {
+        try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
+            Future<JsonNode> pending = transaction.execute(status -> {
                 if (permission) {
                     permissions.changeStatus(List.of(12L), 0);
                 } else {
                     menus.changeStatus(List.of(110L), 0);
                 }
-                var future = executor.submit(() -> check(request(operator, "PATCH", path, GRANT), 400, "BAD_REQUEST"));
+                Future<JsonNode> future = executor.submit(() ->
+                        check(request(operator, "PATCH", path, GRANT), 400, "BAD_REQUEST"));
                 assertThatThrownBy(() -> future.get(200, TimeUnit.MILLISECONDS)).isInstanceOf(TimeoutException.class);
                 return future;
             });
@@ -832,7 +889,15 @@ class AdminRoleApiTest {
         assertThat(get(login(ADMIN), path)).isEqualTo(before);
     }
 
-    private record Session(String client, String token, String accountId) {}
+    /**
+     * 保存本次测试登录取得的终端凭据和账号信息。
+     *
+     * @param client 站点来源或移动端标记
+     * @param token 当前终端的登录凭据
+     * @param accountId 当前账号 ID
+     */
+    private record Session(String client, String token, String accountId) {
+    }
 
     /**
      * 从独立 Redis 读取图形码答案，通过登录接口取得当前终端凭据。
@@ -844,17 +909,23 @@ class AdminRoleApiTest {
         return login(client, userId);
     }
 
-    /** 指定账号登录，核对变更只影响获授对应权限的用户。 */
+    /**
+     * 指定账号登录，核对变更只影响获授对应权限的用户。
+     *
+     * @param client 站点来源或移动端标记
+     * @param userId 测试账号 ID
+     * @return 登录成功后的终端会话
+     */
     private Session login(String client, long userId) throws Exception {
         String header = PHONE.equals(client) ? "X-Client" : "Origin";
         String id = check(builder("/auth/captcha?type=image").header(header, client), 200, "OK")
                 .at("/data/captchaId").asString();
         String answer = redis.opsForValue().get("drifting-leaves:captcha:" + id);
         String body = mapper.writeValueAsString(Map.of("username", "user" + userId, "password", "test1234"));
-        var login = builder("/auth/login").header(header, client).header("X-Captcha-Id", id)
+        HttpRequest.Builder login = builder("/auth/login").header(header, client).header("X-Captcha-Id", id)
                 .header("X-Captcha-Code", answer.substring(answer.lastIndexOf(':') + 1))
                 .header("Content-Type", "application/json").POST(HttpRequest.BodyPublishers.ofString(body));
-        var response = http.send(login.build(), HttpResponse.BodyHandlers.ofString());
+        HttpResponse<String> response = http.send(login.build(), HttpResponse.BodyHandlers.ofString());
         assertThat(response.statusCode()).isEqualTo(200);
         JsonNode data = mapper.readTree(response.body()).path("data");
         String accountId = data.at("/account/user/userId").stringValue();
@@ -870,13 +941,27 @@ class AdminRoleApiTest {
         return new Session(client, cookie.substring(prefix.length(), cookie.indexOf(';')), accountId);
     }
 
+    /**
+     * 使用当前测试的回环地址和随机端口构造请求。
+     *
+     * @param path 接口路径
+     * @return 使用本地测试端口的请求构造器
+     */
     private HttpRequest.Builder builder(String path) {
         return HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/api" + path));
     }
 
-    /** 网页只带来源和 Cookie，手机只带登录签发的 Bearer。 */
+    /**
+     * 网页只带来源和 Cookie，手机只带登录签发的 Bearer。
+     *
+     * @param session 当前登录会话
+     * @param method HTTP 方法
+     * @param path 接口路径
+     * @param body 请求体，无请求体时为空
+     * @return 携带对应终端凭据的请求
+     */
     private HttpRequest.Builder authenticated(Session session, String method, String path, String body) {
-        var request = builder(path);
+        HttpRequest.Builder request = builder(path);
         if (PHONE.equals(session.client())) {
             request.header("Authorization", "Bearer " + session.token());
         } else {
@@ -891,20 +976,50 @@ class AdminRoleApiTest {
         return request;
     }
 
-    /** 受保护的写操作使用登录响应中的账号 ID。 */
+    /**
+     * 受保护的写操作使用登录响应中的账号 ID。
+     *
+     * @param session 当前登录会话
+     * @param method HTTP 方法
+     * @param path 接口路径
+     * @param body 请求体，无请求体时为空
+     * @return 按读写要求设置请求头的请求
+     */
     private HttpRequest.Builder request(Session session, String method, String path, String body) {
-        var request = authenticated(session, method, path, body);
+        HttpRequest.Builder request = authenticated(session, method, path, body);
         return "GET".equals(method) ? request : request.header(EXPECTED, session.accountId());
     }
 
+    /**
+     * 查询指定资源，核对成功响应并取出业务数据。
+     *
+     * @param session 当前登录会话
+     * @param path 接口路径
+     * @return 响应中的业务数据
+     */
     private JsonNode get(Session session, String path) throws Exception {
         return check(request(session, "GET", path, null), 200, "OK").path("data");
     }
 
+    /**
+     * 执行授权后的写请求，核对响应并取出业务数据。
+     *
+     * @param session 当前登录会话
+     * @param method HTTP 方法
+     * @param path 接口路径
+     * @param body 请求体，无请求体时为空
+     * @return 响应中的业务数据
+     */
     private JsonNode write(Session session, String method, String path, String body) throws Exception {
         return check(request(session, method, path, body), "POST".equals(method) ? 201 : 200, "OK").path("data");
     }
 
+    /**
+     * 发送请求并核对 HTTP 状态和统一响应结构。
+     *
+     * @param request 待发送的请求
+     * @param status 预期 HTTP 状态
+     */
     private void check(HttpRequest.Builder request, int status) throws Exception {
         check(request, status, null);
     }
@@ -918,10 +1033,12 @@ class AdminRoleApiTest {
      * @return 完整响应体
      */
     private JsonNode check(HttpRequest.Builder request, int status, String code) throws Exception {
-        var response = http.send(request.build(), HttpResponse.BodyHandlers.ofString());
+        HttpResponse<String> response = http.send(request.build(), HttpResponse.BodyHandlers.ofString());
         assertThat(response.statusCode()).as("%s %s", response.request().method(), response.uri()).isEqualTo(status);
         JsonNode result = mapper.readTree(response.body());
-        if (code != null) assertThat(result.path("code").asString()).isEqualTo(code);
+        if (code != null) {
+            assertThat(result.path("code").asString()).isEqualTo(code);
+        }
         assertThat(result.path("errors").isArray()).isTrue();
         if (status == 200 || status == 201) {
             assertThat(response.headers().firstValue("Cache-Control")).contains("no-store");

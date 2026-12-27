@@ -6,17 +6,23 @@ import jakarta.validation.constraints.Pattern;
 import lombok.Getter;
 
 /**
- * 后台新增账号参数。
+ * <p>
+ * 新增账号参数类 - 在账号资料中补充登录名和初始密码。
+ * </p>
  */
 @Getter
 public class UserCreateDTO extends UserFormDTO {
 
-    /** 登录名保留原大小写。 */
+    /**
+     * 登录名，保留原始大小写
+     */
     @NotBlank
     @Pattern(regexp = "[a-zA-Z0-9_]{3,64}")
     private String username;
 
-    /** 未裁剪的原始密码。 */
+    /**
+     * 初始密码，保留首尾空白
+     */
     @NotNull
     private String password;
 

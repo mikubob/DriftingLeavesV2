@@ -7,34 +7,52 @@ import lombok.Data;
 import java.time.LocalDateTime;
 
 /**
- * 后台权限字典项。
+ * <p>
+ * 权限字典视图类 - 展示权限码、所属模块、启停状态和维护时间。
+ * </p>
  */
 @Data
 @Builder
 public class PermissionVO {
 
-    /** 权限 ID。 */
+    /**
+     * 权限ID
+     */
     @JsonFormat(shape = JsonFormat.Shape.STRING)
     private Long permissionId;
 
-    /** 权限码。 */
+    /**
+     * 权限码
+     */
     private String permissionCode;
 
-    /** 权限显示名称。 */
+    /**
+     * 权限显示名称
+     */
     private String permissionName;
 
-    /** 所属业务模块。 */
+    /**
+     * 所属业务模块
+     */
     private String module;
 
-    /** 权限说明。 */
+    /**
+     * 权限说明
+     */
     private String description;
 
-    /** 权限状态，0 停用、1 启用。 */
+    /**
+     * 权限状态，0停用、1启用
+     */
     private Integer status;
 
-    /** 创建时间。 */
+    /**
+     * 创建时间
+     */
     private LocalDateTime createTime;
 
-    /** 更新时间。 */
+    /**
+     * 更新时间
+     */
     private LocalDateTime updateTime;
 }

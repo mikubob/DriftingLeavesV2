@@ -9,7 +9,9 @@ import lombok.NoArgsConstructor;
 import lombok.experimental.SuperBuilder;
 
 /**
- * 分页查询公共参数。
+ * <p>
+ * 分页查询参数类 - 统一页码和每页条数的默认值及取值范围。
+ * </p>
  */
 @Data
 @SuperBuilder
@@ -17,7 +19,7 @@ import lombok.experimental.SuperBuilder;
 public class PageQueryDTO {
 
     /**
-     * 当前页码，默认查询第一页。
+     * 当前页码，从1开始，默认值为1
      */
     @NotNull
     @Min(1)
@@ -26,7 +28,7 @@ public class PageQueryDTO {
     private Integer page = 1;
 
     /**
-     * 每页条数，默认 10 条。
+     * 每页条数，默认10条，最多100条
      */
     @NotNull
     @Min(1)

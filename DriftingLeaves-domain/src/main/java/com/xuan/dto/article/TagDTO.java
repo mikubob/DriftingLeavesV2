@@ -7,20 +7,22 @@ import jakarta.validation.constraints.Size;
 import lombok.Data;
 
 /**
- * 后台标签资料。
+ * <p>
+ * 标签资料参数类 - 新增和修改标签时接收名称与别名。
+ * </p>
  */
 @Data
 public class TagDTO {
 
     /**
-     * 标签名称。
+     * 标签名称
      */
     @NotBlank
     @Size(max = 64)
     private String tagName;
 
     /**
-     * URL 别名，保留字母大小写。
+     * URL 别名，保留字母大小写
      */
     @NotBlank
     @Size(max = 100)

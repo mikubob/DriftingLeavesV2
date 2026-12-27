@@ -108,6 +108,7 @@ public class AnalyticsServiceImpl extends ServiceImpl<PageViewMapper, BlogPageVi
      * @return 文章 ID，非文章页面为空
      */
     private Long resolveArticleId(PageViewCreateDTO dto, String path, LocalDateTime now) {
+        // 1. 从博客文章路径解析别名，其他页面不关联文章。
         String prefix = sites.prefix("blog") + "/articles/";
         Long id = null;
         if ("blog".equals(dto.getSiteCode()) && path.startsWith(prefix)) {
@@ -115,7 +116,8 @@ public class AnalyticsServiceImpl extends ServiceImpl<PageViewMapper, BlogPageVi
             if (slug.length() > 200 || !slug.matches("[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*")) {
                 throw new IllegalArgumentException("文章路径不合法");
             }
-            // 未发布、非公开、已删除和定时待发布的文章都不能关联浏览记录。
+
+            // 2. 未发布、非公开、已删除和定时待发布的文章都不能关联浏览记录。
             BlogArticle article = articleMapper.selectOne(new LambdaQueryWrapper<BlogArticle>()
                     .select(BlogArticle::getArticleId)
                     .eq(BlogArticle::getSlug, slug)
@@ -128,6 +130,8 @@ public class AnalyticsServiceImpl extends ServiceImpl<PageViewMapper, BlogPageVi
             }
             id = article.getArticleId();
         }
+
+        // 3. 客户端提供的文章 ID 只能用于核对，不能覆盖按路径查到的结果。
         if (dto.getArticleId() != null && !Long.valueOf(dto.getArticleId()).equals(id)) {
             throw new IllegalArgumentException("文章 ID 与页面路径不一致");
         }

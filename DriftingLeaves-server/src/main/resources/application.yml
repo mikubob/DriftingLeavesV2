@@ -1,10 +1,16 @@
 # 服务监听端口和所有接口共用的访问前缀。
 server:
   port: ${SERVER_PORT:5922}
+  tomcat:
+    # 允许容器读完超限请求的剩余内容，客户端能收到 413 响应。
+    max-swallow-size: 129MB
   servlet:
     context-path: /api
 
 app:
+  storage:
+    local-root: ${FILE_LOCAL_ROOT:${user.home}/.drifting-leaves/files}
+    compress-images: ${FILE_COMPRESS_IMAGES:false}
   # 仅用于注册候选校验，留空时关闭，后台新增账号不使用该角色。
   registration-role-code: ${REGISTRATION_ROLE_CODE:}
   database-zone: ${DB_TIME_ZONE:Asia/Shanghai}
@@ -17,6 +23,11 @@ app:
   mail-from: ${MAIL_FROM:${spring.mail.username}}
 
 spring:
+  servlet:
+    multipart:
+      max-file-size: 128MB
+      max-request-size: 129MB
+      resolve-lazily: true
   # 未配置邮件服务时不连接 SMTP，只有发码接口返回服务不可用。
   mail:
     host: ${MAIL_HOST:}

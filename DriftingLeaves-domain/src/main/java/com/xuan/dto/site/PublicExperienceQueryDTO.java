@@ -9,7 +9,9 @@ import lombok.NoArgsConstructor;
 import lombok.experimental.SuperBuilder;
 
 /**
- * 公开简历经历分页查询参数。
+ * <p>
+ * 公开经历查询参数类 - 按经历类型分页查询简历中的公开记录。
+ * </p>
  */
 @Data
 @SuperBuilder
@@ -18,7 +20,7 @@ import lombok.experimental.SuperBuilder;
 public class PublicExperienceQueryDTO extends PageQueryDTO {
 
     /**
-     * 经历类型，0 教育、1 工作或实习、2 项目，不传时查询全部类型。
+     * 经历类型，0教育、1工作或实习、2项目，不传时查询全部类型
      */
     @Min(0)
     @Max(2)

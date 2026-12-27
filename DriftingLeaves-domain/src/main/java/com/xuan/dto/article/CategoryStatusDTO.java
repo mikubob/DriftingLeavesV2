@@ -9,14 +9,16 @@ import lombok.Data;
 import lombok.EqualsAndHashCode;
 
 /**
- * 批量修改分类状态参数。
+ * <p>
+ * 分类状态参数类 - 批量显示或隐藏指定分类。
+ * </p>
  */
 @Data
 @EqualsAndHashCode(callSuper = true)
 public class CategoryStatusDTO extends BatchIdsDTO {
 
     /**
-     * 目标状态，0 隐藏、1 展示。
+     * 目标状态，0隐藏、1展示
      */
     @NotNull
     @Min(0)
