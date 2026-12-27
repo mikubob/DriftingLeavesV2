@@ -20,9 +20,9 @@ import org.springframework.web.socket.config.annotation.WebSocketHandlerRegistry
 @RequiredArgsConstructor
 public class WebSocketConfig implements WebSocketConfigurer {
 
-    private final SiteProperties sites;
-    private final OnlineHandshakeInterceptor interceptor;
-    private final OnlineWebSocketHandler handler;
+    private final SiteProperties siteProperties;
+    private final OnlineHandshakeInterceptor onlineHandshakeInterceptor;
+    private final OnlineWebSocketHandler onlineWebSocketHandler;
 
     /**
      * 注册在线连接及握手来源白名单。
@@ -32,8 +32,8 @@ public class WebSocketConfig implements WebSocketConfigurer {
     @Override
     @NullMarked
     public void registerWebSocketHandlers(WebSocketHandlerRegistry registry) {
-        registry.addHandler(handler, "/ws/online")
-                .addInterceptors(interceptor)
-                .setAllowedOrigins(sites.origins().keySet().toArray(String[]::new));
+        registry.addHandler(onlineWebSocketHandler, "/ws/online")
+                .addInterceptors(onlineHandshakeInterceptor)
+                .setAllowedOrigins(siteProperties.origins().keySet().toArray(String[]::new));
     }
 }

@@ -6,10 +6,10 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.xuan.dto.auth.EmailCodeDTO;
-import com.xuan.entity.BlogRssSubscription;
-import com.xuan.entity.SysUser;
-import com.xuan.mapper.SubscriptionMapper;
-import com.xuan.mapper.UserMapper;
+import com.xuan.entity.subscription.BlogRssSubscription;
+import com.xuan.entity.system.SysUser;
+import com.xuan.mapper.subscription.SubscriptionMapper;
+import com.xuan.mapper.system.UserMapper;
 import com.xuan.security.SecurityConst;
 import com.xuan.security.cache.SaTokenGrantCache;
 import com.xuan.security.model.Grants;
@@ -43,8 +43,8 @@ public class AccountServiceImpl extends ServiceImpl<UserMapper, SysUser> impleme
     private final SubscriptionMapper subscriptionMapper;
     private final ICaptchaService captchaService;
     private final IMenuService menuService;
-    private final SaTokenGrantCache grantCache;
-    private final Clock clock;
+    private final SaTokenGrantCache saTokenGrantCache;
+    private final Clock databaseClock;
 
     /**
      * 读取当前会话的账号资料和授权。
@@ -66,7 +66,7 @@ public class AccountServiceImpl extends ServiceImpl<UserMapper, SysUser> impleme
     @Override
     public AccountVO account(long userId, boolean blog) {
         // 1. 后台恢复登录信息时也要检查入口权限，防止撤权后继续使用旧会话。
-        Grants grants = grantCache.get(userId);
+        Grants grants = saTokenGrantCache.get(userId);
         if (!blog && !grants.getPermissions().containsKey(SecurityConst.ADMIN_ACCESS)) {
             throw new NotPermissionException(SecurityConst.ADMIN_ACCESS);
         }
@@ -193,7 +193,7 @@ public class AccountServiceImpl extends ServiceImpl<UserMapper, SysUser> impleme
                     .in(BlogRssSubscription::getStatus, 0, 1)
                     .set(BlogRssSubscription::getStatus, 2)
                     .set(BlogRssSubscription::getVerifiedAt, null)
-                    .set(BlogRssSubscription::getUnsubscribeTime, LocalDateTime.now(clock)));
+                    .set(BlogRssSubscription::getUnsubscribeTime, LocalDateTime.now(databaseClock)));
         }
     }
 }

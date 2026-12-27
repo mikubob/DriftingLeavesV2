@@ -219,7 +219,7 @@ class HomeApiTest {
                     AND user_id IS NULL AND article_id IS NULL
                 """, Integer.class)).isOne();
         cv.close();
-        org.awaitility.Awaitility.await().until(() -> onlineService.counts().guests() == 0);
+        org.awaitility.Awaitility.await().until(() -> onlineService.counts().getGuests() == 0);
     }
 
     /**
@@ -539,7 +539,7 @@ class HomeApiTest {
         home.count(0, 1);
         cv.close();
         home.close();
-        org.awaitility.Awaitility.await().until(() -> onlineService.counts().guests() == 0);
+        org.awaitility.Awaitility.await().until(() -> onlineService.counts().getGuests() == 0);
     }
 
     /**
@@ -584,7 +584,7 @@ class HomeApiTest {
         SaTokenContextMockUtil.setMockContext(() -> StpUtil.logoutByTokenValue(token));
         original.send("{\"type\":\"ping\"}");
         original.expectClosed();
-        assertThat(onlineService.counts().users()).isZero();
+        assertThat(onlineService.counts().getUsers()).isZero();
     }
 
     /**

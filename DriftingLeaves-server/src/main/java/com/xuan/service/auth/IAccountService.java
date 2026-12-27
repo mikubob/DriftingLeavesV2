@@ -1,7 +1,7 @@
 package com.xuan.service.auth;
 
 import com.baomidou.mybatisplus.spring.service.IService;
-import com.xuan.entity.SysUser;
+import com.xuan.entity.system.SysUser;
 import com.xuan.vo.auth.AccountVO;
 
 /**

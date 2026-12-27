@@ -3,7 +3,7 @@ package com.xuan.service.site;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.spring.service.IService;
 import com.xuan.dto.site.PublicExperienceQueryDTO;
-import com.xuan.entity.CvExperience;
+import com.xuan.entity.site.CvExperience;
 import com.xuan.vo.site.PublicExperienceVO;
 
 /**

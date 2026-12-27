@@ -1,7 +1,7 @@
 package com.xuan.security.authorization;
 
 import com.xuan.exception.AuthException;
-import com.xuan.mapper.RoleMapper;
+import com.xuan.mapper.system.RoleMapper;
 import com.xuan.security.SecurityConst;
 import com.xuan.security.model.GrantRow;
 import lombok.RequiredArgsConstructor;
@@ -48,8 +48,8 @@ public class AdminGuard {
         Map<Long, Set<String>> accounts = new HashMap<>();
         for (GrantRow row : roleMapper.listRecoveryGrantsForUpdate(required)) {
             // 2. 同一账号的几个角色可以互补，重复的权限只算一次。
-            Set<String> permissions = accounts.computeIfAbsent(row.userId(), id -> new HashSet<>());
-            permissions.add(row.permissionCode());
+            Set<String> permissions = accounts.computeIfAbsent(row.getUserId(), id -> new HashSet<>());
+            permissions.add(row.getPermissionCode());
 
             // 3. 只要有一个账号能独立管理系统，就允许本次修改。
             if (permissions.size() == required.size() && permissions.containsAll(required)) {

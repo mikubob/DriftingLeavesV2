@@ -1,7 +1,7 @@
 package com.xuan.service.stats;
 
 import com.baomidou.mybatisplus.spring.service.IService;
-import com.xuan.entity.BlogVisitor;
+import com.xuan.entity.stats.BlogVisitor;
 import jakarta.servlet.http.HttpServletRequest;
 
 /**

@@ -1,8 +1,10 @@
 package com.xuan.validator.media;
 
 import com.xuan.dto.media.FileUploadDTO;
-import com.xuan.entity.BlogFile;
+import com.xuan.entity.media.BlogFile;
 import com.xuan.properties.StorageProperties;
+import lombok.AllArgsConstructor;
+import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
@@ -42,38 +44,63 @@ public class FileUploadValidator {
     private static final int MIB = 1024 * 1024;
     private static final int MAX_PIXELS = 24_000_000;
 
-    private final StorageProperties properties;
+    private final StorageProperties storageProperties;
     private final JsonMapper jsonMapper;
 
     /**
-     * 文件库展示和头像引用使用同一公开分区规则，文件用途不能代替公开标记。
+     * 文件库展示和头像校验使用同一公开分区规则，文件用途不能代替公开标记。
      *
      * @param file 数据库中的文件记录
      * @return 仅公开分区内的合规图片返回 true
      */
     public static boolean isDisplayImage(BlogFile file) {
-        return file.getObjectKey().startsWith("public/images/") && IMAGES.contains(file.getMimeType());
+        return file.getObjectKey().matches("public/images/[a-zA-Z0-9_-]+[.](png|jpe?g|webp)")
+                && IMAGES.contains(file.getMimeType());
     }
 
     /**
      * 通过校验的上传内容。音频保留原始文件流，只有压缩后更小的图片需要替换内容。
-     *
-     * @param file 原始上传文件
-     * @param extension 规范化扩展名
-     * @param mimeType 服务端确定的 MIME 类型
-     * @param usage 已核对的用途
-     * @param directory 存储目录
-     * @param compressed 压缩图片，保留原文件时为空
      */
-    public record ValidatedFile(MultipartFile file, String extension, String mimeType, String usage,
-                                String directory, byte[] compressed) {
+    @Getter
+    @AllArgsConstructor
+    public static class ValidatedFile {
+
+        /**
+         * 原始上传文件
+         */
+        private final MultipartFile file;
+
+        /**
+         * 规范化扩展名
+         */
+        private final String extension;
+
+        /**
+         * 服务端确定的 MIME 类型
+         */
+        private final String mimeType;
+
+        /**
+         * 已核对的用途
+         */
+        private final String usage;
+
+        /**
+         * 存储目录
+         */
+        private final String directory;
+
+        /**
+         * 压缩图片，保留原文件时为空
+         */
+        private final byte[] compressed;
 
         /**
          * 计算文件入库时记录的大小。
          *
          * @return 实际需要存储的字节数
          */
-        public long sizeBytes() {
+        public long getSizeBytes() {
             return compressed == null ? file.getSize() : compressed.length;
         }
 
@@ -197,6 +224,73 @@ public class FileUploadValidator {
     }
 
     /**
+     * 依据内嵌封面的实际内容确定类型，复用上传图片的解码和大小限制。
+     *
+     * @param bytes 标签中的图片
+     * @return 校验后的封面及写入格式
+     * @throws IOException 图片无法解码
+     */
+    public Attachment cover(byte[] bytes) throws IOException {
+        if (bytes.length == 0 || bytes.length > 10 * MIB) {
+            throw new IllegalArgumentException("封面大小不合法");
+        }
+        String extension = switch (bytes[0] & 255) {
+            case 137 -> "png";
+            case 255 -> "jpg";
+            case 82 -> "webp";
+            default -> throw new IllegalArgumentException("封面类型不支持");
+        };
+        String mime = resolveMimeType(extension, null);
+        byte[] compressed = checkImage(new ByteArrayInputStream(bytes), mime, bytes.length);
+        return new Attachment(extension, mime, compressed == null ? bytes : compressed);
+    }
+
+    /**
+     * 内嵌歌词先识别时间轴和 JSON 行，再按对应上传格式检查。
+     *
+     * @param text 标签中的歌词
+     * @return 可写入受限分区的 UTF-8 歌词
+     * @throws IOException 歌词编码无效
+     */
+    public Attachment lyric(String text) throws IOException {
+        byte[] bytes = text.getBytes(StandardCharsets.UTF_8);
+        if (bytes.length > MIB) {
+            throw new IllegalArgumentException("歌词过大");
+        }
+        String extension = "txt";
+        if (TIMESTAMP.matcher(text).find()) {
+            extension = "lrc";
+        } else if (text.matches("(?s)\\s*\\[\\s*\\{.*")) {
+            extension = "json";
+        }
+        checkLyric(bytes, extension);
+        return new Attachment(extension, resolveMimeType(extension, null), bytes);
+    }
+
+    /**
+     * 校验后的派生附件。
+     */
+    @Getter
+    @AllArgsConstructor
+    public static class Attachment {
+
+        /**
+         * 存储扩展名
+         */
+        private final String extension;
+
+        /**
+         * 校验后的媒体类型
+         */
+        private final String mimeType;
+
+        /**
+         * 实际写入内容
+         */
+        private final byte[] bytes;
+    }
+
+    /**
      * 先限制解码像素数，再完整读取图片。压缩不改变文件格式和尺寸。
      *
      * @param input 图片内容流
@@ -228,7 +322,7 @@ public class FileUploadValidator {
                 BufferedImage image = reader.read(0);
 
                 // 3. WebP 保留原文件，其他图片仅在压缩后更小时替换。
-                if (properties.isCompressImages() && !"webp".equals(format)) {
+                if (storageProperties.isCompressImages() && !"webp".equals(format)) {
                     ByteArrayOutputStream output = new ByteArrayOutputStream();
                     if (ImageIO.write(image, format, output) && output.size() < size) {
                         return output.toByteArray();

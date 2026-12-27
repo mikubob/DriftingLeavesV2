@@ -28,7 +28,7 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.List;
 
 /**
- * 管理端操作日志查询和清理接口。
+ * 管理端操作日志查询和清理接口
  */
 @Slf4j
 @RestController
@@ -39,46 +39,46 @@ public class AdminLogController {
     private final IOperationLogService operationLogService;
 
     /**
-     * 查询操作类型筛选项。
+     * 查询操作类型筛选项
      *
      * @return 操作类型码和中文名称
      */
     @GetMapping("/types")
     @SaCheckPermission("sys:log:query")
-    public Result<List<LogTypeVO>> types() {
+    public Result<List<LogTypeVO>> listLogTypes() {
         log.debug("查询操作日志类型");
-        return Result.ok(operationLogService.types());
+        return Result.ok(operationLogService.listLogTypes());
     }
 
     /**
-     * 分页查询操作日志。
+     * 分页查询操作日志
      *
      * @param queryDTO 日志筛选和分页参数
      * @return 操作日志分页结果
      */
     @GetMapping
     @SaCheckPermission("sys:log:query")
-    public Result<Page<LogVO>> list(@Valid @ModelAttribute LogQueryDTO queryDTO) {
+    public Result<Page<LogVO>> pageLogs(@Valid @ModelAttribute LogQueryDTO queryDTO) {
         log.debug("分页查询操作日志，页码={}，每页条数={}", queryDTO.getPage(), queryDTO.getPageSize());
-        return Result.ok(operationLogService.list(queryDTO));
+        return Result.ok(operationLogService.pageLogs(queryDTO));
     }
 
     /**
-     * 查看日志详情及允许展示的参数。
+     * 查看日志详情及允许展示的参数
      *
      * @param logId 操作日志 ID
      * @return 操作日志详情
      */
     @GetMapping("/{logId}")
     @SaCheckPermission("sys:log:query")
-    public Result<LogDetailVO> detail(
+    public Result<LogDetailVO> getLogById(
             @PathVariable @Pattern(regexp = "[1-9][0-9]{0,18}") @Max(Long.MAX_VALUE) String logId) {
         log.debug("查询操作日志详情，日志 ID={}", logId);
-        return Result.ok(operationLogService.detail(Long.valueOf(logId)));
+        return Result.ok(operationLogService.getLogById(Long.valueOf(logId)));
     }
 
     /**
-     * 清理一条或多条指定的操作日志。
+     * 清理一条或多条指定的操作日志
      *
      * @param ids 以逗号分隔的日志 ID 列表
      * @return 操作结果
@@ -86,9 +86,10 @@ public class AdminLogController {
     @DeleteMapping
     @SaCheckPermission("sys:log:delete")
     @OperationLog(value = OperationType.DELETE, target = "sys:log", targetId = "#ids")
-    public Result<Void> delete(@RequestParam @Size(min = 1, max = 100) @UniqueElements
-                               List<@Pattern(regexp = "[1-9][0-9]{0,18}") @Max(Long.MAX_VALUE) String> ids) {
-        operationLogService.delete(ids.stream().map(Long::valueOf).toList());
+    public Result<Void> batchDeleteLogs(
+            @RequestParam @Size(min = 1, max = 100) @UniqueElements
+            List<@Pattern(regexp = "[1-9][0-9]{0,18}") @Max(Long.MAX_VALUE) String> ids) {
+        operationLogService.batchDeleteLogs(ids.stream().map(Long::valueOf).toList());
         log.info("清理操作日志成功，数量={}", ids.size());
         return Result.ok(null);
     }

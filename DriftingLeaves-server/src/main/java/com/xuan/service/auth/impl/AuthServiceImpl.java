@@ -2,9 +2,9 @@ package com.xuan.service.auth.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.xuan.dto.auth.LoginDTO;
-import com.xuan.entity.SysUser;
+import com.xuan.entity.system.SysUser;
 import com.xuan.exception.AuthException;
-import com.xuan.mapper.UserMapper;
+import com.xuan.mapper.system.UserMapper;
 import com.xuan.security.password.PasswordHasher;
 import com.xuan.security.session.SessionClient;
 import com.xuan.service.auth.IAuthService;

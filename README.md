@@ -6,7 +6,9 @@
 
 - `DriftingLeaves-common` 提供统一响应类型、业务异常、操作类型和公共工具。
 - `DriftingLeaves-domain` 存放 `com.xuan.entity` 下的 MyBatis-Plus 实体和接口数据模型。
-- `DriftingLeaves-server` 提供 Spring MVC 接口和应用入口。`com.xuan.handler` 统一放置全局异常处理器、MyBatis-Plus 字段填充处理器和 WebSocket 消息处理器。服务端直接声明 OSS SDK、Hutool 摘要和验证码依赖。IP 工具使用的 `hutool-core` 和 `ip2region` 保留在 common。
+- `DriftingLeaves-server` 提供 Spring MVC 接口和应用入口。`com.xuan.handler` 统一放置全局异常处理器、MyBatis-Plus 字段填充处理器和 WebSocket 消息处理器。服务端直接声明 OSS SDK、Hutool 摘要和验证码依赖。`integration.geo` 使用服务端直接引入的 `hutool-core` 和 `ip2region` 解析 IP 归属地。
+
+server 分别依赖 domain 和 common，后两者相互独立。实体放在 `entity.<业务包>`，对应的 Mapper 接口放在 `mapper.<业务包>`，详见[包树与类清单](docs/architecture/packages.md)。
 
 分类、标签的入口在 `controller.admin`，请求和排序结果分别放在 `dto.article`、`vo.article`。`dto.BatchIdsDTO` 限制批量操作数量，完整排序使用 `dto.IdListDTO`。测试按被测包组织，整体验证保留在根包的 `InfrastructureTest`。
 
@@ -27,7 +29,7 @@ java -jar DriftingLeaves-server/target/DriftingLeaves-server-0.0.1-SNAPSHOT.jar
 
 默认端口为 5922。如需修改，可在启动前设置环境变量 `$env:SERVER_PORT = "8080"`。
 
-[API 契约](DriftingLeaves-server/src/main/resources/API/API.md) 保留在原目录。server 的 `maven-jar-plugin` 仅从 JAR 排除 `API/**/*.md`，Mapper XML、Lua 脚本和建表 SQL 仍随包发布。
+[API 契约](docs/api/API.md)和[空库初始化脚本](db/init/drifting_leaves_v2.sql)独立维护。Maven 只在测试时将脚本复制到测试类路径的 `sql/` 下。运行包包含 Mapper XML、Lua 脚本和离线 IP 库。首次从旧目录布局升级时，请先清理各模块的构建输出，避免旧类和资源残留。
 
 ## 接口地址
 
@@ -37,7 +39,7 @@ HTTP 和 WebSocket 共用 `/api` 前缀。前端 HTTP 客户端使用 `baseURL: 
 
 ### 验证码、登录和本人账号
 
-已接入 [A01、A02 的 5 个操作](DriftingLeaves-server/src/main/resources/API/API_ACCESS.md#login)，需要 MySQL 和 Redis。注册、第三方登录和本人资料编辑仍在规划中。
+已接入 [A01、A02 的 5 个操作](docs/api/API_ACCESS.md#login)，需要 MySQL 和 Redis。注册、第三方登录和本人资料编辑仍在规划中。
 
 | 请求 | 用法 |
 | --- | --- |
@@ -81,7 +83,7 @@ HTTP 和 WebSocket 共用 `/api` 前缀。前端 HTTP 客户端使用 `baseURL: 
 
 ### 权限字典
 
-[B01 的 5 个操作](DriftingLeaves-server/src/main/resources/API/API_SYSTEM.md#permissions)共用 `/api/admin/permissions`。管理网页和 Android 均须有 `admin:access` 及对应的 `sys:permission:*` 具体权限。写入需传 `X-Expected-User-Id`。
+[B01 的 5 个操作](docs/api/API_SYSTEM.md#permissions)共用 `/api/admin/permissions`。管理网页和 Android 均须有 `admin:access` 及对应的 `sys:permission:*` 具体权限。写入需传 `X-Expected-User-Id`。
 
 | 请求 | 用法 |
 | --- | --- |
@@ -95,7 +97,7 @@ HTTP 和 WebSocket 共用 `/api` 前缀。前端 HTTP 客户端使用 `baseURL: 
 
 ### 菜单树与同级排序
 
-[B02 的 6 个操作](DriftingLeaves-server/src/main/resources/API/API_SYSTEM.md#menus)共用 `/api/admin/menus`。管理网页 Cookie 和 Android Bearer 均需 `admin:access` 及对应的 `sys:menu:*` 权限。写入需传 `X-Expected-User-Id`。
+[B02 的 6 个操作](docs/api/API_SYSTEM.md#menus)共用 `/api/admin/menus`。管理网页 Cookie 和 Android Bearer 均需 `admin:access` 及对应的 `sys:menu:*` 权限。写入需传 `X-Expected-User-Id`。
 
 | 请求 | 用法 |
 | --- | --- |
@@ -110,7 +112,7 @@ HTTP 和 WebSocket 共用 `/api` 前缀。前端 HTTP 客户端使用 `baseURL: 
 
 ### 角色与权限分配
 
-[B03 的 6 个操作](DriftingLeaves-server/src/main/resources/API/API_SYSTEM.md#roles)共用 `/api/admin/roles`。管理网页 Cookie 和 Android Bearer 均须具有 `admin:access` 和相应的 `sys:role:*` 权限。写请求传 `X-Expected-User-Id`。
+[B03 的 6 个操作](docs/api/API_SYSTEM.md#roles)共用 `/api/admin/roles`。管理网页 Cookie 和 Android Bearer 均须具有 `admin:access` 和相应的 `sys:role:*` 权限。写请求传 `X-Expected-User-Id`。
 
 | 请求 | 用法 |
 | --- | --- |
@@ -125,7 +127,7 @@ HTTP 和 WebSocket 共用 `/api` 前缀。前端 HTTP 客户端使用 `baseURL: 
 
 ### 账号与设备管理
 
-[B04～B06 的 9 个操作](DriftingLeaves-server/src/main/resources/API/API_SYSTEM.md#users)共用 `/api/admin/users`，支持管理网页 Cookie 和 Android Bearer。先检查 `admin:access`，再检查下表的 `sys:user` 操作权限。写请求带 `X-Expected-User-Id`。
+[B04～B06 的 9 个操作](docs/api/API_SYSTEM.md#users)共用 `/api/admin/users`，支持管理网页 Cookie 和 Android Bearer。先检查 `admin:access`，再检查下表的 `sys:user` 操作权限。写请求带 `X-Expected-User-Id`。
 
 | 请求 | 权限和行为 |
 | --- | --- |
@@ -147,12 +149,12 @@ HTTP 和 WebSocket 共用 `/api` 前缀。前端 HTTP 客户端使用 `baseURL: 
 
 ### 后台操作日志
 
-[B07 的 4 个操作](DriftingLeaves-server/src/main/resources/API/API_SYSTEM.md#logs)共用 `/api/admin/logs`。管理网页 Cookie 和 Android Bearer 都要求 `admin:access` 及相应操作权限，两者均须为 `ALL`。
+[B07 的 4 个操作](docs/api/API_SYSTEM.md#logs)共用 `/api/admin/logs`。管理网页 Cookie 和 Android Bearer 都要求 `admin:access` 及相应操作权限，两者均须为 `ALL`。
 
 | 方法与路径 | 权限 | 用途 |
 | --- | --- | --- |
 | `GET /api/admin/logs/types` | `sys:log:query` | 返回操作类型码和中文标签 |
-| `GET /api/admin/logs` | `sys:log:query` | 按操作人、目标 ID、类型、目标、结果和本地时间范围分页，列表只显示选中数量 |
+| `GET /api/admin/logs` | `sys:log:query` | 按操作人、目标 ID、类型、目标、结果和本地时间范围分页，列表按有效的字符串 ID 数组统计选中数量 |
 | `GET /api/admin/logs/{logId}` | `sys:log:query` | 查看允许展示的参数，批量目标和数量在 `operationData` 中 |
 | `DELETE /api/admin/logs?ids=7,12` | `sys:log:delete` | 带 `X-Expected-User-Id`，一次清理 1～100 条指定日志，任一缺失整批保留 |
 
@@ -160,17 +162,28 @@ HTTP 和 WebSocket 共用 `/api` 前缀。前端 HTTP 客户端使用 `baseURL: 
 
 ### 后台文件库与上传
 
-[文件接口](DriftingLeaves-server/src/main/resources/API/API_MEDIA.md#files)统一使用管理网页 Cookie 或 Android Bearer。需要 `admin:access`，查询和上传分别授权。
+[后台文件接口](docs/api/API_MEDIA.md#files)使用管理网页 Cookie 或 Android Bearer。需要 `admin:access`，再按各项权限核验上传者范围。上传、重新解析和删除都带 `X-Expected-User-Id`。
 
 | 请求 | 权限 | 结果 |
 | --- | --- | --- |
 | `GET /api/admin/files` | `blog:file:query` | 按上传者范围分页，可传 `keyword, uploaderId, mimeType` |
 | `GET /api/admin/files/{fileId}` | `blog:file:query` | 文件详情含最近的 `metadata`，未解析为空 |
 | `POST /api/admin/files` | `blog:file:upload` | 带 `X-Expected-User-Id`，表单传单个 `file` 和可选 `usage, publicImage`，成功返回 201 |
+| `GET /api/admin/files/{fileId}/content` | `blog:file:query` | 原文件预览，每次分段请求都带管理端凭据 |
+| `GET /api/blog/display-images/{fileId}` | 匿名 | 仅公开图片，可用 HEAD 探测 |
+| `POST /api/admin/files/{fileId}/reparse` | `blog:file:query` 和 `blog:file:upload` | 按权限范围交集重解析，返回最新默认值 |
+| `DELETE /api/admin/files?ids=7,12` | `blog:file:delete` | 整批检查权限后逐项提交，按 `data.results` 确认每项状态 |
 
 [文件存储服务](DriftingLeaves-server/src/main/java/com/xuan/service/media/IFileStorageService.java)默认存入 `FILE_LOCAL_ROOT`，未设置时用运行账号主目录下的 `.drifting-leaves/files`。请使用应用独占的持久目录，勿映射为静态资源。配置 [OSS](#阿里云-oss) 后新上传改用云端。设置 `FILE_COMPRESS_IMAGES=true` 可尝试同格式重编码 PNG、JPEG，仅缩小时替换。WebP 解码后保留原图。
 
-请求上限 129 MiB，图片 10 MiB、音频 128 MiB、歌词 1 MiB。公开图片显式传 `publicImage=1`。未配置 CDN 时展示图地址取 `BLOG_BASE_URL` 的来源加 `/api/blog/display-images/{fileId}`，部署时由博客域名转发 `/api`。受限文件 `url=null`。C01 只返回地址，原文件流和展示图读取见后续 C02，音频上传时提取标签、封面和歌词见 C03。
+请求上限 129 MiB，图片 10 MiB、音频 128 MiB、歌词 1 MiB。公开图片显式传 `publicImage=1`。未配置 CDN 时展示图地址取 `BLOG_BASE_URL` 的来源加 `/api/blog/display-images/{fileId}`，部署时由博客域名转发 `/api`。受限文件 `url=null`。本站读取先核验范围，再处理单段 Range，详见[读取契约](docs/api/API_MEDIA.md#read)。
+
+音频上传后查详情的 `metadata`。服务通过 jaudiotagger 读取临时副本，需预留并发解析所需的临时磁盘空间。标签失败仍可手填，重解析不改已保存曲目。封面和歌词存入受限分区，重解析保留旧附件，详情隐藏已删除的附件。
+
+删除批次返回 200 时逐项看 `httpStatus`。允许删除正在使用的文件，头像、文章或曲目中的原地址可能失效。先删除本地文件或 OSS 对象，再用独立事务清除文件记录和原音频的解析结果。封面、歌词独立保留。
+
+- 记录不存在或已被删除时，该项返回 404。对象已不存在但记录仍在时，继续清除记录。
+- 存储删除失败返回 503，保留记录。数据库失败返回 500，实际文件可能已删除。两种情况都可按原 ID 重新发起删除，仍须通过权限检查。
 
 ### Home、CV 与三站公共接口
 
@@ -184,10 +197,10 @@ HTTP 和 WebSocket 共用 `/api` 前缀。前端 HTTP 客户端使用 `baseURL: 
 
 三个来源须独立，基址可含部署路径。浏览器的 `Origin` 须与配置的协议、主机和端口一致，GET 未带来源时使用 `Referer`。反向代理须保留来源并支持 WebSocket 升级。应用以容器识别的远端 IP 做封禁和限流，使用代理时请在容器中配置可信代理。
 
-- [公共资料](DriftingLeaves-server/src/main/resources/API/API_SITE.md#public)使用 `GET /api/site`，简历站的 `site` 始终为空。
-- [简历经历与技能](DriftingLeaves-server/src/main/resources/API/API_SITE.md#public)仅接受简历站来源。`GET /api/cv/experiences` 可按 `experienceType` 筛选教育（0）、工作或实习（1）、项目（2）。`GET /api/cv/skills` 查询技能。两者都使用 `page` 和 `pageSize` 分页，默认第 1 页、每页 10 条。
-- [浏览采集](DriftingLeaves-server/src/main/resources/API/API_STATS.md#views)使用 `POST /api/analytics/page-views`。主页和简历匿名记录。博客采集和在线票据仅在带 `X-Expected-User-Id` 时核验博客 Cookie 并关联账号，未带按匿名处理。博客文章路径为博客基址下的 `/articles/{slug}`。
-- [实时在线](DriftingLeaves-server/src/main/resources/API/API_STATS.md#online)使用 `POST /api/analytics/online-tickets` 取得 30 秒票据。连接 `/api/ws/online` 后 5 秒内发送 `{"type":"join","ticket":"..."}`，每 25 秒发送 `{"type":"ping"}`。连接 75 秒没有心跳会被移除。
+- [公共资料](docs/api/API_SITE.md#public)使用 `GET /api/site`，简历站的 `site` 始终为空。
+- [简历经历与技能](docs/api/API_SITE.md#public)仅接受简历站来源。`GET /api/cv/experiences` 可按 `experienceType` 筛选教育（0）、工作或实习（1）、项目（2）。`GET /api/cv/skills` 查询技能。两者都使用 `page` 和 `pageSize` 分页，默认第 1 页、每页 10 条。
+- [浏览采集](docs/api/API_STATS.md#views)使用 `POST /api/analytics/page-views`。主页和简历匿名记录。博客采集和在线票据仅在带 `X-Expected-User-Id` 时核验博客 Cookie 并关联账号，未带按匿名处理。博客文章路径为博客基址下的 `/articles/{slug}`。
+- [实时在线](docs/api/API_STATS.md#online)使用 `POST /api/analytics/online-tickets` 取得 30 秒票据。连接 `/api/ws/online` 后 5 秒内发送 `{"type":"join","ticket":"..."}`，每 25 秒发送 `{"type":"ping"}`。连接 75 秒没有心跳会被移除。
 
 使用默认端口和已初始化的数据库验证主页资料与简历展示。
 
@@ -211,9 +224,9 @@ mvn test "-Dtest=CvControllerTest,HomeApiTest,OnlineWebSocketHandlerTest" "-Dsur
 - MySQL 使用 `DB_URL`、`DB_USERNAME`、`DB_PASSWORD`，默认连接本机 3306 的 `driftingleaves` 库。
 - Sa-Token 使用 Redis 保存会话。通过 `REDIS_HOST`、`REDIS_PORT`、`REDIS_DATABASE`、`REDIS_PASSWORD` 配置，默认连接本机 6379 的 0 号库。
 
-建表脚本位于 `DriftingLeaves-server/src/main/resources/sql/drifting_leaves_v2.sql`，适用于空库，应用启动时不会自动执行。脚本包含初始管理员数据，部署前请更换初始凭据。
+建表脚本位于 `db/init/drifting_leaves_v2.sql`，适用于空库，应用启动时不会自动执行。脚本包含初始管理员数据，部署前请更换初始凭据。
 
-开发阶段以当前初始化脚本为准。首次启动前按[授权检查](docs/architecture/storage.md#authorization-policy)核对字典和有效管理账号。
+开发阶段只维护这一份初始化总脚本，共 30 张表。首次启动前按[授权检查](docs/architecture/storage.md#authorization-policy)核对字典和有效管理账号。
 
 `sys_user` 的登录名只允许 3～64 位英文字母、数字和下划线，查询和唯一性判断忽略大小写。邮箱在写入和查询前去掉首尾空白并转小写，数据库按完整地址区分重音等字符差异。本站密码使用 BCrypt，未设置密码时存 `NULL`。
 
@@ -222,6 +235,8 @@ mvn test "-Dtest=CvControllerTest,HomeApiTest,OnlineWebSocketHandlerTest" "-Dsur
 ## 时间处理
 
 `TimeConfig` 按 `app.database-zone` 提供共享的 `Clock`，按 `spring.mvc.format.date-time` 创建日期时间格式化器。`WebMvcConfig` 与 `JacksonConfig` 共用该格式化器，避免无效日期被自动调整。例如 `2026-02-29 00:00` 会被拒绝。
+
+单表读写优先使用 MyBatis-Plus 和 Lambda 条件，联表、批量排序和有序锁定见[数据访问说明](docs/architecture/storage.md)。[校验器按业务分包](docs/architecture/packages.md)，文件上传与音频格式放在 `validator.media`，菜单编辑和角色授权共用 `validator.system.MenuValidator`。简单字段约束写在 DTO 上，权限、数据范围和事务由服务负责。
 
 MyBatis-Plus 插入实体时自动补齐空的 `createTime` 和 `updateTime`。调用 `updateById(entity)` 或 `update(entity, wrapper)` 时，数据库中的创建时间保持不变，更新时间自动刷新。时间精确到毫秒。
 
@@ -272,7 +287,7 @@ Spring MVC 通过 [GlobalExceptionHandler](DriftingLeaves-server/src/main/java/c
 ### 授权变更的接入方式
 
 - B01、B03、B04、B05 在事务内登记 `SaTokenGrantCache.revokeAfterCommit`，提交后注销已删除、状态或有效授权变化的账号的全部终端。重复保存、仅改显示资料、B02 菜单维护和回滚保留会话。
-- 注册尚未开放。`REGISTRATION_ROLE_CODE` 对应 `app.registration-role-code`，默认留空。显式指定角色码后仅启用[候选校验](DriftingLeaves-server/src/main/resources/API/API_ACCESS.md#roles)，不会开放注册接口。后台新增账号默认无角色。
+- 注册尚未开放。`REGISTRATION_ROLE_CODE` 对应 `app.registration-role-code`，默认留空。显式指定角色码后仅启用[候选校验](docs/api/API_ACCESS.md#roles)，不会开放注册接口。后台新增账号默认无角色。
 
 涉及数据归属时，调用 `saTokenAuthorization.dataScope("blog:article:update")`。只有明确授予该操作的角色具有 `ALL` 范围时，才可操作全部数据。返回 `SELF` 时，业务查询和写入条件还需按当前用户 ID 限制数据。同时需要多项权限时用 `saTokenAuthorization.dataScope("blog:article:update", "blog:article:publish")` 取交集，任一项未授权则拒绝。此配置不会自动改写 SQL。
 
@@ -318,12 +333,12 @@ public Result<?> articles() {
 
 ## 离线 IP 归属地
 
-server 的 `Ip2RegionConfig` 注册共享地址库和 `IpUtil`，使用方通过构造器注入 `com.xuan.utils.IpUtil`。调用 `ipUtil.getClientIp(request)` 获取容器识别的客户端 IP。部署在代理后时，需要在可信代理及容器端配置转发头处理。
+server 的 `Ip2RegionConfig` 注册共享地址库和 `IpRegionResolver`，使用方通过构造器注入 `com.xuan.integration.geo.IpRegionResolver`。调用 `ipRegionResolver.getClientIp(request)` 获取容器识别的客户端 IP。部署在代理后时，需要在可信代理及容器端配置转发头处理。
 
-- `ipUtil.getIpLocation("223.5.5.5")` 返回 `浙江省 杭州市`，缺少省市时回退到国家。
-- `ipUtil.getGeoInfo(ip)` 返回包含 `country`、`province`、`city` 的 Map，缺失字段为空字符串。
+- `ipRegionResolver.getIpLocation("223.5.5.5")` 返回 `浙江省 杭州市`，缺少省市时回退到国家。
+- `ipRegionResolver.getGeoInfo(ip)` 返回包含 `country`、`province`、`city` 的 Map，缺失字段为空字符串。
 
-默认将 common 模块中的 IPv4、IPv6 地址库加载到内存。可用环境变量 `IP2REGION_IPV4` 和 `IP2REGION_IPV6` 指定相同格式的外部库，例如 `file:D:/data/ip2region_v4.xdb`，替换后重启服务。归属地是地址库中的近似区域，无法定位到街道或门牌号。
+默认将 server 模块 `src/main/resources/geo/` 中的 IPv4、IPv6 地址库加载到内存。可用环境变量 `IP2REGION_IPV4` 和 `IP2REGION_IPV6` 指定相同格式的外部库，例如 `file:D:/data/ip2region_v4.xdb`，替换后重启服务。归属地是地址库中的近似区域，无法定位到街道或门牌号。
 
 ## 运行日志
 

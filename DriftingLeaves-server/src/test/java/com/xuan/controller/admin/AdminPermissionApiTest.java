@@ -559,7 +559,7 @@ class AdminPermissionApiTest {
         Session operator = login(ADMIN);
         Session reader = login(PHONE, readerId);
         transaction.executeWithoutResult(status -> {
-            permissions.changeStatus(List.of(1L), 0);
+            permissions.batchUpdateStatus(List.of(1L), 0);
             assertThat(jdbc.queryForObject("SELECT status FROM sys_permission WHERE permission_id=1",
                     Integer.class)).isZero();
             status.setRollbackOnly();

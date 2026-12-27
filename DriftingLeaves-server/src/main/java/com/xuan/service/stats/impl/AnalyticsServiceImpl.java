@@ -4,19 +4,19 @@ import cn.hutool.crypto.digest.DigestUtil;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.xuan.dto.stats.PageViewCreateDTO;
-import com.xuan.entity.BlogArticle;
-import com.xuan.entity.BlogPageView;
-import com.xuan.entity.BlogVisitor;
-import com.xuan.mapper.ArticleMapper;
-import com.xuan.mapper.PageViewMapper;
-import com.xuan.mapper.UserMapper;
-import com.xuan.mapper.VisitorMapper;
+import com.xuan.entity.article.BlogArticle;
+import com.xuan.entity.stats.BlogPageView;
+import com.xuan.entity.stats.BlogVisitor;
+import com.xuan.integration.geo.IpRegionResolver;
+import com.xuan.mapper.article.ArticleMapper;
+import com.xuan.mapper.stats.PageViewMapper;
+import com.xuan.mapper.stats.VisitorMapper;
+import com.xuan.mapper.system.UserMapper;
 import com.xuan.properties.SiteProperties;
 import com.xuan.resolver.SiteOriginResolver;
 import com.xuan.security.session.SessionCredentials;
 import com.xuan.service.stats.IAnalyticsService;
 import com.xuan.service.system.IRateLimitService;
-import com.xuan.utils.IpUtil;
 import com.xuan.utils.UrlUtil;
 import com.xuan.vo.stats.TrackingVO;
 import jakarta.servlet.http.HttpServletRequest;
@@ -40,15 +40,15 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class AnalyticsServiceImpl extends ServiceImpl<PageViewMapper, BlogPageView> implements IAnalyticsService {
 
-    private final SiteProperties sites;
-    private final SiteOriginResolver origins;
-    private final SessionCredentials credentials;
+    private final SiteProperties siteProperties;
+    private final SiteOriginResolver siteOriginResolver;
+    private final SessionCredentials sessionCredentials;
     private final IRateLimitService rateLimitService;
     private final ArticleMapper articleMapper;
     private final VisitorMapper visitorMapper;
     private final UserMapper userMapper;
-    private final IpUtil ipUtil;
-    private final Clock clock;
+    private final IpRegionResolver ipRegionResolver;
+    private final Clock databaseClock;
 
     /**
      * 更新访客资料并保存一次页面浏览，不修改文章阅读量。
@@ -62,19 +62,19 @@ public class AnalyticsServiceImpl extends ServiceImpl<PageViewMapper, BlogPageVi
     public TrackingVO track(PageViewCreateDTO dto, HttpServletRequest request) {
         // 1. 核对站点和路径，账号只从博客会话读取。
         String siteCode = dto.getSiteCode();
-        String path = origins.checkPath(request, siteCode, dto.getPagePath());
+        String path = siteOriginResolver.checkPath(request, siteCode, dto.getPagePath());
         String referer = cleanReferer(dto.getReferer());
-        Long userId = credentials.trackingUserId(siteCode, request);
+        Long userId = sessionCredentials.trackingUserId(siteCode, request);
         rateLimitService.consumePerMinute("analytics:fingerprint:" + DigestUtil.sha256Hex(dto.getFingerprint()), 30);
         if (userId != null) {
             rateLimitService.consumePerMinute("analytics:user:" + userId, 60);
         }
-        LocalDateTime now = LocalDateTime.now(clock).truncatedTo(ChronoUnit.MILLIS);
+        LocalDateTime now = LocalDateTime.now(databaseClock).truncatedTo(ChronoUnit.MILLIS);
         Long articleId = resolveArticleId(dto, path, now);
 
         // 2. 由容器取得访问地址，按数据库字段长度限制设备信息。
-        String ip = ipUtil.getClientIp(request);
-        Map<String, String> geo = ipUtil.getGeoInfo(ip);
+        String ip = ipRegionResolver.getClientIp(request);
+        Map<String, String> geo = ipRegionResolver.getGeoInfo(ip);
         String agent = request.getHeader(HttpHeaders.USER_AGENT);
         if (agent != null) {
             agent = agent.codePoints().filter(c -> !Character.isISOControl(c)).limit(1024)
@@ -91,9 +91,12 @@ public class AnalyticsServiceImpl extends ServiceImpl<PageViewMapper, BlogPageVi
                 .fingerprint(dto.getFingerprint()).ipAddress(ip).userAgent(agent)
                 .country(geo.get("country")).province(geo.get("province")).city(geo.get("city"))
                 .firstVisitTime(now).lastVisitTime(now).build());
-        Long visitorId = visitorMapper.selectVisitorId(dto.getFingerprint());
+        BlogVisitor visitor = visitorMapper.selectOne(new LambdaQueryWrapper<BlogVisitor>()
+                .select(BlogVisitor::getVisitorId)
+                .eq(BlogVisitor::getFingerprint, dto.getFingerprint())
+                .last("FOR UPDATE"));
         save(BlogPageView.builder()
-                .visitorId(visitorId).userId(userId).articleId(articleId).siteCode(siteCode)
+                .visitorId(visitor.getVisitorId()).userId(userId).articleId(articleId).siteCode(siteCode)
                 .pagePath(path).pageTitle(dto.getPageTitle()).referer(referer)
                 .ipAddress(ip).userAgent(agent).viewTime(now).build());
         return new TrackingVO(true);
@@ -109,7 +112,7 @@ public class AnalyticsServiceImpl extends ServiceImpl<PageViewMapper, BlogPageVi
      */
     private Long resolveArticleId(PageViewCreateDTO dto, String path, LocalDateTime now) {
         // 1. 从博客文章路径解析别名，其他页面不关联文章。
-        String prefix = sites.prefix("blog") + "/articles/";
+        String prefix = siteProperties.prefix("blog") + "/articles/";
         Long id = null;
         if ("blog".equals(dto.getSiteCode()) && path.startsWith(prefix)) {
             String slug = path.substring(prefix.length());

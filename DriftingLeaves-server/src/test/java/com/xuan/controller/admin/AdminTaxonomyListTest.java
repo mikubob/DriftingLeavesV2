@@ -2,9 +2,9 @@ package com.xuan.controller.admin;
 
 import cn.dev33.satoken.stp.StpUtil;
 import cn.dev33.satoken.filter.SaTokenContextFilterForJakartaServlet;
-import com.xuan.entity.SysOperationLog;
+import com.xuan.entity.system.SysOperationLog;
 import com.xuan.handler.GlobalExceptionHandler;
-import com.xuan.mapper.OperationLogMapper;
+import com.xuan.mapper.system.OperationLogMapper;
 import org.mockito.MockedStatic;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.dao.DataAccessResourceFailureException;

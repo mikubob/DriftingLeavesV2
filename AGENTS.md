@@ -5,10 +5,12 @@
 ## 1. 代码放在哪里
 
 - `DriftingLeaves-common` 放各模块共用的异常、枚举和工具。只在一个业务中使用的方法就近放在对应类中。
-- `DriftingLeaves-domain` 已有数据库实体。先查 `com.xuan.entity`，请求参数用 DTO，响应数据用 VO。不要为同一张表重复建实体，也不要把密码哈希等内部字段带进响应。
+- `DriftingLeaves-domain` 已有数据库实体。先查 `com.xuan.entity.<业务包>`，公共时间字段沿用 `entity.base.BaseEntity`，请求参数用 DTO，响应数据用 VO。不要为同一张表重复建实体，也不要把密码哈希等内部字段带进响应。
 - `DriftingLeaves-server` 的 Controller 负责接收请求、校验参数和返回结果。调用 Service 的业务方法，避免直接访问 Mapper 或调用通用增删改查绕过权限检查。
 - Service 接口放在 `service.<业务包>`，实现类放在同包的 `impl` 下。业务判断、数据范围、事务、缓存和审计配合由实现类负责。其他类通过构造器注入服务接口。
-- Mapper 负责读写数据库。需要手写 SQL 时，在 `src/main/resources/mapper` 下创建同名 XML。
+- Controller 按访问入口放置。`admin` 管后台操作，`auth` 管登录与认证，`me` 管当前账号自己的资源，`blog` 管博客内容及公开文件，`site` 管站点与简历展示，`analytics` 管访问采集与在线统计。
+- `security` 提供凭证识别、密码校验、权限判定和授权缓存。`service.auth` 编排登录、验证码、本人账号和会话业务。后台修改他人账号由 `service.system` 负责。
+- Mapper 放在与主实体同名的业务包，例如 `entity.article` 对应 `mapper.article`。需要手写 SQL 时，在 `src/main/resources/mapper` 下创建同名 XML，`namespace` 填接口全名。
 
 ## 2. 先用 MyBatis-Plus，复杂查询再写 XML
 
@@ -37,7 +39,7 @@ public class CategoryServiceImpl extends ServiceImpl<CategoryMapper, BlogCategor
 4. 复合主键表要写清操作范围。例如移除一个账号的角色时按账号 ID 删除关联，移除一条指定关系时同时匹配账号 ID 和角色 ID。不要随意挑一列标为 `@TableId`。批量写入前先处理空集合。
 5. 登录、验证码、限流等没有独立实体的服务只声明业务方法。按当前需求开发，避免为了旧开发版本保留备用字段、配置或路由。
 
-可对照 [分类接口](DriftingLeaves-server/src/main/java/com/xuan/service/article/ICategoryService.java)、[分类实现](DriftingLeaves-server/src/main/java/com/xuan/service/article/impl/CategoryServiceImpl.java)、[分类 Mapper](DriftingLeaves-server/src/main/java/com/xuan/mapper/CategoryMapper.java) 和 [分类 XML](DriftingLeaves-server/src/main/resources/mapper/CategoryMapper.xml)。
+可对照 [分类接口](DriftingLeaves-server/src/main/java/com/xuan/service/article/ICategoryService.java)、[分类实现](DriftingLeaves-server/src/main/java/com/xuan/service/article/impl/CategoryServiceImpl.java)、[分类 Mapper](DriftingLeaves-server/src/main/java/com/xuan/mapper/article/CategoryMapper.java) 和 [分类 XML](DriftingLeaves-server/src/main/resources/mapper/CategoryMapper.xml)。
 
 ## 3. 命名和写法
 
@@ -88,7 +90,7 @@ public void changeStatus(List<Long> ids, Integer status) {
 
 - 后台入口、操作权限和数据归属分别检查。菜单只控制入口展示，不能授予操作权限。角色名称和固定 ID 不授予特权。
 - 改动授权、账号或菜单时，沿用现有锁顺序。写入前在事务中重验权限，按整批修改后的结果检查最后管理员。涉及注销时等事务成功提交后再执行。
-- 修改表字段时同步核对初始化 SQL、domain 实体、查询字段、测试数据和接口说明。不要直接在业务库或已有 Redis 上做回归。
+- 修改表字段时同步核对[初始化 SQL](db/init/drifting_leaves_v2.sql)、domain 实体、查询字段、测试数据和接口说明。不要直接在业务库或已有 Redis 上做回归。
 - 先跑相关专项，再从仓库根目录运行 `mvn -o -B verify`。使用隔离 H2、仅监听回环地址的临时 Redis 和邮件替身。通过 `TEST_REDIS_PORT` 指定临时端口，结束后只清理本次启动的实例。
 - 核对正常、异常、越权和受影响的已有流程。涉及缓存时检查第二次读取，涉及并发写入时检查撤权、回滚和提交后的结果。保留有效断言，记录实际通过、失败和跳过的项目。
-- 验收通过后按改动范围更新 [README](README.md)、[API 分册](DriftingLeaves-server/src/main/resources/API/API.md)、[架构及离线导航](docs/architecture/README.md) 和开发进度手册。提交前检查差异和文件清单，排除构建产物、本地配置与凭证。
+- 验收通过后按改动范围更新 [README](README.md)、[API 分册](docs/api/API.md)、[架构及离线导航](docs/architecture/README.md) 和开发进度手册。提交前检查差异和文件清单，排除构建产物、本地配置与凭证。

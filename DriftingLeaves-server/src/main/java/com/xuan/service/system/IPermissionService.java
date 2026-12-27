@@ -4,7 +4,7 @@ import com.baomidou.mybatisplus.spring.service.IService;
 import com.xuan.dto.system.PermissionCreateDTO;
 import com.xuan.dto.system.PermissionQueryDTO;
 import com.xuan.dto.system.PermissionUpdateDTO;
-import com.xuan.entity.SysPermission;
+import com.xuan.entity.system.SysPermission;
 import com.xuan.vo.system.PermissionVO;
 
 import java.util.List;
@@ -20,7 +20,7 @@ public interface IPermissionService extends IService<SysPermission> {
      * @param queryDTO 权限筛选参数
      * @return 按 ID 升序排列的权限列表
      */
-    List<PermissionVO> list(PermissionQueryDTO queryDTO);
+    List<PermissionVO> listPermissions(PermissionQueryDTO queryDTO);
 
     /**
      * 新增权限，不自动授权。
@@ -28,7 +28,7 @@ public interface IPermissionService extends IService<SysPermission> {
      * @param createDTO 新增权限参数
      * @return 新增的权限
      */
-    PermissionVO create(PermissionCreateDTO createDTO);
+    PermissionVO addPermission(PermissionCreateDTO createDTO);
 
     /**
      * 修改权限资料及状态。
@@ -37,7 +37,7 @@ public interface IPermissionService extends IService<SysPermission> {
      * @param updateDTO 权限资料
      * @return 修改后的权限
      */
-    PermissionVO update(Long permissionId, PermissionUpdateDTO updateDTO);
+    PermissionVO updatePermission(Long permissionId, PermissionUpdateDTO updateDTO);
 
     /**
      * 批量启停权限。
@@ -45,12 +45,12 @@ public interface IPermissionService extends IService<SysPermission> {
      * @param ids 权限 ID 列表
      * @param status 目标状态，0 停用、1 启用
      */
-    void changeStatus(List<Long> ids, Integer status);
+    void batchUpdateStatus(List<Long> ids, Integer status);
 
     /**
      * 删除未受保护的权限及角色关联。
      *
      * @param ids 权限 ID 列表
      */
-    void delete(List<Long> ids);
+    void batchDeletePermissions(List<Long> ids);
 }

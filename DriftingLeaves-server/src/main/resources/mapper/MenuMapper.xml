@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
-<mapper namespace="com.xuan.mapper.MenuMapper">
+<mapper namespace="com.xuan.mapper.system.MenuMapper">
 
     <!-- 维护树和账号授权树共用节点字段，各自限定可读取的菜单与权限。 -->
     <sql id="menuColumns">
@@ -54,20 +54,8 @@
         ORDER BY m.sort_order ASC, m.menu_id ASC
     </select>
 
-    <!-- 删除权限前按权限索引检查引用，不按菜单状态或可见性过滤。 -->
-    <select id="selectReferenceForUpdate" resultType="java.lang.Long" flushCache="true">
-        SELECT menu_id
-        FROM sys_menu
-        WHERE permission_id IN
-        <foreach collection="ids" item="id" open="(" separator="," close=")">
-            #{id}
-        </foreach>
-        LIMIT 1
-        FOR UPDATE
-    </select>
-
     <!-- 在恢复权限锁之后进行当前读，供菜单维护和角色授权校验父链、状态及所需权限。 -->
-    <select id="selectStructureForUpdate" resultType="com.xuan.entity.SysMenu" flushCache="true">
+    <select id="selectStructureForUpdate" resultType="com.xuan.entity.system.SysMenu" flushCache="true">
         SELECT menu_id, parent_id, menu_type, permission_id, status
         FROM sys_menu
         ORDER BY menu_id ASC
@@ -95,18 +83,6 @@
             <otherwise>WHERE parent_id = #{parentId}</otherwise>
         </choose>
         ORDER BY sort_order ASC, menu_id ASC
-        FOR UPDATE
-    </select>
-
-    <!-- 隐藏或停用的子节点也会阻止删除，命中一条即可拒绝整批。 -->
-    <select id="selectChildForUpdate" resultType="java.lang.Long" flushCache="true">
-        SELECT menu_id
-        FROM sys_menu
-        WHERE parent_id IN
-        <foreach collection="ids" item="id" open="(" separator="," close=")">
-            #{id}
-        </foreach>
-        LIMIT 1
         FOR UPDATE
     </select>
 

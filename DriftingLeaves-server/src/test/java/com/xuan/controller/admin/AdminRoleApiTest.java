@@ -569,7 +569,7 @@ class AdminRoleApiTest {
         // 2. 第一笔先停用角色 41，暂不提交。另一笔想停用剩下的管理角色，只能等锁。
         try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
             Future<JsonNode> pending = transaction.execute(status -> {
-                roles.changeStatus(List.of(41L), 0);
+                roles.batchUpdateStatus(List.of(41L), 0);
                 Future<JsonNode> future = executor.submit(() ->
                         check(request(operator, "PUT", STATUS, HIDE), 409, "LAST_ADMIN"));
                 assertThatThrownBy(() -> future.get(200, TimeUnit.MILLISECONDS)).isInstanceOf(TimeoutException.class);
@@ -829,8 +829,8 @@ class AdminRoleApiTest {
         Session reader = login(PHONE, readerId);
         JsonNode before = get(operator, ROOT + "/2");
         transaction.executeWithoutResult(status -> {
-            roles.changeStatus(List.of(2L), 0);
-            assertThat(roles.detail(2L).getStatus()).isZero();
+            roles.batchUpdateStatus(List.of(2L), 0);
+            assertThat(roles.getRoleById(2L).getStatus()).isZero();
             status.setRollbackOnly();
         });
         jdbc.update("INSERT INTO delete_guard VALUES(3)");
@@ -875,9 +875,9 @@ class AdminRoleApiTest {
         try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
             Future<JsonNode> pending = transaction.execute(status -> {
                 if (permission) {
-                    permissions.changeStatus(List.of(12L), 0);
+                    permissions.batchUpdateStatus(List.of(12L), 0);
                 } else {
-                    menus.changeStatus(List.of(110L), 0);
+                    menus.batchUpdateStatus(List.of(110L), 0);
                 }
                 Future<JsonNode> future = executor.submit(() ->
                         check(request(operator, "PATCH", path, GRANT), 400, "BAD_REQUEST"));

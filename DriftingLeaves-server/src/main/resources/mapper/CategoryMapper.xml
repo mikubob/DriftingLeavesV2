@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
-<mapper namespace="com.xuan.mapper.CategoryMapper">
+<mapper namespace="com.xuan.mapper.article.CategoryMapper">
 
     <!-- 批量删除或修改状态前锁定所选分类，供服务核对是否有缺失的 ID。 -->
     <select id="selectIdsForUpdate" resultType="java.lang.Long">

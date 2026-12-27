@@ -4,7 +4,7 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.spring.service.IService;
 import com.xuan.dto.article.TagDTO;
 import com.xuan.dto.article.TagPageQueryDTO;
-import com.xuan.entity.BlogTag;
+import com.xuan.entity.article.BlogTag;
 
 import java.util.List;
 

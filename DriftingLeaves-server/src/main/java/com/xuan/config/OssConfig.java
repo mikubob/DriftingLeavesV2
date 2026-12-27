@@ -48,19 +48,19 @@ public class OssConfig {
     /**
      * 使用 Bucket 所在地域进行 V4 签名，应用关闭时由 Spring 释放连接池。
      *
-     * @param properties 已校验的 OSS 配置
+     * @param aliOssProperties 已校验的 OSS 配置
      * @return 应用共享的 OSS 客户端
      */
     @Bean(destroyMethod = "shutdown")
     @ConditionalOnMissingBean
-    OSS ossClient(AliOssProperties properties) {
+    OSS ossClient(AliOssProperties aliOssProperties) {
         ClientBuilderConfiguration config = new ClientBuilderConfiguration();
         config.setSignatureVersion(SignVersion.V4);
         return OSSClientBuilder.create()
-                .endpoint("https://" + properties.getEndpoint())
-                .region(properties.getRegion())
+                .endpoint("https://" + aliOssProperties.getEndpoint())
+                .region(aliOssProperties.getRegion())
                 .credentialsProvider(new DefaultCredentialProvider(
-                        properties.getAccessKeyId(), properties.getAccessKeySecret()))
+                        aliOssProperties.getAccessKeyId(), aliOssProperties.getAccessKeySecret()))
                 .clientConfiguration(config)
                 .build();
     }
@@ -68,13 +68,13 @@ public class OssConfig {
     /**
      * 允许应用提供自定义上传客户端，默认复用共享客户端。
      *
-     * @param client OSS 客户端
-     * @param properties 存储空间和访问域名配置
-     * @return 用于上传文件并生成访问地址的客户端
+     * @param ossClient OSS 客户端
+     * @param aliOssProperties 存储空间配置
+     * @return 用于读写和删除文件的客户端
      */
     @Bean
     @ConditionalOnMissingBean
-    AliOssClient aliOssClient(OSS client, AliOssProperties properties) {
-        return new AliOssClient(client, properties.getBucketName(), properties.publicBaseUrl());
+    AliOssClient aliOssClient(OSS ossClient, AliOssProperties aliOssProperties) {
+        return new AliOssClient(ossClient, aliOssProperties.getBucketName());
     }
 }

@@ -1,6 +1,6 @@
 # 博客与互动 · 接口与类
 
-[架构导航](README.md) · [接口契约](../../DriftingLeaves-server/src/main/resources/API/API_BLOG.md) · [完整包树](packages.md) · [表和 SQL](storage.md) · [变更检查](changes.md)
+[架构导航](README.md) · [接口契约](../api/API_BLOG.md) · [完整包树](packages.md) · [表和 SQL](storage.md) · [变更检查](changes.md)
 
 25 个 HTTP 操作。
 
@@ -36,7 +36,7 @@ flowchart TD
 ```
 
 - `IArticleReadService` 使用批量查询回填分类、标签。`IArticleLikeService` 用文章和用户的联合键保证重试幂等。换号只查 `state`，不重复请求详情。
-- 互动规划中，展示身份与免审按[有效权限和文章归属](../../DriftingLeaves-server/src/main/resources/API/API_BLOG.md)计算。署名与文章作者字段保留原意。
+- 互动规划中，展示身份与免审按[有效权限和文章归属](../api/API_BLOG.md)计算。署名与文章作者字段保留原意。
 - `DiscussionTree` 的结果不绕过发言模块的权限。根列表和后代页分别排序。`parentId` 保留直接回复对象。`MyDiscussionController` 只路由到评论或留言，删除前核对本人和整个分支。
 - 订阅请求在保存后发送确认信，`SubscriptionResultVO.confirmationSent` 只反映本次投递受理结果。`IFeedService` 不负责发信。GET、POST 确认共用 `ISubscriptionService.confirm`。
 - **验证**　换号不增加阅读量。点赞重试无重复记录。驳回祖先后公开回复数和摘要同步变化。私密多层回复不泄露，换邮后旧链接不能激活。
@@ -49,7 +49,7 @@ flowchart TD
 
 ### 文章、作者与导航
 
-`com.xuan.controller.blog.ArticleController` · [接口字段](../../DriftingLeaves-server/src/main/resources/API/API_BLOG.md#articles)
+`com.xuan.controller.blog.ArticleController` · [接口字段](../api/API_BLOG.md#articles)
 
 服务　`service.article.IArticleReadService`　模型　`dto.article`、`vo.article`、`dto.page`
 
@@ -66,7 +66,7 @@ flowchart TD
 
 ### 当前账号的点赞
 
-`com.xuan.controller.blog.ArticleLikeController` · [接口字段](../../DriftingLeaves-server/src/main/resources/API/API_BLOG.md#likes)
+`com.xuan.controller.blog.ArticleLikeController` · [接口字段](../api/API_BLOG.md#likes)
 
 服务　`service.article.IArticleLikeService`　模型　`vo.article`、`dto.article`、`dto.page`
 
@@ -80,7 +80,7 @@ flowchart TD
 
 ### 文章评论
 
-`com.xuan.controller.blog.CommentController` · [接口字段](../../DriftingLeaves-server/src/main/resources/API/API_BLOG.md#discussion)
+`com.xuan.controller.blog.CommentController` · [接口字段](../api/API_BLOG.md#discussion)
 
 服务　`service.discussion.ICommentService`　模型　`dto.discussion`、`vo.discussion`
 
@@ -93,7 +93,7 @@ flowchart TD
 
 ### 留言板及私密回复
 
-`com.xuan.controller.blog.MessageController` · [接口字段](../../DriftingLeaves-server/src/main/resources/API/API_BLOG.md#discussion)
+`com.xuan.controller.blog.MessageController` · [接口字段](../api/API_BLOG.md#discussion)
 
 服务　`service.discussion.IMessageService`　模型　`dto.discussion`、`vo.discussion`
 
@@ -106,7 +106,7 @@ flowchart TD
 
 ### 个人发言和删除
 
-`com.xuan.controller.me.MyDiscussionController` · [接口字段](../../DriftingLeaves-server/src/main/resources/API/API_BLOG.md#mine)
+`com.xuan.controller.me.MyDiscussionController` · [接口字段](../api/API_BLOG.md#mine)
 
 服务　`service.discussion.ICommentService`、`service.discussion.IMessageService`　模型　`dto.discussion`、`vo.discussion`
 
@@ -121,7 +121,7 @@ flowchart TD
 
 ### 订阅源和地图
 
-`com.xuan.controller.blog.FeedController` · [接口字段](../../DriftingLeaves-server/src/main/resources/API/API_BLOG.md#subscription)
+`com.xuan.controller.blog.FeedController` · [接口字段](../api/API_BLOG.md#subscription)
 
 服务　`service.subscription.IFeedService`
 
@@ -134,7 +134,7 @@ flowchart TD
 
 ### 本人订阅
 
-`com.xuan.controller.me.MySubscriptionController` · [接口字段](../../DriftingLeaves-server/src/main/resources/API/API_BLOG.md#subscription)
+`com.xuan.controller.me.MySubscriptionController` · [接口字段](../api/API_BLOG.md#subscription)
 
 服务　`service.subscription.ISubscriptionService`　模型　`vo.subscription`、`dto.subscription`
 
@@ -150,7 +150,7 @@ flowchart TD
 
 [B04 后台换绑](system.md#adminusercontroller)已处理旧订阅失效。后续兑换时须核对票据所属的最新申请、账号、当前邮箱与订阅状态。旧地址退订后，即便换回同一地址也必须重新申请，不得复用先前票据。
 
-`com.xuan.controller.blog.SubscriptionController` · [接口字段](../../DriftingLeaves-server/src/main/resources/API/API_BLOG.md#subscription)
+`com.xuan.controller.blog.SubscriptionController` · [接口字段](../api/API_BLOG.md#subscription)
 
 服务　`service.subscription.ISubscriptionService`　模型　`vo.subscription`、`dto`
 

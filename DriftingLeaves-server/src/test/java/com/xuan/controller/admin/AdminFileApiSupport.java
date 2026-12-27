@@ -1,5 +1,10 @@
 package com.xuan.controller.admin;
 
+import org.jaudiotagger.audio.AudioFile;
+import org.jaudiotagger.audio.AudioFileIO;
+import org.jaudiotagger.tag.FieldKey;
+import org.jaudiotagger.tag.Tag;
+import org.jaudiotagger.tag.images.ArtworkFactory;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -7,6 +12,7 @@ import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mail.javamail.JavaMailSender;
@@ -17,10 +23,13 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
+import javax.imageio.ImageIO;
+import java.awt.image.BufferedImage;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicLong;
@@ -87,10 +96,13 @@ abstract class AdminFileApiSupport {
                 CREATE TABLE blog_audio_metadata(audio_file_id BIGINT PRIMARY KEY, title VARCHAR, artist VARCHAR,
                     album VARCHAR, duration_ms BIGINT, cover_file_id BIGINT, lyric_file_id BIGINT, lyric_type VARCHAR,
                     parse_status VARCHAR, parser_version VARCHAR, error_code VARCHAR, parsed_at TIMESTAMP(3));
+                CREATE TABLE blog_visitor(visitor_id BIGINT, is_blocked INT, blocked_ip_address VARCHAR,
+                    blocked_until TIMESTAMP);
+                CREATE TABLE blog_music(music_id BIGINT PRIMARY KEY, audio_file_id BIGINT, title VARCHAR,
+                    override_fields VARCHAR, status INT);
                 CREATE TABLE blog_article(author_id BIGINT);
                 CREATE TABLE blog_comment(user_id BIGINT);
                 CREATE TABLE blog_message(user_id BIGINT);
-                CREATE TABLE blog_file_reference(source_type VARCHAR, source_key VARCHAR, file_id BIGINT);
                 """);
     }
 
@@ -102,7 +114,7 @@ abstract class AdminFileApiSupport {
         redis.delete(redis.keys("drifting-leaves:rate-limit:*AuthController*"));
         redis.delete(redis.keys("drifting-leaves:rate-limit:auth:*"));
         jdbc.execute("""
-                DELETE FROM blog_file_reference; DELETE FROM blog_audio_metadata; DELETE FROM blog_file;
+                DELETE FROM blog_music; DELETE FROM blog_audio_metadata; DELETE FROM blog_file;
                 DELETE FROM sys_user_role; DELETE FROM sys_role_permission; DELETE FROM sys_role;
                 UPDATE sys_permission SET status=1;
                 INSERT INTO sys_role(role_id,role_code,role_name,data_scope) VALUES
@@ -227,6 +239,92 @@ abstract class AdminFileApiSupport {
             request.header("Origin", session.client()).header("Cookie", prefix + session.token());
         }
         return request;
+    }
+
+    /**
+     * 在静音样本的临时副本中写入测试标签，不使用外部音乐或图片。
+     *
+     * @param lyrics 内嵌测试文本
+     * @return 带标签的 MP3
+     */
+    byte[] taggedAudio(String lyrics) throws Exception {
+        Path path = Files.createTempFile(directory, "sample-", ".mp3");
+        Path cover = Files.createTempFile(directory, "image-", ".png");
+        try {
+            ImageIO.write(new BufferedImage(2, 3, BufferedImage.TYPE_INT_RGB), "png", cover.toFile());
+            Files.write(path, new ClassPathResource("media/silence.mp3").getContentAsByteArray());
+            AudioFile audio = AudioFileIO.read(path.toFile());
+            Tag tag = audio.getTagOrCreateAndSetDefault();
+            tag.setField(FieldKey.TITLE, "静音测试");
+            tag.setField(FieldKey.ARTIST, "测试作者");
+            tag.setField(FieldKey.ALBUM, "测试专辑");
+            tag.setField(FieldKey.LYRICS, lyrics);
+            tag.setField(ArtworkFactory.createArtworkFromFile(cover.toFile()));
+            audio.commit();
+            return Files.readAllBytes(path);
+        } finally {
+            Files.deleteIfExists(path);
+            Files.deleteIfExists(cover);
+        }
+    }
+
+    /**
+     * 按当前终端的预期账号发起重解析。
+     *
+     * @param session 当前会话
+     * @param id 原音频 ID
+     * @return 重新解析请求
+     */
+    HttpRequest.Builder reparse(Session session, String id) {
+        return authenticated(session, ROOT + "/" + id + "/reparse").header(EXPECTED, session.accountId())
+                .POST(HttpRequest.BodyPublishers.noBody());
+    }
+
+    /**
+     * 给本次测试账号授予文件删除权限。
+     *
+     * @param roleId 1 表示全部范围，2 表示本人范围
+     */
+    void grantDelete(int roleId) {
+        jdbc.update("""
+                INSERT INTO sys_role_permission SELECT ?,permission_id FROM sys_permission
+                WHERE permission_code='blog:file:delete'
+                """, roleId);
+    }
+
+    /**
+     * 上传一个可独立清理的文本附件。
+     *
+     * @param session 上传会话
+     * @return 文件 ID 字符串
+     */
+    String uploadText(Session session) throws Exception {
+        return check(upload(session, "test.txt", new byte[]{65}, Map.of()), 201, "OK").at("/data/fileId").stringValue();
+    }
+
+    /**
+     * 组装按原顺序删除的请求。
+     *
+     * @param session 当前会话
+     * @param ids 文件 ID 列表
+     * @return 带预期账号的请求
+     */
+    HttpRequest.Builder deleteFiles(Session session, String... ids) {
+        return authenticated(session, ROOT + "?ids=" + String.join(",", ids)).header(EXPECTED, session.accountId()).DELETE();
+    }
+
+    /**
+     * 读取二进制响应，避免用字符串解码图片或音频。
+     *
+     * @param request 文件请求
+     * @param status 预期 HTTP 状态
+     * @return 原始响应头和字节
+     */
+    HttpResponse<byte[]> readFile(HttpRequest.Builder request, int status) throws Exception {
+        HttpResponse<byte[]> response = http.send(request.build(), HttpResponse.BodyHandlers.ofByteArray());
+        assertThat(response.statusCode()).as("%s", response.uri()).isEqualTo(status);
+        assertThat(response.headers().firstValue("Cache-Control")).contains("no-store");
+        return response;
     }
 
     /**

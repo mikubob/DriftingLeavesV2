@@ -1,7 +1,7 @@
 package com.xuan.service.media.impl;
 
 import com.aliyun.oss.OSS;
-import com.xuan.entity.BlogFile;
+import com.xuan.entity.media.BlogFile;
 import com.xuan.integration.oss.AliOssClient;
 import com.xuan.properties.StorageProperties;
 import com.xuan.service.media.IFileStorageService;
@@ -60,7 +60,7 @@ class FileStorageServiceImplTest {
         Path outside = Files.writeString(directory.resolve("outside.txt"), "保留");
         assertThatThrownBy(() -> fileStorageService.storeFile(file, new ByteArrayInputStream(new byte[]{1})))
                 .isInstanceOf(IOException.class);
-        assertThatThrownBy(() -> fileStorageService.deleteUnregisteredFile(file)).isInstanceOf(IOException.class);
+        assertThatThrownBy(() -> fileStorageService.deleteFile(file)).isInstanceOf(IOException.class);
         assertThat(Files.readString(outside)).isEqualTo("保留");
     }
 
@@ -70,13 +70,13 @@ class FileStorageServiceImplTest {
     @Test
     void rejectsCleanupInAnotherBucket() {
         OSS client = mock(OSS.class);
-        AliOssClient ossClient = new AliOssClient(client, "current-bucket", "https://cdn.example.test");
+        AliOssClient ossClient = new AliOssClient(client, "current-bucket");
         IFileStorageService fileStorageService = new FileStorageServiceImpl(new StorageProperties(),
                 Optional.of(ossClient));
         BlogFile file = BlogFile.builder().storageType("oss").bucket("other-bucket")
                 .objectKey("private/lyrics/a.txt").build();
 
-        assertThatThrownBy(() -> fileStorageService.deleteUnregisteredFile(file)).isInstanceOf(IOException.class);
+        assertThatThrownBy(() -> fileStorageService.deleteFile(file)).isInstanceOf(IOException.class);
         verifyNoInteractions(client);
     }
 }

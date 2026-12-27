@@ -51,9 +51,9 @@ public class AdminPermissionController {
      */
     @GetMapping
     @SaCheckPermission("sys:permission:query")
-    public Result<List<PermissionVO>> list(@Valid @ModelAttribute PermissionQueryDTO queryDTO) {
+    public Result<List<PermissionVO>> listPermissions(@Valid @ModelAttribute PermissionQueryDTO queryDTO) {
         log.debug("查询后台权限字典，权限 ID={}，状态={}", queryDTO.getId(), queryDTO.getStatus());
-        return Result.ok(permissionService.list(queryDTO));
+        return Result.ok(permissionService.listPermissions(queryDTO));
     }
 
     /**
@@ -67,8 +67,8 @@ public class AdminPermissionController {
     @SaCheckPermission("sys:permission:create")
     @OperationLog(value = OperationType.CREATE, target = "sys:permission", targetId = "#result.data.permissionId",
             fields = {"permissionCode", "permissionName", "module", "description", "status"})
-    public Result<PermissionVO> create(@Valid @RequestBody PermissionCreateDTO createDTO) {
-        PermissionVO permission = permissionService.create(createDTO);
+    public Result<PermissionVO> addPermission(@Valid @RequestBody PermissionCreateDTO createDTO) {
+        PermissionVO permission = permissionService.addPermission(createDTO);
         log.info("新增权限成功，权限 ID={}", permission.getPermissionId());
         return Result.ok(permission);
     }
@@ -84,10 +84,10 @@ public class AdminPermissionController {
     @SaCheckPermission("sys:permission:update")
     @OperationLog(value = OperationType.UPDATE, target = "sys:permission", targetId = "#permissionId",
             fields = {"permissionName", "module", "description", "status"})
-    public Result<PermissionVO> update(
+    public Result<PermissionVO> updatePermission(
             @PathVariable @Pattern(regexp = "[1-9][0-9]{0,18}") @Max(Long.MAX_VALUE) String permissionId,
             @Valid @RequestBody PermissionUpdateDTO updateDTO) {
-        PermissionVO permission = permissionService.update(Long.valueOf(permissionId), updateDTO);
+        PermissionVO permission = permissionService.updatePermission(Long.valueOf(permissionId), updateDTO);
         log.info("修改权限成功，权限 ID={}", permissionId);
         return Result.ok(permission);
     }
@@ -102,8 +102,8 @@ public class AdminPermissionController {
     @SaCheckPermission("sys:permission:update")
     @OperationLog(value = OperationType.STATUS, target = "sys:permission", targetId = "#statusDTO.ids",
             fields = {"status"})
-    public Result<Void> changeStatus(@Valid @RequestBody BinaryStatusDTO statusDTO) {
-        permissionService.changeStatus(statusDTO.getIds(), statusDTO.getStatus());
+    public Result<Void> batchUpdateStatus(@Valid @RequestBody BinaryStatusDTO statusDTO) {
+        permissionService.batchUpdateStatus(statusDTO.getIds(), statusDTO.getStatus());
         log.info("批量修改权限状态成功，数量={}，状态={}", statusDTO.getIds().size(), statusDTO.getStatus());
         return Result.ok(null);
     }
@@ -117,9 +117,10 @@ public class AdminPermissionController {
     @DeleteMapping
     @SaCheckPermission("sys:permission:delete")
     @OperationLog(value = OperationType.DELETE, target = "sys:permission", targetId = "#ids")
-    public Result<Void> delete(@RequestParam @Size(min = 1, max = 100) @UniqueElements
-                               List<@Pattern(regexp = "[1-9][0-9]{0,18}") @Max(Long.MAX_VALUE) String> ids) {
-        permissionService.delete(ids.stream().map(Long::valueOf).toList());
+    public Result<Void> batchDeletePermissions(
+            @RequestParam @Size(min = 1, max = 100) @UniqueElements
+            List<@Pattern(regexp = "[1-9][0-9]{0,18}") @Max(Long.MAX_VALUE) String> ids) {
+        permissionService.batchDeletePermissions(ids.stream().map(Long::valueOf).toList());
         log.info("删除权限成功，数量={}", ids.size());
         return Result.ok(null);
     }

@@ -7,31 +7,31 @@ import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.xuan.dto.system.UserCreateDTO;
 import com.xuan.dto.system.UserPatchDTO;
 import com.xuan.dto.system.UserQueryDTO;
-import com.xuan.entity.BlogArticleLike;
-import com.xuan.entity.BlogFriendLink;
-import com.xuan.entity.BlogPageView;
-import com.xuan.entity.BlogRssSubscription;
-import com.xuan.entity.SysOperationLog;
-import com.xuan.entity.SysRole;
-import com.xuan.entity.SysUser;
-import com.xuan.entity.SysUserOAuth;
-import com.xuan.entity.SysUserRole;
-import com.xuan.mapper.ArticleLikeMapper;
-import com.xuan.mapper.FriendLinkMapper;
-import com.xuan.mapper.FriendLinkQuotaMapper;
-import com.xuan.mapper.OAuthMapper;
-import com.xuan.mapper.OperationLogMapper;
-import com.xuan.mapper.PageViewMapper;
-import com.xuan.mapper.RoleMapper;
-import com.xuan.mapper.SubscriptionMapper;
-import com.xuan.mapper.UserMapper;
-import com.xuan.mapper.UserRoleMapper;
+import com.xuan.entity.article.BlogArticleLike;
+import com.xuan.entity.site.BlogFriendLink;
+import com.xuan.entity.stats.BlogPageView;
+import com.xuan.entity.subscription.BlogRssSubscription;
+import com.xuan.entity.system.SysOperationLog;
+import com.xuan.entity.system.SysRole;
+import com.xuan.entity.system.SysUser;
+import com.xuan.entity.system.SysUserOAuth;
+import com.xuan.entity.system.SysUserRole;
+import com.xuan.mapper.article.ArticleLikeMapper;
+import com.xuan.mapper.site.FriendLinkMapper;
+import com.xuan.mapper.site.FriendLinkQuotaMapper;
+import com.xuan.mapper.stats.PageViewMapper;
+import com.xuan.mapper.subscription.SubscriptionMapper;
+import com.xuan.mapper.system.OAuthMapper;
+import com.xuan.mapper.system.OperationLogMapper;
+import com.xuan.mapper.system.RoleMapper;
+import com.xuan.mapper.system.UserMapper;
+import com.xuan.mapper.system.UserRoleMapper;
 import com.xuan.security.authorization.AdminGuard;
 import com.xuan.security.authorization.SaTokenAuthorization;
 import com.xuan.security.cache.SaTokenGrantCache;
 import com.xuan.security.password.PasswordHasher;
 import com.xuan.service.auth.IAccountService;
-import com.xuan.service.media.IFileReferenceService;
+import com.xuan.service.media.IFileService;
 import com.xuan.service.system.IUserService;
 import com.xuan.vo.system.UserRowVO;
 import lombok.RequiredArgsConstructor;
@@ -63,11 +63,11 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
     private final PageViewMapper pageViewMapper;
     private final OperationLogMapper operationLogMapper;
     private final AdminGuard adminGuard;
-    private final SaTokenAuthorization authorization;
-    private final SaTokenGrantCache grantCache;
+    private final SaTokenAuthorization saTokenAuthorization;
+    private final SaTokenGrantCache saTokenGrantCache;
     private final PasswordHasher passwordHasher;
     private final IAccountService accountService;
-    private final IFileReferenceService fileReferenceService;
+    private final IFileService fileService;
 
     /**
      * 分页查询账号及已分配的角色。
@@ -77,7 +77,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
      */
     @Override
     @Transactional(readOnly = true)
-    public Page<UserRowVO> list(UserQueryDTO queryDTO) {
+    public Page<UserRowVO> pageUsers(UserQueryDTO queryDTO) {
         // 1. 把前端传来的 ID 转成整数再查，避免数据库比较大数字时丢失精度。
         Long id = queryDTO.getId() == null ? null : Long.valueOf(queryDTO.getId());
         Long roleId = queryDTO.getRoleId() == null ? null : Long.valueOf(queryDTO.getRoleId());
@@ -100,16 +100,17 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
      */
     @Override
     @Transactional
-    public UserRowVO create(UserCreateDTO createDTO) {
+    public UserRowVO addUser(UserCreateDTO createDTO) {
         // 1. 提交 roleIds 就要有分配角色的权限，空数组也一样。
         if (createDTO.getRoleIds() != null) {
-            authorization.dataScope("sys:user:create", "sys:user:assignRole");
+            saTokenAuthorization.dataScope("sys:user:create", "sys:user:assignRole");
         }
 
         // 2. 计算密码哈希比较耗时，放在加锁前，其他授权操作就不用一起等。
         String hash = passwordHasher.hash(createDTO.getPassword());
         Set<String> required = adminGuard.lockRecoveryPermissions();
         List<Long> ids = checkRoles(createDTO.getRoleIds());
+        fileService.checkAvatar(createDTO.getAvatar());
 
         // 3. 后台创建账号只分配这次选中的角色，不套用注册默认角色。
         SysUser user = SysUser.builder()
@@ -123,15 +124,12 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
                 .build();
         save(user);
 
-        // 4. 拿到新账号 ID 后再保存角色和头像。任何一步失败，账号也不会留下。
+        // 4. 拿到新账号 ID 后再分配角色。任何一步失败，账号也不会留下。
         if (!ids.isEmpty()) {
             userRoleMapper.insertUserRoles(user.getUserId(), ids);
         }
-        if (user.getAvatar() != null) {
-            fileReferenceService.replaceAvatar(user.getUserId(), user.getAvatar());
-        }
         adminGuard.checkLastAdmin(required);
-        return detail(user.getUserId());
+        return getUserById(user.getUserId());
     }
 
     /**
@@ -143,21 +141,24 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
      */
     @Override
     @Transactional
-    public UserRowVO update(Long userId, UserPatchDTO patchDTO) {
+    public UserRowVO updateUser(Long userId, UserPatchDTO patchDTO) {
         // 1. 先看这次改了哪些字段，再检查对应权限。
         checkPatch(patchDTO);
 
         // 2. 先锁管理所需的权限，再锁账号，和角色、权限的修改顺序保持一致。
         Set<String> required = adminGuard.lockRecoveryPermissions();
-        SysUser original = baseMapper.selectForUpdate(userId);
+        SysUser original = getOne(new LambdaQueryWrapper<SysUser>()
+                .select(SysUser::getUserId, SysUser::getEmail, SysUser::getAvatar, SysUser::getStatus)
+                .eq(SysUser::getUserId, userId)
+                .last("FOR UPDATE"));
         if (original == null) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "账号不存在");
         }
 
-        // 3. 没传 roleIds 就保留原角色，传空数组则清空。头像地址变了才更新文件引用。
+        // 3. 没传 roleIds 就保留原角色，传空数组则清空。只校验新提交且有变化的头像。
         boolean rolesChanged = patchDTO.getRoleIds() != null && replaceRoles(userId, patchDTO.getRoleIds());
         if (patchDTO.hasAvatar() && !Objects.equals(original.getAvatar(), patchDTO.getAvatar())) {
-            fileReferenceService.replaceAvatar(userId, patchDTO.getAvatar());
+            fileService.checkAvatar(patchDTO.getAvatar());
         }
 
         // 4. 头像和简介要区分“没传”和“传了 null”。前者保留，后者清空。
@@ -179,9 +180,9 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
         // 6. 账号启停或有效角色变更后，等保存成功再注销。只改资料不影响登录。
         boolean statusChanged = patchDTO.getStatus() != null && !patchDTO.getStatus().equals(original.getStatus());
         if (statusChanged || (original.getStatus() == 1 && rolesChanged)) {
-            grantCache.revokeAfterCommit(List.of(userId));
+            saTokenGrantCache.revokeAfterCommit(List.of(userId));
         }
-        return detail(userId);
+        return getUserById(userId);
     }
 
     /**
@@ -192,7 +193,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
      */
     @Override
     @Transactional
-    public void changeStatus(List<Long> ids, Integer status) {
+    public void batchUpdateStatus(List<Long> ids, Integer status) {
         // 1. 锁定整批账号，跳过状态已经相同的账号，保留它们的更新时间和登录状态。
         Set<String> required = adminGuard.lockRecoveryPermissions();
         List<Long> changed = lockUsers(ids).stream().filter(user -> !status.equals(user.getStatus()))
@@ -204,7 +205,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
 
         // 2. 按整批修改后的结果检查管理员，通过后才安排注销。
         adminGuard.checkLastAdmin(required);
-        grantCache.revokeAfterCommit(changed);
+        saTokenGrantCache.revokeAfterCommit(changed);
     }
 
     /**
@@ -214,7 +215,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
      */
     @Override
     @Transactional
-    public void delete(List<Long> ids) {
+    public void batchDeleteUsers(List<Long> ids) {
         // 1. 先确认整批账号都存在，避免删到一半才发现有人已被删除。
         Set<String> required = adminGuard.lockRecoveryPermissions();
         lockUsers(ids);
@@ -236,10 +237,9 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
                 .in(BlogRssSubscription::getUserId, ids));
         friendLinkQuotaMapper.deleteByIds(ids);
 
-        // 5. 友链和头像文件可能还在使用，只解除它们与账号的关联。
+        // 5. 保留已申请的友链，只清空申请人。
         friendLinkMapper.update(new LambdaUpdateWrapper<BlogFriendLink>()
                 .in(BlogFriendLink::getApplicantId, ids).set(BlogFriendLink::getApplicantId, null));
-        fileReferenceService.removeAvatarReferences(ids);
 
         // 6. 浏览记录和操作日志继续保留，只清空其中的用户 ID。
         pageViewMapper.update(new LambdaUpdateWrapper<BlogPageView>()
@@ -248,7 +248,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
                 .in(SysOperationLog::getUserId, ids).set(SysOperationLog::getUserId, null));
 
         // 7. 等删除提交成功，再让这些账号的所有设备退出登录。
-        grantCache.revokeAfterCommit(ids);
+        saTokenGrantCache.revokeAfterCommit(ids);
     }
 
     /**
@@ -279,9 +279,9 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
 
         // 2. 同时改资料和角色时，两项权限缺一不可。
         if (patchDTO.hasProfile() && roles) {
-            authorization.dataScope("sys:user:update", "sys:user:assignRole");
+            saTokenAuthorization.dataScope("sys:user:update", "sys:user:assignRole");
         } else {
-            authorization.dataScope(roles ? "sys:user:assignRole" : "sys:user:update");
+            saTokenAuthorization.dataScope(roles ? "sys:user:assignRole" : "sys:user:update");
         }
 
         // 3. 换绑码必须和新邮箱一起提交。
@@ -322,7 +322,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
         // 1. 两边都按角色 ID 排序，顺序不同但选项相同就不用改。
         List<Long> ids = checkRoles(selected);
         List<UserRowVO.Role> before = baseMapper.listUserRoles(List.of(userId));
-        if (ids.equals(before.stream().map(UserRowVO.Role::roleId).toList())) {
+        if (ids.equals(before.stream().map(UserRowVO.Role::getRoleId).toList())) {
             return false;
         }
 
@@ -333,7 +333,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
         }
 
         // 3. 判断是否需要重新登录时，只比较启用的角色。去掉停用角色不会改变权限。
-        return !ids.equals(before.stream().filter(role -> role.status() == 1).map(UserRowVO.Role::roleId).toList());
+        return !ids.equals(before.stream().filter(role -> role.getStatus() == 1).map(UserRowVO.Role::getRoleId).toList());
     }
 
     /**
@@ -342,7 +342,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
      * @param userId 本次保存的账号 ID
      * @return 保存后的账号
      */
-    private UserRowVO detail(Long userId) {
+    private UserRowVO getUserById(Long userId) {
         Page<UserMapper.Profile> page = baseMapper.pageUsers(new Page<>(1, 1, false), userId, null, null, null);
         return rows(page.getRecords()).getFirst();
     }
@@ -359,28 +359,28 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
         }
 
         // 1. 一次查出整页账号的角色，按用户 ID 分组，避免每个账号单独查一次。
-        List<Long> ids = profiles.stream().map(UserMapper.Profile::userId).toList();
+        List<Long> ids = profiles.stream().map(UserMapper.Profile::getUserId).toList();
         Map<Long, List<UserRowVO.Role>> roles = baseMapper.listUserRoles(ids).stream()
-                .collect(Collectors.groupingBy(UserRowVO.Role::userId));
+                .collect(Collectors.groupingBy(UserRowVO.Role::getUserId));
 
         // 2. 按原来的分页顺序填回角色。没有角色的账号也保留，角色列表返回空数组。
         return profiles.stream().map(user -> {
             UserRowVO row = new UserRowVO();
-            row.setUserId(user.userId());
-            row.setUsername(user.username());
-            row.setNickname(user.nickname());
-            row.setEmail(user.email());
-            row.setAvatar(user.avatar());
-            row.setIntro(user.intro());
-            row.setStatus(user.status());
-            row.setHasPassword(user.hasPassword());
-            row.setLastLoginIp(user.lastLoginIp());
-            row.setLastLoginLocation(user.lastLoginLocation());
-            row.setLastLoginTime(user.lastLoginTime());
-            row.setCreateTime(user.createTime());
-            row.setUpdateTime(user.updateTime());
-            row.setRoles(roles.getOrDefault(user.userId(), List.of()));
-            row.setRoleIds(row.getRoles().stream().map(role -> role.roleId().toString()).toList());
+            row.setUserId(user.getUserId());
+            row.setUsername(user.getUsername());
+            row.setNickname(user.getNickname());
+            row.setEmail(user.getEmail());
+            row.setAvatar(user.getAvatar());
+            row.setIntro(user.getIntro());
+            row.setStatus(user.getStatus());
+            row.setHasPassword(user.isHasPassword());
+            row.setLastLoginIp(user.getLastLoginIp());
+            row.setLastLoginLocation(user.getLastLoginLocation());
+            row.setLastLoginTime(user.getLastLoginTime());
+            row.setCreateTime(user.getCreateTime());
+            row.setUpdateTime(user.getUpdateTime());
+            row.setRoles(roles.getOrDefault(user.getUserId(), List.of()));
+            row.setRoleIds(row.getRoles().stream().map(role -> role.getRoleId().toString()).toList());
             return row;
         }).toList();
     }

@@ -1,6 +1,6 @@
 # 开发与测试检查
 
-[架构导航](README.md) · [包树](packages.md) · [存储关系](storage.md) · [接口约定](../../DriftingLeaves-server/src/main/resources/API/API.md)
+[架构导航](README.md) · [包树](packages.md) · [存储关系](storage.md) · [接口约定](../api/API.md)
 
 ## 1　声明应用路径
 
@@ -54,14 +54,14 @@ flowchart LR
 | --- | --- | --- |
 | 增加文章字段 | 表字段或派生逻辑、ArticleFormDTO、ArticleMapper、IArticleService、列表与详情 VO、IArticleReadService | 草稿、私密和公开详情分别查看，确认是否属于 RSS、搜索、缓存或排序字段 |
 | 改评论或留言审核 | DiscussionTree、对应 Service 和 Mapper、IDashboardService、公开计数、通知 | 目标在第二页、父级被驳回、只读账号、手机范围交集、悄悄话 |
-| 修改账号、换绑或分配角色 | IUserService、IAccountService、ICaptchaService、IFileReferenceService、AdminGuard、UserMapper、SubscriptionMapper | 双端分权、空数组与省略、凭据隔离、邮箱与订阅回滚、并发撤权与审计 |
-| 批量启停或删除账号 | IUserService、AdminGuard、UserMapper、IFileReferenceService、SaTokenGrantCache、IOperationLogService、IAnalyticsService | 整批回滚、实际变更、内容归属、关联保留、自操作、在途历史写入与会话注销 |
+| 修改账号、换绑或分配角色 | IUserService、IAccountService、ICaptchaService、IFileService、AdminGuard、UserMapper、SubscriptionMapper | 双端分权、空数组与省略、凭据隔离、邮箱与订阅回滚、并发撤权与审计 |
+| 批量启停或删除账号 | IUserService、AdminGuard、UserMapper、SaTokenGrantCache、IOperationLogService、IAnalyticsService | 整批回滚、实际变更、内容归属、关联保留、自操作、在途历史写入与会话注销 |
 | 查看手机会话和强制退出 | ISessionService、SessionClient、MobileSessionVO、UserMapper、AdminGuard、SaTokenGrantCache | 摘要不能登录、跨账号与终端隔离、到期、撤权重验、回滚、本人退出与审计脱敏 |
 | 调整角色授权 | IRoleService、SecurityConst、AdminGuard、RoleMapper、PermissionMapper、MenuMapper、SaTokenAuthorization、UserMapper.xml、SaTokenGrantCache | 核对原始种子、三组权限码和注册角色配置，直接改库后下一请求重查，验证多角色、并发交叉撤权与回滚 |
 | 调整菜单 | IMenuService、MenuMapper、RoleMapper、PermissionMapper、AdminGuard、IAccountService | 同步核对种子菜单、组件和图标键，验证同级全集、父链及授权树，不改变独立操作权限 |
-| 修改附件或曲目 | IFileReferenceService、IFileReadService、IAudioMetadataService、IMusicService | 草稿引用、派生图、人工覆盖、分段读取、部分删除失败和重试 |
-| 查询或清理操作日志 | AdminLogController、IOperationLogService、OperationLogServiceImpl、OperationLogAspect、OperationType、AdminGuard | 入口和操作均须 ALL、历史快照与错误码、选中目标隔离、清理留痕、写审计失败不影响业务 |
-| 更换站点资料字段 | ISiteService、对应公开 VO、后台表单、展示图引用 | 主页、简历、博客分别预览，确认不暴露私有配置和登录邮箱 |
+| 修改附件或曲目 | IFileService、IFileReadService、IAudioMetadataService、IMusicService | 附件可用性、派生图、人工覆盖、分段读取、部分删除失败和重试 |
+| 查询或清理操作日志 | AdminLogController、IOperationLogService、OperationLogServiceImpl、OperationLogAspect、OperationType、AdminGuard | 入口和操作均须 ALL、快照字段校验与错误码、选中目标隔离、清理留痕、写审计失败不影响业务 |
+| 更换站点资料字段 | ISiteService、对应公开 VO、后台表单、展示图地址 | 主页、简历、博客分别预览，确认不暴露私有配置和登录邮箱 |
 | 改时间与统计 | TimeConfig、JacksonConfig、数据库时区、统计范围、访客与在线服务 | UTC 月界、上海配额换日、多端在线去重、确认心跳不计 PV |
 
 ## 4　测试放置
@@ -71,9 +71,10 @@ flowchart LR
 | 现有测试 | 回归重点 |
 | --- | --- |
 | `controller/admin/AdminPermissionApiTest` | Web 和 Android、字典校验与唯一约束、内置权限防删与菜单引用、恢复码缺失和停用、管理员并发保护、授权及会话在提交和回滚时的行为 |
+| `validator/system/MenuValidatorTest` | 菜单父子类型、祖先成环、隐藏且停用的子节点限制，直接构造菜单结构验证 |
 | `controller/admin/AdminMenuApiTest` | 双端六项操作、完整表单、初始化菜单、权限与账号隔离、父子和环、同级排序、叶子删除、回滚与并发引用、`/me` 和审计 |
-| `controller/admin/AdminUserApiTest` | 双端九项操作、过滤与分页、密码、发码及换绑隔离、头像引用、订阅事务、批量边界、归属阻断、关联与历史保留、并发保护、单台及全部撤销、失效凭据、本人操作和异步审计 |
-| `controller/admin/AdminLogApiTest` | 双端四项操作、逐项撤权和范围、组合筛选、本地时间筛选和毫秒边界、大 ID、历史快照、设备撤销审计、指定清理、并发与回滚、异步失败隔离 |
+| `controller/admin/AdminUserApiTest` | 双端九项操作、过滤与分页、密码、发码及换绑隔离、头像校验、订阅事务、批量边界、归属阻断、关联与历史保留、并发保护、单台及全部撤销、失效凭据、本人操作和异步审计 |
+| `controller/admin/AdminLogApiTest` | 双端四项操作、逐项撤权和范围、组合筛选、本地时间筛选和毫秒边界、大 ID 精度、字符串 ID 数组和异常快照、设备撤销审计、指定清理、并发与回滚、异步失败隔离 |
 | `controller/admin/AdminRoleApiTest` | Web 和 Android 六项操作、PATCH 分权、任意码与同名无特权、注册候选并发重验、批量边界、完整祖先链、并发与回滚、会话、授权树和自撤权审计 |
 | `controller/admin/AdminTaxonomyListTest`、`config/PaginationTest`、`service/article/SpringCacheTest` | 分类和标签的列表、详情、批量操作、分页和缓存失效 |
 | `security/authorization/SaTokenAuthorizationTest`、`security/session/SaTokenRedisTest`、`aspect/RateLimitTest` | 旧路由 404、请求内只查一次授权、直接改库后重查、拒绝通配符、同一权限范围合并和多项权限范围交集、事务提交和回滚、会话有效期及限流 |
@@ -92,22 +93,22 @@ flowchart LR
 | `controller/auth/AuthControllerTest.java` | 注册校验、默认角色与事务回滚 |
 | `service/article/ArticleServiceTest.java` | 发布权限、事务回滚、回收和恢复 |
 | `service/discussion/DiscussionTreeTest.java` | 目标页、父链、后代、删除重叠分支 |
-| `controller/admin/AdminFileApiTest.java`、`AdminOssFileApiTest.java`、`validator/media/FileUploadValidatorTest.java`、`service/media/impl/FileStorageServiceImplTest.java` | 文件查询范围、真实上传、格式和体积、头像引用、撤权与存储补偿 |
-| `service/media/FileServiceTest.java`、`MusicServiceTest.java` | 多来源引用、对象删除失败、重解析 |
+| `controller/admin/AdminFileApiTest.java`、`AdminOssFileApiTest.java`、`validator/media/FileUploadValidatorTest.java`、`service/media/impl/FileStorageServiceImplTest.java` | 文件查询范围、真实上传、格式和体积、头像校验、撤权、存储先删、数据库回滚、缺失对象重试和失败清理 |
+| `service/media/FileServiceTest.java`、`MusicServiceTest.java` | 已使用文件删除、对象删除失败、重解析 |
 | `service/site/FriendLinkServiceTest.java` | 每用户唯一绑定、配额跨日 |
 | `service/subscription/SubscriptionServiceTest.java` | 换邮、重发、重复退订与邮件受理失败 |
 | `service/stats/StatisticsServiceTest.java` | 去重和统计区间 |
 
 ## 5　修改文档时的检查顺序
 
-1. 在 [API 分册](../../DriftingLeaves-server/src/main/resources/API/API.md) 明确 HTTP 方法、地址、字段、状态和权限。按“方法 + 路径”查重，路径变量改名不会创建新路由。
+1. 在 [API 分册](../api/API.md) 明确 HTTP 方法、地址、字段、状态和权限。按“方法 + 路径”查重，路径变量改名不会创建新路由。
 2. 同步本目录的业务分册。每个入口只有一个归属，跨端复用同一行。检查 DTO 和 VO 属于哪个包、Service 调用是否存在回路、关联表是否一起更新。
 3. 若增加类或改变归属，同步[包树](packages.md)、[表索引](storage.md)和[离线图](index.html)。离线图是随文档提交的快照，浏览器内提供接口差异核对，不会自动写回源文件。
 4. 实现后按受影响范围运行测试，最后用仓库根目录的 `mvn verify` 验证工程。文档校验不等于已完成服务联调。
 
 ### 离线图如何同步
 
-接口契约保留在 `DriftingLeaves-server/src/main/resources/API/`。用 `mvn clean verify` 打包后检查 server JAR，确认没有 `BOOT-INF/classes/API/**/*.md`，并核对 `mapper/`、`lua/` 和 `sql/` 的资源与源码一致。
+接口契约放在 `docs/api/`，初始化脚本放在 `db/init/`。打包后确认 server JAR 的 `BOOT-INF/classes/` 下没有接口文档和初始化脚本，核对 `mapper/`、`lua/` 和 `geo/` 的资源与源码一致。授权测试通过测试类路径读取同一份初始化脚本。
 
 打开 [index.html](index.html) 底部的“校对本地 API 分册与当前图的差异”，一次选取七份 `API_*.md`。工具只读本地文件，逐项比较请求方法、路径、参数和返回列。路径变量换名但路由形状相同也会提示。权限、事务以及正文中的条件变化仍需复核分册。
 

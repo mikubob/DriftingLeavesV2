@@ -9,7 +9,11 @@ import com.xuan.service.stats.IOnlineService;
 import com.xuan.service.system.IRateLimitService;
 import com.xuan.vo.stats.OnlineTicketVO;
 import jakarta.servlet.http.HttpServletRequest;
+import lombok.AllArgsConstructor;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
 import lombok.RequiredArgsConstructor;
+import lombok.Setter;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -35,24 +39,47 @@ public class OnlineServiceImpl implements IOnlineService {
     private static final String TICKETS = "drifting-leaves:online:ticket:";
     private static final String CONNECTIONS = "drifting-leaves:online:connections";
 
-    private final SiteProperties sites;
-    private final SiteOriginResolver origins;
-    private final SessionCredentials credentials;
+    private final SiteProperties siteProperties;
+    private final SiteOriginResolver siteOriginResolver;
+    private final SessionCredentials sessionCredentials;
     private final IRateLimitService rateLimitService;
-    private final StringRedisTemplate redis;
+    private final StringRedisTemplate stringRedisTemplate;
     private final JsonMapper jsonMapper;
-    private final Clock clock;
+    private final Clock databaseClock;
 
     /**
      * 票据仅保留身份摘要，不保存浏览器标识或登录令牌原文。
-     *
-     * @param site 申请票据的站点编码
-     * @param origin 签发票据时核验的请求来源
-     * @param browser 浏览器标识摘要，未提供共享标识时按站点隔离
-     * @param userId 博客账号 ID，匿名票据为空
-     * @param sessionHash 博客会话令牌摘要，匿名票据为空
      */
-    private record Binding(String site, String origin, String browser, Long userId, String sessionHash) {
+    @Getter
+    @Setter
+    @NoArgsConstructor
+    @AllArgsConstructor
+    private static class Binding {
+
+        /**
+         * 申请票据的站点编码
+         */
+        private String site;
+
+        /**
+         * 签发票据时核验的请求来源
+         */
+        private String origin;
+
+        /**
+         * 浏览器标识摘要，未提供共享标识时按站点隔离
+         */
+        private String browser;
+
+        /**
+         * 博客账号 ID，匿名票据为空
+         */
+        private Long userId;
+
+        /**
+         * 博客会话令牌摘要，匿名票据为空
+         */
+        private String sessionHash;
     }
 
     /**
@@ -66,18 +93,18 @@ public class OnlineServiceImpl implements IOnlineService {
     public OnlineTicketVO ticket(OnlineTicketDTO dto, HttpServletRequest request) {
         // 1. 票据绑定实际来源，浏览器未提供共享标识时按站点隔离。
         String site = dto.getSiteCode();
-        origins.checkPath(request, site, dto.getPagePath());
+        siteOriginResolver.checkPath(request, site, dto.getPagePath());
         String origin = request.getHeader(HttpHeaders.ORIGIN);
         String browser = DigestUtil.sha256Hex(dto.getBrowserId() == null
                 ? site + "\n" + origin + "\n" + dto.getFingerprint() : dto.getBrowserId());
         rateLimitService.consumePerMinute("online:browser:" + browser, 30);
 
         // 2. 绑定当前博客会话。主页和简历不关联账号。
-        Long userId = credentials.trackingUserId(site, request);
-        String token = userId == null ? null : credentials.blogToken(site, request);
+        Long userId = sessionCredentials.trackingUserId(site, request);
+        String token = userId == null ? null : sessionCredentials.blogToken(site, request);
         Binding binding = new Binding(site, origin, browser, userId, hash(token));
         String ticket = UUID.randomUUID().toString();
-        redis.opsForValue().set(TICKETS + ticket, jsonMapper.writeValueAsString(binding),
+        stringRedisTemplate.opsForValue().set(TICKETS + ticket, jsonMapper.writeValueAsString(binding),
                 Duration.ofSeconds(TICKET_SECONDS));
         return new OnlineTicketVO(ticket, TICKET_SECONDS);
     }
@@ -97,27 +124,27 @@ public class OnlineServiceImpl implements IOnlineService {
             throw new IllegalArgumentException("票据格式错误");
         }
         String key = TICKETS + ticket;
-        String value = redis.opsForValue().get(key);
+        String value = stringRedisTemplate.opsForValue().get(key);
         if (value == null) {
             throw new IllegalArgumentException("票据已过期或已使用");
         }
         Binding binding = jsonMapper.readValue(value, Binding.class);
 
         // 2. 匿名票据不因握手时浏览器自动携带 Cookie 而变成登录身份。
-        if (binding.userId() == null) {
+        if (binding.getUserId() == null) {
             token = null;
         }
-        if (!binding.origin().equals(origin) || !binding.site().equals(sites.origins().get(origin))
-                || !Objects.equals(binding.sessionHash(), hash(token))
-                || !Objects.equals(binding.userId(), credentials.userId(token))) {
+        if (!binding.getOrigin().equals(origin) || !binding.getSite().equals(siteProperties.origins().get(origin))
+                || !Objects.equals(binding.getSessionHash(), hash(token))
+                || !Objects.equals(binding.getUserId(), sessionCredentials.userId(token))) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "票据与当前连接不匹配");
         }
 
         // 3. 读取后可能并发入场或恰好到期，只有取到原值的连接可以加入。
-        if (!value.equals(redis.opsForValue().getAndDelete(key))) {
+        if (!value.equals(stringRedisTemplate.opsForValue().getAndDelete(key))) {
             throw new IllegalArgumentException("票据已过期或已使用");
         }
-        Connection connection = new Connection(UUID.randomUUID(), binding.browser(), binding.userId());
+        Connection connection = new Connection(UUID.randomUUID(), binding.getBrowser(), binding.getUserId());
         renew(connection);
         return connection;
     }
@@ -130,7 +157,7 @@ public class OnlineServiceImpl implements IOnlineService {
      */
     @Override
     public void ping(Connection connection, String token) {
-        if (connection.userId() != null && !connection.userId().equals(credentials.userId(token))) {
+        if (connection.getUserId() != null && !connection.getUserId().equals(sessionCredentials.userId(token))) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "会话已变更");
         }
         renew(connection);
@@ -143,7 +170,7 @@ public class OnlineServiceImpl implements IOnlineService {
      */
     @Override
     public void leave(Connection connection) {
-        redis.opsForZSet().remove(CONNECTIONS, jsonMapper.writeValueAsString(connection));
+        stringRedisTemplate.opsForZSet().remove(CONNECTIONS, jsonMapper.writeValueAsString(connection));
     }
 
     /**
@@ -154,19 +181,19 @@ public class OnlineServiceImpl implements IOnlineService {
     @Override
     public Counts counts() {
         // 1. 先清理过期连接，避免异常断开的客户端继续计入人数。
-        redis.opsForZSet().removeRangeByScore(CONNECTIONS, 0, clock.millis());
+        stringRedisTemplate.opsForZSet().removeRangeByScore(CONNECTIONS, 0, databaseClock.millis());
 
         // 2. 登录用户按账号去重，匿名访客按浏览器去重。
         Set<Long> users = new HashSet<>();
         Set<String> guests = new HashSet<>();
         Set<String> loggedBrowsers = new HashSet<>();
-        for (String value : redis.opsForZSet().range(CONNECTIONS, 0, -1)) {
+        for (String value : stringRedisTemplate.opsForZSet().range(CONNECTIONS, 0, -1)) {
             Connection connection = jsonMapper.readValue(value, Connection.class);
-            if (connection.userId() == null) {
-                guests.add(connection.browser());
+            if (connection.getUserId() == null) {
+                guests.add(connection.getBrowser());
             } else {
-                users.add(connection.userId());
-                loggedBrowsers.add(connection.browser());
+                users.add(connection.getUserId());
+                loggedBrowsers.add(connection.getBrowser());
             }
         }
 
@@ -181,8 +208,9 @@ public class OnlineServiceImpl implements IOnlineService {
      * @param connection 刚入场或通过心跳校验的连接
      */
     private void renew(Connection connection) {
-        redis.opsForZSet().add(CONNECTIONS, jsonMapper.writeValueAsString(connection), clock.millis() + HEARTBEAT_TIMEOUT);
-        redis.expire(CONNECTIONS, Duration.ofMillis(HEARTBEAT_TIMEOUT));
+        stringRedisTemplate.opsForZSet().add(CONNECTIONS, jsonMapper.writeValueAsString(connection),
+                databaseClock.millis() + HEARTBEAT_TIMEOUT);
+        stringRedisTemplate.expire(CONNECTIONS, Duration.ofMillis(HEARTBEAT_TIMEOUT));
     }
 
     /**

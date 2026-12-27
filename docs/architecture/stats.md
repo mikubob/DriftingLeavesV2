@@ -1,6 +1,6 @@
 # 工作台与统计 · 接口与类
 
-[架构导航](README.md) · [接口契约](../../DriftingLeaves-server/src/main/resources/API/API_STATS.md) · [完整包树](packages.md) · [表和 SQL](storage.md) · [变更检查](changes.md)
+[架构导航](README.md) · [接口契约](../api/API_STATS.md) · [完整包树](packages.md) · [表和 SQL](storage.md) · [变更检查](changes.md)
 
 16 个 HTTP 操作和 1 个 WebSocket 入口。
 
@@ -58,7 +58,7 @@ sequenceDiagram
 
 ### 移动提醒和待审预览
 
-`com.xuan.controller.admin.AdminDashboardController` · [接口字段](../../DriftingLeaves-server/src/main/resources/API/API_STATS.md#dashboard)
+`com.xuan.controller.admin.AdminDashboardController` · [接口字段](../api/API_STATS.md#dashboard)
 
 服务　`service.stats.IDashboardService`　模型　`vo.stats`、`dto.stats`
 
@@ -71,7 +71,7 @@ sequenceDiagram
 
 ### 博客计数
 
-`com.xuan.controller.blog.StatisticsController` · [接口字段](../../DriftingLeaves-server/src/main/resources/API/API_STATS.md#reports)
+`com.xuan.controller.blog.StatisticsController` · [接口字段](../api/API_STATS.md#reports)
 
 服务　`service.stats.IStatisticsService`　模型　`vo.stats`
 
@@ -83,7 +83,7 @@ sequenceDiagram
 
 ### 报表
 
-`com.xuan.controller.admin.AdminStatisticsController` · [接口字段](../../DriftingLeaves-server/src/main/resources/API/API_STATS.md#reports)
+`com.xuan.controller.admin.AdminStatisticsController` · [接口字段](../api/API_STATS.md#reports)
 
 服务　`service.stats.IStatisticsService`　模型　`dto.stats`、`vo.stats`
 
@@ -99,7 +99,7 @@ sequenceDiagram
 
 ### 浏览采集与未知路由
 
-`com.xuan.controller.analytics.AnalyticsController` · [接口字段](../../DriftingLeaves-server/src/main/resources/API/API_STATS.md#views)
+`com.xuan.controller.analytics.AnalyticsController` · [接口字段](../api/API_STATS.md#views)
 
 服务　`service.stats.IAnalyticsService`、`service.stats.IBlockService`　模型　`dto.stats`、`vo.stats`
 
@@ -112,7 +112,7 @@ sequenceDiagram
 
 ### 访客及封禁
 
-`com.xuan.controller.admin.AdminVisitorController` · [接口字段](../../DriftingLeaves-server/src/main/resources/API/API_STATS.md#visitors)
+`com.xuan.controller.admin.AdminVisitorController` · [接口字段](../api/API_STATS.md#visitors)
 
 服务　`service.stats.IVisitorService`、`service.stats.IBlockService`　模型　`dto.stats`、`vo.stats`、`dto`
 
@@ -126,7 +126,7 @@ sequenceDiagram
 
 ### 浏览记录
 
-`com.xuan.controller.admin.AdminPageViewController` · [接口字段](../../DriftingLeaves-server/src/main/resources/API/API_STATS.md#visitors)
+`com.xuan.controller.admin.AdminPageViewController` · [接口字段](../api/API_STATS.md#visitors)
 
 服务　`service.stats.IPageViewService`　模型　`dto.stats`、`vo.stats`、`dto`
 
@@ -139,7 +139,7 @@ sequenceDiagram
 
 ### 短时票据
 
-`com.xuan.controller.analytics.OnlineController` · [接口字段](../../DriftingLeaves-server/src/main/resources/API/API_STATS.md#online)
+`com.xuan.controller.analytics.OnlineController` · [接口字段](../api/API_STATS.md#online)
 
 服务　`service.stats.IOnlineService`　模型　`dto.stats`、`vo.stats`
 
@@ -151,7 +151,7 @@ sequenceDiagram
 
 ### 实时连接
 
-握手校验 `com.xuan.interceptor.OnlineHandshakeInterceptor` · 消息处理 `com.xuan.handler.OnlineWebSocketHandler` · [接口字段](../../DriftingLeaves-server/src/main/resources/API/API_STATS.md#online)
+握手校验 `com.xuan.interceptor.OnlineHandshakeInterceptor` · 消息处理 `com.xuan.handler.OnlineWebSocketHandler` · [接口字段](../api/API_STATS.md#online)
 
 服务　`service.stats.IOnlineService`
 

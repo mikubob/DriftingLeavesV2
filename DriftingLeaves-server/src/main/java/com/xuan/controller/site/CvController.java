@@ -28,7 +28,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RequiredArgsConstructor
 public class CvController {
 
-    private final SiteOriginResolver origins;
+    private final SiteOriginResolver siteOriginResolver;
     private final IExperienceService experienceService;
     private final ISkillService skillService;
 
@@ -43,7 +43,7 @@ public class CvController {
     @RateLimit
     public Result<Page<PublicExperienceVO>> experiences(@Valid @ModelAttribute PublicExperienceQueryDTO queryDTO,
                                                         HttpServletRequest request) {
-        origins.checkSource(request, "cv");
+        siteOriginResolver.checkSource(request, "cv");
         log.debug("分页查询公开经历，类型={}，页码={}，每页条数={}",
                 queryDTO.getExperienceType(), queryDTO.getPage(), queryDTO.getPageSize());
         return Result.ok(experienceService.publicList(queryDTO));
@@ -60,7 +60,7 @@ public class CvController {
     @RateLimit
     public Result<Page<PublicSkillVO>> skills(@Valid @ModelAttribute PageQueryDTO queryDTO,
                                               HttpServletRequest request) {
-        origins.checkSource(request, "cv");
+        siteOriginResolver.checkSource(request, "cv");
         log.debug("分页查询公开技能，页码={}，每页条数={}", queryDTO.getPage(), queryDTO.getPageSize());
         return Result.ok(skillService.publicList(queryDTO));
     }

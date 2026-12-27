@@ -7,6 +7,11 @@ server:
   servlet:
     context-path: /api
 
+# 标签库的诊断信息可能包含文件路径或标签原文。
+logging:
+  level:
+    org.jaudiotagger: "OFF"
+
 app:
   storage:
     local-root: ${FILE_LOCAL_ROOT:${user.home}/.drifting-leaves/files}
@@ -105,5 +110,5 @@ alioss:
 
 # 默认读取应用内的离线地址库，也可通过环境变量指定 file: 开头的外部路径。
 ip2region:
-  ipv4: ${IP2REGION_IPV4:classpath:ip2region_v4.xdb}
-  ipv6: ${IP2REGION_IPV6:classpath:ip2region_v6.xdb}
+  ipv4: ${IP2REGION_IPV4:classpath:geo/ip2region_v4.xdb}
+  ipv6: ${IP2REGION_IPV6:classpath:geo/ip2region_v6.xdb}

@@ -37,7 +37,7 @@ public class OnlineWebSocketHandler extends TextWebSocketHandler {
     private final Map<String, Client> clients = new ConcurrentHashMap<>();
     private final IOnlineService onlineService;
     private final JsonMapper jsonMapper;
-    private final Clock clock;
+    private final Clock databaseClock;
 
     /**
      * 最近一次推送的人数快照，用于跳过人数未变化的广播。
@@ -82,7 +82,7 @@ public class OnlineWebSocketHandler extends TextWebSocketHandler {
     @NullMarked
     public void afterConnectionEstablished(WebSocketSession session) {
         session.setTextMessageSizeLimit(1024);
-        clients.put(session.getId(), new Client(session, clock.millis() + 5000));
+        clients.put(session.getId(), new Client(session, databaseClock.millis() + 5000));
     }
 
     /**
@@ -106,7 +106,7 @@ public class OnlineWebSocketHandler extends TextWebSocketHandler {
             String token = (String) session.getAttributes().get("blogToken");
             synchronized (client) {
                 // 2. 在同一连接上串行校验入场和心跳，防止断开后再次续期。
-                if (clock.millis() >= client.deadline || clients.get(session.getId()) != client) {
+                if (databaseClock.millis() >= client.deadline || clients.get(session.getId()) != client) {
                     throw new IllegalArgumentException("连接已超时");
                 }
                 if (client.connection == null && "join".equals(type) && frame.size() == 2) {
@@ -117,7 +117,7 @@ public class OnlineWebSocketHandler extends TextWebSocketHandler {
                 } else {
                     throw new IllegalArgumentException("消息类型错误");
                 }
-                client.deadline = clock.millis() + IOnlineService.HEARTBEAT_TIMEOUT;
+                client.deadline = databaseClock.millis() + IOnlineService.HEARTBEAT_TIMEOUT;
             }
 
             // 3. 新连接立即收到人数快照，心跳只需回复 pong。
@@ -171,10 +171,10 @@ public class OnlineWebSocketHandler extends TextWebSocketHandler {
             return;
         }
         for (Client client : clients.values()) {
-            if (clock.millis() >= client.deadline) {
+            if (databaseClock.millis() >= client.deadline) {
                 synchronized (client) {
                     // 心跳续期可能与定时检查同时发生。
-                    if (clock.millis() >= client.deadline) {
+                    if (databaseClock.millis() >= client.deadline) {
                         disconnect(client, CloseStatus.POLICY_VIOLATION);
                     }
                 }
@@ -206,9 +206,9 @@ public class OnlineWebSocketHandler extends TextWebSocketHandler {
 
         // 3. 人数变化时通知所有在线连接，否则只给新入场的连接发送首份快照。
         lastCounts = counts;
-        Map<String, Object> data = Map.of("onlineCount", String.valueOf(counts.users() + counts.guests()),
-                "userCount", String.valueOf(counts.users()), "guestCount", String.valueOf(counts.guests()),
-                "serverTime", LocalDateTime.now(clock));
+        Map<String, Object> data = Map.of("onlineCount", String.valueOf(counts.getUsers() + counts.getGuests()),
+                "userCount", String.valueOf(counts.getUsers()), "guestCount", String.valueOf(counts.getGuests()),
+                "serverTime", LocalDateTime.now(databaseClock));
         TextMessage snapshot = new TextMessage(jsonMapper.writeValueAsString(
                 Map.of("type", "online.count", "data", data)));
         for (Client client : clients.values()) {

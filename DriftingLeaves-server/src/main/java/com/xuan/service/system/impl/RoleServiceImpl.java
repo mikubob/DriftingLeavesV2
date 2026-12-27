@@ -6,24 +6,25 @@ import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.xuan.dto.system.RoleCreateDTO;
 import com.xuan.dto.system.RolePatchDTO;
 import com.xuan.dto.system.RoleQueryDTO;
-import com.xuan.entity.SysMenu;
-import com.xuan.entity.SysPermission;
-import com.xuan.entity.SysRole;
-import com.xuan.entity.SysRoleMenu;
-import com.xuan.entity.SysRolePermission;
-import com.xuan.entity.SysUserRole;
-import com.xuan.mapper.MenuMapper;
-import com.xuan.mapper.PermissionMapper;
-import com.xuan.mapper.RoleMapper;
-import com.xuan.mapper.RoleMenuMapper;
-import com.xuan.mapper.RolePermissionMapper;
-import com.xuan.mapper.UserRoleMapper;
+import com.xuan.entity.system.SysMenu;
+import com.xuan.entity.system.SysPermission;
+import com.xuan.entity.system.SysRole;
+import com.xuan.entity.system.SysRoleMenu;
+import com.xuan.entity.system.SysRolePermission;
+import com.xuan.entity.system.SysUserRole;
+import com.xuan.mapper.system.MenuMapper;
+import com.xuan.mapper.system.PermissionMapper;
+import com.xuan.mapper.system.RoleMapper;
+import com.xuan.mapper.system.RoleMenuMapper;
+import com.xuan.mapper.system.RolePermissionMapper;
+import com.xuan.mapper.system.UserRoleMapper;
 import com.xuan.security.SecurityConst;
 import com.xuan.security.authorization.AdminGuard;
 import com.xuan.security.authorization.SaTokenAuthorization;
 import com.xuan.security.cache.SaTokenGrantCache;
 import com.xuan.service.system.IRoleService;
 import com.xuan.utils.LikeUtils;
+import com.xuan.validator.system.MenuValidator;
 import com.xuan.vo.system.RoleSummaryVO;
 import com.xuan.vo.system.RoleVO;
 import lombok.RequiredArgsConstructor;
@@ -52,8 +53,9 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, SysRole> implements
     private final PermissionMapper permissionMapper;
     private final MenuMapper menuMapper;
     private final AdminGuard adminGuard;
-    private final SaTokenAuthorization authorization;
-    private final SaTokenGrantCache grantCache;
+    private final MenuValidator menuValidator;
+    private final SaTokenAuthorization saTokenAuthorization;
+    private final SaTokenGrantCache saTokenGrantCache;
 
     @Value("${app.registration-role-code}")
     private String registrationRoleCode;
@@ -65,7 +67,7 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, SysRole> implements
      * @return 按 ID 升序排列的角色摘要列表
      */
     @Override
-    public List<RoleSummaryVO> list(RoleQueryDTO queryDTO) {
+    public List<RoleSummaryVO> listRoles(RoleQueryDTO queryDTO) {
         // 列表只查角色资料，打开详情时再查具体权限和菜单。
         String keyword = LikeUtils.escape(queryDTO.getKeyword());
         return list(new LambdaQueryWrapper<SysRole>()
@@ -88,7 +90,7 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, SysRole> implements
      */
     @Override
     @Transactional(readOnly = true)
-    public RoleVO detail(Long roleId) {
+    public RoleVO getRoleById(Long roleId) {
         SysRole role = getById(roleId);
         if (role == null) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "角色不存在");
@@ -156,7 +158,7 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, SysRole> implements
      */
     @Override
     @Transactional
-    public RoleVO create(RoleCreateDTO createDTO) {
+    public RoleVO addRole(RoleCreateDTO createDTO) {
         // 1. 新增角色也按相同顺序加锁，避免和其他授权操作同时修改。
         Set<String> required = adminGuard.lockRecoveryPermissions();
         SysRole role = SysRole.builder()
@@ -186,7 +188,7 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, SysRole> implements
      */
     @Override
     @Transactional
-    public RoleVO update(Long roleId, RolePatchDTO patchDTO) {
+    public RoleVO updateRole(Long roleId, RolePatchDTO patchDTO) {
         // 1. 按提交的字段检查权限，哪怕提交的值和原来一样。
         checkPatch(patchDTO);
 
@@ -210,12 +212,12 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, SysRole> implements
         boolean statusChanged = patchDTO.getStatus() != null && !patchDTO.getStatus().equals(original.getStatus());
         boolean scopeChanged = patchDTO.getDataScope() != null && !patchDTO.getDataScope().equals(original.getDataScope());
         if (statusChanged || (original.getStatus() == 1 && (scopeChanged || grantsChanged))) {
-            grantCache.revokeAfterCommit(baseMapper.listUserIdsByRoleIds(ids));
+            saTokenGrantCache.revokeAfterCommit(baseMapper.listUserIdsByRoleIds(ids));
         }
 
         // 5. 最后一起检查范围、状态和授权。若没有管理员了，整次修改都会回滚。
         adminGuard.checkLastAdmin(required);
-        return detail(roleId);
+        return getRoleById(roleId);
     }
 
     /**
@@ -226,7 +228,7 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, SysRole> implements
      */
     @Override
     @Transactional
-    public void changeStatus(List<Long> ids, Integer status) {
+    public void batchUpdateStatus(List<Long> ids, Integer status) {
         // 1. 先确认所有角色都存在，再挑出状态确实要变的角色。
         Set<String> required = adminGuard.lockRecoveryPermissions();
         List<Long> changed = lockRoles(ids).stream().filter(role -> !status.equals(role.getStatus()))
@@ -234,7 +236,7 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, SysRole> implements
 
         // 2. 启停只改状态，原有权限和菜单留着。只有受影响的账号需要重新登录。
         if (!changed.isEmpty()) {
-            grantCache.revokeAfterCommit(baseMapper.listUserIdsByRoleIds(changed));
+            saTokenGrantCache.revokeAfterCommit(baseMapper.listUserIdsByRoleIds(changed));
             baseMapper.update(SysRole.builder().status(status).build(),
                     new LambdaUpdateWrapper<SysRole>().in(SysRole::getRoleId, changed));
         }
@@ -250,7 +252,7 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, SysRole> implements
      */
     @Override
     @Transactional
-    public void delete(List<Long> ids) {
+    public void batchDeleteRoles(List<Long> ids) {
         // 1. 先锁定整批角色。初始角色和后来创建的角色用同一套删除规则。
         Set<String> required = adminGuard.lockRecoveryPermissions();
         List<SysRole> roles = lockRoles(ids);
@@ -258,7 +260,7 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, SysRole> implements
         // 2. 先记下受影响的账号，删掉角色关联后就查不到了。
         List<Long> enabled = roles.stream().filter(role -> role.getStatus() == 1).map(SysRole::getRoleId).toList();
         if (!enabled.isEmpty()) {
-            grantCache.revokeAfterCommit(baseMapper.listUserIdsByRoleIds(enabled));
+            saTokenGrantCache.revokeAfterCommit(baseMapper.listUserIdsByRoleIds(enabled));
         }
 
         // 3. 删除角色和它的关联，账号、权限和菜单本身都保留。
@@ -287,9 +289,9 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, SysRole> implements
 
         // 2. 改资料检查 update，改授权检查 grant。两类一起改就要同时具备两项权限。
         if (patchDTO.hasProfile() && patchDTO.hasGrants()) {
-            authorization.dataScope("sys:role:update", "sys:role:grant");
+            saTokenAuthorization.dataScope("sys:role:update", "sys:role:grant");
         } else {
-            authorization.dataScope(patchDTO.hasProfile() ? "sys:role:update" : "sys:role:grant");
+            saTokenAuthorization.dataScope(patchDTO.hasProfile() ? "sys:role:update" : "sys:role:grant");
         }
     }
 
@@ -408,11 +410,9 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, SysRole> implements
         }
 
         // 2. 目录和页面可以放在最外层或目录下，按钮只能挂在页面下。
-        boolean validParent = switch (menu.getMenuType()) {
-            case "D", "M" -> parent == null || "D".equals(parent.getMenuType());
-            case "B" -> parent != null && "M".equals(parent.getMenuType());
-            default -> false;
-        };
+        boolean validParent = parent == null
+                ? "D".equals(menu.getMenuType()) || "M".equals(menu.getMenuType())
+                : menuValidator.canContain(parent.getMenuType(), menu.getMenuType());
         if (!validParent) {
             throw new IllegalArgumentException("父菜单类型不匹配");
         }

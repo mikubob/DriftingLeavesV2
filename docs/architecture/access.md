@@ -1,6 +1,6 @@
 # 账号与登录 · 接口与类
 
-[架构导航](README.md) · [接口契约](../../DriftingLeaves-server/src/main/resources/API/API_ACCESS.md) · [完整包树](packages.md) · [表和 SQL](storage.md) · [变更检查](changes.md)
+[架构导航](README.md) · [接口契约](../api/API_ACCESS.md) · [完整包树](packages.md) · [表和 SQL](storage.md) · [变更检查](changes.md)
 
 规划 16 个 HTTP 操作。A01、A02 已接入获取验证码、发码、登录、退出及读取当前账号，验收见 `controller/auth/AuthApiTest`。
 
@@ -62,7 +62,7 @@ flowchart LR
 ```
 
 - `SiteOriginResolver` 识别网页来源，`SessionCredentials` 解析凭据并核验终端。`SessionInterceptor` 绑定请求会话，写入前核对 `X-Expected-User-Id`。取图、发码和登录跳过旧会话，邮件码经 `lua/consume-code.lua` 原子消费。`IAuthService` 验证登录条件，`ISessionService` 创建和撤销会话。`IAccountService` 读取资料与权限，不反调登录。账户设置页单独读绑定。
-- 登录和后台新增共用 `PasswordHasher` 的码点数及 UTF-8 字节限制。后台发码由 [AdminUserController.emailCode](system.md#adminusercontroller) 调用 `IAccountService.adminEmailCode`，用途固定为 `ADMIN_CHANGE:操作者ID:目标ID`，再按归一化邮箱摘要分键。管理网页和 Android 可互用，与登录、注册及后续本人用途隔离。
+- 登录和后台新增共用 `PasswordHasher` 的码点数及 UTF-8 字节限制。后台发码由 [AdminUserController.sendEmailChangeCode](system.md#adminusercontroller) 调用 `IAccountService.adminEmailCode`，用途固定为 `ADMIN_CHANGE:操作者ID:目标ID`，再按归一化邮箱摘要分键。管理网页和 Android 可互用，与登录、注册及后续本人用途隔离。
 - `ICaptchaService` 复用邮箱发送、校验额度及邮件服务。新码仅在邮件受理后保存，5 分钟内由 Lua 原子比对并删除。后台换绑在目标行锁内重验邮箱占用，`AccountServiceImpl.replaceEmail` 同事务更新账号并终止原订阅。本人入口接入时独立核对本人用途，再复用写入逻辑。
 - **验证**　注册中断没有孤立账号。两个 Web 站点不能串用会话。换号后写入被拒绝。重复兑换票据失败，解绑或清密后必须保留有效登录方式。
 
@@ -74,7 +74,7 @@ flowchart LR
 
 ### 注册、验证与登录
 
-`com.xuan.controller.auth.AuthController` · [接口字段](../../DriftingLeaves-server/src/main/resources/API/API_ACCESS.md#login)
+`com.xuan.controller.auth.AuthController` · [接口字段](../api/API_ACCESS.md#login)
 
 服务　`service.auth.ICaptchaService`、`service.auth.IAuthService`、`service.auth.ISessionService`　模型　`vo.auth`、`dto.auth`
 
@@ -90,7 +90,7 @@ flowchart LR
 
 ### 授权回调与一次性票据
 
-`com.xuan.controller.auth.OAuthController` · [接口字段](../../DriftingLeaves-server/src/main/resources/API/API_ACCESS.md#oauth)
+`com.xuan.controller.auth.OAuthController` · [接口字段](../api/API_ACCESS.md#oauth)
 
 服务　`service.auth.IOAuthService`　模型　`vo.auth`、`dto.auth`、`dto`
 
@@ -105,7 +105,7 @@ flowchart LR
 
 ### 本人资料、凭据和平台绑定
 
-`com.xuan.controller.me.MeController` · [接口字段](../../DriftingLeaves-server/src/main/resources/API/API_ACCESS.md#oauth)
+`com.xuan.controller.me.MeController` · [接口字段](../api/API_ACCESS.md#oauth)
 
 服务　`service.auth.IOAuthService`、`service.auth.IAccountService`　模型　`vo.auth`、`dto.auth`、`dto`
 
@@ -114,7 +114,7 @@ flowchart LR
 | `GET /me/oauth-bindings`<br>查看本人绑定 | `bindings`<br>— | `IOAuthService.bindings`<br>OAuth | `BindingVO[]` | 当前账号 |
 | `DELETE /me/oauth-bindings/{source}`<br>解除本人绑定 | `unbind`<br>`source` | `IOAuthService.unbind`<br>OAuth · User · Redis | `Void` | 近期认证，保留登录方式 |
 | `GET /me`<br>恢复当前身份与授权 | `current`<br>— | `IAccountService.current`<br>User · Menu · Redis | `AccountVO` | 当前账号和授权 |
-| `PATCH /me`<br>更新资料 | `update`<br>`ProfilePatchDTO` | `IAccountService.update`<br>User · Subscription · FileReference | `UserVO` | 本人，换邮箱须验证码 |
+| `PATCH /me`<br>更新资料 | `update`<br>`ProfilePatchDTO` | `IAccountService.update`<br>User · Subscription · File | `UserVO` | 本人，换邮箱须验证码 |
 | `POST /me/email-change-code`<br>验证新邮箱 | `emailCode`<br>`EmailDTO` | `IAccountService.emailCode`<br>User · Redis | `Void` | 本人，按操作者和目标隔离 |
 | `PUT /me/password`<br>设置或修改密码 | `setPassword`<br>`PasswordSetDTO` | `IAccountService.setPassword`<br>User · Redis | `Void` | 近期认证，更改后撤销会话 |
 | `DELETE /me/password`<br>清除密码 | `clearPassword`<br>`PasswordClearDTO` | `IAccountService.clearPassword`<br>User · OAuth · Redis | `Void` | 近期认证，保留登录方式 |

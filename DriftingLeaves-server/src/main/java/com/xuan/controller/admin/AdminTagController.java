@@ -6,7 +6,7 @@ import com.xuan.annotation.OperationLog;
 import com.xuan.dto.BatchIdsDTO;
 import com.xuan.dto.article.TagDTO;
 import com.xuan.dto.article.TagPageQueryDTO;
-import com.xuan.entity.BlogTag;
+import com.xuan.entity.article.BlogTag;
 import com.xuan.enumeration.OperationType;
 import com.xuan.result.Result;
 import com.xuan.service.article.ITagService;

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
-<mapper namespace="com.xuan.mapper.UserMapper">
+<mapper namespace="com.xuan.mapper.system.UserMapper">
 
     <!--
         1. 用 LEFT JOIN 保留没有角色的账号，也保留还没分配权限的角色。
@@ -23,7 +23,7 @@
     </select>
 
     <!-- 用 EXISTS 筛选角色。一个人有多个角色，也只占一条账号记录。 -->
-    <select id="pageUsers" resultType="com.xuan.mapper.UserMapper$Profile">
+    <select id="pageUsers" resultType="com.xuan.mapper.system.UserMapper$Profile">
         SELECT u.user_id, u.username, u.nickname, u.email, u.avatar, u.intro, u.status,
                u.password_hash IS NOT NULL AS has_password, u.last_login_ip, u.last_login_location,
                u.last_login_time, u.create_time, u.update_time
@@ -56,11 +56,6 @@
         ORDER BY ur.user_id, ur.role_id
     </select>
 
-    <!-- 等前面的修改完成后，按最新邮箱和状态判断是否需要换绑或重新登录。 -->
-    <select id="selectForUpdate" resultType="com.xuan.entity.SysUser" flushCache="true" useCache="false">
-        SELECT user_id, email, avatar, status FROM sys_user WHERE user_id = #{userId} FOR UPDATE
-    </select>
-
     <sql id="userIds">
         <foreach collection="ids" item="id" open="(" separator="," close=")">
             #{id}
@@ -68,14 +63,9 @@
     </sql>
 
     <!-- 与单条编辑共用恢复权限锁，按主键顺序读取整批账号的最新状态。 -->
-    <select id="lockUsers" resultType="com.xuan.entity.SysUser" flushCache="true" useCache="false">
+    <select id="lockUsers" resultType="com.xuan.entity.system.SysUser" flushCache="true" useCache="false">
         SELECT user_id, status FROM sys_user WHERE user_id IN <include refid="userIds"/>
         ORDER BY user_id FOR UPDATE
-    </select>
-
-    <!-- 写日志和浏览记录时再查一次。如果账号已经删除，就不再关联用户 ID。 -->
-    <select id="lockHistoryUser" resultType="java.lang.Long" flushCache="true" useCache="false">
-        SELECT user_id FROM sys_user WHERE user_id = #{userId} FOR UPDATE
     </select>
 
     <!-- 回收站文章、待审核评论和私密留言也属于账号。任一表查到记录，就不能删除这批账号。 -->

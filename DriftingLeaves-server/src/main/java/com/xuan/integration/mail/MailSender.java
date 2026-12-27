@@ -15,7 +15,7 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class MailSender {
 
-    private final JavaMailSender sender;
+    private final JavaMailSender javaMailSender;
 
     @Value("${spring.mail.host}")
     private String host;
@@ -41,7 +41,7 @@ public class MailSender {
         message.setSubject(subject);
         message.setText(text);
         try {
-            sender.send(message);
+            javaMailSender.send(message);
         } catch (MailException ex) {
             throw AuthException.mailUnavailable();
         }

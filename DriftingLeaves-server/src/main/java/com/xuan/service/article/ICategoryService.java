@@ -5,7 +5,7 @@ import com.baomidou.mybatisplus.spring.service.IService;
 import com.xuan.dto.article.CategoryAddDTO;
 import com.xuan.dto.article.CategoryDTO;
 import com.xuan.dto.article.CategoryPageQueryDTO;
-import com.xuan.entity.BlogCategory;
+import com.xuan.entity.article.BlogCategory;
 import com.xuan.vo.article.CategorySortVO;
 
 import java.util.List;

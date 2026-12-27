@@ -1,26 +1,20 @@
 package com.xuan.config;
 
-import com.aliyun.oss.ClientException;
 import com.aliyun.oss.OSS;
+import com.aliyun.oss.OSSException;
 import com.xuan.integration.oss.AliOssClient;
 import com.xuan.properties.AliOssProperties;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 
-import java.io.InputStream;
-
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.Mockito.any;
-import static org.mockito.Mockito.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
- * 使用测试配置和模拟客户端检查 OSS 装配及上传行为，不写入云端。
+ * 使用测试配置和模拟客户端检查 OSS 装配和删除行为，不写入云端。
  */
 class OssConfigTest {
 
@@ -48,31 +42,31 @@ class OssConfigTest {
     }
 
     /**
-     * 上传时保留原文件名，生成 CDN 地址时编码空格和特殊字符。
+     * 目标对象已经不存在时允许继续清理数据库记录。
      */
     @Test
-    void uploadsOriginalNameAndEncodesCdnUrl() {
-        OSS client = mock(OSS.class);
-        runner.withBean(OSS.class, () -> client).withPropertyValues("alioss.cdn-domain=cdn.example.com")
-                .run(context -> {
-                    AliOssClient uploader = context.getBean(AliOssClient.class);
-                    String url = uploader.upload(new byte[]{1}, ".PNG", "图 #1.png");
-                    verify(client).putObject(eq("test-bucket"), eq("image/图 #1.png"), any(InputStream.class));
-                    assertThat(url).isEqualTo("https://cdn.example.com/image/%E5%9B%BE%20%231.png");
-                });
+    void acceptsMissingObject() {
+        OSS ossClient = mock(OSS.class);
+        AliOssClient aliOssClient = new AliOssClient(ossClient, "test-bucket");
+        String key = "private/audio/a.mp3";
+        OSSException missing = mock(OSSException.class);
+        when(missing.getErrorCode()).thenReturn("NoSuchKey");
+        when(ossClient.deleteObject("test-bucket", key)).thenThrow(missing);
+        aliOssClient.deleteFile(key);
+        verify(ossClient).deleteObject("test-bucket", key);
     }
 
     /**
-     * 拒绝带路径的文件名，上传异常应传给调用方。
+     * 存储桶不存在时保留原异常，防止配置错误导致文件记录被清空。
      */
     @Test
-    void rejectsPathsAndPropagatesUploadFailure() {
-        OSS client = mock(OSS.class);
-        AliOssClient uploader = new AliOssClient(client, "test-bucket", "https://cdn.example.com");
-        assertThatIllegalArgumentException().isThrownBy(() -> uploader.upload(new byte[0], "mp3", "../a.mp3"));
-        verifyNoInteractions(client);
-        when(client.putObject(eq("test-bucket"), eq("audio/a.mp3"), any(InputStream.class)))
-                .thenThrow(new ClientException("upload failed"));
-        assertThatThrownBy(() -> uploader.upload(new byte[0], "mp3", "a.mp3")).isInstanceOf(ClientException.class);
+    void rejectsMissingBucket() {
+        OSS ossClient = mock(OSS.class);
+        AliOssClient aliOssClient = new AliOssClient(ossClient, "test-bucket");
+        String key = "private/audio/a.mp3";
+        OSSException missing = mock(OSSException.class);
+        when(missing.getErrorCode()).thenReturn("NoSuchBucket");
+        when(ossClient.deleteObject("test-bucket", key)).thenThrow(missing);
+        assertThatThrownBy(() -> aliOssClient.deleteFile(key)).isSameAs(missing);
     }
 }

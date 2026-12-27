@@ -34,7 +34,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RequiredArgsConstructor
 public class AuthController {
 
-    private final SessionCredentials credentials;
+    private final SessionCredentials sessionCredentials;
     private final ICaptchaService captchaService;
     private final IAuthService authService;
     private final ISessionService sessionService;
@@ -50,7 +50,7 @@ public class AuthController {
     @RateLimit(tokens = 30, burstCapacity = 30, timeWindow = 60)
     public Result<CaptchaVO> captcha(@RequestParam @Pattern(regexp = "image|math") String type,
                                      HttpServletRequest request) {
-        SessionClient client = credentials.loginClient(request);
+        SessionClient client = sessionCredentials.loginClient(request);
         log.debug("获取验证码，终端={}，类型={}", client, type);
         return Result.ok(captchaService.captcha(type, client));
     }
@@ -65,7 +65,7 @@ public class AuthController {
     @PostMapping("/email-codes")
     @RateLimit(tokens = 6, burstCapacity = 6, timeWindow = 60)
     public Result<Void> sendCode(@Valid @RequestBody EmailCodeDTO emailCodeDTO, HttpServletRequest request) {
-        SessionClient client = credentials.loginClient(request);
+        SessionClient client = sessionCredentials.loginClient(request);
         captchaService.sendCode(emailCodeDTO, client, request);
         log.info("发送邮件验证码成功，终端={}，用途={}", client, emailCodeDTO.getPurpose());
         return Result.ok(null);
@@ -83,7 +83,7 @@ public class AuthController {
     @RateLimit(tokens = 15, burstCapacity = 15, timeWindow = 60)
     public Result<SessionVO> login(@Valid @RequestBody LoginDTO loginDTO, HttpServletRequest request,
                                    HttpServletResponse response) {
-        SessionClient client = credentials.loginClient(request);
+        SessionClient client = sessionCredentials.loginClient(request);
         SessionVO session = authService.login(loginDTO, client, request, response);
         log.info("登录成功，终端={}，用户 ID={}", client, session.getAccount().getUser().getUserId());
         return Result.ok(session);

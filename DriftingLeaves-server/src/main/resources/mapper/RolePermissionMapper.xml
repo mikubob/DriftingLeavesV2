@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
-<mapper namespace="com.xuan.mapper.RolePermissionMapper">
+<mapper namespace="com.xuan.mapper.system.RolePermissionMapper">
 
     <!-- 同一批关联使用一条 INSERT，避免逐项写入。 -->
     <insert id="insertRolePermissions">

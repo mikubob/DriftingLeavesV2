@@ -3,7 +3,7 @@ package com.xuan.service.system;
 import com.baomidou.mybatisplus.spring.service.IService;
 import com.xuan.dto.system.MenuCreateDTO;
 import com.xuan.dto.system.MenuUpdateDTO;
-import com.xuan.entity.SysMenu;
+import com.xuan.entity.system.SysMenu;
 import com.xuan.vo.system.MenuNodeVO;
 import com.xuan.vo.system.MenuVO;
 
@@ -21,7 +21,7 @@ public interface IMenuService extends IService<SysMenu> {
      * @param id 菜单 ID，为空时查询整棵树
      * @return 包含隐藏和停用菜单的节点列表
      */
-    List<MenuNodeVO> tree(Long id);
+    List<MenuNodeVO> getMenuTree(Long id);
 
     /**
      * 查询后台账号可用的菜单树。
@@ -38,7 +38,7 @@ public interface IMenuService extends IService<SysMenu> {
      * @param createDTO 新增菜单参数
      * @return 新增的菜单
      */
-    MenuVO create(MenuCreateDTO createDTO);
+    MenuVO addMenu(MenuCreateDTO createDTO);
 
     /**
      * 修改菜单资料及状态，保留菜单编码。
@@ -47,7 +47,7 @@ public interface IMenuService extends IService<SysMenu> {
      * @param updateDTO 菜单资料
      * @return 修改后的菜单
      */
-    MenuVO update(Long menuId, MenuUpdateDTO updateDTO);
+    MenuVO updateMenu(Long menuId, MenuUpdateDTO updateDTO);
 
     /**
      * 批量启停菜单。
@@ -55,7 +55,7 @@ public interface IMenuService extends IService<SysMenu> {
      * @param ids 菜单 ID 列表
      * @param status 目标状态，0 停用、1 启用
      */
-    void changeStatus(List<Long> ids, Integer status);
+    void batchUpdateStatus(List<Long> ids, Integer status);
 
     /**
      * 保存同级菜单的完整顺序。
@@ -63,12 +63,12 @@ public interface IMenuService extends IService<SysMenu> {
      * @param parentId 父节点 ID，根级为空
      * @param ids 按目标顺序排列的全部同级菜单 ID
      */
-    void reorder(Long parentId, List<Long> ids);
+    void batchUpdateSortOrder(Long parentId, List<Long> ids);
 
     /**
      * 删除叶子菜单及角色菜单关联。
      *
      * @param ids 菜单 ID 列表
      */
-    void delete(List<Long> ids);
+    void batchDeleteMenus(List<Long> ids);
 }

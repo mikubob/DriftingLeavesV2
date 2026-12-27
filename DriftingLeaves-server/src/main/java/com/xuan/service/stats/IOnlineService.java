@@ -3,6 +3,10 @@ package com.xuan.service.stats;
 import com.xuan.dto.stats.OnlineTicketDTO;
 import com.xuan.vo.stats.OnlineTicketVO;
 import jakarta.servlet.http.HttpServletRequest;
+import lombok.AllArgsConstructor;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+import lombok.experimental.SuperBuilder;
 
 import java.util.UUID;
 
@@ -18,21 +22,47 @@ public interface IOnlineService {
 
     /**
      * 每个标签页独立续期和下线，汇总时再按账号和浏览器去重。
-     *
-     * @param id 本次连接的唯一标识
-     * @param browser 用于访客去重的浏览器标识摘要
-     * @param userId 博客账号 ID，匿名连接时为空
      */
-    record Connection(UUID id, String browser, Long userId) {
+    @Data
+    @SuperBuilder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    class Connection {
+
+        /**
+         * 本次连接的唯一标识
+         */
+        private UUID id;
+
+        /**
+         * 用于访客去重的浏览器标识摘要
+         */
+        private String browser;
+
+        /**
+         * 博客账号 ID，匿名连接时为空
+         */
+        private Long userId;
     }
 
     /**
      * 已去重的登录人数和访客人数。
-     *
-     * @param users 按账号去重后的登录人数
-     * @param guests 排除已登录浏览器后按浏览器去重的访客人数
      */
-    record Counts(int users, int guests) {
+    @Data
+    @SuperBuilder
+    @NoArgsConstructor
+    @AllArgsConstructor
+    class Counts {
+
+        /**
+         * 按账号去重后的登录人数
+         */
+        private int users;
+
+        /**
+         * 排除已登录浏览器后按浏览器去重的访客人数
+         */
+        private int guests;
     }
 
     /**

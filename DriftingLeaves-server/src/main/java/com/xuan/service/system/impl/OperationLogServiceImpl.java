@@ -5,11 +5,11 @@ import cn.dev33.satoken.stp.StpUtil;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.xuan.dto.system.LogQueryDTO;
-import com.xuan.entity.SysOperationLog;
+import com.xuan.entity.system.SysOperationLog;
 import com.xuan.enumeration.OperationType;
 import com.xuan.exception.AuthException;
-import com.xuan.mapper.OperationLogMapper;
-import com.xuan.mapper.UserMapper;
+import com.xuan.mapper.system.OperationLogMapper;
+import com.xuan.mapper.system.UserMapper;
 import com.xuan.security.SecurityConst;
 import com.xuan.security.authorization.AdminGuard;
 import com.xuan.security.authorization.SaTokenAuthorization;
@@ -56,10 +56,10 @@ public class OperationLogServiceImpl extends ServiceImpl<OperationLogMapper, Sys
             "sys:user:create", "sys:user:update", "sys:user:assignRole");
 
     private final UserMapper userMapper;
-    private final TransactionTemplate transaction;
+    private final TransactionTemplate transactionTemplate;
     private final AdminGuard adminGuard;
-    private final SaTokenAuthorization authorization;
-    private final SaTokenGrantCache grantCache;
+    private final SaTokenAuthorization saTokenAuthorization;
+    private final SaTokenGrantCache saTokenGrantCache;
     private final JsonMapper jsonMapper;
 
     /**
@@ -68,7 +68,7 @@ public class OperationLogServiceImpl extends ServiceImpl<OperationLogMapper, Sys
      * @return 操作类型筛选项
      */
     @Override
-    public List<LogTypeVO> types() {
+    public List<LogTypeVO> listLogTypes() {
         checkAll("sys:log:query");
         return Arrays.stream(OperationType.values())
                 .map(type -> new LogTypeVO(type.getCode(), type.getLabel())).toList();
@@ -82,7 +82,7 @@ public class OperationLogServiceImpl extends ServiceImpl<OperationLogMapper, Sys
      */
     @Override
     @Transactional(readOnly = true)
-    public Page<LogVO> list(LogQueryDTO queryDTO) {
+    public Page<LogVO> pageLogs(LogQueryDTO queryDTO) {
         // 1. 先检查权限范围。查询时间由 MVC 按全局格式绑定，与审计表使用同一时区。
         checkAll("sys:log:query");
         LocalDateTime begin = queryDTO.getBegin();
@@ -113,20 +113,23 @@ public class OperationLogServiceImpl extends ServiceImpl<OperationLogMapper, Sys
         page.setRecords(logs.getRecords().stream().map(record -> {
             LogVO row = new LogVO();
             fillLog(row, record);
-            row.setSelectedCount(selectedCount(snapshot(record)));
+            List<String> ids = snapshotIds(snapshot(record).path("ids"));
+            if (ids != null) {
+                row.setSelectedCount(Integer.toString(ids.size()));
+            }
             return row;
         }).toList());
         return page;
     }
 
     /**
-     * 查看操作详情，历史快照也要按当前允许展示的字段重新筛选。
+     * 查看操作详情，只返回允许展示的快照字段。
      *
      * @param logId 操作日志 ID
      * @return 操作日志详情
      */
     @Override
-    public LogDetailVO detail(Long logId) {
+    public LogDetailVO getLogById(Long logId) {
         checkAll("sys:log:query");
         SysOperationLog record = getById(logId);
         if (record == null) {
@@ -145,10 +148,10 @@ public class OperationLogServiceImpl extends ServiceImpl<OperationLogMapper, Sys
      */
     @Override
     @Transactional
-    public void delete(List<Long> ids) {
+    public void batchDeleteLogs(List<Long> ids) {
         // 1. 与授权变更共用锁。等待期间可能已被撤权，拿到锁后重新查询操作者权限。
         adminGuard.lockRecoveryPermissions();
-        grantCache.clearRequestGrants(StpUtil.getLoginIdAsLong());
+        saTokenGrantCache.clearRequestGrants(StpUtil.getLoginIdAsLong());
         checkAll("sys:log:delete");
 
         // 2. 先核齐整批目标，不能按筛选条件清空日志。
@@ -168,7 +171,7 @@ public class OperationLogServiceImpl extends ServiceImpl<OperationLogMapper, Sys
      * @param permission 本次查询或清理所需的权限码
      */
     private void checkAll(String permission) {
-        if (authorization.dataScope(SecurityConst.ADMIN_ACCESS, permission) != DataScope.ALL) {
+        if (saTokenAuthorization.dataScope(SecurityConst.ADMIN_ACCESS, permission) != DataScope.ALL) {
             throw new NotPermissionException(permission);
         }
     }
@@ -213,7 +216,7 @@ public class OperationLogServiceImpl extends ServiceImpl<OperationLogMapper, Sys
     }
 
     /**
-     * 只接受审计切面产生的错误码，旧日志中的 SQL 和异常消息不展示。
+     * 只展示审计切面产生的错误码，避免泄露 SQL 和异常原文。
      *
      * @param message 原错误摘要
      * @return 可展示的错误码，无法识别时为空
@@ -227,17 +230,6 @@ public class OperationLogServiceImpl extends ServiceImpl<OperationLogMapper, Sys
     }
 
     /**
-     * 按实际选中的 ID 数量统计，只有计数的旧记录仍可显示数量。
-     *
-     * @param data 操作快照
-     * @return 选中数量，未记录时为空
-     */
-    private static String selectedCount(JsonNode data) {
-        JsonNode ids = data.path("ids");
-        return ids.isArray() ? Integer.toString(ids.size()) : snapshotId(data.path("count"));
-    }
-
-    /**
      * 保留批量目标和自删操作人，表单只取对应模块允许的字段。
      *
      * @param target 操作目标
@@ -245,12 +237,12 @@ public class OperationLogServiceImpl extends ServiceImpl<OperationLogMapper, Sys
      * @return 可展示的参数，没有匹配字段时为空对象
      */
     private static Map<String, Object> displayData(String target, JsonNode data) {
-        // 1. 批量目标要保留原顺序。旧记录中的数字 ID 也统一转成字符串。
+        // 1. 按实际目标计算数量，防止数量和展示的 ID 列表不一致。
         Map<String, Object> result = new LinkedHashMap<>();
-        copyIds(data, result, "ids");
-        String count = selectedCount(data);
-        if (count != null) {
-            result.put("count", count);
+        List<String> ids = snapshotIds(data.path("ids"));
+        if (ids != null) {
+            result.put("ids", ids);
+            result.put("count", Integer.toString(ids.size()));
         }
         String operatorId = snapshotId(data.path("operatorId"));
         if ("sys:user".equals(target) && operatorId != null) {
@@ -312,7 +304,7 @@ public class OperationLogServiceImpl extends ServiceImpl<OperationLogMapper, Sys
      * @param fields 允许展示的字段名
      */
     private static void copyForm(JsonNode data, Map<String, Object> result, String name, String... fields) {
-        // 1. 历史日志中的表单可能缺失或格式不同，无法识别时忽略该表单。
+        // 1. 只处理本次操作实际提交的表单对象。
         JsonNode form = data.path(name);
         if (!form.isObject()) {
             return;
@@ -323,11 +315,18 @@ public class OperationLogServiceImpl extends ServiceImpl<OperationLogMapper, Sys
         for (String field : fields) {
             JsonNode value = form.path(field);
             switch (field) {
-                case "roleIds", "permissionIds", "menuIds" -> copyIds(form, values, field);
+                case "roleIds", "permissionIds", "menuIds" -> {
+                    List<String> ids = snapshotIds(value);
+                    if (ids != null) {
+                        values.put(field, ids);
+                    }
+                }
                 case "parentId", "permissionId" -> {
-                    String id = snapshotId(value);
-                    if (value.isNull() || id != null) {
-                        values.put(field, id);
+                    // 菜单表单直接记录 Long 字段。根节点和未绑定权限的节点允许为空。
+                    if (value.isNull()) {
+                        values.put(field, null);
+                    } else if (value.isIntegralNumber() && value.canConvertToLong() && value.longValue() > 0) {
+                        values.put(field, Long.toString(value.longValue()));
                     }
                 }
                 case "status", "isVisible", "keepAlive", "sortOrder" -> {
@@ -350,37 +349,39 @@ public class OperationLogServiceImpl extends ServiceImpl<OperationLogMapper, Sys
     }
 
     /**
-     * 完整校验 ID 数组，不把夹带其他参数的数组当成有效授权或批量目标。
+     * 按审计切面写入的顺序读取字符串 ID，任一项无效就忽略整个数组。
      *
-     * @param data 操作快照或表单
-     * @param result 允许展示的字段
-     * @param field ID 列表字段名
+     * @param items 批量目标或表单中的 ID 数组
+     * @return 有效的 ID 列表，空数组表示清空授权，字段缺失或无效时返回 null
      */
-    private static void copyIds(JsonNode data, Map<String, Object> result, String field) {
-        JsonNode items = data.path(field);
+    private static List<String> snapshotIds(JsonNode items) {
         if (!items.isArray()) {
-            return;
+            return null;
         }
-        List<String> ids = new ArrayList<>();
+        List<String> ids = new ArrayList<>(items.size());
         for (JsonNode item : items) {
             String id = snapshotId(item);
             if (id == null) {
-                return;
+                return null;
             }
             ids.add(id);
         }
-        result.put(field, ids);
+        return ids;
     }
 
     /**
-     * 检查历史快照中的正整数，排除对象、非数字文本和超长数字。
+     * 只接受审计切面写入的正整数十进制字符串。
      *
-     * @param value 原始字段
-     * @return 十进制字符串，格式错误时为空
+     * @param value 操作人或数组中的 ID
+     * @return 有效 ID，类型不符或超出范围时返回 null
      */
     private static String snapshotId(JsonNode value) {
-        String text = value.asString("");
-        if (!SNAPSHOT_ID.matcher(text).matches() || text.length() == 19 && text.compareTo(Long.toString(Long.MAX_VALUE)) > 0) {
+        if (!value.isString()) {
+            return null;
+        }
+        String text = value.stringValue();
+        if (!SNAPSHOT_ID.matcher(text).matches()
+                || text.length() == 19 && text.compareTo(Long.toString(Long.MAX_VALUE)) > 0) {
             return null;
         }
         return text;
@@ -396,7 +397,7 @@ public class OperationLogServiceImpl extends ServiceImpl<OperationLogMapper, Sys
     public void saveLogAsync(SysOperationLog operationLog) {
         try {
             // 1. 日志在单独的事务里保存。写入前再查一次，操作人可能已经删掉了自己的账号。
-            transaction.executeWithoutResult(status -> {
+            transactionTemplate.executeWithoutResult(status -> {
                 if (operationLog.getUserId() != null) {
                     operationLog.setUserId(userMapper.lockHistoryUser(operationLog.getUserId()));
                 }

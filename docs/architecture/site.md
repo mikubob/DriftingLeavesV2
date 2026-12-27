@@ -1,6 +1,6 @@
 # 站点与简历 · 接口与类
 
-[架构导航](README.md) · [接口契约](../../DriftingLeaves-server/src/main/resources/API/API_SITE.md) · [完整包树](packages.md) · [表和 SQL](storage.md) · [变更检查](changes.md)
+[架构导航](README.md) · [接口契约](../api/API_SITE.md) · [完整包树](packages.md) · [表和 SQL](storage.md) · [变更检查](changes.md)
 
 37 个 HTTP 操作。
 
@@ -49,7 +49,7 @@ flowchart TD
 
 ### 三站公共资料
 
-`com.xuan.controller.site.SiteController` · [接口字段](../../DriftingLeaves-server/src/main/resources/API/API_SITE.md#public)
+`com.xuan.controller.site.SiteController` · [接口字段](../api/API_SITE.md#public)
 
 服务　`service.site.ISiteService`　模型　`vo.site`
 
@@ -61,7 +61,7 @@ flowchart TD
 
 ### 公开简历
 
-`com.xuan.controller.site.CvController` · [接口字段](../../DriftingLeaves-server/src/main/resources/API/API_SITE.md#public)
+`com.xuan.controller.site.CvController` · [接口字段](../api/API_SITE.md#public)
 
 服务　`service.site.IExperienceService`、`service.site.ISkillService`　模型　`dto.site`、`vo.site`、`dto.page`
 
@@ -74,7 +74,7 @@ flowchart TD
 
 ### 设置
 
-`com.xuan.controller.admin.AdminConfigController` · [接口字段](../../DriftingLeaves-server/src/main/resources/API/API_SITE.md#site)
+`com.xuan.controller.admin.AdminConfigController` · [接口字段](../api/API_SITE.md#site)
 
 服务　`service.site.IConfigService`　模型　`vo.site`、`dto.site`
 
@@ -87,72 +87,72 @@ flowchart TD
 
 ### 站长名片
 
-`com.xuan.controller.admin.AdminProfileController` · [接口字段](../../DriftingLeaves-server/src/main/resources/API/API_SITE.md#site)
+`com.xuan.controller.admin.AdminProfileController` · [接口字段](../api/API_SITE.md#site)
 
 服务　`service.site.IOwnerProfileService`　模型　`vo.site`、`dto.site`
 
 | 接口与用途 | 入口方法与输入 | 服务调用与数据源 | 输出 | 权限与限制 |
 | --- | --- | --- | --- | --- |
 | `GET /admin/profile`<br>查看名片 | `detail`<br>— | `IOwnerProfileService.detail`<br>OwnerProfile | `AdminProfileVO` | site:ownerProfile:query ALL |
-| `PUT /admin/profile`<br>保存名片 | `save`<br>`OwnerProfileDTO` | `IOwnerProfileService.save`<br>OwnerProfile · FileReference | `AdminProfileVO` | site:ownerProfile:update ALL |
+| `PUT /admin/profile`<br>保存名片 | `save`<br>`OwnerProfileDTO` | `IOwnerProfileService.save`<br>OwnerProfile · File | `AdminProfileVO` | site:ownerProfile:update ALL |
 
 <a id="adminsocialcontroller"></a>
 
 ### 社交链接
 
-`com.xuan.controller.admin.AdminSocialController` · [接口字段](../../DriftingLeaves-server/src/main/resources/API/API_SITE.md#socials)
+`com.xuan.controller.admin.AdminSocialController` · [接口字段](../api/API_SITE.md#socials)
 
 服务　`service.site.ISocialService`　模型　`dto`、`vo.site`、`dto.site`
 
 | 接口与用途 | 入口方法与输入 | 服务调用与数据源 | 输出 | 权限与限制 |
 | --- | --- | --- | --- | --- |
 | `GET /admin/socials`<br>社交链接列表与当前顺序 | `list`<br>`CatalogQueryDTO` | `ISocialService.list`<br>Social | `SocialVO[]` | home:social:query ALL |
-| `POST /admin/socials`<br>新增社交链接 | `create`<br>`SocialDTO` | `ISocialService.create`<br>Social · FileReference | `SocialVO` | home:social:create ALL |
-| `PUT /admin/socials/{socialId}`<br>编辑社交链接 | `update`<br>`SocialDTO` | `ISocialService.update`<br>Social · FileReference | `SocialVO` | home:social:update ALL |
+| `POST /admin/socials`<br>新增社交链接 | `create`<br>`SocialDTO` | `ISocialService.create`<br>Social · File | `SocialVO` | home:social:create ALL |
+| `PUT /admin/socials/{socialId}`<br>编辑社交链接 | `update`<br>`SocialDTO` | `ISocialService.update`<br>Social · File | `SocialVO` | home:social:update ALL |
 | `PUT /admin/socials/status`<br>批量显隐 | `changeStatus`<br>`BinaryStatusDTO` | `ISocialService.changeStatus`<br>Social | `Void` | home:social:update ALL |
 | `PUT /admin/socials/order`<br>拖动排序 | `reorder`<br>`IdListDTO` | `ISocialService.reorder`<br>Social | `Void` | home:social:update ALL |
-| `DELETE /admin/socials`<br>删除社交链接 | `delete`<br>`BatchIdsDTO` | `ISocialService.delete`<br>Social · FileReference | `Void` | home:social:delete ALL |
+| `DELETE /admin/socials`<br>删除社交链接 | `delete`<br>`BatchIdsDTO` | `ISocialService.delete`<br>Social | `Void` | home:social:delete ALL |
 
 <a id="adminexperiencecontroller"></a>
 
 ### 经历
 
-`com.xuan.controller.admin.AdminExperienceController` · [接口字段](../../DriftingLeaves-server/src/main/resources/API/API_SITE.md#experiences)
+`com.xuan.controller.admin.AdminExperienceController` · [接口字段](../api/API_SITE.md#experiences)
 
 服务　`service.site.IExperienceService`　模型　`dto.site`、`vo.site`、`dto`、`vo`
 
 | 接口与用途 | 入口方法与输入 | 服务调用与数据源 | 输出 | 权限与限制 |
 | --- | --- | --- | --- | --- |
 | `GET /admin/experiences`<br>经历列表 | `list`<br>`ExperienceQueryDTO` | `IExperienceService.list`<br>Experience | `Page<ExperienceVO>` | cv:experience:query ALL |
-| `POST /admin/experiences`<br>新增经历 | `create`<br>`ExperienceDTO` | `IExperienceService.create`<br>Experience · FileReference | `ExperienceVO` | cv:experience:create ALL |
-| `PUT /admin/experiences/{experienceId}`<br>编辑经历 | `update`<br>`ExperienceDTO` | `IExperienceService.update`<br>Experience · FileReference | `ExperienceVO` | cv:experience:update ALL |
+| `POST /admin/experiences`<br>新增经历 | `create`<br>`ExperienceDTO` | `IExperienceService.create`<br>Experience · File | `ExperienceVO` | cv:experience:create ALL |
+| `PUT /admin/experiences/{experienceId}`<br>编辑经历 | `update`<br>`ExperienceDTO` | `IExperienceService.update`<br>Experience · File | `ExperienceVO` | cv:experience:update ALL |
 | `PUT /admin/experiences/status`<br>批量显隐 | `changeStatus`<br>`BinaryStatusDTO` | `IExperienceService.changeStatus`<br>Experience | `Void` | cv:experience:update ALL |
 | `GET /admin/experiences/order`<br>读取完整顺序 | `order`<br>— | `IExperienceService.order`<br>Experience | `OrderItemVO[]` | cv:experience:query + update ALL |
 | `PUT /admin/experiences/order`<br>拖动排序 | `reorder`<br>`IdListDTO` | `IExperienceService.reorder`<br>Experience | `Void` | cv:experience:update ALL |
-| `DELETE /admin/experiences`<br>删除经历 | `delete`<br>`BatchIdsDTO` | `IExperienceService.delete`<br>Experience · FileReference | `Void` | cv:experience:delete ALL |
+| `DELETE /admin/experiences`<br>删除经历 | `delete`<br>`BatchIdsDTO` | `IExperienceService.delete`<br>Experience | `Void` | cv:experience:delete ALL |
 
 <a id="adminskillcontroller"></a>
 
 ### 技能
 
-`com.xuan.controller.admin.AdminSkillController` · [接口字段](../../DriftingLeaves-server/src/main/resources/API/API_SITE.md#skills)
+`com.xuan.controller.admin.AdminSkillController` · [接口字段](../api/API_SITE.md#skills)
 
 服务　`service.site.ISkillService`　模型　`dto`、`vo.site`、`dto.site`
 
 | 接口与用途 | 入口方法与输入 | 服务调用与数据源 | 输出 | 权限与限制 |
 | --- | --- | --- | --- | --- |
 | `GET /admin/skills`<br>技能列表与当前顺序 | `list`<br>`CatalogQueryDTO` | `ISkillService.list`<br>Skill | `SkillVO[]` | cv:skill:query ALL |
-| `POST /admin/skills`<br>新增技能 | `create`<br>`SkillDTO` | `ISkillService.create`<br>Skill · FileReference | `SkillVO` | cv:skill:create ALL |
-| `PUT /admin/skills/{skillId}`<br>编辑技能 | `update`<br>`SkillDTO` | `ISkillService.update`<br>Skill · FileReference | `SkillVO` | cv:skill:update ALL |
+| `POST /admin/skills`<br>新增技能 | `create`<br>`SkillDTO` | `ISkillService.create`<br>Skill · File | `SkillVO` | cv:skill:create ALL |
+| `PUT /admin/skills/{skillId}`<br>编辑技能 | `update`<br>`SkillDTO` | `ISkillService.update`<br>Skill · File | `SkillVO` | cv:skill:update ALL |
 | `PUT /admin/skills/status`<br>批量显隐 | `changeStatus`<br>`BinaryStatusDTO` | `ISkillService.changeStatus`<br>Skill | `Void` | cv:skill:update ALL |
 | `PUT /admin/skills/order`<br>拖动排序 | `reorder`<br>`IdListDTO` | `ISkillService.reorder`<br>Skill | `Void` | cv:skill:update ALL |
-| `DELETE /admin/skills`<br>删除技能 | `delete`<br>`BatchIdsDTO` | `ISkillService.delete`<br>Skill · FileReference | `Void` | cv:skill:delete ALL |
+| `DELETE /admin/skills`<br>删除技能 | `delete`<br>`BatchIdsDTO` | `ISkillService.delete`<br>Skill | `Void` | cv:skill:delete ALL |
 
 <a id="linkcontroller"></a>
 
 ### 友链展示
 
-`com.xuan.controller.blog.LinkController` · [接口字段](../../DriftingLeaves-server/src/main/resources/API/API_SITE.md#links)
+`com.xuan.controller.blog.LinkController` · [接口字段](../api/API_SITE.md#links)
 
 服务　`service.site.IFriendLinkService`　模型　`dto.page`、`vo.site`
 
@@ -164,30 +164,30 @@ flowchart TD
 
 ### 本人申请
 
-`com.xuan.controller.me.LinkApplicationController` · [接口字段](../../DriftingLeaves-server/src/main/resources/API/API_SITE.md#links)
+`com.xuan.controller.me.LinkApplicationController` · [接口字段](../api/API_SITE.md#links)
 
 服务　`service.site.IFriendLinkService`　模型　`vo.site`、`dto.site`
 
 | 接口与用途 | 入口方法与输入 | 服务调用与数据源 | 输出 | 权限与限制 |
 | --- | --- | --- | --- | --- |
 | `GET /me/link-application`<br>本人当前申请 | `current`<br>— | `IFriendLinkService.currentApplication`<br>FriendLink | `LinkVO` | 博客登录，按申请人 |
-| `POST /me/link-application`<br>提交申请 | `apply`<br>`LinkApplicationDTO` | `IFriendLinkService.apply`<br>FriendLink · FileReference | `LinkVO` | 博客登录，按上海自然日限额 |
-| `DELETE /me/link-application/{linkId}`<br>撤回本人申请 | `withdraw`<br>— | `IFriendLinkService.withdraw`<br>FriendLink · FileReference | `Void` | 博客登录，本人绑定 |
+| `POST /me/link-application`<br>提交申请 | `apply`<br>`LinkApplicationDTO` | `IFriendLinkService.apply`<br>FriendLink · File | `LinkVO` | 博客登录，按上海自然日限额 |
+| `DELETE /me/link-application/{linkId}`<br>撤回本人申请 | `withdraw`<br>— | `IFriendLinkService.withdraw`<br>FriendLink | `Void` | 博客登录，本人绑定 |
 
 <a id="adminlinkcontroller"></a>
 
 ### 维护与审核友链
 
-`com.xuan.controller.admin.AdminLinkController` · [接口字段](../../DriftingLeaves-server/src/main/resources/API/API_SITE.md#links)
+`com.xuan.controller.admin.AdminLinkController` · [接口字段](../api/API_SITE.md#links)
 
 服务　`service.site.IFriendLinkService`　模型　`dto.site`、`vo.site`、`vo`、`dto`
 
 | 接口与用途 | 入口方法与输入 | 服务调用与数据源 | 输出 | 权限与限制 |
 | --- | --- | --- | --- | --- |
 | `GET /admin/links`<br>友链列表 | `list`<br>`LinkQueryDTO` | `IFriendLinkService.list`<br>FriendLink | `Page<AdminLinkVO>` | blog:link:query |
-| `POST /admin/links`<br>新增友链 | `create`<br>`AdminLinkDTO` | `IFriendLinkService.create`<br>FriendLink · User · FileReference | `AdminLinkVO` | blog:link:create |
-| `PUT /admin/links/{linkId}`<br>编辑友链 | `update`<br>`AdminLinkDTO` | `IFriendLinkService.update`<br>FriendLink · User · FileReference | `AdminLinkVO` | blog:link:update |
+| `POST /admin/links`<br>新增友链 | `create`<br>`AdminLinkDTO` | `IFriendLinkService.create`<br>FriendLink · User · File | `AdminLinkVO` | blog:link:create |
+| `PUT /admin/links/{linkId}`<br>编辑友链 | `update`<br>`AdminLinkDTO` | `IFriendLinkService.update`<br>FriendLink · User · File | `AdminLinkVO` | blog:link:update |
 | `PUT /admin/links/status`<br>批量审核或下架 | `changeStatus`<br>`LinkStatusDTO` | `IFriendLinkService.changeStatus`<br>FriendLink | `Void` | blog:link:update，可回待审 |
 | `GET /admin/links/order`<br>读取完整顺序 | `order`<br>— | `IFriendLinkService.order`<br>FriendLink | `OrderItemVO[]` | blog:link:query + update |
 | `PUT /admin/links/order`<br>拖动排序 | `reorder`<br>`IdListDTO` | `IFriendLinkService.reorder`<br>FriendLink | `Void` | blog:link:update |
-| `DELETE /admin/links`<br>删除友链 | `delete`<br>`BatchIdsDTO` | `IFriendLinkService.delete`<br>FriendLink · FileReference | `Void` | blog:link:delete |
+| `DELETE /admin/links`<br>删除友链 | `delete`<br>`BatchIdsDTO` | `IFriendLinkService.delete`<br>FriendLink | `Void` | blog:link:delete |

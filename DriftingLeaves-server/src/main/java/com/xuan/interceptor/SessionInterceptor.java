@@ -20,7 +20,7 @@ import org.springframework.web.servlet.HandlerMapping;
 @RequiredArgsConstructor
 public class SessionInterceptor implements HandlerInterceptor {
 
-    private final SessionCredentials credentials;
+    private final SessionCredentials sessionCredentials;
 
     /**
      * 按终端解析会话凭据，写请求还需核对页面预期账号。
@@ -46,7 +46,7 @@ public class SessionInterceptor implements HandlerInterceptor {
         }
 
         // 2. 未携带会话凭据时，由后续鉴权判断接口是否要求登录。
-        String token = credentials.resolveToken(request);
+        String token = sessionCredentials.resolveToken(request);
         if (token == null) {
             return true;
         }
@@ -54,7 +54,7 @@ public class SessionInterceptor implements HandlerInterceptor {
         // 3. 令牌只绑定到当前请求，正常返回和异常退出均由上下文过滤器清理。
         StpUtil.setTokenValueToStorage(token);
         if (!"GET".equals(request.getMethod()) && !"HEAD".equals(request.getMethod())) {
-            credentials.checkExpected(request, StpUtil.getLoginIdAsLong());
+            sessionCredentials.checkExpected(request, StpUtil.getLoginIdAsLong());
         }
         return true;
     }

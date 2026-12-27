@@ -1,7 +1,7 @@
 package com.xuan.security.cache;
 
 import cn.dev33.satoken.stp.StpUtil;
-import com.xuan.mapper.UserMapper;
+import com.xuan.mapper.system.UserMapper;
 import com.xuan.security.model.DataScope;
 import com.xuan.security.model.GrantRow;
 import com.xuan.security.model.Grants;
@@ -131,19 +131,19 @@ public class SaTokenGrantCache {
         Map<String, DataScope> permissions = new HashMap<>();
         for (GrantRow row : rows) {
             // 1. 角色即使还没分配权限，也要出现在账号的角色列表里。
-            String role = row.roleCode();
+            String role = row.getRoleCode();
             if (role != null) {
                 roles.add(role);
             }
 
             // 2. 按权限码分别计算范围。比如查文章能看全部，改文章仍可能只限本人。
-            String code = row.permissionCode();
+            String code = row.getPermissionCode();
             if (code == null) {
                 continue;
             }
 
             // 3. 同一项权限先后拿到 ALL 和 SELF 时，保留范围更大的 ALL。
-            if ("ALL".equals(row.dataScope())) {
+            if ("ALL".equals(row.getDataScope())) {
                 permissions.put(code, DataScope.ALL);
             } else {
                 permissions.putIfAbsent(code, DataScope.SELF);

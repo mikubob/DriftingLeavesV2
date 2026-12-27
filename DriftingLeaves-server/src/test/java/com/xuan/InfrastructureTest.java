@@ -4,7 +4,7 @@ import cn.dev33.satoken.SaManager;
 import cn.dev33.satoken.dao.SaTokenDaoForRedisTemplate;
 import com.alibaba.druid.pool.DruidDataSource;
 import com.baomidou.mybatisplus.extension.plugins.MybatisPlusInterceptor;
-import com.xuan.utils.IpUtil;
+import com.xuan.integration.geo.IpRegionResolver;
 import org.apache.ibatis.session.Configuration;
 import org.apache.ibatis.session.SqlSessionFactory;
 import org.junit.jupiter.api.Test;
@@ -52,7 +52,7 @@ class InfrastructureTest {
      * @param ips 应用实际使用的 IP 查询工具
      */
     @Test
-    void resolvesOfflineAddresses(@Autowired IpUtil ips) {
+    void resolvesOfflineAddresses(@Autowired IpRegionResolver ips) {
         assertThat(ips.getGeoInfo("223.5.5.5")).containsEntry("country", "中国")
                 .containsEntry("province", "浙江省").containsEntry("city", "杭州市");
         assertThat(ips.getIpLocation("2400:3200::1")).isEqualTo("浙江省 杭州市");

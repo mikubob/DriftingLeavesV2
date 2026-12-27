@@ -20,7 +20,7 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class SiteOriginResolver {
 
-    private final SiteProperties sites;
+    private final SiteProperties siteProperties;
 
     /**
      * 识别请求站点，同源 GET 未附带 Origin 时使用浏览器的 Referer。
@@ -29,7 +29,7 @@ public class SiteOriginResolver {
      * @return 已核验的站点编码
      */
     public String resolve(HttpServletRequest request) {
-        return resolve(request, sites.origins());
+        return resolve(request, siteProperties.origins());
     }
 
     /**
@@ -39,8 +39,8 @@ public class SiteOriginResolver {
      * @return 博客或管理站编码
      */
     public String resolveSession(HttpServletRequest request) {
-        return resolve(request, Map.of(UrlUtil.origin(sites.blogBaseUrl()), "blog",
-                UrlUtil.origin(sites.adminBaseUrl()), "admin"));
+        return resolve(request, Map.of(UrlUtil.origin(siteProperties.getBlogBaseUrl()), "blog",
+                UrlUtil.origin(siteProperties.getAdminBaseUrl()), "admin"));
     }
 
     /**
@@ -101,7 +101,7 @@ public class SiteOriginResolver {
                 || path.contains("/../") || path.endsWith("/..")) {
             throw new IllegalArgumentException("页面路径不合法");
         }
-        String prefix = sites.prefix(siteCode);
+        String prefix = siteProperties.prefix(siteCode);
         if (!path.equals(prefix) && !path.startsWith(prefix + "/")) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "页面不属于当前站点");
         }

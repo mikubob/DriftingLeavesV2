@@ -43,10 +43,10 @@ class FileUploadValidatorTest {
     void recognizesAudio(String extension) throws Exception {
         byte[] bytes = new ClassPathResource("media/silence." + extension).getContentAsByteArray();
         FileUploadValidator.ValidatedFile audio = validate(extension, bytes);
-        assertThat(audio.directory()).isEqualTo("private/audio/");
-        assertThat(audio.usage()).isEqualTo("SONG");
-        assertThat(audio.sizeBytes()).isEqualTo(bytes.length);
-        assertThat(audio.mimeType()).startsWith("audio/");
+        assertThat(audio.getDirectory()).isEqualTo("private/audio/");
+        assertThat(audio.getUsage()).isEqualTo("SONG");
+        assertThat(audio.getSizeBytes()).isEqualTo(bytes.length);
+        assertThat(audio.getMimeType()).startsWith("audio/");
         assertThatIllegalArgumentException().isThrownBy(() -> validate(extension, Arrays.copyOf(bytes, 12)));
         assertThatIllegalArgumentException().isThrownBy(() -> validate("wav".equals(extension) ? "mp3" : "wav", bytes));
         uploadDTO.setPublicImage("1");
@@ -63,7 +63,7 @@ class FileUploadValidatorTest {
     void distinguishesOpus() throws Exception {
         byte[] opus = new ClassPathResource("media/silence.opus").getContentAsByteArray();
         byte[] vorbis = new ClassPathResource("media/silence.ogg").getContentAsByteArray();
-        assertThat(validate("ogg", opus).mimeType()).isEqualTo("audio/ogg");
+        assertThat(validate("ogg", opus).getMimeType()).isEqualTo("audio/ogg");
         assertThatIllegalArgumentException().isThrownBy(() -> validate("opus", vorbis));
         assertThatIllegalArgumentException().isThrownBy(() -> validate("ogg", Arrays.copyOf(vorbis, vorbis.length - 1)));
         assertThatIllegalArgumentException().isThrownBy(() -> validate("opus", Arrays.copyOf(opus, opus.length - 1)));
@@ -79,15 +79,15 @@ class FileUploadValidatorTest {
         for (String extension : List.of("jpg", "jpeg", "webp", "png")) {
             byte[] data = "webp".equals(extension) ? webp : image(extension);
             FileUploadValidator.ValidatedFile result = validate(extension, data);
-            assertThat(result.usage()).isEqualTo("IMAGE");
-            assertThat(result.directory()).isEqualTo("private/images/");
+            assertThat(result.getUsage()).isEqualTo("IMAGE");
+            assertThat(result.getDirectory()).isEqualTo("private/images/");
             assertThatIllegalArgumentException().isThrownBy(() -> validate(extension, Arrays.copyOf(data, 20)));
             assertThatIllegalArgumentException().isThrownBy(() -> validate("png".equals(extension) ? "jpg" : "png", data));
         }
         for (String usage : List.of("ARTICLE_COVER", "ARTICLE_IMAGE", "MUSIC_COVER", "AVATAR",
                 "LINK_AVATAR", "EXPERIENCE_LOGO", "ICON", "IMAGE")) {
             uploadDTO.setUsage(usage);
-            assertThat(validate("webp", webp).usage()).isEqualTo(usage);
+            assertThat(validate("webp", webp).getUsage()).isEqualTo(usage);
         }
         uploadDTO.setUsage("SONG");
         assertThatIllegalArgumentException().isThrownBy(() -> validate("webp", webp));
@@ -99,12 +99,12 @@ class FileUploadValidatorTest {
     @Test
     void compressesOnlyWhenEnabled() throws Exception {
         byte[] png = Arrays.copyOf(image("png"), 10 * MIB);
-        assertThat(validate("png", png).sizeBytes()).isEqualTo(10 * MIB);
+        assertThat(validate("png", png).getSizeBytes()).isEqualTo(10 * MIB);
         properties.setCompressImages(true);
         FileUploadValidator.ValidatedFile upload = validate("png", png);
-        assertThat(upload.sizeBytes()).isLessThan(png.length);
+        assertThat(upload.getSizeBytes()).isLessThan(png.length);
         assertThat(ImageIO.read(upload.openStream()).getWidth()).isEqualTo(10);
-        assertThat(upload.mimeType()).isEqualTo("image/png");
+        assertThat(upload.getMimeType()).isEqualTo("image/png");
     }
 
     /**
@@ -114,9 +114,9 @@ class FileUploadValidatorTest {
     void limitsByType() throws Exception {
         byte[] lyric = new byte[MIB];
         Arrays.fill(lyric, (byte) 'a');
-        assertThat(validate("txt", lyric).sizeBytes()).isEqualTo(MIB);
+        assertThat(validate("txt", lyric).getSizeBytes()).isEqualTo(MIB);
         byte[] wav = new ClassPathResource("media/silence.wav").getContentAsByteArray();
-        assertThat(validator.validate(sized("wav", wav, 128 * MIB), uploadDTO).sizeBytes()).isEqualTo(128 * MIB);
+        assertThat(validator.validate(sized("wav", wav, 128 * MIB), uploadDTO).getSizeBytes()).isEqualTo(128 * MIB);
         for (String extension : List.of("png", "wav", "txt")) {
             int limit = switch (extension) {
                 case "png" -> 10 * MIB;
@@ -134,9 +134,9 @@ class FileUploadValidatorTest {
      */
     @Test
     void checksLyricStructure() {
-        assertThat(validate("txt", bytes("\uFEFF测试")).usage()).isEqualTo("LYRIC");
-        assertThat(validate("lrc", bytes("[ar:歌手]\n[01:59.02]内容")).mimeType()).isEqualTo("text/plain");
-        assertThat(validate("json", bytes("[{\"time\":0.5,\"text\":\"内容\"}]")).mimeType())
+        assertThat(validate("txt", bytes("\uFEFF测试")).getUsage()).isEqualTo("LYRIC");
+        assertThat(validate("lrc", bytes("[ar:歌手]\n[01:59.02]内容")).getMimeType()).isEqualTo("text/plain");
+        assertThat(validate("json", bytes("[{\"time\":0.5,\"text\":\"内容\"}]")).getMimeType())
                 .isEqualTo("application/json");
         for (byte[] invalid : List.of(bytes(" \n\t"), bytes("a\0b"), new byte[]{(byte) 0xff})) {
             assertThatIllegalArgumentException().isThrownBy(() -> validate("txt", invalid));

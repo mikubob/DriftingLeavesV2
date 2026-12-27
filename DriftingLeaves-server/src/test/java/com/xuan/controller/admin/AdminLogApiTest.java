@@ -114,7 +114,7 @@ class AdminLogApiTest {
                 (7,?,'sys:user','revoke-mobile',96,'sys:user:update','{}',0,'HTTP_404','127.0.0.1','2026-12-27 00:00:00.000'),
                 (8,?,'sys:user','revoke-all',96,'sys:user:update','{}',1,NULL,'127.0.0.1','2026-12-27 00:00:00.000'),
                 (9,NULL,'sys:user','batch-delete',NULL,'sys:user:delete',
-                    '{"ids":["96",97],"operatorId":"97","count":2}',1,NULL,'::1','2026-12-27 00:01:00.000')
+                    '{"ids":["96","97"],"operatorId":"97","count":2}',1,NULL,'::1','2026-12-27 00:01:00.000')
                 """, userId, userId);
     }
 
@@ -265,10 +265,10 @@ class AdminLogApiTest {
     }
 
     /**
-     * 历史快照中即使有嵌套敏感值、恶意数组项或 SQL 异常，也只能返回允许展示的业务字段。
+     * 快照中即使有嵌套敏感值、恶意数组项或 SQL 异常，也只能返回允许展示的业务字段。
      */
     @Test
-    void filtersLegacyData() throws Exception {
+    void filtersSensitiveSnapshotFields() throws Exception {
         Session session = login(ADMIN);
         jdbc.update("""
                 UPDATE sys_operation_log SET operation_type='grant',operation_data=?,
@@ -277,20 +277,20 @@ class AdminLogApiTest {
                 {"password":"secret","token":"secret","authorization":"secret","fileContent":"secret",
                  "permissionCodes":["sys:user:update","sys:user:assignRole","secret"],
                  "patchDTO":{"emailCode":"secret","passwordHash":"secret","accessKey":"secret","status":1,
-                    "roleIds":[1,"9007199254740993"],"avatar":"secret","description":"secret"},
+                    "roleIds":["1","9007199254740993"],"avatar":"secret","description":"secret"},
                  "createDTO":{"status":{"token":"secret"},"roleIds":["1",{"key":"secret"}]},
                  "ids":["5","secret"],"operatorId":"secret","count":"secret","cookie":"secret"}
                 """);
         JsonNode detail = get(session, ROOT + "/7");
         assertThat(detail.path("errorMessage").isNull()).isTrue();
         assertThat(detail.path("operationData")).isEqualTo(mapper.readTree("""
-                {"permissionCodes":["sys:user:update","sys:user:assignRole"],"count":"2",
+                {"permissionCodes":["sys:user:update","sys:user:assignRole"],
                  "patchDTO":{"status":1,"roleIds":["1","9007199254740993"]}}
                 """));
         assertThat(get(session, ROOT).toString()).doesNotContain("secret", "SQLException", "operationData");
         jdbc.update("UPDATE sys_operation_log SET operation_target='sys:menu', operation_data=? WHERE log_id=8",
                 """
-                {"orderDTO":{"parentId":null,"secret":"secret"},"ids":[7,8],"count":99}
+                {"orderDTO":{"parentId":null,"secret":"secret"},"ids":["7","8"],"count":99}
                 """);
         assertThat(get(session, ROOT + "/8").path("operationData")).isEqualTo(mapper.readTree("""
                 {"orderDTO":{"parentId":null},"ids":["7","8"],"count":"2"}
@@ -298,7 +298,7 @@ class AdminLogApiTest {
     }
 
     /**
-     * 空快照、残缺 JSON 以及旧格式数组不应让整个列表或详情报错。
+     * 空快照、残缺 JSON 和非对象数据不应让整个列表或详情报错。
      */
     @Test
     void handlesUnreadableSnapshots() throws Exception {
@@ -308,6 +308,41 @@ class AdminLogApiTest {
             assertThat(get(session, ROOT + "/7").path("operationData")).isEqualTo(mapper.readTree("{}"));
             assertThat(get(session, ROOT + "?result=0&userId=" + userId).at("/records/0/selectedCount").isNull()).isTrue();
         }
+    }
+
+    /**
+     * 选中数量只由有效的字符串 ID 数组得出，数字 ID、单独的计数和非法数组都不能作为操作目标。
+     */
+    @Test
+    void requiresStringIdsForBatchCounts() throws Exception {
+        Session session = login(ADMIN);
+        for (String data : new String[]{
+                """
+                {"count":3}
+                """, """
+                {"ids":["9",7],"operatorId":7,"count":2,"patchDTO":{"roleIds":[7]}}
+                """, """
+                {"ids":["9223372036854775808"],"count":1}
+                """}) {
+            jdbc.update("UPDATE sys_operation_log SET operation_data=? WHERE log_id=7", data);
+            assertThat(get(session, ROOT + "?result=0").at("/records/0/selectedCount").isNull()).isTrue();
+            assertThat(get(session, ROOT + "/7").path("operationData")).isEqualTo(mapper.readTree("{}"));
+        }
+    }
+
+    /**
+     * 菜单的父节点和权限在表单快照中是整数，详情按接口约定输出字符串，保留大 ID 精度。
+     */
+    @Test
+    void displaysMenuFormIds() throws Exception {
+        Session session = login(PHONE);
+        jdbc.update("UPDATE sys_operation_log SET operation_target='sys:menu', operation_data=? WHERE log_id=8",
+                """
+                {"updateDTO":{"parentId":9007199254740993,"permissionId":9}}
+                """);
+        assertThat(get(session, ROOT + "/8").path("operationData")).isEqualTo(mapper.readTree("""
+                {"updateDTO":{"parentId":"9007199254740993","permissionId":"9"}}
+                """));
     }
 
     /**

@@ -22,7 +22,7 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 @RequiredArgsConstructor
 public class SaTokenConfig implements WebMvcConfigurer {
 
-    private final SaTokenAuthorization satokenAuthorization;
+    private final SaTokenAuthorization saTokenAuthorization;
     private final SessionInterceptor sessionInterceptor;
 
     /**
@@ -35,7 +35,7 @@ public class SaTokenConfig implements WebMvcConfigurer {
     public void addInterceptors(InterceptorRegistry registry) {
         // 1. 公开页面和登录前的请求不自动读取会话。
         registry.addInterceptor(sessionInterceptor)
-                .excludePathPatterns("/health", "/site", "/cv/**", "/analytics/**", "/ws/**");
+                .excludePathPatterns("/health", "/site", "/blog/display-images/*", "/cv/**", "/analytics/**", "/ws/**");
 
         // 2. 后台接口校验终端和入口权限，退出时只要求会话仍然有效。
         registry.addInterceptor(new SaInterceptor(this::checkAdmin).isAnnotation(false))
@@ -55,7 +55,7 @@ public class SaTokenConfig implements WebMvcConfigurer {
      */
     private void checkAdmin(Object handler) {
         if (handler instanceof HandlerMethod) {
-            satokenAuthorization.checkActiveLogin();
+            saTokenAuthorization.checkActiveLogin();
             if ("blog".equals(StpUtil.getLoginDeviceType())) {
                 throw new NotPermissionException(SecurityConst.ADMIN_ACCESS);
             }
@@ -76,7 +76,7 @@ public class SaTokenConfig implements WebMvcConfigurer {
         boolean methodRequiresLogin = method.hasMethodAnnotation(SaCheckLogin.class);
         boolean classRequiresLogin = AnnotatedElementUtils.hasAnnotation(method.getBeanType(), SaCheckLogin.class);
         if (methodRequiresLogin || classRequiresLogin) {
-            satokenAuthorization.checkActiveLogin();
+            saTokenAuthorization.checkActiveLogin();
         }
     }
 }

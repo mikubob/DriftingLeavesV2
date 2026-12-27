@@ -3,8 +3,8 @@ package com.xuan.aspect;
 import cn.dev33.satoken.stp.StpUtil;
 import com.xuan.annotation.RateLimit;
 import com.xuan.exception.RateLimitException;
+import com.xuan.integration.geo.IpRegionResolver;
 import com.xuan.service.system.IRateLimitService;
-import com.xuan.utils.IpUtil;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -25,8 +25,8 @@ import org.springframework.stereotype.Component;
 public class RateLimitAspect {
 
     private final IRateLimitService rateLimitService;
-    private final IpUtil ipUtil;
-    private final HttpServletRequest request;
+    private final IpRegionResolver ipRegionResolver;
+    private final HttpServletRequest httpServletRequest;
 
     /**
      * 超限或 Redis 不可用时抛出异常，阻止业务方法执行。
@@ -74,6 +74,6 @@ public class RateLimitAspect {
      * @return 当前客户端的限流桶键
      */
     private String ipBucket(String endpoint) {
-        return "ip:" + endpoint + ":" + ipUtil.getClientIp(request);
+        return "ip:" + endpoint + ":" + ipRegionResolver.getClientIp(httpServletRequest);
     }
 }

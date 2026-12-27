@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
-<mapper namespace="com.xuan.mapper.RoleMapper">
+<mapper namespace="com.xuan.mapper.system.RoleMapper">
 
     <sql id="permissionCodes">
         <foreach collection="codes" item="code" open="(" separator="," close=")">
@@ -71,7 +71,7 @@
     </select>
 
     <!-- 修改前读取最新状态，防止并发写入沿用旧的角色范围或状态。 -->
-    <select id="selectForUpdate" resultType="com.xuan.entity.SysRole" flushCache="true">
+    <select id="selectForUpdate" resultType="com.xuan.entity.system.SysRole" flushCache="true">
         SELECT role_id, role_code, data_scope, status
         FROM sys_role
         WHERE role_id IN <include refid="roleIds"/>

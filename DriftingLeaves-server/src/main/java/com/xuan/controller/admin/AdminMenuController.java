@@ -51,10 +51,10 @@ public class AdminMenuController {
      */
     @GetMapping
     @SaCheckPermission("sys:menu:query")
-    public Result<List<MenuNodeVO>> tree(
+    public Result<List<MenuNodeVO>> getMenuTree(
             @RequestParam(required = false) @Pattern(regexp = "[1-9][0-9]{0,18}") @Max(Long.MAX_VALUE) String id) {
         log.debug("查询后台菜单树，菜单 ID={}", id);
-        return Result.ok(menuService.tree(id == null ? null : Long.valueOf(id)));
+        return Result.ok(menuService.getMenuTree(id == null ? null : Long.valueOf(id)));
     }
 
     /**
@@ -69,8 +69,8 @@ public class AdminMenuController {
     @OperationLog(value = OperationType.CREATE, target = "sys:menu", targetId = "#result.data.menuId",
             fields = {"menuCode", "parentId", "menuName", "menuType", "routeName", "path", "component",
                     "icon", "permissionId", "sortOrder", "isVisible", "keepAlive", "status"})
-    public Result<MenuVO> create(@Valid @RequestBody MenuCreateDTO createDTO) {
-        MenuVO menu = menuService.create(createDTO);
+    public Result<MenuVO> addMenu(@Valid @RequestBody MenuCreateDTO createDTO) {
+        MenuVO menu = menuService.addMenu(createDTO);
         log.info("新增菜单成功，菜单 ID={}", menu.getMenuId());
         return Result.ok(menu);
     }
@@ -87,10 +87,10 @@ public class AdminMenuController {
     @OperationLog(value = OperationType.UPDATE, target = "sys:menu", targetId = "#menuId",
             fields = {"parentId", "menuName", "menuType", "routeName", "path", "component",
                     "icon", "permissionId", "sortOrder", "isVisible", "keepAlive", "status"})
-    public Result<MenuVO> update(
+    public Result<MenuVO> updateMenu(
             @PathVariable @Pattern(regexp = "[1-9][0-9]{0,18}") @Max(Long.MAX_VALUE) String menuId,
             @Valid @RequestBody MenuUpdateDTO updateDTO) {
-        MenuVO menu = menuService.update(Long.valueOf(menuId), updateDTO);
+        MenuVO menu = menuService.updateMenu(Long.valueOf(menuId), updateDTO);
         log.info("修改菜单成功，菜单 ID={}", menuId);
         return Result.ok(menu);
     }
@@ -105,8 +105,8 @@ public class AdminMenuController {
     @SaCheckPermission("sys:menu:update")
     @OperationLog(value = OperationType.STATUS, target = "sys:menu", targetId = "#statusDTO.ids",
             fields = {"status"})
-    public Result<Void> changeStatus(@Valid @RequestBody BinaryStatusDTO statusDTO) {
-        menuService.changeStatus(statusDTO.getIds(), statusDTO.getStatus());
+    public Result<Void> batchUpdateStatus(@Valid @RequestBody BinaryStatusDTO statusDTO) {
+        menuService.batchUpdateStatus(statusDTO.getIds(), statusDTO.getStatus());
         log.info("批量修改菜单状态成功，数量={}，状态={}", statusDTO.getIds().size(), statusDTO.getStatus());
         return Result.ok(null);
     }
@@ -121,8 +121,8 @@ public class AdminMenuController {
     @SaCheckPermission("sys:menu:update")
     @OperationLog(value = OperationType.SORT_ORDER, target = "sys:menu", targetId = "#orderDTO.ids",
             fields = {"parentId"})
-    public Result<Void> reorder(@Valid @RequestBody MenuOrderDTO orderDTO) {
-        menuService.reorder(orderDTO.getParentId(), orderDTO.getIds());
+    public Result<Void> batchUpdateSortOrder(@Valid @RequestBody MenuOrderDTO orderDTO) {
+        menuService.batchUpdateSortOrder(orderDTO.getParentId(), orderDTO.getIds());
         log.info("保存同级菜单排序成功，父节点 ID={}，数量={}", orderDTO.getParentId(), orderDTO.getIds().size());
         return Result.ok(null);
     }
@@ -136,9 +136,10 @@ public class AdminMenuController {
     @DeleteMapping
     @SaCheckPermission("sys:menu:delete")
     @OperationLog(value = OperationType.DELETE, target = "sys:menu", targetId = "#ids")
-    public Result<Void> delete(@RequestParam @Size(min = 1, max = 100) @UniqueElements
-                               List<@Pattern(regexp = "[1-9][0-9]{0,18}") @Max(Long.MAX_VALUE) String> ids) {
-        menuService.delete(ids.stream().map(Long::valueOf).toList());
+    public Result<Void> batchDeleteMenus(
+            @RequestParam @Size(min = 1, max = 100) @UniqueElements
+            List<@Pattern(regexp = "[1-9][0-9]{0,18}") @Max(Long.MAX_VALUE) String> ids) {
+        menuService.batchDeleteMenus(ids.stream().map(Long::valueOf).toList());
         log.info("删除菜单成功，数量={}", ids.size());
         return Result.ok(null);
     }

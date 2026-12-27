@@ -1,6 +1,6 @@
 # DriftingLeaves 后端包与类放置图
 
-**业务接口规划**　[/api 接口总览](../../DriftingLeaves-server/src/main/resources/API/API.md) · 172 个 HTTP 操作，1 个 WebSocket，32 张业务表。图中以 `com.xuan` 为包根。标为“目标”的类名、方法和测试都是设计建议。所有外部调用使用统一前缀 `/api`。
+**业务接口规划**　[/api 接口总览](../api/API.md) · 172 个 HTTP 操作，1 个 WebSocket，30 张业务表。图中以 `com.xuan` 为包根。标为“目标”的类名、方法和测试都是设计建议。所有外部调用使用统一前缀 `/api`。
 
 **先查哪里**　[离线检索图](index.html) 可按路由、类名、权限码、表名筛选。用浏览器打开同目录的 `index.html` 即可，不需要服务。直接阅读源码时用下面的分册。每份图下面都有文字索引，Markdown 阅读器不支持 Mermaid 时仍可查找。
 
@@ -30,9 +30,10 @@ flowchart TB
     HTTP --> S["service 按业务分包"]
     HTTP --> O["resolver.SiteOriginResolver<br/>站点来源与路径校验"]
     S -.访问统计.-> O
-    S --> M["mapper"]
+    S --> M["mapper 按主实体分包"]
+    M -->|MyBatis-Plus| DB
     M -->|自定义 SQL| XML["server 资源目录 mapper/*.xml"]
-    XML --> DB[("MySQL · 32 表")]
+    XML --> DB[("MySQL · 30 表")]
     S --> IO["会话、缓存、邮件、文件存储"]
     IO --> Outside["Redis · SMTP · 本地或 OSS"]
     classDef blue fill:#e5f0ff,stroke:#4e76ad,color:#153452
@@ -50,7 +51,7 @@ flowchart TB
 | [账号与登录](access.md) | 16 | `auth` | 登录与后台用户管理、角色失效 |
 | [博客与互动](blog.md) | 25 | `article`、`discussion`、`subscription` | 阅读量与 PV、本人点赞、私密父链 |
 | [写作与审核](admin.md) | 30 | `article`、`discussion`、`subscription` | 文章发布与附件、两类审核、回收和恢复 |
-| [文件与音乐](media.md) | 18 | `media` | [C01 文件库与上传](media.md#adminfilecontroller)、曲库、解析结果、逐项删除 |
+| [文件与音乐](media.md) | 18 | `media` | [C01～C04 文件库、预览、解析与删除](media.md#adminfilecontroller)，曲库待接入 |
 | [站点与简历](site.md) | 37 | `site` | 站长资料与登录资料、简历、友链限额 |
 | [工作台与统计](stats.md) | 16 + WS | `stats` | 工作台只读、统计口径、在线连接 |
 | [用户与系统](system.md) | 30 | `system`、`auth` | [权限字典](system.md#adminpermissioncontroller)、[菜单树与同级排序](system.md#adminmenucontroller)、[角色授权](system.md#adminrolecontroller)、[账号、换绑、分配角色、批量操作和设备会话](system.md#adminusercontroller)、最后管理员、[授权表与权限规则](storage.md#authorization-policy)、[操作日志查询与清理](system.md#adminlogcontroller) |
@@ -101,4 +102,4 @@ flowchart TD
 
 [服务接口与实现类对照表](packages.md#services)列出已落地的源码。各分册按接口名标注服务调用。未开放的功能仅列规划，接口名不代表所有方法均已接入。
 
-API Markdown 仅供开发查阅，保留源码路径并在打包时排除。路径和字段以 [API 文档](../../DriftingLeaves-server/src/main/resources/API/API.md) 为准，代码位置以本目录为准。接口数量与表数用于核对覆盖范围，不是以后新增功能的上限。
+接口契约位于 `docs/api/`，空库初始化脚本位于 `db/init/`，两者均在运行资源目录之外。路径和字段以 [API 文档](../api/API.md) 为准，代码位置以本目录为准。接口数量与表数用于核对覆盖范围，不是以后新增功能的上限。

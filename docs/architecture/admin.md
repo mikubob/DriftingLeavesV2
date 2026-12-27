@@ -1,6 +1,6 @@
 # 写作与审核 · 接口与类
 
-[架构导航](README.md) · [接口契约](../../DriftingLeaves-server/src/main/resources/API/API_ADMIN.md) · [完整包树](packages.md) · [表和 SQL](storage.md) · [变更检查](changes.md)
+[架构导航](README.md) · [接口契约](../api/API_ADMIN.md) · [完整包树](packages.md) · [表和 SQL](storage.md) · [变更检查](changes.md)
 
 30 个 HTTP 操作。
 
@@ -14,14 +14,13 @@ sequenceDiagram
     participant A as IArticleService
     participant G as AdminGuard
     participant M as ArticleMapper
-    participant F as IFileReferenceService
+    participant F as IFileService
     participant N as INotificationService
     C->>A: create / update / changeStatus
     A->>G: 按实际操作取权限范围交集
     A->>M: 读取目标与原状态，核对作者
     A->>F: 检查文件、可读范围及用途
     A->>M: 保存主表、正文和标签
-    A->>F: 同事务替换本篇附件引用
     alt 失败
         A-->>C: 整体回滚，不发邮件
     else 提交成功
@@ -73,7 +72,7 @@ flowchart LR
 
 ### 编辑器与回收站
 
-`com.xuan.controller.admin.AdminArticleController` · [接口字段](../../DriftingLeaves-server/src/main/resources/API/API_ADMIN.md#articles)
+`com.xuan.controller.admin.AdminArticleController` · [接口字段](../api/API_ADMIN.md#articles)
 
 服务　`service.article.IArticleService`　模型　`dto.article`、`vo.article`、`dto`
 
@@ -81,18 +80,18 @@ flowchart LR
 | --- | --- | --- | --- | --- |
 | `GET /admin/articles`<br>列表与回收站 | `list`<br>`AdminArticleQueryDTO` | `IArticleService.list`<br>Article | `Page<ArticleRowVO>` | blog:article:query，按作者 |
 | `GET /admin/articles/{articleId}`<br>打开编辑器 | `detail`<br>— | `IArticleService.detail`<br>Article | `ArticleDetailVO` | blog:article:query，按作者 |
-| `POST /admin/articles`<br>新建草稿或直接发布 | `create`<br>`ArticleFormDTO` | `IArticleService.create`<br>Article · Category · Tag · FileReference | `ArticleDetailVO` | blog:article:create，直接发布另查 publish |
-| `PUT /admin/articles/{articleId}`<br>编辑，可同时发布或下架 | `update`<br>`ArticleFormDTO` | `IArticleService.update`<br>Article · Category · Tag · FileReference | `ArticleDetailVO` | blog:article:update，已发布或切换状态另查 publish |
-| `PUT /admin/articles/status`<br>列表批量发布或下架 | `changeStatus`<br>`PublishStatusDTO` | `IArticleService.changeStatus`<br>Article · FileReference | `Void` | blog:article:publish |
+| `POST /admin/articles`<br>新建草稿或直接发布 | `create`<br>`ArticleFormDTO` | `IArticleService.create`<br>Article · Category · Tag · File | `ArticleDetailVO` | blog:article:create，直接发布另查 publish |
+| `PUT /admin/articles/{articleId}`<br>编辑，可同时发布或下架 | `update`<br>`ArticleFormDTO` | `IArticleService.update`<br>Article · Category · Tag · File | `ArticleDetailVO` | blog:article:update，已发布或切换状态另查 publish |
+| `PUT /admin/articles/status`<br>列表批量发布或下架 | `changeStatus`<br>`PublishStatusDTO` | `IArticleService.changeStatus`<br>Article · File | `Void` | blog:article:publish |
 | `DELETE /admin/articles`<br>移入回收站 | `recycle`<br>`BatchIdsDTO` | `IArticleService.recycle`<br>Article | `Void` | blog:article:delete |
 | `PUT /admin/articles/restore`<br>恢复为下架状态 | `restore`<br>`BatchIdsDTO` | `IArticleService.restore`<br>Article | `Void` | blog:article:restore |
-| `DELETE /admin/articles/trash`<br>永久删除 | `purge`<br>`BatchIdsDTO` | `IArticleService.purge`<br>Article · ArticleLike · Comment · FileReference · PageView | `Void` | blog:article:delete + purge，仅回收站 |
+| `DELETE /admin/articles/trash`<br>永久删除 | `purge`<br>`BatchIdsDTO` | `IArticleService.purge`<br>Article · ArticleLike · Comment · PageView | `Void` | blog:article:delete + purge，仅回收站 |
 
 <a id="admincategorycontroller"></a>
 
 ### 分类
 
-`com.xuan.controller.admin.AdminCategoryController` · [接口字段](../../DriftingLeaves-server/src/main/resources/API/API_ADMIN.md#taxonomy)
+`com.xuan.controller.admin.AdminCategoryController` · [接口字段](../api/API_ADMIN.md#taxonomy)
 
 服务　`service.article.ICategoryService`　实现　`service.article.impl.CategoryServiceImpl`
 
@@ -111,7 +110,7 @@ flowchart LR
 
 ### 标签
 
-`com.xuan.controller.admin.AdminTagController` · [接口字段](../../DriftingLeaves-server/src/main/resources/API/API_ADMIN.md#taxonomy)
+`com.xuan.controller.admin.AdminTagController` · [接口字段](../api/API_ADMIN.md#taxonomy)
 
 服务　`service.article.ITagService`　实现　`service.article.impl.TagServiceImpl`
 
@@ -128,7 +127,7 @@ flowchart LR
 
 ### 按文章归属审核评论
 
-`com.xuan.controller.admin.AdminCommentController` · [接口字段](../../DriftingLeaves-server/src/main/resources/API/API_ADMIN.md#review)
+`com.xuan.controller.admin.AdminCommentController` · [接口字段](../api/API_ADMIN.md#review)
 
 服务　`service.discussion.ICommentService`　模型　`dto.discussion`、`vo.discussion`、`dto`
 
@@ -143,7 +142,7 @@ flowchart LR
 
 ### 全站留言审核
 
-`com.xuan.controller.admin.AdminMessageController` · [接口字段](../../DriftingLeaves-server/src/main/resources/API/API_ADMIN.md#review)
+`com.xuan.controller.admin.AdminMessageController` · [接口字段](../api/API_ADMIN.md#review)
 
 服务　`service.discussion.IMessageService`　模型　`dto.discussion`、`vo.discussion`、`dto`
 
@@ -159,7 +158,7 @@ flowchart LR
 
 ### 订阅管理
 
-`com.xuan.controller.admin.AdminSubscriptionController` · [接口字段](../../DriftingLeaves-server/src/main/resources/API/API_ADMIN.md#subscriptions)
+`com.xuan.controller.admin.AdminSubscriptionController` · [接口字段](../api/API_ADMIN.md#subscriptions)
 
 服务　`service.subscription.ISubscriptionService`　模型　`dto.subscription`、`vo.subscription`、`dto`
 

@@ -1,7 +1,7 @@
 package com.xuan.service.site;
 
 import com.baomidou.mybatisplus.spring.service.IService;
-import com.xuan.entity.BlogSiteConfig;
+import com.xuan.entity.site.BlogSiteConfig;
 import com.xuan.vo.site.SiteVO;
 
 /**

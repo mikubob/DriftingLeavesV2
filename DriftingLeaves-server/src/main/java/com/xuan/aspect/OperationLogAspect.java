@@ -8,11 +8,13 @@ import com.xuan.dto.system.RolePatchDTO;
 import com.xuan.dto.system.UserCreateDTO;
 import com.xuan.dto.system.UserFormDTO;
 import com.xuan.dto.system.UserPatchDTO;
-import com.xuan.entity.SysOperationLog;
+import com.xuan.entity.system.SysOperationLog;
 import com.xuan.enumeration.OperationType;
 import com.xuan.exception.AuthException;
+import com.xuan.integration.geo.IpRegionResolver;
+import com.xuan.result.Result;
 import com.xuan.service.system.IOperationLogService;
-import com.xuan.utils.IpUtil;
+import com.xuan.vo.media.BatchFileResultsVO;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -49,8 +51,8 @@ import java.util.Map;
 public class OperationLogAspect {
 
     private final IOperationLogService operationLogService;
-    private final HttpServletRequest request;
-    private final IpUtil ipUtil;
+    private final HttpServletRequest httpServletRequest;
+    private final IpRegionResolver ipRegionResolver;
     private final JsonMapper jsonMapper;
     private final Clock databaseClock;
     private final SpelExpressionParser parser = new SpelExpressionParser();
@@ -106,7 +108,7 @@ public class OperationLogAspect {
         SaCheckPermission permission = method.getAnnotation(SaCheckPermission.class);
         SysOperationLog record = SysOperationLog.builder()
                 .userId(userId)
-                .ipAddress(ipUtil.getClientIp(request))
+                .ipAddress(ipRegionResolver.getClientIp(httpServletRequest))
                 .permissionCode(permission == null ? null : permission.value()[0])
                 .operationTarget(config.target())
                 .operationType(config.value().getCode())
@@ -141,7 +143,16 @@ public class OperationLogAspect {
             }
         }
 
-        // 3. 只保存需要的业务字段，不把整份请求或异常原文写进日志。
+        // 3. 文件批次返回 200 也可能有失败项，只记状态，不采集文件内容或存储错误原文。
+        if (result instanceof Result<?> response && response.getData() instanceof BatchFileResultsVO batch) {
+            data.put("statuses", batch.getResults().stream().map(BatchFileResultsVO.Item::getHttpStatus).toList());
+            batch.getResults().stream().filter(item -> item.getHttpStatus() != 200).findFirst().ifPresent(item -> {
+                record.setResult(0);
+                record.setErrorMessage("HTTP_" + item.getHttpStatus());
+            });
+        }
+
+        // 4. 只保存需要的业务字段，不把整份请求或异常原文写进日志。
         record.setOperationData(jsonMapper.writeValueAsString(data));
         return record;
     }

@@ -21,7 +21,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RequiredArgsConstructor
 public class SiteController {
 
-    private final SiteOriginResolver origins;
+    private final SiteOriginResolver siteOriginResolver;
     private final ISiteService siteService;
 
     /**
@@ -33,7 +33,7 @@ public class SiteController {
     @GetMapping
     @RateLimit
     public Result<SiteVO> detail(HttpServletRequest request) {
-        String siteCode = origins.resolve(request);
+        String siteCode = siteOriginResolver.resolve(request);
         log.debug("查询公共资料，站点={}", siteCode);
         return Result.ok(siteService.detail(siteCode));
     }

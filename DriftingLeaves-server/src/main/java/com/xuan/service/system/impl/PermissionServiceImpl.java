@@ -6,13 +6,14 @@ import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.xuan.dto.system.PermissionCreateDTO;
 import com.xuan.dto.system.PermissionQueryDTO;
 import com.xuan.dto.system.PermissionUpdateDTO;
-import com.xuan.entity.SysPermission;
-import com.xuan.entity.SysRolePermission;
+import com.xuan.entity.system.SysMenu;
+import com.xuan.entity.system.SysPermission;
+import com.xuan.entity.system.SysRolePermission;
 import com.xuan.exception.AuthException;
-import com.xuan.mapper.MenuMapper;
-import com.xuan.mapper.PermissionMapper;
-import com.xuan.mapper.RoleMapper;
-import com.xuan.mapper.RolePermissionMapper;
+import com.xuan.mapper.system.MenuMapper;
+import com.xuan.mapper.system.PermissionMapper;
+import com.xuan.mapper.system.RoleMapper;
+import com.xuan.mapper.system.RolePermissionMapper;
 import com.xuan.security.SecurityConst;
 import com.xuan.security.authorization.AdminGuard;
 import com.xuan.security.cache.SaTokenGrantCache;
@@ -39,7 +40,7 @@ public class PermissionServiceImpl extends ServiceImpl<PermissionMapper, SysPerm
     private final MenuMapper menuMapper;
     private final RoleMapper roleMapper;
     private final AdminGuard adminGuard;
-    private final SaTokenGrantCache grantCache;
+    private final SaTokenGrantCache saTokenGrantCache;
 
     /**
      * 查询后台权限字典。
@@ -48,7 +49,7 @@ public class PermissionServiceImpl extends ServiceImpl<PermissionMapper, SysPerm
      * @return 按 ID 升序排列的权限列表
      */
     @Override
-    public List<PermissionVO> list(PermissionQueryDTO queryDTO) {
+    public List<PermissionVO> listPermissions(PermissionQueryDTO queryDTO) {
         // 关键字可以匹配权限码或名称，输入的 % 和 _ 当普通字符处理。
         String keyword = LikeUtils.escape(queryDTO.getKeyword());
         Long id = queryDTO.getId() == null ? null : Long.valueOf(queryDTO.getId());
@@ -70,7 +71,7 @@ public class PermissionServiceImpl extends ServiceImpl<PermissionMapper, SysPerm
      */
     @Override
     @Transactional
-    public PermissionVO create(PermissionCreateDTO createDTO) {
+    public PermissionVO addPermission(PermissionCreateDTO createDTO) {
         // 1. 先锁定恢复管理所需的权限，和其他授权写入保持相同的加锁顺序。
         Set<String> required = adminGuard.lockRecoveryPermissions();
 
@@ -98,7 +99,7 @@ public class PermissionServiceImpl extends ServiceImpl<PermissionMapper, SysPerm
      */
     @Override
     @Transactional
-    public PermissionVO update(Long permissionId, PermissionUpdateDTO updateDTO) {
+    public PermissionVO updatePermission(Long permissionId, PermissionUpdateDTO updateDTO) {
         // 1. 先锁定再读原状态，避免把别人刚改过的状态当成旧值。
         Set<String> required = adminGuard.lockRecoveryPermissions();
         List<Long> ids = List.of(permissionId);
@@ -106,7 +107,7 @@ public class PermissionServiceImpl extends ServiceImpl<PermissionMapper, SysPerm
 
         // 2. 只改名称或说明不影响登录。启停权限才需要找出相关账号。
         if (!original.getStatus().equals(updateDTO.getStatus())) {
-            grantCache.revokeAfterCommit(roleMapper.listAffectedUserIds(ids));
+            saTokenGrantCache.revokeAfterCommit(roleMapper.listAffectedUserIds(ids));
         }
 
         // 3. 权限码要和接口上的注解保持一致，不能改。说明传 null 可以清空。
@@ -130,7 +131,7 @@ public class PermissionServiceImpl extends ServiceImpl<PermissionMapper, SysPerm
      */
     @Override
     @Transactional
-    public void changeStatus(List<Long> ids, Integer status) {
+    public void batchUpdateStatus(List<Long> ids, Integer status) {
         // 1. 整批权限都要存在，只更新状态发生变化的那部分。
         Set<String> required = adminGuard.lockRecoveryPermissions();
         List<Long> changed = lockPermissions(ids).stream()
@@ -139,7 +140,7 @@ public class PermissionServiceImpl extends ServiceImpl<PermissionMapper, SysPerm
 
         // 2. 停用时保留角色关联，重新启用后原来的角色还能用。
         if (!changed.isEmpty()) {
-            grantCache.revokeAfterCommit(roleMapper.listAffectedUserIds(changed));
+            saTokenGrantCache.revokeAfterCommit(roleMapper.listAffectedUserIds(changed));
             baseMapper.update(SysPermission.builder().status(status).build(),
                     new LambdaUpdateWrapper<SysPermission>().in(SysPermission::getPermissionId, changed));
         }
@@ -155,7 +156,7 @@ public class PermissionServiceImpl extends ServiceImpl<PermissionMapper, SysPerm
      */
     @Override
     @Transactional
-    public void delete(List<Long> ids) {
+    public void batchDeletePermissions(List<Long> ids) {
         // 1. 先锁定管理所需的权限，再锁定这次准备删除的权限。
         Set<String> required = adminGuard.lockRecoveryPermissions();
         List<SysPermission> permissions = lockPermissions(ids);
@@ -169,7 +170,11 @@ public class PermissionServiceImpl extends ServiceImpl<PermissionMapper, SysPerm
         }
 
         // 3. 隐藏或停用的菜单将来可能重新显示，只要还在使用这个权限就不能删。
-        if (menuMapper.selectReferenceForUpdate(ids) != null) {
+        SysMenu menu = menuMapper.selectOne(new LambdaQueryWrapper<SysMenu>()
+                .select(SysMenu::getMenuId)
+                .in(SysMenu::getPermissionId, ids)
+                .last("LIMIT 1 FOR UPDATE"));
+        if (menu != null) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "权限仍被菜单引用");
         }
 
@@ -177,7 +182,7 @@ public class PermissionServiceImpl extends ServiceImpl<PermissionMapper, SysPerm
         List<Long> enabled = permissions.stream().filter(p -> p.getStatus() == 1)
                 .map(SysPermission::getPermissionId).toList();
         if (!enabled.isEmpty()) {
-            grantCache.revokeAfterCommit(roleMapper.listAffectedUserIds(enabled));
+            saTokenGrantCache.revokeAfterCommit(roleMapper.listAffectedUserIds(enabled));
         }
 
         // 5. 先清理所有角色的关联，再删字典项，避免留下找不到的权限 ID。

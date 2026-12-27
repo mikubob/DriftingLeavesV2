@@ -1,6 +1,6 @@
 # 用户与系统 · 接口与类
 
-[架构导航](README.md) · [接口契约](../../DriftingLeaves-server/src/main/resources/API/API_SYSTEM.md) · [完整包树](packages.md) · [表和 SQL](storage.md) · [变更检查](changes.md)
+[架构导航](README.md) · [接口契约](../api/API_SYSTEM.md) · [完整包树](packages.md) · [表和 SQL](storage.md) · [变更检查](changes.md)
 
 30 个 HTTP 操作均已接入。B07 操作日志查询与清理 4 个，见 [AdminLogApiTest](../../DriftingLeaves-server/src/test/java/com/xuan/controller/admin/AdminLogApiTest.java)。B04 账号、换绑与分配角色 4 个，B05 批量启停与删除 2 个，B06 手机设备与强制退出 3 个，见 [AdminUserApiTest](../../DriftingLeaves-server/src/test/java/com/xuan/controller/admin/AdminUserApiTest.java)。B01 权限字典 5 个，见 [AdminPermissionApiTest](../../DriftingLeaves-server/src/test/java/com/xuan/controller/admin/AdminPermissionApiTest.java)。B02 菜单树与同级排序 6 个，见 [AdminMenuApiTest](../../DriftingLeaves-server/src/test/java/com/xuan/controller/admin/AdminMenuApiTest.java)。B03 角色与权限分配 6 个，见 [AdminRoleApiTest](../../DriftingLeaves-server/src/test/java/com/xuan/controller/admin/AdminRoleApiTest.java)。
 
@@ -64,7 +64,7 @@ flowchart TB
     US --> AC
     AC --> IC["ICaptchaService<br/>Redis、邮件"]
     AC --> SM["SubscriptionMapper"]
-    US --> FR["IFileReferenceService<br/>账号头像"]
+    US --> FR["IFileService<br/>校验头像地址"]
     PS --> PM["PermissionMapper"]
     PS --> RM
     PS --> MM
@@ -121,15 +121,15 @@ sequenceDiagram
 
 ### 账号与设备
 
-[AdminUserController](../../DriftingLeaves-server/src/main/java/com/xuan/controller/admin/AdminUserController.java) · [接口字段](../../DriftingLeaves-server/src/main/resources/API/API_SYSTEM.md#users)
+[AdminUserController](../../DriftingLeaves-server/src/main/java/com/xuan/controller/admin/AdminUserController.java) · [接口字段](../api/API_SYSTEM.md#users)
 
 **九项均已接入**　两端均先查后台入口，写请求核对预期账号。
 
 1. [UserMapper.xml](../../DriftingLeaves-server/src/main/resources/mapper/UserMapper.xml) 用 `EXISTS` 筛选角色，按账号分页后批量取角色。列表只查是否设过密码。修改时不依赖查询权限，按本次提交字段独立检查资料与角色权限。
-2. [UserServiceImpl](../../DriftingLeaves-server/src/main/java/com/xuan/service/system/impl/UserServiceImpl.java) 先锁恢复权限，编辑再锁目标账号，提交角色时按 ID 升序锁定并核验全部角色。角色、资料、头像引用、邮箱和旧订阅在同一事务提交。核对最后管理员后才消费换绑码。
+2. [UserServiceImpl](../../DriftingLeaves-server/src/main/java/com/xuan/service/system/impl/UserServiceImpl.java) 先锁恢复权限，编辑再锁目标账号，提交角色时按 ID 升序锁定并核验全部角色。角色、资料、头像地址、邮箱和旧订阅在同一事务提交。核对最后管理员后才消费换绑码。
 3. 账号状态或有效角色集合改变，提交后注销目标账号全部终端。操作前保留操作者 ID，审计仅取状态、角色 ID 和必要权限。新增同时分配角色仍记 `create`，PATCH 分配角色记 `grant`。发码只记目标与结果。
 4. 批量启停和删除先锁恢复权限，再按主键升序锁整批账号。缺失返回 404。启停仅写变化项。删除前按归属查所有文章、文件、评论、留言，含回收站、私密内容和回复。任一命中返回 `409 CONFLICT`。两项均按最终授权验证，保护失败返回 `409 LAST_ADMIN`，整批回滚。
-5. 物理删除清除账号角色、第三方绑定、点赞、订阅、友链申请次数和头像引用，解除友链绑定。仅清空浏览与审计记录的用户关联。异步审计和登录浏览各自在写入事务内执行 `UserMapper.lockHistoryUser`，删除先提交则写空关联，历史先提交则由删除事务解除。自删的操作快照用 `operatorId` 标明操作者，目标、结果和数量均保留。
+5. 物理删除清除账号角色、第三方绑定、点赞、订阅、友链申请次数，解除友链绑定，保留头像文件。仅清空浏览与审计记录的用户关联。异步审计和登录浏览各自在写入事务内执行 `UserMapper.lockHistoryUser`，删除先提交则写空关联，历史先提交则由删除事务解除。自删的操作快照用 `operatorId` 标明操作者，目标、结果和数量均保留。
 6. [SessionServiceImpl](../../DriftingLeaves-server/src/main/java/com/xuan/service/auth/impl/SessionServiceImpl.java) 按入口和修改权限的交集核对目标。只读取该账号的 Android 终端，按签发时间与 `SessionClient.ANDROID` 的固定时长计算到期时间，再确认令牌仍指向该账号。仅向 [MobileSessionVO](../../DriftingLeaves-domain/src/main/java/com/xuan/vo/auth/MobileSessionVO.java) 写入 SHA-256 摘要和按数据库时区换算的登录、到期时间。有效期判断仍比较实际时刻。
 7. 两种撤销先锁恢复权限，丢弃操作者本次请求的授权副本，重查权限后锁目标账号。单台按摘要匹配有效手机，全部退出沿用账号注销流程。提交后由 `SaTokenGrantCache` 执行，回滚保留会话。审计类型分别为 `revoke-mobile` 和 `revoke-all`，以账号为目标，不写入令牌或摘要。
 
@@ -137,13 +137,13 @@ sequenceDiagram
 
 | 接口与用途 | 入口方法与输入 | 服务调用与数据源 | 输出 | 权限与限制 |
 | --- | --- | --- | --- | --- |
-| `GET /admin/users`<br>列表或指定账号 | `list`<br>`UserQueryDTO` | `IUserService.list`<br>User | `Page<UserRowVO>` | sys:user:query |
-| `POST /admin/users`<br>新增账号 | `create`<br>`UserCreateDTO` | `IUserService.create`<br>User · UserRole · Role · File · FileReference | `UserRowVO` | sys:user:create，带角色另查 assignRole |
-| `PATCH /admin/users/{userId}`<br>保存资料、状态或角色 | `update`<br>`UserPatchDTO` | `IUserService.update`<br>User · UserRole · Role · Subscription · File · FileReference | `UserRowVO` | 按字段查 sys:user:update 或 assignRole，混合提交两者都查 |
-| `POST /admin/users/{userId}/email-change-code`<br>向新邮箱发码 | `emailCode`<br>`EmailDTO` | `IAccountService.adminEmailCode`<br>User · Redis | `Void` | sys:user:update |
-| `PUT /admin/users/status`<br>批量启停 | `changeStatus`<br>`BinaryStatusDTO` | `IUserService.changeStatus`<br>User · Role | `Void` | sys:user:update，最后管理员保护 |
-| `DELETE /admin/users`<br>删除账号 | `delete`<br>查询串 `ids` | `IUserService.delete`<br>User · UserRole · Role · OAuth · ArticleLike · Subscription · FriendLinkQuota · FriendLink · PageView · OperationLog · FileReference | `Void` | sys:user:delete，检查归属与最后管理员 |
-| `GET /admin/users/{userId}/mobile-sessions`<br>查看手机会话 | `sessions`<br>— | `ISessionService.mobileSessions`<br>User · Redis | `MobileSessionVO[]` | sys:user:update |
+| `GET /admin/users`<br>列表或指定账号 | `pageUsers`<br>`UserQueryDTO` | `IUserService.pageUsers`<br>User | `Page<UserRowVO>` | sys:user:query |
+| `POST /admin/users`<br>新增账号 | `addUser`<br>`UserCreateDTO` | `IUserService.addUser`<br>User · UserRole · Role · File | `UserRowVO` | sys:user:create，带角色另查 assignRole |
+| `PATCH /admin/users/{userId}`<br>保存资料、状态或角色 | `updateUser`<br>`UserPatchDTO` | `IUserService.updateUser`<br>User · UserRole · Role · Subscription · File | `UserRowVO` | 按字段查 sys:user:update 或 assignRole，混合提交两者都查 |
+| `POST /admin/users/{userId}/email-change-code`<br>向新邮箱发码 | `sendEmailChangeCode`<br>`EmailDTO` | `IAccountService.adminEmailCode`<br>User · Redis | `Void` | sys:user:update |
+| `PUT /admin/users/status`<br>批量启停 | `batchUpdateStatus`<br>`BinaryStatusDTO` | `IUserService.batchUpdateStatus`<br>User · Role | `Void` | sys:user:update，最后管理员保护 |
+| `DELETE /admin/users`<br>删除账号 | `batchDeleteUsers`<br>查询串 `ids` | `IUserService.batchDeleteUsers`<br>User · UserRole · Role · OAuth · ArticleLike · Subscription · FriendLinkQuota · FriendLink · PageView · OperationLog | `Void` | sys:user:delete，检查归属与最后管理员 |
+| `GET /admin/users/{userId}/mobile-sessions`<br>查看手机会话 | `listMobileSessions`<br>— | `ISessionService.mobileSessions`<br>User · Redis | `MobileSessionVO[]` | sys:user:update |
 | `DELETE /admin/users/{userId}/mobile-sessions/{sessionId}`<br>撤销一台手机 | `revokeMobile`<br>— | `ISessionService.revokeMobile`<br>User · Role · Redis | `Void` | sys:user:update |
 | `DELETE /admin/users/{userId}/sessions`<br>撤销全部会话 | `revokeAll`<br>— | `ISessionService.revokeAll`<br>User · Role · Redis | `Void` | sys:user:update |
 
@@ -151,7 +151,7 @@ sequenceDiagram
 
 ### 角色和授权
 
-[AdminRoleController](../../DriftingLeaves-server/src/main/java/com/xuan/controller/admin/AdminRoleController.java) · [接口字段](../../DriftingLeaves-server/src/main/resources/API/API_SYSTEM.md#roles) · [验收记录](../admin-progress.md#b03-integration)
+[AdminRoleController](../../DriftingLeaves-server/src/main/java/com/xuan/controller/admin/AdminRoleController.java) · [接口字段](../api/API_SYSTEM.md#roles) · [验收记录](../admin-progress.md#b03-integration)
 
 服务　`service.system.IRoleService`　模型　`dto.system`、`vo.system`、`dto`
 
@@ -161,18 +161,18 @@ sequenceDiagram
 
 | 接口与用途 | 入口方法与输入 | 服务调用与数据源 | 输出 | 权限与限制 |
 | --- | --- | --- | --- | --- |
-| `GET /admin/roles`<br>角色列表与用户选项 | `list`<br>`RoleQueryDTO` | `IRoleService.list`<br>Role | `RoleSummaryVO[]` | sys:role:query |
-| `GET /admin/roles/{roleId}`<br>查看单个角色及授权 | `detail`<br>— | `IRoleService.detail`<br>Role · RolePermission · RoleMenu | `RoleVO` | sys:role:query |
-| `POST /admin/roles`<br>新增角色 | `create`<br>`RoleCreateDTO` | `IRoleService.create`<br>Role | `RoleVO` | sys:role:create |
-| `PATCH /admin/roles/{roleId}`<br>修改角色或授权 | `update`<br>`RolePatchDTO` | `IRoleService.update`<br>Role · RolePermission · RoleMenu · Permission · Menu | `RoleVO` | 按字段查 sys:role:update 或 grant，混合提交两者都查 |
-| `PUT /admin/roles/status`<br>批量启停 | `changeStatus`<br>`BinaryStatusDTO` | `IRoleService.changeStatus`<br>Role | `Void` | sys:role:update |
-| `DELETE /admin/roles`<br>删除角色 | `delete`<br>查询串 `ids` | `IRoleService.delete`<br>Role · UserRole · RolePermission · RoleMenu | `Void` | sys:role:delete，检查最后管理员 |
+| `GET /admin/roles`<br>角色列表与用户选项 | `listRoles`<br>`RoleQueryDTO` | `IRoleService.listRoles`<br>Role | `RoleSummaryVO[]` | sys:role:query |
+| `GET /admin/roles/{roleId}`<br>查看单个角色及授权 | `getRoleById`<br>— | `IRoleService.getRoleById`<br>Role · RolePermission · RoleMenu | `RoleVO` | sys:role:query |
+| `POST /admin/roles`<br>新增角色 | `addRole`<br>`RoleCreateDTO` | `IRoleService.addRole`<br>Role | `RoleVO` | sys:role:create |
+| `PATCH /admin/roles/{roleId}`<br>修改角色或授权 | `updateRole`<br>`RolePatchDTO` | `IRoleService.updateRole`<br>Role · RolePermission · RoleMenu · Permission · Menu | `RoleVO` | 按字段查 sys:role:update 或 grant，混合提交两者都查 |
+| `PUT /admin/roles/status`<br>批量启停 | `batchUpdateStatus`<br>`BinaryStatusDTO` | `IRoleService.batchUpdateStatus`<br>Role | `Void` | sys:role:update |
+| `DELETE /admin/roles`<br>删除角色 | `batchDeleteRoles`<br>查询串 `ids` | `IRoleService.batchDeleteRoles`<br>Role · UserRole · RolePermission · RoleMenu | `Void` | sys:role:delete，检查最后管理员 |
 
 <a id="adminpermissioncontroller"></a>
 
 ### 权限字典
 
-[AdminPermissionController](../../DriftingLeaves-server/src/main/java/com/xuan/controller/admin/AdminPermissionController.java) · [接口字段](../../DriftingLeaves-server/src/main/resources/API/API_SYSTEM.md#permissions)
+[AdminPermissionController](../../DriftingLeaves-server/src/main/java/com/xuan/controller/admin/AdminPermissionController.java) · [接口字段](../api/API_SYSTEM.md#permissions)
 
 服务　`service.system.IPermissionService`　模型　`dto.system`、`vo.system`、`dto`
 
@@ -182,49 +182,49 @@ sequenceDiagram
 
 | 接口与用途 | 入口方法与输入 | 服务调用与数据源 | 输出 | 权限与限制 |
 | --- | --- | --- | --- | --- |
-| `GET /admin/permissions`<br>列表或指定权限 | `list`<br>`PermissionQueryDTO` | `IPermissionService.list`<br>Permission | `PermissionVO[]` | sys:permission:query |
-| `POST /admin/permissions`<br>新增 | `create`<br>`PermissionCreateDTO` | `IPermissionService.create`<br>Permission · Role | `PermissionVO` | sys:permission:create |
-| `PUT /admin/permissions/{permissionId}`<br>编辑 | `update`<br>`PermissionUpdateDTO` | `IPermissionService.update`<br>Permission · Role | `PermissionVO` | sys:permission:update |
-| `PUT /admin/permissions/status`<br>批量启停 | `changeStatus`<br>`BinaryStatusDTO` | `IPermissionService.changeStatus`<br>Permission · Role | `Void` | sys:permission:update |
-| `DELETE /admin/permissions`<br>删除 | `delete`<br>查询串 `ids` | `IPermissionService.delete`<br>Permission · Menu · Role · RolePermission | `Void` | sys:permission:delete |
+| `GET /admin/permissions`<br>列表或指定权限 | `listPermissions`<br>`PermissionQueryDTO` | `IPermissionService.listPermissions`<br>Permission | `PermissionVO[]` | sys:permission:query |
+| `POST /admin/permissions`<br>新增 | `addPermission`<br>`PermissionCreateDTO` | `IPermissionService.addPermission`<br>Permission · Role | `PermissionVO` | sys:permission:create |
+| `PUT /admin/permissions/{permissionId}`<br>编辑 | `updatePermission`<br>`PermissionUpdateDTO` | `IPermissionService.updatePermission`<br>Permission · Role | `PermissionVO` | sys:permission:update |
+| `PUT /admin/permissions/status`<br>批量启停 | `batchUpdateStatus`<br>`BinaryStatusDTO` | `IPermissionService.batchUpdateStatus`<br>Permission · Role | `Void` | sys:permission:update |
+| `DELETE /admin/permissions`<br>删除 | `batchDeletePermissions`<br>查询串 `ids` | `IPermissionService.batchDeletePermissions`<br>Permission · Menu · Role · RolePermission | `Void` | sys:permission:delete |
 
 <a id="adminmenucontroller"></a>
 
 ### 菜单节点
 
-[AdminMenuController](../../DriftingLeaves-server/src/main/java/com/xuan/controller/admin/AdminMenuController.java) · [接口字段](../../DriftingLeaves-server/src/main/resources/API/API_SYSTEM.md#menus) · [验收记录](../admin-progress.md#b02-integration)
+[AdminMenuController](../../DriftingLeaves-server/src/main/java/com/xuan/controller/admin/AdminMenuController.java) · [接口字段](../api/API_SYSTEM.md#menus) · [验收记录](../admin-progress.md#b02-integration)
 
 服务　[IMenuService](../../DriftingLeaves-server/src/main/java/com/xuan/service/system/IMenuService.java) → [MenuServiceImpl](../../DriftingLeaves-server/src/main/java/com/xuan/service/system/impl/MenuServiceImpl.java)　模型　`vo.system`、`dto.system`、`dto`
 
 1. [MenuMapper.xml](../../DriftingLeaves-server/src/main/resources/mapper/MenuMapper.xml) 的 `listMenus` 保留隐藏、停用项及权限码。`listGrantedMenus` 只查启用角色授予的启用节点，`grantedTree` 再核对账号的有效权限。两者按同级排序值、ID 升序挂接，未获准或停用的上级不产生可见分支。
-2. 菜单写入先调用 `AdminGuard.lockRecoveryPermissions`，与权限字典和角色授权共用同一组恢复权限行锁。保存节点时先锁引用的权限，再按主键顺序读取菜单结构并锁定，检查父链、直接子节点和组件注册键。启停再锁目标菜单，排序核对同级全集后按列表下标一次更新。
+2. 新增或编辑时先由 [MenuValidator](../../DriftingLeaves-server/src/main/java/com/xuan/validator/system/MenuValidator.java) 核对路由、组件和权限字段。服务调用 `AdminGuard.lockRecoveryPermissions` 后锁定引用的权限，按主键顺序锁定菜单结构，再交给校验器检查父链与直接子节点。角色授权复用同一套父子类型规则。启停再锁目标菜单，排序核对同级全集后按列表下标一次更新。
 3. 删除按操作前的结构校验整批叶子，由 `RoleMenuMapper` 清理角色菜单关联。菜单独立于角色操作权限，变更无需注销会话。后台登录和 `/me` 每次重新读取授权树。
 
 | 接口与用途 | 入口方法与输入 | 服务调用与数据源 | 输出 | 权限与限制 |
 | --- | --- | --- | --- | --- |
-| `GET /admin/menus`<br>整棵树或指定节点 | `tree`<br>`id` | `IMenuService.tree`<br>Menu | `MenuNodeVO[]` | sys:menu:query |
-| `POST /admin/menus`<br>新增节点 | `create`<br>`MenuCreateDTO` | `IMenuService.create`<br>Menu · Permission | `MenuVO` | sys:menu:create |
-| `PUT /admin/menus/{menuId}`<br>编辑节点 | `update`<br>`MenuUpdateDTO` | `IMenuService.update`<br>Menu · Permission | `MenuVO` | sys:menu:update |
-| `PUT /admin/menus/status`<br>批量启停 | `changeStatus`<br>`BinaryStatusDTO` | `IMenuService.changeStatus`<br>Menu | `Void` | sys:menu:update |
-| `PUT /admin/menus/order`<br>同级排序 | `reorder`<br>`MenuOrderDTO` | `IMenuService.reorder`<br>Menu | `Void` | sys:menu:update，同一父级 |
-| `DELETE /admin/menus`<br>删除叶子节点 | `delete`<br>查询串 `ids` | `IMenuService.delete`<br>Menu · Role · RoleMenu | `Void` | sys:menu:delete，仅叶子 |
+| `GET /admin/menus`<br>整棵树或指定节点 | `getMenuTree`<br>`id` | `IMenuService.getMenuTree`<br>Menu | `MenuNodeVO[]` | sys:menu:query |
+| `POST /admin/menus`<br>新增节点 | `addMenu`<br>`MenuCreateDTO` | `IMenuService.addMenu`<br>Menu · Permission | `MenuVO` | sys:menu:create |
+| `PUT /admin/menus/{menuId}`<br>编辑节点 | `updateMenu`<br>`MenuUpdateDTO` | `IMenuService.updateMenu`<br>Menu · Permission | `MenuVO` | sys:menu:update |
+| `PUT /admin/menus/status`<br>批量启停 | `batchUpdateStatus`<br>`BinaryStatusDTO` | `IMenuService.batchUpdateStatus`<br>Menu | `Void` | sys:menu:update |
+| `PUT /admin/menus/order`<br>同级排序 | `batchUpdateSortOrder`<br>`MenuOrderDTO` | `IMenuService.batchUpdateSortOrder`<br>Menu | `Void` | sys:menu:update，同一父级 |
+| `DELETE /admin/menus`<br>删除叶子节点 | `batchDeleteMenus`<br>查询串 `ids` | `IMenuService.batchDeleteMenus`<br>Menu · Role · RoleMenu | `Void` | sys:menu:delete，仅叶子 |
 
 <a id="adminlogcontroller"></a>
 
 ### 审计记录
 
-[AdminLogController](../../DriftingLeaves-server/src/main/java/com/xuan/controller/admin/AdminLogController.java) · [接口字段](../../DriftingLeaves-server/src/main/resources/API/API_SYSTEM.md#logs)
+[AdminLogController](../../DriftingLeaves-server/src/main/java/com/xuan/controller/admin/AdminLogController.java) · [接口字段](../api/API_SYSTEM.md#logs)
 
 服务　[IOperationLogService](../../DriftingLeaves-server/src/main/java/com/xuan/service/system/IOperationLogService.java) → [OperationLogServiceImpl](../../DriftingLeaves-server/src/main/java/com/xuan/service/system/impl/OperationLogServiceImpl.java)　模型　`vo.system`、`dto.system`
 
 1. `SaTokenConfig` 和方法注解分别检查后台入口及本次操作。四项服务均要求两者的范围交集为 `ALL`。类型筛选项取自 [OperationType](../../DriftingLeaves-common/src/main/java/com/xuan/enumeration/OperationType.java)，包括切面写入的批量类型。
 2. MVC 按全局格式将查询边界绑定为 `LocalDateTime`，直接以数据库本地时间做 MyBatis-Plus 单表分页，时间含起点、不含终点。操作人、目标 ID 直接匹配审计列，不关联当前账号和权限字典。时间相同时按主键倒序。
-3. `OperationLogServiceImpl` 的 `selectedCount` 从快照提取列表数量，`displayData` 按目标、表单和字段类型筛选详情，`displayErrorCode` 只返回允许展示的错误码。保留批量 ID 顺序和自删操作人，未知错误不展示原文。旧快照格式错误不影响其余记录。
+3. `OperationLogServiceImpl` 的 `snapshotIds` 按顺序校验快照中的字符串 ID 列表，列表和详情均按有效数组长度计算数量，`displayData` 按目标、表单和字段类型筛选详情，`displayErrorCode` 只返回允许展示的错误码。保留批量 ID 顺序和自删操作人，未知错误不展示原文。快照格式错误不影响其余记录。
 4. 清理在事务内先等恢复权限锁，再清除请求内授权并重查。核齐整批 ID 后调用 `OperationLogMapper.deleteByIds`，删除数不符则回滚。[OperationLogAspect](../../DriftingLeaves-server/src/main/java/com/xuan/aspect/OperationLogAspect.java) 在业务返回或抛错后按 `sys:log` 采集清理结果，继续由 `saveLogAsync` 独立保存。
 
 | 接口与用途 | 入口方法与输入 | 服务调用与数据源 | 输出 | 权限与限制 |
 | --- | --- | --- | --- | --- |
-| `GET /admin/logs/types`<br>筛选项 | `types`<br>— | `IOperationLogService.types`<br>枚举 | `LogTypeVO[]` | sys:log:query ALL |
-| `GET /admin/logs`<br>查询日志 | `list`<br>`LogQueryDTO` | `IOperationLogService.list`<br>OperationLog | `Page<LogVO>` | sys:log:query ALL |
-| `GET /admin/logs/{logId}`<br>查看参数 | `detail`<br>路径 `logId` | `IOperationLogService.detail`<br>OperationLog | `LogDetailVO` | sys:log:query ALL |
-| `DELETE /admin/logs`<br>清理指定记录 | `delete`<br>查询串 `ids` | `IOperationLogService.delete`<br>OperationLog | `Void` | sys:log:delete ALL |
+| `GET /admin/logs/types`<br>筛选项 | `listLogTypes`<br>— | `IOperationLogService.listLogTypes`<br>枚举 | `LogTypeVO[]` | sys:log:query ALL |
+| `GET /admin/logs`<br>查询日志 | `pageLogs`<br>`LogQueryDTO` | `IOperationLogService.pageLogs`<br>OperationLog | `Page<LogVO>` | sys:log:query ALL |
+| `GET /admin/logs/{logId}`<br>查看参数 | `getLogById`<br>路径 `logId` | `IOperationLogService.getLogById`<br>OperationLog | `LogDetailVO` | sys:log:query ALL |
+| `DELETE /admin/logs`<br>清理指定记录 | `batchDeleteLogs`<br>查询串 `ids` | `IOperationLogService.batchDeleteLogs`<br>OperationLog | `Void` | sys:log:delete ALL |

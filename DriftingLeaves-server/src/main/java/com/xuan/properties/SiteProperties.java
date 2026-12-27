@@ -1,6 +1,7 @@
 package com.xuan.properties;
 
 import com.xuan.utils.UrlUtil;
+import lombok.Getter;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 import java.net.URI;
@@ -9,14 +10,30 @@ import java.util.Set;
 
 /**
  * 各站基址。管理站与三个公开站点分别校验来源。
- *
- * @param homeBaseUrl 主页基址
- * @param blogBaseUrl 博客基址
- * @param cvBaseUrl 简历基址
- * @param adminBaseUrl 管理站基址
  */
+@Getter
 @ConfigurationProperties("app.sites")
-public record SiteProperties(URI homeBaseUrl, URI blogBaseUrl, URI cvBaseUrl, URI adminBaseUrl) {
+public class SiteProperties {
+
+    /**
+     * 主页基址
+     */
+    private final URI homeBaseUrl;
+
+    /**
+     * 博客基址
+     */
+    private final URI blogBaseUrl;
+
+    /**
+     * 简历基址
+     */
+    private final URI cvBaseUrl;
+
+    /**
+     * 管理站基址
+     */
+    private final URI adminBaseUrl;
 
     /**
      * 启动时校验四个站点的基址和来源唯一性。
@@ -27,7 +44,7 @@ public record SiteProperties(URI homeBaseUrl, URI blogBaseUrl, URI cvBaseUrl, UR
      * @param adminBaseUrl 管理站基址
      * @throws IllegalArgumentException 站点基址不合法或存在重复来源
      */
-    public SiteProperties {
+    public SiteProperties(URI homeBaseUrl, URI blogBaseUrl, URI cvBaseUrl, URI adminBaseUrl) {
         for (URI base : new URI[]{homeBaseUrl, blogBaseUrl, cvBaseUrl, adminBaseUrl}) {
             if (!UrlUtil.isWebUrl(base) || base.getQuery() != null || base.getFragment() != null
                     || !base.normalize().equals(base) || base.getRawPath().contains("%")) {
@@ -37,6 +54,10 @@ public record SiteProperties(URI homeBaseUrl, URI blogBaseUrl, URI cvBaseUrl, UR
         // 重复来源无法区分站点，启动时直接拒绝。
         Set.of(UrlUtil.origin(homeBaseUrl), UrlUtil.origin(blogBaseUrl),
                 UrlUtil.origin(cvBaseUrl), UrlUtil.origin(adminBaseUrl));
+        this.homeBaseUrl = homeBaseUrl;
+        this.blogBaseUrl = blogBaseUrl;
+        this.cvBaseUrl = cvBaseUrl;
+        this.adminBaseUrl = adminBaseUrl;
     }
 
     /**

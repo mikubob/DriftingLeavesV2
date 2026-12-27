@@ -3,7 +3,7 @@ package com.xuan.service.site;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.spring.service.IService;
 import com.xuan.dto.page.PageQueryDTO;
-import com.xuan.entity.CvSkill;
+import com.xuan.entity.site.CvSkill;
 import com.xuan.vo.site.PublicSkillVO;
 
 /**

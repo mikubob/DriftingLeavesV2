@@ -37,10 +37,10 @@ import java.util.List;
 public class WebMvcConfig implements WebMvcConfigurer {
 
     private static final String[] PUBLIC_PATHS = {
-            "/site", "/analytics/page-views", "/analytics/online-tickets", "/cv/experiences", "/cv/skills"
+            "/blog/display-images/*", "/site", "/analytics/page-views", "/analytics/online-tickets", "/cv/experiences", "/cv/skills"
     };
 
-    private final SiteProperties sites;
+    private final SiteProperties siteProperties;
     private final AccessBlockInterceptor accessBlockInterceptor;
     private final NotFoundInterceptor notFoundInterceptor;
     private final DateTimeFormatter dateTimeFormatter;
@@ -59,14 +59,14 @@ public class WebMvcConfig implements WebMvcConfigurer {
     /**
      * 各组接口独立限制来源，拒绝跨域时仍返回统一的 JSON 错误。
      *
-     * @param mapper 应用 JSON 序列化器
+     * @param jsonMapper 应用 JSON 序列化器
      * @return 接口跨域过滤器
      */
     @Bean
-    FilterRegistrationBean<CorsFilter> publicCorsFilter(JsonMapper mapper) {
+    FilterRegistrationBean<CorsFilter> publicCorsFilter(JsonMapper jsonMapper) {
         // 1. 三个公开站点共用基础规则，允许前端读取限流后的重试时间。
         CorsConfiguration cors = new CorsConfiguration();
-        cors.setAllowedOrigins(List.copyOf(sites.origins().keySet()));
+        cors.setAllowedOrigins(List.copyOf(siteProperties.origins().keySet()));
         cors.setAllowedMethods(List.of("GET", "POST"));
         cors.setAllowedHeaders(List.of("Content-Type", "X-Expected-User-Id"));
         cors.setExposedHeaders(List.of("Retry-After"));
@@ -75,14 +75,14 @@ public class WebMvcConfig implements WebMvcConfigurer {
 
         // 2. 简历展示接口只接受简历站的跨域读取。
         CorsConfiguration cv = new CorsConfiguration(cors);
-        cv.setAllowedOrigins(List.of(UrlUtil.origin(sites.cvBaseUrl())));
+        cv.setAllowedOrigins(List.of(UrlUtil.origin(siteProperties.getCvBaseUrl())));
         cv.setAllowedMethods(List.of("GET"));
         source.registerCorsConfiguration("/cv/**", cv);
 
         // 3. 网页只传 Cookie，移动端专用请求头不向浏览器开放。
-        String adminOrigin = UrlUtil.origin(sites.adminBaseUrl());
+        String adminOrigin = UrlUtil.origin(siteProperties.getAdminBaseUrl());
         CorsConfiguration auth = new CorsConfiguration(cors);
-        auth.setAllowedOrigins(List.of(UrlUtil.origin(sites.blogBaseUrl()), adminOrigin));
+        auth.setAllowedOrigins(List.of(UrlUtil.origin(siteProperties.getBlogBaseUrl()), adminOrigin));
         auth.setAllowedHeaders(List.of("Content-Type", "X-Expected-User-Id", "X-Captcha-Id", "X-Captcha-Code"));
         source.registerCorsConfiguration("/auth/**", auth);
         source.registerCorsConfiguration("/me", auth);
@@ -91,7 +91,17 @@ public class WebMvcConfig implements WebMvcConfigurer {
         CorsConfiguration admin = new CorsConfiguration(cors);
         admin.setAllowedOrigins(List.of(adminOrigin));
         admin.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE"));
+        CorsConfiguration preview = new CorsConfiguration(admin);
+        preview.setAllowedMethods(List.of("GET", "HEAD"));
+        preview.setAllowedHeaders(List.of("Range"));
+        preview.setExposedHeaders(List.of("Accept-Ranges", "Content-Range", "Content-Disposition"));
+        source.registerCorsConfiguration("/admin/files/*/content", preview);
         source.registerCorsConfiguration("/admin/**", admin);
+
+        // 展示图也用于简历和站点资料，沿用三个公开站点的来源限制。
+        CorsConfiguration image = new CorsConfiguration(preview);
+        image.setAllowedOrigins(cors.getAllowedOrigins());
+        source.registerCorsConfiguration("/blog/display-images/*", image);
         source.registerCorsConfiguration("/**", cors);
 
         // 5. 在请求进入控制器前统一处理跨域拒绝响应。
@@ -109,7 +119,7 @@ public class WebMvcConfig implements WebMvcConfigurer {
             protected void rejectRequest(ServerHttpResponse response) throws IOException {
                 response.setStatusCode(HttpStatus.FORBIDDEN);
                 response.getHeaders().setContentType(MediaType.APPLICATION_JSON);
-                mapper.writeValue(response.getBody(), Result.error("FORBIDDEN", "跨域请求被拒绝"));
+                jsonMapper.writeValue(response.getBody(), Result.error("FORBIDDEN", "跨域请求被拒绝"));
             }
         });
 

@@ -24,7 +24,7 @@ import java.util.List;
 @RequiredArgsConstructor
 public class SaTokenAuthorization extends SaTokenListenerForSimple implements StpInterface {
 
-    private final SaTokenGrantCache satokenGrantCache;
+    private final SaTokenGrantCache saTokenGrantCache;
 
     /**
      * 新令牌签发后加载账号授权，登录接口无需重复装配权限。
@@ -43,7 +43,7 @@ public class SaTokenAuthorization extends SaTokenListenerForSimple implements St
 
         // 2. 令牌刚签发，再确认账号仍然可用。
         try {
-            Grants grants = satokenGrantCache.get(Long.parseLong(loginId.toString()));
+            Grants grants = saTokenGrantCache.get(Long.parseLong(loginId.toString()));
             if (!grants.isEnabled()) {
                 throw new NotPermissionException("account:enabled");
             }
@@ -79,7 +79,7 @@ public class SaTokenAuthorization extends SaTokenListenerForSimple implements St
         long userId = StpUtil.getLoginIdAsLong();
 
         // 2. 此处只检查账号是否启用。没有角色的账号仍可访问仅要求登录的接口。
-        if (!satokenGrantCache.get(userId).isEnabled()) {
+        if (!saTokenGrantCache.get(userId).isEnabled()) {
             throw new NotPermissionException("account:enabled");
         }
     }
@@ -96,7 +96,7 @@ public class SaTokenAuthorization extends SaTokenListenerForSimple implements St
         if (!StpUtil.TYPE.equals(loginType)) {
             return List.of();
         }
-        return satokenGrantCache.get(Long.parseLong(loginId.toString())).getRoles();
+        return saTokenGrantCache.get(Long.parseLong(loginId.toString())).getRoles();
     }
 
     /**
@@ -111,7 +111,7 @@ public class SaTokenAuthorization extends SaTokenListenerForSimple implements St
         if (!StpUtil.TYPE.equals(loginType)) {
             return List.of();
         }
-        Grants grants = satokenGrantCache.get(Long.parseLong(loginId.toString()));
+        Grants grants = saTokenGrantCache.get(Long.parseLong(loginId.toString()));
         return List.copyOf(grants.getPermissions().keySet());
     }
 
@@ -123,7 +123,7 @@ public class SaTokenAuthorization extends SaTokenListenerForSimple implements St
      * @throws NotPermissionException 当前账号未获授该操作权限
      */
     public DataScope dataScope(String permission) {
-        Grants grants = satokenGrantCache.get(StpUtil.getLoginIdAsLong());
+        Grants grants = saTokenGrantCache.get(StpUtil.getLoginIdAsLong());
         DataScope scope = grants.getPermissions().get(permission);
         if (scope == null) {
             throw new NotPermissionException(permission);

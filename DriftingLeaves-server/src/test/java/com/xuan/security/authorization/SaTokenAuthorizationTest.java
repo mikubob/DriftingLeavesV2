@@ -9,7 +9,7 @@ import cn.dev33.satoken.filter.SaTokenContextFilterForJakartaServlet;
 import cn.dev33.satoken.stp.StpUtil;
 import cn.dev33.satoken.stp.parameter.SaLoginParameter;
 import com.xuan.annotation.RateLimit;
-import com.xuan.mapper.UserMapper;
+import com.xuan.mapper.system.UserMapper;
 import com.xuan.security.cache.SaTokenGrantCache;
 import com.xuan.security.model.Grants;
 import jakarta.servlet.http.Cookie;

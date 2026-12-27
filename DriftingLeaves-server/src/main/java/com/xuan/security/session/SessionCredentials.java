@@ -26,8 +26,8 @@ public class SessionCredentials {
 
     private static final String EXPECTED_USER = "X-Expected-User-Id";
 
-    private final SaTokenGrantCache grantCache;
-    private final SiteOriginResolver origins;
+    private final SaTokenGrantCache saTokenGrantCache;
+    private final SiteOriginResolver siteOriginResolver;
 
     /**
      * 取图、发码和登录共用入口选择规则。移动端标记不参与授权。
@@ -120,7 +120,7 @@ public class SessionCredentials {
      * @return 博客或管理站登录终端
      */
     private SessionClient webClient(HttpServletRequest request) {
-        return SessionClient.fromDevice(origins.resolveSession(request));
+        return SessionClient.fromDevice(siteOriginResolver.resolveSession(request));
     }
 
     /**
@@ -208,7 +208,7 @@ public class SessionCredentials {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "博客会话无效");
         }
         long userId = Long.parseLong(loginId.toString());
-        if (!grantCache.get(userId).isEnabled()) {
+        if (!saTokenGrantCache.get(userId).isEnabled()) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "账号已停用");
         }
         return userId;

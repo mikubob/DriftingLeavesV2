@@ -7,8 +7,9 @@ import cn.dev33.satoken.stp.parameter.SaLoginParameter;
 import cn.hutool.crypto.digest.DigestUtil;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
-import com.xuan.entity.SysUser;
-import com.xuan.mapper.UserMapper;
+import com.xuan.entity.system.SysUser;
+import com.xuan.integration.geo.IpRegionResolver;
+import com.xuan.mapper.system.UserMapper;
 import com.xuan.security.SecurityConst;
 import com.xuan.security.authorization.AdminGuard;
 import com.xuan.security.authorization.SaTokenAuthorization;
@@ -18,7 +19,6 @@ import com.xuan.security.session.SessionClient;
 import com.xuan.security.session.SessionCredentials;
 import com.xuan.service.auth.IAccountService;
 import com.xuan.service.auth.ISessionService;
-import com.xuan.utils.IpUtil;
 import com.xuan.vo.auth.AccountVO;
 import com.xuan.vo.auth.MobileSessionVO;
 import com.xuan.vo.auth.SessionVO;
@@ -45,13 +45,13 @@ import java.util.List;
 public class SessionServiceImpl implements ISessionService {
 
     private final IAccountService accountService;
-    private final SessionCredentials credentials;
+    private final SessionCredentials sessionCredentials;
     private final UserMapper userMapper;
     private final AdminGuard adminGuard;
-    private final SaTokenAuthorization authorization;
-    private final SaTokenGrantCache grantCache;
-    private final IpUtil ipUtil;
-    private final Clock clock;
+    private final SaTokenAuthorization saTokenAuthorization;
+    private final SaTokenGrantCache saTokenGrantCache;
+    private final IpRegionResolver ipRegionResolver;
+    private final Clock databaseClock;
 
     /**
      * 签发当前终端的会话，网页和手机分别传递凭据。
@@ -69,18 +69,18 @@ public class SessionServiceImpl implements ISessionService {
                 .setDeviceType(client.getDevice()).setTimeout(client.getExpiresIn()));
         try {
             // 2. 仅更新仍启用账号的登录信息，不覆盖并发修改的个人资料。
-            String ip = ipUtil.getClientIp(request);
+            String ip = ipRegionResolver.getClientIp(request);
             SysUser login = SysUser.builder()
-                    .lastLoginTime(LocalDateTime.now(clock).truncatedTo(ChronoUnit.MILLIS))
+                    .lastLoginTime(LocalDateTime.now(databaseClock).truncatedTo(ChronoUnit.MILLIS))
                     .lastLoginIp(ip)
-                    .lastLoginLocation(ipUtil.getIpLocation(ip))
+                    .lastLoginLocation(ipRegionResolver.getIpLocation(ip))
                     .build();
             if (userMapper.update(login, new LambdaUpdateWrapper<SysUser>()
                     .eq(SysUser::getUserId, userId).eq(SysUser::getStatus, 1)) != 1) {
                 throw new NotPermissionException("account:enabled");
             }
             AccountVO account = accountService.account(userId, client == SessionClient.BLOG);
-            credentials.writeCookie(response, client, token);
+            sessionCredentials.writeCookie(response, client, token);
             return SessionVO.builder()
                     .account(account)
                     .expiresIn(client.getExpiresIn())
@@ -102,7 +102,7 @@ public class SessionServiceImpl implements ISessionService {
     public void logout(HttpServletResponse response) {
         SessionClient client = SessionClient.fromDevice(StpUtil.getLoginDeviceType());
         StpUtil.logoutByTokenValue(StpUtil.getTokenValue());
-        credentials.writeCookie(response, client, null);
+        sessionCredentials.writeCookie(response, client, null);
     }
 
     /**
@@ -124,8 +124,8 @@ public class SessionServiceImpl implements ISessionService {
                 .map(terminal -> MobileSessionVO.builder()
                         .sessionId(DigestUtil.sha256Hex(terminal.getTokenValue()))
                         .authenticatedAt(LocalDateTime.ofInstant(
-                                Instant.ofEpochMilli(terminal.getCreateTime()), clock.getZone()))
-                        .expiresAt(LocalDateTime.ofInstant(expiresAt(terminal), clock.getZone()))
+                                Instant.ofEpochMilli(terminal.getCreateTime()), databaseClock.getZone()))
+                        .expiresAt(LocalDateTime.ofInstant(expiresAt(terminal), databaseClock.getZone()))
                         .build())
                 .toList();
     }
@@ -144,7 +144,7 @@ public class SessionServiceImpl implements ISessionService {
         for (SaTerminalInfo terminal : mobileTerminals(user)) {
             String token = terminal.getTokenValue();
             if (sessionId.equals(DigestUtil.sha256Hex(token)) && isActiveMobile(userId, terminal)) {
-                grantCache.revokeMobileAfterCommit(token);
+                saTokenGrantCache.revokeMobileAfterCommit(token);
                 return;
             }
         }
@@ -162,7 +162,7 @@ public class SessionServiceImpl implements ISessionService {
     @Transactional
     public void revokeAll(Long userId) {
         sessionUser(userId, true);
-        grantCache.revokeAfterCommit(List.of(userId));
+        saTokenGrantCache.revokeAfterCommit(List.of(userId));
     }
 
     /**
@@ -176,19 +176,20 @@ public class SessionServiceImpl implements ISessionService {
         // 1. 等锁期间操作者的权限可能已被收回，不能沿用进入接口时的授权。
         if (revoke) {
             adminGuard.lockRecoveryPermissions();
-            grantCache.clearRequestGrants(StpUtil.getLoginIdAsLong());
+            saTokenGrantCache.clearRequestGrants(StpUtil.getLoginIdAsLong());
         }
 
         // 2. 仅限本人的授权不能用来判断其他账号是否存在。
-        DataScope scope = authorization.dataScope(SecurityConst.ADMIN_ACCESS, "sys:user:update");
+        DataScope scope = saTokenAuthorization.dataScope(SecurityConst.ADMIN_ACCESS, "sys:user:update");
         if (scope == DataScope.SELF && userId != StpUtil.getLoginIdAsLong()) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "账号不存在");
         }
 
         // 3. 撤销前锁定目标，避免与停用、删除账号交错执行。普通查看不加锁。
-        SysUser user = revoke ? userMapper.selectForUpdate(userId) : userMapper.selectOne(
-                new LambdaQueryWrapper<SysUser>().select(SysUser::getUserId, SysUser::getStatus)
-                        .eq(SysUser::getUserId, userId));
+        SysUser user = userMapper.selectOne(new LambdaQueryWrapper<SysUser>()
+                .select(SysUser::getUserId, SysUser::getStatus)
+                .eq(SysUser::getUserId, userId)
+                .last(revoke, "FOR UPDATE"));
         if (user == null) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "账号不存在");
         }
@@ -216,7 +217,7 @@ public class SessionServiceImpl implements ISessionService {
      * @return 会话未到期且令牌仍属于目标账号时返回 true
      */
     private boolean isActiveMobile(Long userId, SaTerminalInfo terminal) {
-        return expiresAt(terminal).isAfter(clock.instant())
+        return expiresAt(terminal).isAfter(databaseClock.instant())
                 && userId.toString().equals(StpUtil.getLoginIdByToken(terminal.getTokenValue()));
     }
 

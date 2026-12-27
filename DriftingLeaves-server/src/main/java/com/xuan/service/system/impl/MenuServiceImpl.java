@@ -5,13 +5,14 @@ import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.xuan.dto.system.MenuCreateDTO;
 import com.xuan.dto.system.MenuUpdateDTO;
-import com.xuan.entity.SysMenu;
-import com.xuan.entity.SysRoleMenu;
-import com.xuan.mapper.MenuMapper;
-import com.xuan.mapper.PermissionMapper;
-import com.xuan.mapper.RoleMenuMapper;
+import com.xuan.entity.system.SysMenu;
+import com.xuan.entity.system.SysRoleMenu;
+import com.xuan.mapper.system.MenuMapper;
+import com.xuan.mapper.system.PermissionMapper;
+import com.xuan.mapper.system.RoleMenuMapper;
 import com.xuan.security.authorization.AdminGuard;
 import com.xuan.service.system.IMenuService;
+import com.xuan.validator.system.MenuValidator;
 import com.xuan.vo.system.MenuNodeVO;
 import com.xuan.vo.system.MenuVO;
 import lombok.RequiredArgsConstructor;
@@ -34,22 +35,10 @@ import java.util.Set;
 @RequiredArgsConstructor
 public class MenuServiceImpl extends ServiceImpl<MenuMapper, SysMenu> implements IMenuService {
 
-    /**
-     * 与管理网页的页面注册表和菜单图标选项同步，目录单独使用 Layout。
-     */
-    private static final Set<String> PAGE_COMPONENTS = Set.of(
-            "content/article/index", "content/category/index", "content/tag/index", "content/comment/index",
-            "content/link/index", "content/file/index", "content/message/index", "content/music/index",
-            "content/rss/index", "system/user/index", "system/role/index", "system/menu/index",
-            "system/permission/index", "system/config/index", "system/log/index", "home/profile/index",
-            "home/social/index", "cv/experience/index", "cv/skill/index", "statistics/overview/index",
-            "statistics/visitor/index", "statistics/view/index");
-    private static final Set<String> ICONS = Set.of("document", "folder", "tag", "chat", "link", "picture",
-            "music", "mail", "user", "lock", "menu", "key", "setting", "home", "chart");
-
     private final PermissionMapper permissionMapper;
     private final RoleMenuMapper roleMenuMapper;
     private final AdminGuard adminGuard;
+    private final MenuValidator menuValidator;
 
     /**
      * 查询后台维护用的菜单树或指定节点。
@@ -58,7 +47,7 @@ public class MenuServiceImpl extends ServiceImpl<MenuMapper, SysMenu> implements
      * @return 包含隐藏和停用菜单的节点列表
      */
     @Override
-    public List<MenuNodeVO> tree(Long id) {
+    public List<MenuNodeVO> getMenuTree(Long id) {
         List<MenuNodeVO> nodes = baseMapper.listMenus(id);
         if (id != null) {
             // 详情只返回命中的节点，保留原父级 ID，不展开子树。
@@ -119,7 +108,7 @@ public class MenuServiceImpl extends ServiceImpl<MenuMapper, SysMenu> implements
      */
     @Override
     @Transactional
-    public MenuVO create(MenuCreateDTO createDTO) {
+    public MenuVO addMenu(MenuCreateDTO createDTO) {
         // 1. 先核对权限引用和父级，再由唯一索引保证编码、路由名和路径不重复。
         checkMenu(null, createDTO);
         SysMenu menu = SysMenu.builder()
@@ -152,7 +141,7 @@ public class MenuServiceImpl extends ServiceImpl<MenuMapper, SysMenu> implements
      */
     @Override
     @Transactional
-    public MenuVO update(Long menuId, MenuUpdateDTO updateDTO) {
+    public MenuVO updateMenu(Long menuId, MenuUpdateDTO updateDTO) {
         // 1. 移动菜单或修改类型时，既要看新上级，也要看原来的子菜单。
         checkMenu(menuId, updateDTO);
 
@@ -182,7 +171,7 @@ public class MenuServiceImpl extends ServiceImpl<MenuMapper, SysMenu> implements
      */
     @Override
     @Transactional
-    public void changeStatus(List<Long> ids, Integer status) {
+    public void batchUpdateStatus(List<Long> ids, Integer status) {
         // 只改所选节点，重新启用上级时恢复各子节点原有的展示状态。
         checkTargets(ids);
         baseMapper.update(SysMenu.builder().status(status).build(), new LambdaUpdateWrapper<SysMenu>()
@@ -198,7 +187,7 @@ public class MenuServiceImpl extends ServiceImpl<MenuMapper, SysMenu> implements
      */
     @Override
     @Transactional
-    public void reorder(Long parentId, List<Long> ids) {
+    public void batchUpdateSortOrder(Long parentId, List<Long> ids) {
         // 1. 先锁定上级菜单。最外层菜单没有上级，直接查同级节点。
         adminGuard.lockRecoveryPermissions();
         if (parentId != null && baseMapper.selectIdsForUpdate(List.of(parentId)).isEmpty()) {
@@ -222,10 +211,14 @@ public class MenuServiceImpl extends ServiceImpl<MenuMapper, SysMenu> implements
      */
     @Override
     @Transactional
-    public void delete(List<Long> ids) {
+    public void batchDeleteMenus(List<Long> ids) {
         // 1. 按删除前的结构检查叶子，父子一起提交也不能绕过。
         checkTargets(ids);
-        if (baseMapper.selectChildForUpdate(ids) != null) {
+        SysMenu child = getOne(new LambdaQueryWrapper<SysMenu>()
+                .select(SysMenu::getMenuId)
+                .in(SysMenu::getParentId, ids)
+                .last("LIMIT 1 FOR UPDATE"));
+        if (child != null) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "请先删除子菜单");
         }
 
@@ -254,7 +247,7 @@ public class MenuServiceImpl extends ServiceImpl<MenuMapper, SysMenu> implements
      */
     private void checkMenu(Long menuId, MenuUpdateDTO form) {
         // 1. 先检查表单，再按权限删除时的顺序加锁，防止刚选好的权限被删掉。
-        checkFields(form);
+        menuValidator.checkFields(form);
         adminGuard.lockRecoveryPermissions();
         if (form.getPermissionId() != null
                 && permissionMapper.selectForUpdate(List.of(form.getPermissionId())).isEmpty()) {
@@ -267,76 +260,7 @@ public class MenuServiceImpl extends ServiceImpl<MenuMapper, SysMenu> implements
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "菜单不存在");
         }
 
-        // 3. 从新上级一直往上找。遇到自己或重复节点，就说明这条路径有循环。
-        Long parentId = form.getParentId();
-        Set<Long> visited = new HashSet<>();
-        while (parentId != null) {
-            if (parentId.equals(menuId) || !visited.add(parentId)) {
-                throw new ResponseStatusException(HttpStatus.CONFLICT, "菜单不能形成循环");
-            }
-            SysMenu parent = menus.get(parentId);
-            if (parent == null) {
-                throw new ResponseStatusException(HttpStatus.NOT_FOUND, "父菜单不存在");
-            }
-            if (parentId.equals(form.getParentId()) && !canContain(parent.getMenuType(), form.getMenuType())) {
-                throw new IllegalArgumentException("父菜单类型不匹配");
-            }
-            parentId = parent.getParentId();
-        }
-
-        // 4. 修改类型后，原来的子菜单也要能挂在这里，隐藏和停用的都要检查。
-        if (menuId != null && menus.values().stream().anyMatch(child -> menuId.equals(child.getParentId())
-                && !canContain(form.getMenuType(), child.getMenuType()))) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "现有子菜单与目标类型不匹配");
-        }
-    }
-
-    /**
-     * 目录可包含目录或页面，页面只能包含按钮。
-     *
-     * @param parent 父节点类型
-     * @param child 子节点类型
-     * @return 能否建立此父子关系
-     */
-    private boolean canContain(String parent, String child) {
-        return "B".equals(child) ? "M".equals(parent) : "D".equals(parent);
-    }
-
-    /**
-     * 按节点类型核对路由、组件、展示开关和权限字段。
-     *
-     * @param form 菜单资料
-     */
-    private void checkFields(MenuUpdateDTO form) {
-        // 1. 先按节点类型核对权限、图标和页面缓存设置。
-        boolean directory = "D".equals(form.getMenuType());
-        boolean button = "B".equals(form.getMenuType());
-        if (directory ? form.getPermissionId() != null : form.getPermissionId() == null) {
-            throw new IllegalArgumentException("目录不绑定权限，页面和按钮必须绑定权限");
-        }
-        if (form.getIcon() != null && !ICONS.contains(form.getIcon())) {
-            throw new IllegalArgumentException("菜单图标未注册");
-        }
-        if (!"M".equals(form.getMenuType()) && form.getKeepAlive() != 0) {
-            throw new IllegalArgumentException("仅页面可缓存");
-        }
-
-        // 2. 按钮不参与页面路由，检查挂载和显示设置后即可返回。
-        if (button) {
-            if (form.getParentId() == null || form.getIsVisible() != 0 || form.getRouteName() != null
-                    || form.getPath() != null || form.getComponent() != null) {
-                throw new IllegalArgumentException("按钮必须挂在页面下，隐藏且不配置路由");
-            }
-            return;
-        }
-
-        // 3. 目录和页面必须提供完整路由，并使用对应的已注册组件。
-        if (form.getRouteName() == null || form.getPath() == null || form.getComponent() == null) {
-            throw new IllegalArgumentException("请提供路由名、路径和组件");
-        }
-        if (directory ? !"Layout".equals(form.getComponent()) : !PAGE_COMPONENTS.contains(form.getComponent())) {
-            throw new IllegalArgumentException("请使用对应类型的已注册组件");
-        }
+        menuValidator.checkStructure(menuId, form, menus);
     }
 
     /**

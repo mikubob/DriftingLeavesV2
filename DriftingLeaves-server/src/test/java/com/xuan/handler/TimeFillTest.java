@@ -1,7 +1,7 @@
 package com.xuan.handler;
 
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
-import com.xuan.entity.BlogTag;
+import com.xuan.entity.article.BlogTag;
 import com.xuan.vo.auth.MobileSessionVO;
 import com.xuan.vo.system.LogVO;
 import org.apache.ibatis.session.SqlSession;

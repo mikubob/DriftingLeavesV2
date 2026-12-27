@@ -1,10 +1,10 @@
 package com.xuan.service.stats.impl;
 
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
-import com.xuan.entity.BlogVisitor;
-import com.xuan.mapper.VisitorMapper;
+import com.xuan.entity.stats.BlogVisitor;
+import com.xuan.integration.geo.IpRegionResolver;
+import com.xuan.mapper.stats.VisitorMapper;
 import com.xuan.service.stats.IBlockService;
-import com.xuan.utils.IpUtil;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import org.springframework.core.io.ClassPathResource;
@@ -30,9 +30,9 @@ public class BlockServiceImpl extends ServiceImpl<VisitorMapper, BlogVisitor> im
     private static final RedisScript<Long> NOT_FOUND =
             RedisScript.of(new ClassPathResource("lua/not-found.lua"), Long.class);
 
-    private final StringRedisTemplate redis;
-    private final IpUtil ipUtil;
-    private final Clock clock;
+    private final StringRedisTemplate stringRedisTemplate;
+    private final IpRegionResolver ipRegionResolver;
+    private final Clock databaseClock;
 
     /**
      * 核实客户端 IP 是否允许发起请求或握手。
@@ -41,9 +41,9 @@ public class BlockServiceImpl extends ServiceImpl<VisitorMapper, BlogVisitor> im
      */
     @Override
     public void check(HttpServletRequest request) {
-        String ip = ipUtil.getClientIp(request);
+        String ip = ipRegionResolver.getClientIp(request);
         try {
-            if (redis.hasKey(PREFIX + "blocked:" + ip) || isBlocked(ip)) {
+            if (stringRedisTemplate.hasKey(PREFIX + "blocked:" + ip) || isBlocked(ip)) {
                 throw new ResponseStatusException(HttpStatus.FORBIDDEN, "当前地址已被封禁");
             }
         } catch (DataAccessException ex) {
@@ -62,7 +62,7 @@ public class BlockServiceImpl extends ServiceImpl<VisitorMapper, BlogVisitor> im
                 .eq(BlogVisitor::getBlockedIpAddress, ip)
                 .eq(BlogVisitor::getIsBlocked, 1)
                 .and(query -> query.isNull(BlogVisitor::getBlockedUntil)
-                        .or().gt(BlogVisitor::getBlockedUntil, LocalDateTime.now(clock)))
+                        .or().gt(BlogVisitor::getBlockedUntil, LocalDateTime.now(databaseClock)))
                 .exists();
     }
 
@@ -73,7 +73,7 @@ public class BlockServiceImpl extends ServiceImpl<VisitorMapper, BlogVisitor> im
      */
     @Override
     public void notFound(HttpServletRequest request) {
-        String ip = ipUtil.getClientIp(request);
-        redis.execute(NOT_FOUND, List.of(PREFIX + "missing:" + ip, PREFIX + "blocked:" + ip));
+        String ip = ipRegionResolver.getClientIp(request);
+        stringRedisTemplate.execute(NOT_FOUND, List.of(PREFIX + "missing:" + ip, PREFIX + "blocked:" + ip));
     }
 }

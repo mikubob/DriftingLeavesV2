@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
-<mapper namespace="com.xuan.mapper.VisitorMapper">
+<mapper namespace="com.xuan.mapper.stats.VisitorMapper">
 
     <!--
         同一指纹的并发访问由唯一键合并，保留首次访问时间和原封禁信息。
@@ -23,13 +23,5 @@
             city = #{city},
             last_visit_time = GREATEST(last_visit_time, #{lastVisitTime})
     </insert>
-
-    <!-- 在同一事务中锁定并读取合并后的访客 ID，确保浏览明细关联到该访客。 -->
-    <select id="selectVisitorId" resultType="java.lang.Long">
-        SELECT visitor_id
-        FROM blog_visitor
-        WHERE fingerprint = #{fingerprint}
-        FOR UPDATE
-    </select>
 
 </mapper>

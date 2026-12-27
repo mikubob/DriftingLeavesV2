@@ -3,7 +3,7 @@ package com.xuan.controller.admin;
 import cn.dev33.satoken.context.mock.SaTokenContextMockUtil;
 import cn.dev33.satoken.stp.StpUtil;
 import cn.hutool.crypto.digest.DigestUtil;
-import com.xuan.entity.SysOperationLog;
+import com.xuan.entity.system.SysOperationLog;
 import com.xuan.service.auth.ISessionService;
 import com.xuan.service.system.IOperationLogService;
 import com.xuan.service.system.IRoleService;
@@ -111,7 +111,7 @@ class AdminUserApiTest {
     private final List<String> codes = new ArrayList<>();
 
     /**
-     * 复用 B03 的授权种子，补充账号唯一键、订阅和文件引用约束。
+     * 复用 B03 的授权种子，补充账号唯一键、订阅和上传文件归属。
      *
      * @param jdbc 测试内存库
      */
@@ -128,9 +128,6 @@ class AdminUserApiTest {
                     unsubscribe_time TIMESTAMP, create_time TIMESTAMP, update_time TIMESTAMP);
                 CREATE TABLE blog_file(file_id BIGINT PRIMARY KEY, uploader_id BIGINT, object_key VARCHAR,
                     mime_type VARCHAR, bucket VARCHAR, storage_type VARCHAR);
-                CREATE TABLE blog_file_reference(source_type VARCHAR, source_key VARCHAR, file_id BIGINT,
-                    PRIMARY KEY(source_type,source_key,file_id));
-                CREATE TABLE blog_file_deletion(file_id BIGINT PRIMARY KEY, uploader_id BIGINT NOT NULL, object_key VARCHAR);
                 CREATE TABLE blog_article(article_id BIGINT PRIMARY KEY, author_id BIGINT, status INT, deleted_at TIMESTAMP);
                 CREATE TABLE blog_comment(user_id BIGINT, parent_id BIGINT, status INT);
                 CREATE TABLE blog_message(user_id BIGINT, parent_id BIGINT, status INT, is_secret INT);
@@ -152,8 +149,7 @@ class AdminUserApiTest {
         redis.delete(redis.keys("drifting-leaves:email-code:*"));
         jdbc.execute("""
                 DELETE FROM sys_user_role; DELETE FROM sys_user; DELETE FROM blog_rss_subscription;
-                DELETE FROM blog_file_reference; DELETE FROM blog_file;
-                DELETE FROM blog_file_deletion; DELETE FROM blog_article; DELETE FROM blog_comment; DELETE FROM blog_message;
+                DELETE FROM blog_file; DELETE FROM blog_article; DELETE FROM blog_comment; DELETE FROM blog_message;
                 DELETE FROM sys_user_oauth; DELETE FROM blog_article_like; DELETE FROM blog_friend_link_quota;
                 DELETE FROM blog_friend_link; DELETE FROM blog_page_view;
                 """);
@@ -620,10 +616,10 @@ class AdminUserApiTest {
     }
 
     /**
-     * 公开头像按上传人及分区校验，外链和清空释放旧引用。
+     * 站内头像按上传人、类型和分区校验，拒绝非法地址时保留原头像，清空时保留图片。
      */
     @Test
-    void maintainsAvatarReferences() throws Exception {
+    void validatesAvatarWithoutDeletingImages() throws Exception {
         Session session = login(ADMIN);
         jdbc.update("""
                 INSERT INTO blog_file(file_id,uploader_id,object_key,mime_type) VALUES
@@ -639,11 +635,11 @@ class AdminUserApiTest {
         for (int id : List.of(2, 3, 4, 99)) {
             check(request(session, "PATCH", path, picture.replace("/1", "/" + id)), 404);
         }
-        assertThat(jdbc.queryForObject("""
-                SELECT file_id FROM blog_file_reference WHERE source_type='USER_AVATAR' AND source_key=?
-                """, Long.class, String.valueOf(readerId))).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT avatar FROM sys_user WHERE user_id=?", String.class, readerId))
+                .isEqualTo("https://blog.test/api/blog/display-images/1");
         write(session, "PATCH", path, "{\"avatar\":null}");
-        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM blog_file_reference", Integer.class)).isZero();
+        assertThat(jdbc.queryForObject("SELECT avatar FROM sys_user WHERE user_id=?", String.class, readerId)).isNull();
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM blog_file", Integer.class)).isEqualTo(4);
         check(request(session, "POST", ROOT, CREATE.replace("}", ",\"avatar\":\"data:bad\"}")), 400);
         assertThat(get(session, ROOT).path("total").asString()).isEqualTo("3");
     }
@@ -734,7 +730,7 @@ class AdminUserApiTest {
         // 2. 先停用角色 2，等另一笔请求开始清空原管理员的角色后再提交。
         try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
             Future<JsonNode> pending = transaction.execute(status -> {
-                roles.changeStatus(List.of(2L), 0);
+                roles.batchUpdateStatus(List.of(2L), 0);
                 Future<JsonNode> future = executor.submit(() ->
                         check(request(session, "PATCH", ROOT + "/" + adminId, CLEAR),
                                 409, "LAST_ADMIN"));
@@ -962,7 +958,7 @@ class AdminUserApiTest {
     }
 
     /**
-     * 删除账号只清专属数据，保留其他账号、共享文件、清理任务、访客和操作目标快照。
+     * 删除账号只清专属数据，保留其他账号、共享文件、访客和操作目标快照。
      */
     @Test
     void clearsOnlyUserRelations() throws Exception {
@@ -970,14 +966,13 @@ class AdminUserApiTest {
         Session operator = login(PHONE);
         jdbc.update("INSERT INTO blog_article VALUES(7,?,1,NULL)", userId);
         jdbc.update("INSERT INTO blog_file(file_id,uploader_id) VALUES(8,?)", userId);
-        jdbc.update("INSERT INTO blog_file_deletion VALUES(9,?,'pending')", readerId);
         for (long id : List.of(userId, readerId)) {
             jdbc.update("INSERT INTO sys_user_oauth VALUES(?,'one'),(?,'two')", id, id);
             jdbc.update("INSERT INTO blog_article_like VALUES(7,?)", id);
             jdbc.update("INSERT INTO blog_rss_subscription(user_id,status) VALUES(?,2)", id);
             jdbc.update("INSERT INTO blog_friend_link_quota VALUES(?,2)", id);
             jdbc.update("INSERT INTO blog_friend_link VALUES(?,?,1)", id, id);
-            jdbc.update("INSERT INTO blog_file_reference VALUES('USER_AVATAR',?,8)", Long.toString(id));
+            jdbc.update("UPDATE sys_user SET avatar='https://blog.test/api/blog/display-images/8' WHERE user_id=?", id);
             jdbc.update("INSERT INTO blog_page_view VALUES(?,77,?,'/test')", id, id);
             jdbc.update("""
                     INSERT INTO sys_operation_log(user_id,operation_type,target_id,operation_data,result)
@@ -985,8 +980,7 @@ class AdminUserApiTest {
                     """, id, readerId);
         }
 
-        // 2. 再用同一个 ID 建一条文章图片引用，检查清理头像时是否区分来源。
-        jdbc.update("INSERT INTO blog_file_reference VALUES('ARTICLE',?,8)", Long.toString(readerId));
+        // 2. 加入一条匿名访问记录，删除账号不能影响已有的匿名访问。
         jdbc.update("INSERT INTO blog_page_view VALUES(1,88,NULL,'/other')");
 
         // 3. 只删除读者，另一个账号的绑定、点赞、订阅和申请次数都要保留。
@@ -997,14 +991,12 @@ class AdminUserApiTest {
                     .as(table).contains(userId).doesNotContain(readerId);
         }
 
-        // 4. 友链、文件和清理任务都保留，只解除读者与友链、头像的关联。
+        // 4. 友链、头像文件和另一个账号保存的头像地址都要保留。
         assertThat(jdbc.queryForList("SELECT applicant_id FROM blog_friend_link WHERE status=1 ORDER BY link_id",
                 Long.class)).containsExactly(userId, null);
         assertThat(jdbc.queryForObject("SELECT uploader_id FROM blog_file WHERE file_id=8", Long.class)).isEqualTo(userId);
-        assertThat(jdbc.queryForObject("SELECT uploader_id FROM blog_file_deletion WHERE object_key='pending'",
-                Long.class)).isEqualTo(readerId);
-        assertThat(jdbc.queryForList("SELECT CONCAT(source_type,source_key) FROM blog_file_reference WHERE file_id=8",
-                String.class)).containsExactlyInAnyOrder("USER_AVATAR" + userId, "ARTICLE" + readerId);
+        assertThat(jdbc.queryForObject("SELECT avatar FROM sys_user WHERE user_id=?", String.class, userId))
+                .isEqualTo("https://blog.test/api/blog/display-images/8");
 
         // 5. 历史记录仍在，已删除账号的用户 ID 应为空，原有匿名记录不变。
         assertThat(jdbc.queryForList("SELECT user_id FROM blog_page_view WHERE visitor_id=77 AND page_path='/test' ORDER BY view_id",
@@ -1091,7 +1083,7 @@ class AdminUserApiTest {
         jdbc.update("INSERT INTO sys_user_role VALUES(?,41)", readerId);
         try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
             Future<JsonNode> pending = transaction.execute(status -> {
-                users.changeStatus(List.of(readerId), 0);
+                users.batchUpdateStatus(List.of(readerId), 0);
                 Future<JsonNode> future = executor.submit(() ->
                         check(request(operator, "DELETE", DELETE + adminId, null),
                                 409, "LAST_ADMIN"));
@@ -1115,14 +1107,13 @@ class AdminUserApiTest {
         Session reader = login(PHONE, readerId);
         jdbc.update("INSERT INTO blog_page_view VALUES(1,33,?,'/test')", readerId);
         jdbc.update("INSERT INTO blog_friend_link VALUES(1,?,0)", readerId);
-        jdbc.update("INSERT INTO blog_file_reference VALUES('USER_AVATAR',?,42)", Long.toString(readerId));
+        jdbc.update("UPDATE sys_user SET avatar='https://img.test/avatar.png' WHERE user_id=?", readerId);
 
-        // 1. 在同一个事务里停用并删除账号，确认此时引用已清理，再主动回滚。
+        // 1. 在同一个事务里停用并删除账号，确认账号已移除，再主动回滚。
         transaction.executeWithoutResult(status -> {
-            users.changeStatus(List.of(readerId), 0);
-            users.delete(List.of(readerId));
+            users.batchUpdateStatus(List.of(readerId), 0);
+            users.batchDeleteUsers(List.of(readerId));
             assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM sys_user WHERE user_id=?", Integer.class, readerId)).isZero();
-            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM blog_file_reference", Integer.class)).isZero();
             assertThat(jdbc.queryForObject("SELECT user_id FROM blog_page_view", Long.class)).isNull();
             status.setRollbackOnly();
         });
@@ -1131,8 +1122,8 @@ class AdminUserApiTest {
         get(reader, "/me");
         assertThat(jdbc.queryForObject("SELECT user_id FROM blog_page_view", Long.class)).isEqualTo(readerId);
         assertThat(jdbc.queryForObject("SELECT applicant_id FROM blog_friend_link", Long.class)).isEqualTo(readerId);
-        assertThat(jdbc.queryForObject("SELECT source_key FROM blog_file_reference", String.class))
-                .isEqualTo(Long.toString(readerId));
+        assertThat(jdbc.queryForObject("SELECT avatar FROM sys_user WHERE user_id=?", String.class, readerId))
+                .isEqualTo("https://img.test/avatar.png");
     }
 
     /**
@@ -1142,7 +1133,7 @@ class AdminUserApiTest {
     void detachesPendingAudit() {
         transaction.executeWithoutResult(status -> {
             // 1. 删除账号但先不提交，模拟此时才开始保存的操作日志。
-            users.delete(List.of(readerId));
+            users.batchDeleteUsers(List.of(readerId));
             logs.saveLogAsync(SysOperationLog.builder().userId(readerId).operationTarget("sys:user")
                     .operationType("update").targetId(userId).operationData("{}").result(1).build());
 

@@ -1,6 +1,6 @@
 package com.xuan.config;
 
-import com.xuan.utils.IpUtil;
+import com.xuan.integration.geo.IpRegionResolver;
 import org.lionsoul.ip2region.service.Config;
 import org.lionsoul.ip2region.service.Ip2Region;
 import org.springframework.beans.factory.annotation.Value;
@@ -19,12 +19,12 @@ public class Ip2RegionConfig {
     /**
      * 统一装配 IP 工具，复用应用管理的双栈地址库。
      *
-     * @param database 共享的 IPv4 和 IPv6 离线地址库
+     * @param ip2Region 共享的 IPv4 和 IPv6 离线地址库
      * @return 客户端 IP 和归属地查询工具
      */
     @Bean
-    IpUtil ipUtil(Ip2Region database) {
-        return new IpUtil(database);
+    IpRegionResolver ipRegionResolver(Ip2Region ip2Region) {
+        return new IpRegionResolver(ip2Region);
     }
 
     /**

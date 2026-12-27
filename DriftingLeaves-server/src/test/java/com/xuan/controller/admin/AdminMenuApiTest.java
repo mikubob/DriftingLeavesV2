@@ -596,7 +596,7 @@ class AdminMenuApiTest {
         Session session = login(ADMIN);
         try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
             Future<JsonNode> pending = transaction.execute(status -> {
-                menus.delete(List.of(4L));
+                menus.batchDeleteMenus(List.of(4L));
                 Future<JsonNode> future = executor.submit(() ->
                         check(request(session, "POST", ROOT, parent(CREATE, "4")),
                                 404, "NOT_FOUND"));
@@ -616,7 +616,7 @@ class AdminMenuApiTest {
         Session session = login(ADMIN);
         try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
             Future<JsonNode> pending = transaction.execute(status -> {
-                menus.update(4L, mapper.readValue(parent(DIRECTORY, "1"), MenuUpdateDTO.class));
+                menus.updateMenu(4L, mapper.readValue(parent(DIRECTORY, "1"), MenuUpdateDTO.class));
                 Future<JsonNode> future = executor.submit(() ->
                         check(request(session, "PUT", ROOT + "/1",
                                 parent(DIRECTORY.replace("Notes", "Other").replace("/notes", "/other"), "4")), 409, "CONFLICT"));
@@ -637,7 +637,7 @@ class AdminMenuApiTest {
         jdbc.update("INSERT INTO sys_permission(permission_id,permission_code,status) VALUES(7,'ext:note:new',0)");
         try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
             Future<JsonNode> pending = transaction.execute(status -> {
-                menus.update(3L, mapper.readValue(BUTTON.replace("permissionId\":\"2\"", "permissionId\":\"7\""),
+                menus.updateMenu(3L, mapper.readValue(BUTTON.replace("permissionId\":\"2\"", "permissionId\":\"7\""),
                         MenuUpdateDTO.class));
                 Future<JsonNode> future = executor.submit(() ->
                         check(request(session, "DELETE", "/admin/permissions?ids=7", null),

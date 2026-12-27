@@ -37,7 +37,7 @@ public class CaptchaServiceImpl implements ICaptchaService {
     private static final RedisScript<Long> USE_CODE =
             RedisScript.of(new ClassPathResource("lua/consume-code.lua"), Long.class);
 
-    private final StringRedisTemplate redis;
+    private final StringRedisTemplate stringRedisTemplate;
     private final IRateLimitService rateLimitService;
     private final MailSender mailSender;
 
@@ -68,7 +68,7 @@ public class CaptchaServiceImpl implements ICaptchaService {
         }
 
         // 2. 将答案与终端、题型一起保存，防止不同入口混用验证码。
-        redis.opsForValue().set(CAPTCHA + id, client.getDevice() + ":" + type + ":" + answer,
+        stringRedisTemplate.opsForValue().set(CAPTCHA + id, client.getDevice() + ":" + type + ":" + answer,
                 Duration.ofSeconds(CAPTCHA_SECONDS));
         return result.build();
     }
@@ -88,7 +88,7 @@ public class CaptchaServiceImpl implements ICaptchaService {
         }
 
         // 取出答案时一起删除。即使两个请求同时到达，也只有一个能拿到答案。
-        String saved = redis.opsForValue().getAndDelete(CAPTCHA + id);
+        String saved = stringRedisTemplate.opsForValue().getAndDelete(CAPTCHA + id);
         if (code == null || !code.matches("[0-9]{6}") || !(client.getDevice() + ":image:" + code).equals(saved)) {
             throw new IllegalArgumentException("图形验证码错误或已过期");
         }
@@ -186,7 +186,7 @@ public class CaptchaServiceImpl implements ICaptchaService {
         mailSender.send(email, title + "验证码", "您的" + title + "验证码为 " + code + "，5 分钟内有效，请勿转发。");
 
         // 3. 发送成功后，只替换这个邮箱在当前用途下的验证码。
-        redis.opsForValue().set(EMAIL + purpose + ":" + mailbox, code, Duration.ofMinutes(5));
+        stringRedisTemplate.opsForValue().set(EMAIL + purpose + ":" + mailbox, code, Duration.ofMinutes(5));
     }
 
     /**
@@ -204,7 +204,7 @@ public class CaptchaServiceImpl implements ICaptchaService {
         String key = EMAIL + purpose + ":" + mailbox;
 
         // 2. 让 Redis 一次完成比对和删除。输错时保留原码，输对后不能再用。
-        return Long.valueOf(1).equals(redis.execute(USE_CODE, List.of(key), code));
+        return Long.valueOf(1).equals(stringRedisTemplate.execute(USE_CODE, List.of(key), code));
     }
 
     /**

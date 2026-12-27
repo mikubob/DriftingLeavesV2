@@ -9,21 +9,24 @@
 ```text
 DriftingLeavesBackend/
 ├── pom.xml
+├── db/init/                                  空库初始化脚本，仅加入测试类路径
+├── docs/api/                                 接口总览和七份业务分册
 ├── docs/architecture/                        本图、分册和离线检索
 ├── DriftingLeaves-common/
 │   └── src/
-│       ├── main/java/com/xuan/
-│       │   ├── enumeration/                    审计操作类型
-│       │   ├── exception/  result/             业务异常和统一响应
-│       │   └── utils/                         不做业务决策的工具
-│       └── main/resources/                    ip2region_v4.xdb、ip2region_v6.xdb
+│       └── main/java/com/xuan/
+│           ├── enumeration/                    审计操作类型
+│           ├── exception/  result/             业务异常和统一响应
+│           └── utils/                         不做业务决策的工具
 ├── DriftingLeaves-domain/
 │   └── src/main/java/com/xuan/
 │       ├── dto/                               请求和参数校验
 │       │   ├── page/                          分页参数
 │       │   ├── auth/  article/  discussion/  subscription/
 │       │   └── media/  site/  stats/  system/
-│       ├── entity/                            现有 32 个表实体
+│       ├── entity/                            现有 30 个表实体
+│       │   ├── article/  interaction/  media/  site/
+│       │   ├── stats/  subscription/  system/
 │       │   └── base/                          BaseEntity
 │       └── vo/                                出站字段，业务包与 dto 对齐
 │           ├── auth/  article/  discussion/  subscription/
@@ -43,19 +46,20 @@ DriftingLeavesBackend/
         │   ├── handler/                        全局异常、字段自动填充、在线消息处理
         │   ├── interceptor/                    会话、公开封禁、404 统计和在线握手
         │   ├── resolver/                       站点来源识别与页面路径校验
-        │   ├── validator/media/                文件上传和音频格式校验
+        │   ├── validator/
+        │   │   ├── media/                     文件上传和音频格式校验
+        │   │   └── system/                    菜单表单及父子关系校验
         │   ├── service/
         │   │   ├── auth/                     IAuthService 等业务接口
         │   │   │   └── impl/                  AuthServiceImpl 等实现类
         │   │   ├── article/  media/  site/  stats/  system/  各自包含 impl/
         │   │   └── discussion/  subscription/  规划中的业务包
         │   ├── integration/
-        │   │   └── mail/  oss/  oauth/         邮件、对象存储及第三方平台通信
-        │   └── mapper/                         MyBatis 接口，维持现有扫描路径
+        │   │   └── audio/ geo/ mail/ oss/ oauth/   音频、IP、邮件、对象存储及第三方平台通信
+        │   └── mapper/                         MyBatis 接口，按主实体的业务包划分
         ├── main/resources/
-        │   ├── API/                            /api 接口契约，Markdown 不进 JAR
+        │   ├── geo/                            IPv4 和 IPv6 离线地址库
         │   ├── mapper/                         复杂查询或批量写入的 XML
-        │   ├── sql/                            建表脚本
         │   ├── lua/                            consume-code、not-found、token-bucket 脚本
         │   ├── application.yml
         │   └── logback-spring.xml
@@ -66,14 +70,14 @@ DriftingLeavesBackend/
 
 `controller.HealthController` 提供应用存活检查 `GET /api/health`，不依赖业务表或缓存。
 
-**DriftingLeaves-common**　以下都是已有类。`LikeUtils.escape` 处理 SQL LIKE 的通配符，文章点赞在 `IArticleLikeService`。`Result.FieldError` 沿用内部类。公共异常只携带可展示的信息和错误分类，HTTP 映射由 server 的 `handler.GlobalExceptionHandler` 集中完成。`IpUtil` 使用容器提供的 Servlet API 读取远端地址，Bean 在 server 的 `Ip2RegionConfig` 中注册。common 以 `provided` 引入 Servlet API，运行时由内嵌 Tomcat 提供。server 排除了 Sa-Token 传递引入的重复 Servlet API。
+**DriftingLeaves-common**　以下都是已有类。`LikeUtils.escape` 处理 SQL LIKE 的通配符，文章点赞在 `IArticleLikeService`。`Result.FieldError` 沿用内部类。公共异常只携带可展示的信息和错误分类，HTTP 映射由 server 的 `handler.GlobalExceptionHandler` 集中完成。
 
 | Java 包（省略 `com.xuan.`） | 顶层类、接口或枚举 |
 | --- | --- |
 | `enumeration` | `OperationType` |
 | `exception` | `AuthException`、`BaseException`、`RateLimitException` |
 | `result` | `Result` |
-| `utils` | `IpUtil`、`LikeUtils`、`UrlUtil` |
+| `utils` | `LikeUtils`、`UrlUtil` |
 
 **DriftingLeaves-server**　入口保留在包根 `DriftingLeavesApplication`，下表含现有类和待补的接入点。框架处理器统一放在本模块的 `handler` 包。`OperationLogAspect` 收集脱敏参数，`IOperationLogService` 异步写入、查询和清理日志。[OperationLogServiceImpl](../../DriftingLeaves-server/src/main/java/com/xuan/service/system/impl/OperationLogServiceImpl.java) 的私有方法按允许清单筛选展示字段和错误码。`RateLimitAspect` 复用 `IRateLimitService` 和原 Lua 脚本。
 
@@ -83,6 +87,8 @@ DriftingLeavesBackend/
 | `aspect` | `OperationLogAspect`、`RateLimitAspect` |
 | `config` | `Ip2RegionConfig`、`JacksonConfig`、`MybatisPlusConfig`、`OssConfig`、`RedisConfig`、`SaTokenConfig`、`TimeConfig`、`WebMvcConfig`、`WebSocketConfig` |
 | `handler` | `GlobalExceptionHandler`、`MyMetaObjectHandler`、`OnlineWebSocketHandler` |
+| `integration.audio` | `AudioTagReader` |
+| `integration.geo` | `IpRegionResolver`，由 `Ip2RegionConfig` 装配，读取容器识别的客户端地址并离线查询归属地 |
 | `integration.mail` | `MailSender` |
 | `integration.oss` | `AliOssClient` |
 | `integration.oauth` | `OAuthClient` |
@@ -141,9 +147,10 @@ DriftingLeavesBackend/
 | 菜单树与同级排序 | `service.system` | [IMenuService](../../DriftingLeaves-server/src/main/java/com/xuan/service/system/IMenuService.java) | [MenuServiceImpl](../../DriftingLeaves-server/src/main/java/com/xuan/service/system/impl/MenuServiceImpl.java) |
 | 角色与权限分配 | `service.system` | [IRoleService](../../DriftingLeaves-server/src/main/java/com/xuan/service/system/IRoleService.java) | [RoleServiceImpl](../../DriftingLeaves-server/src/main/java/com/xuan/service/system/impl/RoleServiceImpl.java) |
 | 账号资料、分配角色、批量启停与删除 | `service.system` | [IUserService](../../DriftingLeaves-server/src/main/java/com/xuan/service/system/IUserService.java) | [UserServiceImpl](../../DriftingLeaves-server/src/main/java/com/xuan/service/system/impl/UserServiceImpl.java) |
-| 文件库与上传 | `service.media` | [IFileService](../../DriftingLeaves-server/src/main/java/com/xuan/service/media/IFileService.java) | [FileServiceImpl](../../DriftingLeaves-server/src/main/java/com/xuan/service/media/impl/FileServiceImpl.java) |
+| 原文件预览与公开展示图 | `service.media` | [IFileReadService](../../DriftingLeaves-server/src/main/java/com/xuan/service/media/IFileReadService.java) | [FileReadServiceImpl](../../DriftingLeaves-server/src/main/java/com/xuan/service/media/impl/FileReadServiceImpl.java) |
+| 音频解析与默认值 | `service.media` | [IAudioMetadataService](../../DriftingLeaves-server/src/main/java/com/xuan/service/media/IAudioMetadataService.java) | [AudioMetadataServiceImpl](../../DriftingLeaves-server/src/main/java/com/xuan/service/media/impl/AudioMetadataServiceImpl.java) |
+| 文件库、上传和删除 | `service.media` | [IFileService](../../DriftingLeaves-server/src/main/java/com/xuan/service/media/IFileService.java) | [FileServiceImpl](../../DriftingLeaves-server/src/main/java/com/xuan/service/media/impl/FileServiceImpl.java) |
 | 文件存储与失败清理 | `service.media` | [IFileStorageService](../../DriftingLeaves-server/src/main/java/com/xuan/service/media/IFileStorageService.java) | [FileStorageServiceImpl](../../DriftingLeaves-server/src/main/java/com/xuan/service/media/impl/FileStorageServiceImpl.java) |
-| 账号头像引用 | `service.media` | [IFileReferenceService](../../DriftingLeaves-server/src/main/java/com/xuan/service/media/IFileReferenceService.java) | [FileReferenceServiceImpl](../../DriftingLeaves-server/src/main/java/com/xuan/service/media/impl/FileReferenceServiceImpl.java) |
 | 后台操作日志 | `service.system` | [IOperationLogService](../../DriftingLeaves-server/src/main/java/com/xuan/service/system/IOperationLogService.java) | [OperationLogServiceImpl](../../DriftingLeaves-server/src/main/java/com/xuan/service/system/impl/OperationLogServiceImpl.java) |
 | 请求限流 | `service.system` | [IRateLimitService](../../DriftingLeaves-server/src/main/java/com/xuan/service/system/IRateLimitService.java) | [RateLimitServiceImpl](../../DriftingLeaves-server/src/main/java/com/xuan/service/system/impl/RateLimitServiceImpl.java) |
 
@@ -156,7 +163,7 @@ DriftingLeavesBackend/
 | `service.article` | `IArticleLikeService`、`IArticleReadService`、`IArticleService` | `ArticleVisibility` |
 | `service.auth` | `IOAuthService` | — |
 | `service.discussion` | `ICommentService`、`IMessageService` | `DiscussionTree` |
-| `service.media` | `IAudioMetadataService`、`IFileReadService`、`IMusicService` | `AudioTagReader` |
+| `service.media` | `IMusicService` | — |
 | `service.site` | `IConfigService`、`IFriendLinkService`、`IOwnerProfileService`、`ISocialService` | — |
 | `service.stats` | `IDashboardService`、`IPageViewService`、`IStatisticsService`、`IVisitorService` | — |
 | `service.subscription` | `IFeedService`、`INotificationService`、`ISubscriptionService` | — |
@@ -167,12 +174,12 @@ DriftingLeavesBackend/
 | `service.article` | 前台读、写作、分类、标签、点赞和公开判定。 |
 | `service.discussion` | 评论与留言各自处理审核和可见性，复用树操作。 |
 | `service.subscription` | 本人和后台订阅、RSS、地图、通知。 |
-| `service.media` | 附件、受限读取、音频识别、曲库、引用和存储。 |
+| `service.media` | 附件、受限读取、音频识别、曲库和存储。 |
 | `service.site` | 站点配置、站长名片、三站资料、简历、友链。 |
 | `service.stats` | 采集、报表、访客、在线人数和待审摘要。 |
 | `service.system` | 账号管理、数据库角色与权限菜单、操作审计和请求限流。 |
 
-`IFileService` 负责文件记录，`IFileStorageService` 负责本地或 OSS 写入及登记失败后的清理。仅供本服务使用的处理逻辑保留为实现类的私有方法。
+`IFileService` 负责文件记录，`IFileStorageService` 负责本地或 OSS 读写、上传失败清理和删除清理。仅供本服务使用的处理逻辑保留为实现类的私有方法。
 
 | 包 | 协作类 | 职责 |
 | --- | --- | --- |
@@ -183,11 +190,13 @@ DriftingLeavesBackend/
 | `security.password` | `PasswordHasher` | 登录和后台新增共用字符数、字节数限制和 BCrypt 校验或散列。 |
 | `service.article` | `ArticleVisibility` | 规划统一文章公开条件。当前浏览采集在 AnalyticsServiceImpl 中用 LambdaQueryWrapper 核对可见性和发布时间。 |
 | `service.discussion` | `DiscussionTree` | 纯父链、根定位、子树收集和目标分页。私密性与审核条件仍由调用者提供。 |
-| `service.media` | `IFileReferenceService`、`AudioTagReader` | 引用表由 IFileReferenceService 维护，AudioTagReader 计划用于提取标签。 |
+| `integration.audio` | [AudioTagReader](../../DriftingLeaves-server/src/main/java/com/xuan/integration/audio/AudioTagReader.java) | 从临时副本读取内嵌标签和时长，封面与歌词交给上传校验器。 |
+| `validator.system` | [MenuValidator](../../DriftingLeaves-server/src/main/java/com/xuan/validator/system/MenuValidator.java) | 菜单编辑和角色授权共用父子类型规则。表单与菜单树校验使用传入的数据，数据库查询和权限检查由服务负责。 |
 | `validator.media` | `FileUploadValidator`、`AudioFormatValidator` | 校验上传文件的用途、大小和内容，音频按容器或帧检查。 |
 | `service.subscription` | `INotificationService` | 提交后读取订阅与内容的当前可见性，决定文章与留言通知对象。 |
+| `integration.geo` | `IpRegionResolver`，由 `Ip2RegionConfig` 装配，读取容器识别的客户端地址并离线查询归属地 |
 | `integration.mail` | `MailSender` | 只负责邮件投递及受理结果，验证码、订阅和通知共用。 |
-| `integration.oss` | `AliOssClient` | 复用 OSS SDK 客户端，流式写入分区，设置对象权限并清理失败对象。 |
+| `integration.oss` | `AliOssClient` | 复用 OSS SDK 客户端，流式写入分区，设置对象权限，分段读取并清理对象。 |
 | `resolver` | `SiteOriginResolver` | 识别公开站点和会话来源，校验页面路径。 |
 | `interceptor` | `SessionInterceptor`、`AccessBlockInterceptor`、`NotFoundInterceptor` | 绑定会话并核对写入账号，公开接口检查封禁，未匹配路由单独计数。 |
 | `integration.oauth` | `OAuthClient` | 对接已启用平台，兑换授权信息。站点、state、账号和票据归 IOAuthService。 |
@@ -245,10 +254,20 @@ DriftingLeavesBackend/
 - 单一响应才用的小结构随外层放置，例如 `BatchFileResultsVO.Item`、`DashboardVO.PendingItem`。`SiteVO` 嵌入 `ProfileVO`、`PublicSocialVO` 和公开站点设置。`OrderItemVO` 仅含 ID、名称和顺序。
 - `FileDetailVO` 比 `FileVO` 多音频识别结果。`SubscriptionResultVO` 比 `SubscriptionVO` 多本次 `confirmationSent`。`Grants`、数据库实体、文件对象和密码散列都不直接序列化给客户端。
 
-## 7　Mapper 索引
+<a id="mapper-index"></a>
 
-| Java 包（省略 `com.xuan.`） | 顶层类、接口或枚举 |
-| --- | --- |
-| `mapper` | `ArticleLikeMapper`、`ArticleMapper`、`ArticleTagMapper`、`AudioMetadataMapper`、`CategoryMapper`、`CommentMapper`、`ConfigMapper`、`ExperienceMapper`、`FileMapper`、`FileReferenceMapper`、`FriendLinkMapper`、`FriendLinkQuotaMapper`、`MenuMapper`、`MessageMapper`、`MusicMapper`、`OAuthMapper`、`OperationLogMapper`、`OwnerProfileMapper`、`PageViewMapper`、`PermissionMapper`、`RoleMapper`、`RoleMenuMapper`、`RolePermissionMapper`、`SkillMapper`、`SocialMapper`、`StatisticsMapper`、`SubscriptionMapper`、`TagMapper`、`UserMapper`、`UserRoleMapper`、`VisitorMapper` |
+## 7　实体和 Mapper 索引
 
-实体和 SQL 文件的逐表归属见[持久化分册](storage.md)。查询只涉及一个服务的临时投影可放在相应 Mapper 的内部 `record` 中。避免给每条 SQL 配置独立的 DTO、VO、转换器三件套。
+业务包位于 `entity` 和 `mapper` 下。表中列出现有类，规划中的评论、留言、音乐和统计 Mapper 见[持久化分册](storage.md)。
+
+| 业务包 | 实体 | Mapper 接口 |
+| --- | --- | --- |
+| `article` | `BlogArticle`、`BlogArticleContent`、`BlogArticleLike`、`BlogArticleTag`、`BlogCategory`、`BlogTag` | `ArticleLikeMapper`、`ArticleMapper`、`ArticleTagMapper`、`CategoryMapper`、`TagMapper` |
+| `interaction` | `BlogComment`、`BlogMessage` | — |
+| `media` | `BlogAudioMetadata`、`BlogFile`、`BlogMusic` | `AudioMetadataMapper`、`FileMapper` |
+| `site` | `BlogFriendLink`、`BlogFriendLinkQuota`、`BlogSiteConfig`、`CvExperience`、`CvSkill`、`HomeSocialLink`、`SiteOwnerProfile` | `ConfigMapper`、`ExperienceMapper`、`FriendLinkMapper`、`FriendLinkQuotaMapper`、`OwnerProfileMapper`、`SkillMapper`、`SocialMapper` |
+| `subscription` | `BlogRssSubscription` | `SubscriptionMapper` |
+| `stats` | `BlogPageView`、`BlogVisitor` | `PageViewMapper`、`VisitorMapper` |
+| `system` | `SysMenu`、`SysOperationLog`、`SysPermission`、`SysRole`、`SysRoleMenu`、`SysRolePermission`、`SysUser`、`SysUserOAuth`、`SysUserRole` | `MenuMapper`、`OAuthMapper`、`OperationLogMapper`、`PermissionMapper`、`RoleMapper`、`RoleMenuMapper`、`RolePermissionMapper`、`UserMapper`、`UserRoleMapper` |
+
+实体和 SQL 文件的逐表归属见[持久化分册](storage.md)。只供单个服务读取的查询结果可以放在相应 Mapper 的静态内部类中，例如 `UserMapper.Profile`。数据类沿用实体包的普通类、私有字段、中文字段注释与 Lombok 写法。依赖字段按类型和用途命名，例如 `StorageProperties storageProperties`、`IFileStorageService fileStorageService`。

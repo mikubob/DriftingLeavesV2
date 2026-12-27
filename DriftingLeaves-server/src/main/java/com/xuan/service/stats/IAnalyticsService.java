@@ -2,7 +2,7 @@ package com.xuan.service.stats;
 
 import com.baomidou.mybatisplus.spring.service.IService;
 import com.xuan.dto.stats.PageViewCreateDTO;
-import com.xuan.entity.BlogPageView;
+import com.xuan.entity.stats.BlogPageView;
 import com.xuan.vo.stats.TrackingVO;
 import jakarta.servlet.http.HttpServletRequest;
 
