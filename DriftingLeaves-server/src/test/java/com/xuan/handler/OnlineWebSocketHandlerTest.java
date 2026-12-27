@@ -10,6 +10,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 import java.time.Clock;
 import java.time.Instant;
+import java.time.ZoneId;
 import java.util.Map;
 import java.util.UUID;
 
@@ -33,6 +34,7 @@ class OnlineWebSocketHandlerTest {
         when(session.getHandshakeHeaders()).thenReturn(headers);
         when(session.getAttributes()).thenReturn(Map.of());
         when(clock.instant()).thenReturn(Instant.EPOCH);
+        when(clock.getZone()).thenReturn(ZoneId.of("Asia/Shanghai"));
         var connection = new IOnlineService.Connection(UUID.randomUUID(), "browser", null);
         when(service.join("ticket", headers.getOrigin(), null)).thenReturn(connection);
         when(service.counts()).thenReturn(new IOnlineService.Counts(0, 1));

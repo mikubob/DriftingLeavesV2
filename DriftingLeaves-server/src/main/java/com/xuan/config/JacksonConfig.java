@@ -79,16 +79,15 @@ public class JacksonConfig {
     /**
      * 让 JSON 请求和响应与 MVC 参数使用相同的日期时间格式。
      *
-     * @param dateTimePattern 日期时间格式
+     * @param dateTime MVC 和 JSON 共用的日期时间格式化器
      * @param datePattern 日期格式
      * @param timePattern 时间格式
      * @return 注册日期和时间读写规则的 Jackson 模块
      */
     @Bean
-    SimpleModule javaTimeModule(@Value("${spring.mvc.format.date-time}") String dateTimePattern,
+    SimpleModule javaTimeModule(DateTimeFormatter dateTime,
                                 @Value("${spring.mvc.format.date}") String datePattern,
                                 @Value("${spring.mvc.format.time}") String timePattern) {
-        DateTimeFormatter dateTime = DateTimeFormatter.ofPattern(dateTimePattern);
         DateTimeFormatter date = DateTimeFormatter.ofPattern(datePattern);
         DateTimeFormatter time = DateTimeFormatter.ofPattern(timePattern);
 

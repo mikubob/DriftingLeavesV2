@@ -25,7 +25,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
-import java.time.Clock;
 import java.util.List;
 import java.util.Set;
 
@@ -41,7 +40,6 @@ public class PermissionServiceImpl extends ServiceImpl<PermissionMapper, SysPerm
     private final RoleMapper roleMapper;
     private final AdminGuard adminGuard;
     private final SaTokenGrantCache grantCache;
-    private final Clock clock;
 
     /**
      * 查询后台权限字典。
@@ -200,7 +198,7 @@ public class PermissionServiceImpl extends ServiceImpl<PermissionMapper, SysPerm
     }
 
     /**
-     * 将数据库时区的维护时间转换为 UTC 时间点。
+     * 组装权限字典的返回字段。
      *
      * @param permission 权限实体
      * @return 对外返回的权限资料
@@ -213,8 +211,8 @@ public class PermissionServiceImpl extends ServiceImpl<PermissionMapper, SysPerm
                 .module(permission.getModule())
                 .description(permission.getDescription())
                 .status(permission.getStatus())
-                .createTime(permission.getCreateTime().atZone(clock.getZone()).toInstant())
-                .updateTime(permission.getUpdateTime().atZone(clock.getZone()).toInstant())
+                .createTime(permission.getCreateTime())
+                .updateTime(permission.getUpdateTime())
                 .build();
     }
 }

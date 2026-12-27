@@ -190,7 +190,7 @@ class AdminRoleApiTest {
         assertThat(list.size()).isEqualTo(6);
         assertThat(list.at("/0/roleId").stringValue()).isEqualTo("1");
         assertThat(list.at("/5/roleCode").stringValue()).isEqualTo("member");
-        assertThat(list.at("/1/createTime").asString()).isEqualTo("2026-10-01T00:30:00.000Z");
+        assertThat(list.at("/1/createTime").asString()).isEqualTo("2026-10-01 08:30");
         assertThat(list.get(1).size()).isEqualTo(8);
         assertThat(list.get(1).has("permissionIds")).isFalse();
         assertThat(list.get(1).has("menuIds")).isFalse();

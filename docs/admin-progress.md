@@ -1,8 +1,8 @@
 # DriftingLeaves · Admin 开发进度手册
 
-**已完成 8 / 38 项（21.1%）**　·　30 项未开始　·　0 项进行中　·　更新于 2026-12-27
+**已完成 10 / 38 项（26.3%）**　·　28 项未开始　·　0 项进行中　·　更新于 2026-12-27
 
-**下一项为 [B06 手机设备与强制退出](#group-b)**。A 组和 B01～B05 已完成。客户端接入前请核对 [A03 分类与标签](#a03-integration)、[B01 权限字典](#b01-integration)、[B02 菜单树与同级排序](#b02-integration)、[B03 角色与权限分配](#b03-integration)、[B04 账号资料、换邮箱与分配角色](#b04-integration)和 [B05 批量启停与删除账号](#b05-integration)的对接记录。
+**下一项为 [C01 文件库与上传](#group-c)**。A 组和 B 组已完成。客户端接入前请核对 [A03 分类与标签](#a03-integration)、[B01 权限字典](#b01-integration)、[B02 菜单树与同级排序](#b02-integration)、[B03 角色与权限分配](#b03-integration)、[B04 账号资料、换邮箱与分配角色](#b04-integration)、[B05 批量启停与删除账号](#b05-integration)、[B06 手机设备与强制退出](#b06-integration)和 [B07 操作日志查询与清理](#b07-integration)的对接记录。
 
 [进度维护](#maintenance) · [开发约定](#rules) · [验收记录](#evidence) · [MySQL 授权调整](#mysql-authorization) · [API 总览](../DriftingLeaves-server/src/main/resources/API/API.md) · [架构导航](architecture/README.md)
 
@@ -10,7 +10,7 @@
 
 ## MySQL 授权与开发配置
 
-2026-12-27 完成 B01～B05 授权复核。B05 已完成，B06 未开始。任务仍为 8/38，B 组 5/7，开发操作完成 28 个、待做 95 个。下文原批次记录保留当时的验证范围，现行规则以本节和[系统契约](../DriftingLeaves-server/src/main/resources/API/API_SYSTEM.md#roles)为准。
+2026-12-27 完成 B01～B05 授权复核。下文原批次记录保留当时的验证范围，现行规则以本节和[系统契约](../DriftingLeaves-server/src/main/resources/API/API_SYSTEM.md#roles)为准。
 
 - **开发配置**　新环境只使用当前初始化脚本和 `application.yml`。登录有效期由 [SessionClient](../DriftingLeaves-server/src/main/java/com/xuan/security/session/SessionClient.java) 统一指定。注册角色只在配置文件中设置默认值，留空即关闭。
 - **结构与策略**　沿用[初始化脚本](../DriftingLeaves-server/src/main/resources/sql/drifting_leaves_v2.sql)中的三张多对多关系表和 `data_scope`。初始角色可替换，名称和 ID 不授予权限。[SecurityConst](../DriftingLeaves-server/src/main/java/com/xuan/security/SecurityConst.java) 按码维护 86 项防删、18 项恢复必需和 7 项注册允许权限。见[授权检查](architecture/storage.md#authorization-policy)。
@@ -27,7 +27,7 @@
 | 模块 | 任务范围 | 已完成 / 总数 | 主要交付 |
 | --- | --- | ---: | --- |
 | [A　登录与接入](#group-a) | A01–A03 | 3 / 3 | 验证码、会话、分类标签回归 |
-| [B　用户与系统](#group-b) | B01–B07 | 5 / 7 | 权限、菜单、角色、账号、设备、日志 |
+| [B　用户与系统](#group-b) | B01–B07 | 7 / 7 | 权限、菜单、角色、账号、设备、日志 |
 | [C　文件与图片](#group-c) | C01–C04 | 0 / 4 | 上传、预览、展示图、音频解析、引用保护 |
 | [D　站点、简历与友链](#group-d) | D01–D06 | 0 / 6 | 配置、名片、社交、经历、技能、友链 |
 | [E　内容与订阅](#group-e) | E01–E06 | 0 / 6 | 订阅、文章、回收站、曲库 |
@@ -35,7 +35,7 @@
 | [G　访客与统计](#group-g) | G01–G05 | 0 / 5 | 封禁、浏览明细、趋势报表、未知路由 |
 | [H　个人中心与第三方账号](#group-h) | H01–H04 | 0 / 4 | 资料、邮箱、密码、OAuth 登录与绑定 |
 
-**接口统计**　规划中的 `/admin` 操作有 116 个。分类、标签占其中 10 个规划操作，联调以现有 13 个接口为准，统一归入 A03 回归。其余 106 个后台操作、16 个共享操作和 1 个公开展示图读取操作合计 123 个开发操作。A01、A02 覆盖其中 5 个共享操作，B01～B05 分别覆盖 5 个、6 个、6 个、4 个和 2 个后台操作，累计完成 28 个开发操作，剩余 95 个。A03 只计回归任务。
+**接口统计**　规划中的 `/admin` 操作有 116 个。分类、标签占其中 10 个规划操作，联调以现有 13 个接口为准，统一归入 A03 回归。其余 106 个后台操作、16 个共享操作和 1 个公开展示图读取操作合计 123 个开发操作。A01、A02 覆盖其中 5 个共享操作，B01～B07 分别覆盖 5 个、6 个、6 个、4 个、2 个、3 个和 4 个后台操作，累计完成 35 个开发操作，剩余 88 个。A03 只计回归任务。
 
 各模块末尾可展开查看 HTTP 方法、路径和用途。路径统一省略 `/api`。每项的契约链接列出请求参数、返回字段和权限细节。
 
@@ -72,9 +72,13 @@
 | 2026-12-26 | B03 | [AdminRoleController](../DriftingLeaves-server/src/main/java/com/xuan/controller/admin/AdminRoleController.java) 和 [RoleServiceImpl](../DriftingLeaves-server/src/main/java/com/xuan/service/system/impl/RoleServiceImpl.java) 接入 6 个操作。[AdminRoleApiTest](../DriftingLeaves-server/src/test/java/com/xuan/controller/admin/AdminRoleApiTest.java) 新增 22 项，[SaTokenAuthorizationTest](../DriftingLeaves-server/src/test/java/com/xuan/security/authorization/SaTokenAuthorizationTest.java) 增加 1 项，覆盖双端分权、授权替换、范围、并发与回滚、会话和审计。见[复核与对接记录](#b03-integration)。 |
 | 2026-12-27 | B04 | [AdminUserController](../DriftingLeaves-server/src/main/java/com/xuan/controller/admin/AdminUserController.java) 和 [UserServiceImpl](../DriftingLeaves-server/src/main/java/com/xuan/service/system/impl/UserServiceImpl.java) 接入 4 个操作，换绑由 [AccountServiceImpl](../DriftingLeaves-server/src/main/java/com/xuan/service/auth/impl/AccountServiceImpl.java) 处理。[AdminUserApiTest](../DriftingLeaves-server/src/test/java/com/xuan/controller/admin/AdminUserApiTest.java) 新增 25 项。见[复核与对接记录](#b04-integration)。 |
 | 2026-12-27 | B05 | [AdminUserController](../DriftingLeaves-server/src/main/java/com/xuan/controller/admin/AdminUserController.java) 和 [UserServiceImpl](../DriftingLeaves-server/src/main/java/com/xuan/service/system/impl/UserServiceImpl.java) 接入批量启停和物理删除。[AdminUserApiTest](../DriftingLeaves-server/src/test/java/com/xuan/controller/admin/AdminUserApiTest.java) 新增 17 项，[HomeApiTest](../DriftingLeaves-server/src/test/java/com/xuan/controller/analytics/HomeApiTest.java) 新增 1 项。见[复核与对接记录](#b05-integration)。 |
-| 2026-12-27 | MyBatis-Plus 复核 | [实体与 Mapper](architecture/storage.md) 已核对 26 个 Mapper、14 个实体服务和 10 个 XML。分类接口与缓存专项 15 项、全量 `mvn -o -B verify` 218 项均通过，无失败、错误或跳过。使用 H2、回环随机端口临时 Redis 和邮件替身。B06 未开始。 |
+| 2026-12-27 | MyBatis-Plus 复核 | [实体与 Mapper](architecture/storage.md) 已核对 26 个 Mapper、14 个实体服务和 10 个 XML。分类接口与缓存专项 15 项、全量 `mvn -o -B verify` 218 项均通过，无失败、错误或跳过。使用 H2、回环随机端口临时 Redis 和邮件替身。 |
 | 2026-12-27 | 开发版本清理 | 全量 `mvn -o -B verify` 通过 218 项，失败、错误、跳过均为 0。临时 MySQL 8.0.34 空库建表 32 张，核对留言表 14 个映射字段、留言写入与审核、友链来源约束。未新增开发操作。 |
 | 2026-12-27 | B01～B05 复核 | [授权表与权限规则](#mysql-authorization)通过专项 183 项、全量 218 项及临时 MySQL 双连接验证。不新增开发操作。 |
+| 2026-12-27 | B06 | [AdminUserController](../DriftingLeaves-server/src/main/java/com/xuan/controller/admin/AdminUserController.java) 和 [SessionServiceImpl](../DriftingLeaves-server/src/main/java/com/xuan/service/auth/impl/SessionServiceImpl.java) 接入手机会话列表、撤销单台与全部退出。[AdminUserApiTest](../DriftingLeaves-server/src/test/java/com/xuan/controller/admin/AdminUserApiTest.java) 新增 12 项，专项 195 项、全量 230 项通过。见[复核与对接记录](#b06-integration)。 |
+| 2026-12-27 | B07 | [AdminLogController](../DriftingLeaves-server/src/main/java/com/xuan/controller/admin/AdminLogController.java) 和 [OperationLogServiceImpl](../DriftingLeaves-server/src/main/java/com/xuan/service/system/impl/OperationLogServiceImpl.java) 接入类型、分页、详情和指定清理。[AdminLogApiTest](../DriftingLeaves-server/src/test/java/com/xuan/controller/admin/AdminLogApiTest.java) 新增 20 项，专项 215 项、全量 250 项通过。见[复核与对接记录](#b07-integration)。 |
+| 2026-12-27 | 全局时间格式复核 | [统一时间配置](#date-time)覆盖登录和本人资料、后台管理、手机会话、日志筛选和在线快照。专项 191 项、全量 251 项通过。未新增开发操作。 |
+| 2026-12-27 | B07 代码归属复核 | [OperationLogServiceImpl](../DriftingLeaves-server/src/main/java/com/xuan/service/system/impl/OperationLogServiceImpl.java) 通过私有方法筛选展示参数、统计选中数量和处理错误码。`AdminLogApiTest` 专项 20 项、全量 `mvn -o -B verify` 251 项通过，均无失败、错误或跳过。接口和任务计数不变。 |
 
 **A03 复核**　使用 H2、仅绑定回环随机端口的独立 Redis 和 `JavaMailSender` 测试替身，未实发邮件。设置 `TEST_REDIS_PORT` 指向该测试实例后，在仓库根目录执行以下命令。针对性回归通过 59 项，含新增 12 项、[AdminTaxonomyListTest](../DriftingLeaves-server/src/test/java/com/xuan/controller/admin/AdminTaxonomyListTest.java) 20 项、认证 12 项、授权 12 项和缓存 3 项。全量回归通过 109 项，包含上述 59 项。两次均为 0 失败、0 错误、0 跳过。报告位于 `DriftingLeaves-server/target/surefire-reports/`。
 
@@ -136,7 +140,7 @@ mvn -o -B verify
 - **账号与分权**　管理网页 Cookie 与 Android Bearer 均通过 HTTP 取图、登录并调用四项操作。核对入口、预期账号及逐项权限。新增默认无角色，提交 `roleIds` 另查 `assignRole`。PATCH 按字段分权，混合提交同时查 `update` 和 `assignRole`。验证原值、空数组、角色数量、字面筛选、超大 ID、分页和多角色回显，以及密码空白与 UTF-8 上限、唯一冲突、头像引用和脱敏。
 - **换绑与订阅**　新增可直接写邮箱。首次补绑和实际换绑均须验码，原地址发码返回 400，仅改大小写不消耗验证码。复用邮箱限流和 Redis Lua，验证双端互用、跨用途和账号隔离、过期、重放、错码与发信失败。验证待确认及有效订阅转为退订、清除验证时间，保留原退订和其他账号记录。订阅写入失败时整次回滚，已用验证码不恢复。当前没有订阅票据兑换入口，验证到旧记录不满足激活条件为止。后续兑换须核对最新申请、账号、邮箱和状态。
 - **授权与会话**　与 B01～B03 共用恢复权限行锁。验证同账号合并多角色、同时停用和撤权、等待 B03 提交后按最新授权返回 `409 LAST_ADMIN`。状态或有效授权改变后注销目标账号的管理网页、博客与 Android 会话。重复保存、资料更新、回滚不误注销。自撤权可追溯操作者，混合授权保留两项权限，不记凭据。
-- **两端对接**　只读核对网页 `api/user.js`、`api/resource.js`、`Users.vue` 和 Android `api/system.ts`、`system-access.tsx`、`system-detail.tsx`、`system-resources.ts`、`MobileSessionModule.kt`。统一使用 `/api/admin/users`。详情改为 `GET ?id=…`，从 `data.records` 判断有无记录。启用账号选项按 `status=1` 分页，角色选项取 B03 的数组。创建按 201 取账号。旧资料 PUT、单条启停和 `PUT /{id}/roles` 统一改用 `PATCH /{userId}`，仅提交变更字段。分配时提交完整的启用角色 ID 字符串数组，保留原关联时省略该字段。换绑用 `POST /{userId}/email-change-code`，再 PATCH 邮箱及六位字符串码。写入带账号头，Android 同步方法和路径白名单。账号批量操作、设备和本人资料仍按后续计划接入。
+- **两端对接**　只读核对网页 `api/user.js`、`api/resource.js`、`Users.vue` 和 Android `api/system.ts`、`system-access.tsx`、`system-detail.tsx`、`system-resources.ts`、`MobileSessionModule.kt`。统一使用 `/api/admin/users`。详情改为 `GET ?id=…`，从 `data.records` 判断有无记录。启用账号选项按 `status=1` 分页，角色选项取 B03 的数组。创建按 201 取账号。旧资料 PUT、单条启停和 `PUT /{id}/roles` 统一改用 `PATCH /{userId}`，仅提交变更字段。分配时提交完整的启用角色 ID 字符串数组，保留原关联时省略该字段。换绑用 `POST /{userId}/email-change-code`，再 PATCH 邮箱及六位字符串码。写入带账号头，Android 同步方法和路径白名单。批量操作和设备管理分别见 [B05](#b05-integration) 和 [B06](#b06-integration)，本人资料仍在规划中。
 - **范围**　头像仅接入外链校验、展示图元数据和引用维护，公开分区暂约定为 `public/images/`，详见[媒体分册](architecture/media.md)。未使用业务库或已有 Redis，未发送真实邮件，测试实例均已停止。未在 MySQL、真实 OSS/CDN、浏览器、Android 模拟器或真机上联调。未修改客户端。
 
 <a id="b05-integration"></a>
@@ -153,6 +157,52 @@ mvn -o -B verify
 - **删除与审计**　草稿、回收站文章、上传文件、评论、私密留言及两类回复逐项验证整批拒绝。无阻断时清除角色关联、平台绑定、点赞、订阅、友链配额和对应 `USER_AVATAR` 引用。友链仅解绑。保留他人文件、其他来源引用和 `blog_file_deletion` 任务，原上传者 ID 用于重试校验。浏览与操作历史仅解除用户关联。验证在途浏览和异步审计等待删号提交后写空关联，自删在目标快照中保留 `operatorId`。
 - **旧客户端对接**　只读核对网页 `Users.vue`、`api/user.js`、`api/resource.js`、`utils/batch.js` 和 Android `api/system.ts`、`system-screen.tsx`、`MobileSessionModule.kt`。旧 `PUT /batch-enable`、`PUT /batch-disable` 合并为 `PUT /api/admin/users/status`，提交 `{"ids":["7","12"],"status":0}`，启用传整数 1。旧 `POST /batch-delete` 改为 `DELETE /api/admin/users?ids=7,12`，单条用 `?ids=7`。写入带 `X-Expected-User-Id`，Android 同步方法和路径白名单。本人被停用或删除后清除本地登录状态。
 - **验证范围**　另用全新临时 MySQL 8.0.34、独立命名管道、关闭 TCP，仅导入表结构并构造测试数据。验证 [UserMapper.xml](../DriftingLeaves-server/src/main/resources/mapper/UserMapper.xml) 的归属检查、关联清理 SQL 及双连接恢复权限锁等待和提交后当前读。HTTP 与完整事务回归使用 H2。七份 API 分册与离线导航的 173 个入口一致，JAR 内 Mapper、SQL、Lua 与源码一致。测试实例已停止。未接触业务库、已有 Redis 或真实外部服务，未修改或运行旧客户端，未在 MySQL 上运行整套 HTTP 测试。
+
+<a id="b06-integration"></a>
+
+**B06 复核**　2026-12-27 在仓库根目录执行以下命令。专项 195 项通过，其中账号接口 54 项。全量 230 项通过并完成打包。两轮均为 0 失败、0 错误、0 跳过。使用隔离 H2 内存库和 `JavaMailSender` 测试替身。每轮新建仅绑定 `127.0.0.1` 随机端口、关闭持久化的临时 Redis，将 `TEST_REDIS_PORT` 指向该端口，用完停止该实例。报告在 `DriftingLeaves-server/target/surefire-reports/`。
+
+```powershell
+mvn -o -B '-Dtest=AdminUserApiTest,AdminRoleApiTest,AdminMenuApiTest,AdminPermissionApiTest,AdminTaxonomyApiTest,AdminTaxonomyListTest,AuthApiTest,SaTokenAuthorizationTest,SpringCacheTest,HomeApiTest' '-Dsurefire.failIfNoSpecifiedTests=false' test
+mvn -o -B verify
+```
+
+- **范围与凭据**　管理网页 Cookie 和 Android Bearer 均通过真实 HTTP 取图、登录及调用三项操作。入口与 `sys:user:update` 均须有效，两者范围取交集。任一项为 `SELF` 时仅能操作本人，越界与账号不存在均返回 404。两个 DELETE 的 `X-Expected-User-Id` 填操作者 ID，缺失返回 400，换号返回 `409 SESSION_ACCOUNT_CHANGED`。博客、匿名和混合凭据均被拒绝。
+- **手机与全部退出**　按目标账号查看有效 Android 会话，最近登录在前，停用或无有效会话时返回 `[]`。重复查看不续期。单台撤销只接受列表中的完整摘要，格式错误返回 400，过期、已撤销、网页和其他账号的摘要均返回 404。全部退出可重复执行。用 `GET /api/me` 核对管理网页、博客网页、多台手机和其他账号的登录状态，并验证撤销后可以重新登录。
+- **事务和审计**　撤销先锁恢复权限，重查操作者授权后锁目标账号。等锁期间撤权则拒绝，外层事务回滚保留原会话。两种操作在提交后生效，不改变账号或角色。本人退出后仍能追溯操作者和目标账号，审计区分 `revoke-mobile` 和 `revoke-all`，不记摘要、Cookie 或令牌。
+- **管理网页**　只读核对旧 `Users.vue`、`api/user.js`，尚无设备面板。以 `/api/admin/users/{userId}` 为基础路径，`GET /mobile-sessions` 直接取 `data` 数组，按服务端配置的本地时间展示 `authenticatedAt` 和 `expiresAt`，默认格式为 `yyyy-MM-dd HH:mm`。确认后调用 `DELETE /mobile-sessions/{sessionId}` 或 `DELETE /sessions`，均返回 200、`data=null`。单台返回 404 时刷新列表。
+- **Android**　只读核对 `system-detail.tsx`、`system-access.tsx`、`MobileSessionModule.kt` 和 `MobileHttp.kt`。保留原生白名单中的 `/users/…` 相对路径，管理请求前缀从 `/api/v1/admin` 改为 `/api/admin`。现有面板显示摘要末 8 位，提交完整 64 位小写十六进制摘要。两端操作本人后先恢复身份，401 时清除本地登录状态，仍在线才刷新设备列表。
+- **核对范围**　七份 API 分册与离线导航的 172 个 HTTP 操作和 1 个 WebSocket 入口一致。同步修正导航中角色详情的返回列为 `Role`，未改角色接口。核对 JAR 内 B06 类、Mapper、SQL 和 Lua 与本次构建一致，API 文档按原配置不打入 JAR。未运行 MySQL、浏览器、Android 模拟器或真机联调。未连接业务库、已有 Redis 或真实外部服务，未修改客户端。
+
+<a id="b07-integration"></a>
+
+**B07 复核**　2026-12-27 在仓库根目录运行以下命令。每轮使用隔离 H2、`JavaMailSender` 替身和独立的临时 Redis。Redis 仅绑定 `127.0.0.1` 随机端口，关闭持久化，通过 `TEST_REDIS_PORT` 传给测试，结束时只停止本轮进程。报告在 `DriftingLeaves-server/target/surefire-reports/`。
+
+```powershell
+mvn -o -B '-Dtest=AdminLogApiTest' '-Dsurefire.failIfNoSpecifiedTests=false' test
+mvn -o -B '-Dtest=AdminLogApiTest,AdminUserApiTest,AdminRoleApiTest,AdminMenuApiTest,AdminPermissionApiTest,AdminTaxonomyApiTest,AdminTaxonomyListTest,AuthApiTest,SaTokenAuthorizationTest,SpringCacheTest,HomeApiTest' '-Dsurefire.failIfNoSpecifiedTests=false' test
+mvn -o -B verify
+```
+
+- **测试结果**　初跑 18 项，5 项触发登录限流、1 项外键冲突状态码预期有误。按现有测试隔离临时实例内的限流计数，并按统一异常处理核对 400，复跑 18 项通过。补测大 ID 和实际手机撤销后，专项 215 项全部通过，含日志 20 项、账号 54 项。全量 250 项通过并完成打包。专项与全量均为 0 失败、0 错误、0 跳过。
+- **权限与终端**　通过真实 HTTP 取图登录，管理网页 Cookie 和 Android Bearer 均覆盖四项操作。验证匿名、博客和混合凭据隔离，入口及操作权限逐项撤销，任意一项降为 `SELF` 即拒绝。查询和清理分权。缺少账号头返回 400，换号返回 `409 SESSION_ACCOUNT_CHANGED`。
+- **查询与详情**　覆盖 12 个类型、七个筛选条件取交集、本地时间筛选与数据库毫秒边界、同一时刻分页、越界空页和大 ID 精度。列表不返回原始参数。详情保留批量目标、数量和自删账号的 `operatorId`。验证历史凭据、嵌套敏感字段、异常原文和损坏快照不回显，实际撤销手机后可追溯目标，详情不含摘要和令牌。
+- **清理与留痕**　覆盖仅按 ID 清理、1～100 项、超限与重复、缺失目标、未选项保留和外键冲突回滚。等待授权锁时撤权，写入前重查并拒绝。单条、批量和失败操作各自留痕。用测试表约束单独阻止异步审计插入，核对原删除仍成功。
+- **管理网页**　只读核对 `Logs.vue`、`api/log.js`、`api/resource.js`。旧 `/admin/operation-logs` 迁移到 `/api/admin/logs`，筛选项取 `GET /types` 数组，列表取 `data.records`。时间选择器按服务端时区提交 `yyyy-MM-dd HH:mm`，空格编码为 `%20`。起点计入、终点排除。数量读列表 `selectedCount`，详情用 `GET /{logId}` 取 `operationData` 对象，允许操作者 ID 为空。
+- **Android**　只读核对 `api/system.ts`、`system-screen.tsx`、`system-detail.tsx`、`system-filter-drawer.tsx`、`MobileSessionModule.kt`。同步管理前缀和原生白名单，允许 `GET /logs/types`、`GET /logs`、`GET /logs/{logId}` 和 `DELETE /logs`。两端旧 `POST …/batch-delete` 统一改为 `DELETE /api/admin/logs?ids=7,12`，携带操作者的 `X-Expected-User-Id`。成功返回 200、`data=null`，刷新时可能新增清理审计。
+- **核对范围**　七份 API 分册的 172 个 HTTP 操作和 1 个 WebSocket 入口与离线导航一致。已核对 JAR 中的日志类、Mapper XML、SQL 和 Lua，API 文档未打入 JAR。测试实例均已停止，未连接业务库、已有 Redis 或真实外部服务。未实测 MySQL、浏览器、Android 模拟器或真机，未改客户端。
+
+<a id="date-time"></a>
+
+**全局时间格式复核**　2026-12-27 移除 6 个 VO 中 12 个时间字段的单独格式和服务层的 UTC 转换。[TimeConfig](../DriftingLeaves-server/src/main/java/com/xuan/config/TimeConfig.java) 读取 `spring.mvc.format.date-time`，由 MVC 和 Jackson 共用格式化器。[TimeFillTest](../DriftingLeaves-server/src/test/java/com/xuan/handler/TimeFillTest.java) 将格式临时改为带毫秒，验证查询参数和 JSON 均跟随配置，并拒绝无效日期。
+
+- **两端对接**　账号、角色、权限、菜单、手机会话、日志和 WebSocket 的 `serverTime` 使用[全局时间格式](../README.md#时间处理)。默认按 `Asia/Shanghai` 展示为 `yyyy-MM-dd HH:mm`，不追加 `Z`。日志查询的 `begin`、`end` 按相同格式提交，包含起点、排除终点。数据库仍按毫秒排序，手机会话有效期仍按真实签发时刻计算。
+- **回归**　从仓库根目录使用隔离 H2、仅监听回环随机端口的临时 Redis（`TEST_REDIS_PORT`）和邮件替身运行。首次专项发现无效日期被接受，改为严格解析后复跑通过 191 项。全量通过 251 项并打包，最终两轮均为 0 失败、0 错误、0 跳过。未修改客户端，未进行 MySQL、浏览器或 Android 真机联调。
+
+```powershell
+mvn -o -B '-Dtest=AdminLogApiTest,AdminUserApiTest,AdminRoleApiTest,AdminMenuApiTest,AdminPermissionApiTest,AdminTaxonomyListTest,AuthApiTest,HomeApiTest,OnlineWebSocketHandlerTest,TimeFillTest' '-Dsurefire.failIfNoSpecifiedTests=false' test
+mvn -o -B verify
+```
 
 <a id="group-a"></a>
 
@@ -218,7 +268,7 @@ mvn -o -B verify
 **字段与分页**
 
 - 成功均返回 HTTP 200，响应含 `code="OK"`、`msg`、`data`、`errors=[]`。分页的 `data` 含整数 `page, pageSize`、十进制字符串 `total, totalPages` 和数组 `records`。两类均按名称筛选 `keyword`，分类可再传 `status=0/1`。分类按排序值、ID 升序，标签按 ID 升序。默认每页 10 条，最多 100 条。
-- 主键 `categoryId, tagId`、排序项 `id` 及批量 `ids` 元素保持正整数字符串。分类写入 `categoryName, slug, description, sortOrder`，新增可传 `status`，默认展示。修改必须显式传说明，`null` 清空，变更状态另调显隐。标签只写 `tagName, slug`。重名或别名重复返回 `409 UNIQUE_CONFLICT` 和对应字段。两类维护时间为数据库本地时间 `yyyy-MM-dd HH:mm`，客户端应显式解析，不能当作规划中的 UTC 时间。
+- 主键 `categoryId, tagId`、排序项 `id` 及批量 `ids` 元素保持正整数字符串。分类写入 `categoryName, slug, description, sortOrder`，新增可传 `status`，默认展示。修改必须显式传说明，`null` 清空，变更状态另调显隐。标签只写 `tagName, slug`。重名或别名重复返回 `409 UNIQUE_CONFLICT` 和对应字段。两类维护时间为数据库本地时间 `yyyy-MM-dd HH:mm`，与后台账号和操作日志共用全局格式。
 - 显隐和删除每批 1～100 个不同 ID。完整排序含隐藏项，不受 100 条限制，缺项或重复整批拒绝。改序后从 0 排列。删除分类清空文章分类，删除标签解除对应关联，保留文章及未选关联。
 
 **相邻客户端需要调整的地方**
@@ -252,13 +302,13 @@ mvn -o -B verify
   - 依赖 B04。
   - 检查整批最终状态，停用撤销全部会话。有文章、文件或发言归属时拒删，保留浏览及审计历史并解除用户关联。
 
-- [ ] **B06　手机设备与强制退出** · 未开始 · 3 个操作 · [接口契约](../DriftingLeaves-server/src/main/resources/API/API_SYSTEM.md#users)
+- [x] **B06　手机设备与强制退出** · **已完成** · 3 个操作 · [接口契约](../DriftingLeaves-server/src/main/resources/API/API_SYSTEM.md#users) · [2026-12-27 验收与对接](#b06-integration)
   - 依赖 A02。
   - 列表只返回不可用于登录的设备会话摘要。撤销一台手机不影响其他设备，撤销全部会话覆盖网页与 Android。
 
-- [ ] **B07　操作日志查询与清理** · 未开始 · 4 个操作 · [接口契约](../DriftingLeaves-server/src/main/resources/API/API_SYSTEM.md#logs)
+- [x] **B07　操作日志查询与清理** · **已完成** · 4 个操作 · [接口契约](../DriftingLeaves-server/src/main/resources/API/API_SYSTEM.md#logs) · [2026-12-27 验收与对接](#b07-integration)
   - 依赖 A02，复用现有异步审计。
-  - 按 `ALL` 范围查询，详情排除凭据和文件内容。批量操作可追溯，清理日志自身也要留痕。
+  - 入口和操作权限均须为 `ALL`。支持类型、组合分页和脱敏详情，保留批量目标。只清理指定 ID，失败时整批回滚，清理本身异步留痕。
 
 <details>
 <summary>B 组接口明细 · 30 个操作</summary>

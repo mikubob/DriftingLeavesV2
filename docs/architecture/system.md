@@ -2,7 +2,7 @@
 
 [架构导航](README.md) · [接口契约](../../DriftingLeaves-server/src/main/resources/API/API_SYSTEM.md) · [完整包树](packages.md) · [表和 SQL](storage.md) · [变更检查](changes.md)
 
-规划 30 个 HTTP 操作，已接入 23 个。B04 账号、换绑与分配角色 4 个，B05 批量启停与删除 2 个，见 [AdminUserApiTest](../../DriftingLeaves-server/src/test/java/com/xuan/controller/admin/AdminUserApiTest.java)。B01 权限字典 5 个，见 [AdminPermissionApiTest](../../DriftingLeaves-server/src/test/java/com/xuan/controller/admin/AdminPermissionApiTest.java)。B02 菜单树与同级排序 6 个，见 [AdminMenuApiTest](../../DriftingLeaves-server/src/test/java/com/xuan/controller/admin/AdminMenuApiTest.java)。B03 角色与权限分配 6 个，见 [AdminRoleApiTest](../../DriftingLeaves-server/src/test/java/com/xuan/controller/admin/AdminRoleApiTest.java)。
+30 个 HTTP 操作均已接入。B07 操作日志查询与清理 4 个，见 [AdminLogApiTest](../../DriftingLeaves-server/src/test/java/com/xuan/controller/admin/AdminLogApiTest.java)。B04 账号、换绑与分配角色 4 个，B05 批量启停与删除 2 个，B06 手机设备与强制退出 3 个，见 [AdminUserApiTest](../../DriftingLeaves-server/src/test/java/com/xuan/controller/admin/AdminUserApiTest.java)。B01 权限字典 5 个，见 [AdminPermissionApiTest](../../DriftingLeaves-server/src/test/java/com/xuan/controller/admin/AdminPermissionApiTest.java)。B02 菜单树与同级排序 6 个，见 [AdminMenuApiTest](../../DriftingLeaves-server/src/test/java/com/xuan/controller/admin/AdminMenuApiTest.java)。B03 角色与权限分配 6 个，见 [AdminRoleApiTest](../../DriftingLeaves-server/src/test/java/com/xuan/controller/admin/AdminRoleApiTest.java)。
 
 [账号与设备](#adminusercontroller) · [角色和授权](#adminrolecontroller) · [权限字典](#adminpermissioncontroller) · [菜单节点](#adminmenucontroller) · [审计记录](#adminlogcontroller)
 
@@ -42,11 +42,24 @@ flowchart TB
     US -->|解除用户关联| PV["PageViewMapper"]
     US -->|解除操作者关联| OL["OperationLogMapper"]
     U -->|操作快照| LOG["IOperationLogService"]
+    LC["AdminLogController"] -->|查询和清理| LOG
+    LC -.清理留痕.-> LA["OperationLogAspect"]
+    LA -->|异步写入| LOG
+    LOG -->|清理前加锁| G
+    LOG -->|检查入口和操作范围| A
+    LOG -->|清理前丢弃旧授权| C
     LOG -->|异步事务锁定操作者| UM
     LOG --> OL
     US --> RM
     US --> A
     US --> C
+    U --> SS["ISessionService<br/>手机会话和强制退出"]
+    SS -->|撤销前加锁| G
+    SS -->|核对范围| A
+    SS --> UM
+    SS -->|按账号读取 Android 终端| ST["Sa-Token / Redis"]
+    SS -->|登记注销| C
+    C -->|提交后撤销单台或全部| ST
     U --> AC["IAccountService"]
     US --> AC
     AC --> IC["ICaptchaService<br/>Redis、邮件"]
@@ -97,7 +110,7 @@ sequenceDiagram
 
 - `sys_role` 保存任意合法角色码。按启用关系求权限，同一个权限取范围并集，多项必需权限取交集。注册尚未开放，候选角色须通过[配置和权限检查](storage.md#authorization-policy)。免审看权限和资源归属，见[互动定义](blog.md)。
 - `SaTokenAuthorization` 读取操作权限和范围。`AdminGuard` 在写事务内通过 `RoleMapper` 按主键顺序锁定全部恢复权限（包含后台入口），再锁涉及的账号、角色、权限、菜单。账号、角色和权限变更按数据库最终状态检查最后管理员。菜单只决定入口，不能替代操作权限。
-- **账号清理**　`IUserService` 处理整批删除，`IOperationLogService` 独立写入脱敏快照。设备管理计划由 `ISessionService` 接入。
+- **账号清理**　`IUserService` 处理整批删除，`IOperationLogService` 独立写入脱敏快照。`ISessionService` 管理手机会话及全部终端退出。
 - **验证**　只改资料不清权限。只授接口权限也可生效。最后管理员停用、批量撤权、并发修改均不失去管理入口。多角色撤销后旧会话不能沿用超出范围的权限。
 
 ## 接口逐项定位
@@ -110,13 +123,15 @@ sequenceDiagram
 
 [AdminUserController](../../DriftingLeaves-server/src/main/java/com/xuan/controller/admin/AdminUserController.java) · [接口字段](../../DriftingLeaves-server/src/main/resources/API/API_SYSTEM.md#users)
 
-**已接入前六项**　设备管理仍在规划中。两端均先查后台入口，写请求核对预期账号。
+**九项均已接入**　两端均先查后台入口，写请求核对预期账号。
 
 1. [UserMapper.xml](../../DriftingLeaves-server/src/main/resources/mapper/UserMapper.xml) 用 `EXISTS` 筛选角色，按账号分页后批量取角色。列表只查是否设过密码。修改时不依赖查询权限，按本次提交字段独立检查资料与角色权限。
 2. [UserServiceImpl](../../DriftingLeaves-server/src/main/java/com/xuan/service/system/impl/UserServiceImpl.java) 先锁恢复权限，编辑再锁目标账号，提交角色时按 ID 升序锁定并核验全部角色。角色、资料、头像引用、邮箱和旧订阅在同一事务提交。核对最后管理员后才消费换绑码。
 3. 账号状态或有效角色集合改变，提交后注销目标账号全部终端。操作前保留操作者 ID，审计仅取状态、角色 ID 和必要权限。新增同时分配角色仍记 `create`，PATCH 分配角色记 `grant`。发码只记目标与结果。
 4. 批量启停和删除先锁恢复权限，再按主键升序锁整批账号。缺失返回 404。启停仅写变化项。删除前按归属查所有文章、文件、评论、留言，含回收站、私密内容和回复。任一命中返回 `409 CONFLICT`。两项均按最终授权验证，保护失败返回 `409 LAST_ADMIN`，整批回滚。
 5. 物理删除清除账号角色、第三方绑定、点赞、订阅、友链申请次数和头像引用，解除友链绑定。仅清空浏览与审计记录的用户关联。异步审计和登录浏览各自在写入事务内执行 `UserMapper.lockHistoryUser`，删除先提交则写空关联，历史先提交则由删除事务解除。自删的操作快照用 `operatorId` 标明操作者，目标、结果和数量均保留。
+6. [SessionServiceImpl](../../DriftingLeaves-server/src/main/java/com/xuan/service/auth/impl/SessionServiceImpl.java) 按入口和修改权限的交集核对目标。只读取该账号的 Android 终端，按签发时间与 `SessionClient.ANDROID` 的固定时长计算到期时间，再确认令牌仍指向该账号。仅向 [MobileSessionVO](../../DriftingLeaves-domain/src/main/java/com/xuan/vo/auth/MobileSessionVO.java) 写入 SHA-256 摘要和按数据库时区换算的登录、到期时间。有效期判断仍比较实际时刻。
+7. 两种撤销先锁恢复权限，丢弃操作者本次请求的授权副本，重查权限后锁目标账号。单台按摘要匹配有效手机，全部退出沿用账号注销流程。提交后由 `SaTokenGrantCache` 执行，回滚保留会话。审计类型分别为 `revoke-mobile` 和 `revoke-all`，以账号为目标，不写入令牌或摘要。
 
 服务　`service.system.IUserService`、`service.auth.IAccountService`、`service.auth.ISessionService`　模型　`dto.system`、`vo.system`、`dto`、`vo.auth`
 
@@ -128,9 +143,9 @@ sequenceDiagram
 | `POST /admin/users/{userId}/email-change-code`<br>向新邮箱发码 | `emailCode`<br>`EmailDTO` | `IAccountService.adminEmailCode`<br>User · Redis | `Void` | sys:user:update |
 | `PUT /admin/users/status`<br>批量启停 | `changeStatus`<br>`BinaryStatusDTO` | `IUserService.changeStatus`<br>User · Role | `Void` | sys:user:update，最后管理员保护 |
 | `DELETE /admin/users`<br>删除账号 | `delete`<br>查询串 `ids` | `IUserService.delete`<br>User · UserRole · Role · OAuth · ArticleLike · Subscription · FriendLinkQuota · FriendLink · PageView · OperationLog · FileReference | `Void` | sys:user:delete，检查归属与最后管理员 |
-| `GET /admin/users/{userId}/mobile-sessions`<br>查看手机会话 | `sessions`<br>— | `ISessionService.mobileSessions`<br>Redis | `MobileSessionVO[]` | sys:user:update |
-| `DELETE /admin/users/{userId}/mobile-sessions/{sessionId}`<br>撤销一台手机 | `revokeMobile`<br>— | `ISessionService.revokeMobile`<br>Redis | `Void` | sys:user:update |
-| `DELETE /admin/users/{userId}/sessions`<br>撤销全部会话 | `revokeAll`<br>— | `ISessionService.revokeAll`<br>Redis | `Void` | sys:user:update |
+| `GET /admin/users/{userId}/mobile-sessions`<br>查看手机会话 | `sessions`<br>— | `ISessionService.mobileSessions`<br>User · Redis | `MobileSessionVO[]` | sys:user:update |
+| `DELETE /admin/users/{userId}/mobile-sessions/{sessionId}`<br>撤销一台手机 | `revokeMobile`<br>— | `ISessionService.revokeMobile`<br>User · Role · Redis | `Void` | sys:user:update |
+| `DELETE /admin/users/{userId}/sessions`<br>撤销全部会话 | `revokeAll`<br>— | `ISessionService.revokeAll`<br>User · Role · Redis | `Void` | sys:user:update |
 
 <a id="adminrolecontroller"></a>
 
@@ -198,13 +213,18 @@ sequenceDiagram
 
 ### 审计记录
 
-`com.xuan.controller.admin.AdminLogController` · [接口字段](../../DriftingLeaves-server/src/main/resources/API/API_SYSTEM.md#logs)
+[AdminLogController](../../DriftingLeaves-server/src/main/java/com/xuan/controller/admin/AdminLogController.java) · [接口字段](../../DriftingLeaves-server/src/main/resources/API/API_SYSTEM.md#logs)
 
-服务　`service.system.IOperationLogService`　模型　`vo.system`、`dto.system`、`dto`
+服务　[IOperationLogService](../../DriftingLeaves-server/src/main/java/com/xuan/service/system/IOperationLogService.java) → [OperationLogServiceImpl](../../DriftingLeaves-server/src/main/java/com/xuan/service/system/impl/OperationLogServiceImpl.java)　模型　`vo.system`、`dto.system`
+
+1. `SaTokenConfig` 和方法注解分别检查后台入口及本次操作。四项服务均要求两者的范围交集为 `ALL`。类型筛选项取自 [OperationType](../../DriftingLeaves-common/src/main/java/com/xuan/enumeration/OperationType.java)，包括切面写入的批量类型。
+2. MVC 按全局格式将查询边界绑定为 `LocalDateTime`，直接以数据库本地时间做 MyBatis-Plus 单表分页，时间含起点、不含终点。操作人、目标 ID 直接匹配审计列，不关联当前账号和权限字典。时间相同时按主键倒序。
+3. `OperationLogServiceImpl` 的 `selectedCount` 从快照提取列表数量，`displayData` 按目标、表单和字段类型筛选详情，`displayErrorCode` 只返回允许展示的错误码。保留批量 ID 顺序和自删操作人，未知错误不展示原文。旧快照格式错误不影响其余记录。
+4. 清理在事务内先等恢复权限锁，再清除请求内授权并重查。核齐整批 ID 后调用 `OperationLogMapper.deleteByIds`，删除数不符则回滚。[OperationLogAspect](../../DriftingLeaves-server/src/main/java/com/xuan/aspect/OperationLogAspect.java) 在业务返回或抛错后按 `sys:log` 采集清理结果，继续由 `saveLogAsync` 独立保存。
 
 | 接口与用途 | 入口方法与输入 | 服务调用与数据源 | 输出 | 权限与限制 |
 | --- | --- | --- | --- | --- |
 | `GET /admin/logs/types`<br>筛选项 | `types`<br>— | `IOperationLogService.types`<br>枚举 | `LogTypeVO[]` | sys:log:query ALL |
 | `GET /admin/logs`<br>查询日志 | `list`<br>`LogQueryDTO` | `IOperationLogService.list`<br>OperationLog | `Page<LogVO>` | sys:log:query ALL |
-| `GET /admin/logs/{logId}`<br>查看参数 | `detail`<br>— | `IOperationLogService.detail`<br>OperationLog | `LogDetailVO` | sys:log:query ALL |
-| `DELETE /admin/logs`<br>清理指定记录 | `delete`<br>`BatchIdsDTO` | `IOperationLogService.delete`<br>OperationLog | `Void` | sys:log:delete ALL |
+| `GET /admin/logs/{logId}`<br>查看参数 | `detail`<br>路径 `logId` | `IOperationLogService.detail`<br>OperationLog | `LogDetailVO` | sys:log:query ALL |
+| `DELETE /admin/logs`<br>清理指定记录 | `delete`<br>查询串 `ids` | `IOperationLogService.delete`<br>OperationLog | `Void` | sys:log:delete ALL |

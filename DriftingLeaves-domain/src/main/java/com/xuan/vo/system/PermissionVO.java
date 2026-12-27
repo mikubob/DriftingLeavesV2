@@ -4,7 +4,7 @@ import com.fasterxml.jackson.annotation.JsonFormat;
 import lombok.Builder;
 import lombok.Data;
 
-import java.time.Instant;
+import java.time.LocalDateTime;
 
 /**
  * 后台权限字典项。
@@ -33,10 +33,8 @@ public class PermissionVO {
     private Integer status;
 
     /** 创建时间。 */
-    @JsonFormat(pattern = "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", timezone = "UTC")
-    private Instant createTime;
+    private LocalDateTime createTime;
 
     /** 更新时间。 */
-    @JsonFormat(pattern = "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", timezone = "UTC")
-    private Instant updateTime;
+    private LocalDateTime updateTime;
 }

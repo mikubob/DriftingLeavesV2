@@ -262,7 +262,7 @@ class AdminPermissionApiTest {
         assertThat(original.size()).isEqualTo(2);
         assertThat(original.at("/0/permissionId").stringValue()).isEqualTo("1");
         assertThat(original.at("/1/permissionId").stringValue()).isEqualTo("2");
-        assertThat(original.at("/0/createTime").asString()).isEqualTo("2026-10-01T00:30:00.000Z");
+        assertThat(original.at("/0/createTime").asString()).isEqualTo("2026-10-01 08:30");
         assertThat(get(session, ROOT + "?keyword=_").size()).isOne();
         assertThat(get(session, ROOT + "?keyword=%25").isEmpty()).isTrue();
         assertThat(get(session, ROOT + "?id=999").isEmpty()).isTrue();
@@ -273,7 +273,7 @@ class AdminPermissionApiTest {
         assertThat(id).matches("[1-9][0-9]{0,18}");
         assertThat(created.path("permissionName").asString()).isEqualTo("私有笔记");
         assertThat(created.path("description").asString()).isEqualTo("用途");
-        assertThat(created.path("updateTime").asString()).endsWith("Z");
+        assertThat(created.path("updateTime").asString()).matches("[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}");
         assertThat(get(session, ROOT + "?keyword=readOwn&module=ext&status=1&id=" + id).get(0)).isEqualTo(created);
         assertThat(get(session, ROOT + "?keyword=笔记&status=0").isEmpty()).isTrue();
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM sys_role_permission WHERE permission_id=?",

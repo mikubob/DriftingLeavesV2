@@ -201,7 +201,7 @@ class AdminMenuApiTest {
         JsonNode tree = get(session, ROOT);
         assertThat(tree.size()).isEqualTo(3);
         assertThat(tree.at("/0/menuId").stringValue()).isEqualTo("1");
-        assertThat(tree.at("/0/createTime").asString()).isEqualTo("2026-10-01T00:30:00.000Z");
+        assertThat(tree.at("/0/createTime").asString()).isEqualTo("2026-10-01 08:30");
         assertThat(tree.at("/0/children/0/menuId").stringValue()).isEqualTo("2");
         assertThat(tree.at("/0/children/0/children/0/permissionCode").asString()).isEqualTo("ext:note:save");
         assertThat(tree.at("/0/children/1/status").asInt()).isZero();
@@ -220,7 +220,7 @@ class AdminMenuApiTest {
         assertThat(created.path("permissionId").stringValue()).isEqualTo("1");
         assertThat(created.has("permissionCode")).isFalse();
         assertThat(created.has("children")).isFalse();
-        assertThat(created.path("updateTime").asString()).endsWith("Z");
+        assertThat(created.path("updateTime").asString()).matches("[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}");
         assertThat(get(session, ROOT).at("/0/children/0/menuId").asString()).isEqualTo(id);
         assertThat(get(session, "/me").path("menus").toString()).doesNotContain("\"menuCode\":\"note\"");
         JsonNode updated = write(session, "PUT", ROOT + "/" + id, DIRECTORY.replace("\"folder\"", "null"));

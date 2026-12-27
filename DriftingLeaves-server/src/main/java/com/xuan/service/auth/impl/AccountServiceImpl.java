@@ -27,7 +27,6 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Clock;
-import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
@@ -91,7 +90,7 @@ public class AccountServiceImpl extends ServiceImpl<UserMapper, SysUser> impleme
     }
 
     /**
-     * 仅输出本人资料，数据库时间按配置的时区转为 UTC。
+     * 仅输出本人资料，密码只返回是否已设置。
      *
      * @param user 当前登录账号的用户实体
      * @return 本人资料，仅标明是否设置密码，不返回密码哈希
@@ -106,20 +105,10 @@ public class AccountServiceImpl extends ServiceImpl<UserMapper, SysUser> impleme
                 .intro(user.getIntro())
                 .status(user.getStatus())
                 .hasPassword(user.getPasswordHash() != null)
-                .lastLoginTime(instant(user.getLastLoginTime()))
-                .createTime(instant(user.getCreateTime()))
-                .updateTime(instant(user.getUpdateTime()))
+                .lastLoginTime(user.getLastLoginTime())
+                .createTime(user.getCreateTime())
+                .updateTime(user.getUpdateTime())
                 .build();
-    }
-
-    /**
-     * 数据库时间按连接时区还原为时间点。
-     *
-     * @param time 数据库中的本地日期时间
-     * @return 对应的时间点，未记录时间时为空
-     */
-    private Instant instant(LocalDateTime time) {
-        return time == null ? null : time.atZone(clock.getZone()).toInstant();
     }
 
     /**

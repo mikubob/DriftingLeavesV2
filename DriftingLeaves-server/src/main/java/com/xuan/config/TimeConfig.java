@@ -3,12 +3,14 @@ package com.xuan.config;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.format.datetime.standard.DateTimeFormatterFactory;
 
 import java.time.Clock;
 import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 
 /**
- * 为业务时间和数据库时间字段提供统一的时钟。
+ * 为业务和数据库提供统一时钟，统一接口的日期时间格式。
  */
 @Configuration(proxyBeanMethods = false)
 public class TimeConfig {
@@ -22,5 +24,16 @@ public class TimeConfig {
     @Bean
     Clock databaseClock(@Value("${app.database-zone}") ZoneId zone) {
         return Clock.system(zone);
+    }
+
+    /**
+     * MVC 和 Jackson 共用严格的日期时间格式，避免把不存在的日期自动调整到当月最后一天。
+     *
+     * @param pattern 全局日期时间格式
+     * @return 查询参数和 JSON 共用的格式化器
+     */
+    @Bean
+    DateTimeFormatter dateTimeFormatter(@Value("${spring.mvc.format.date-time}") String pattern) {
+        return new DateTimeFormatterFactory(pattern).createDateTimeFormatter();
     }
 }

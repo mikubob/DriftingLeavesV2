@@ -295,15 +295,15 @@ class AuthApiTest {
         JsonNode account = session.path("account");
         assertThat(account.path("user").path("userId").asString()).isEqualTo("801");
         assertThat(account.path("user").path("hasPassword").asBoolean()).isTrue();
-        assertThat(account.path("user").path("createTime").asString()).isEqualTo("2026-10-01T00:30:00.000Z");
-        assertThat(account.path("user").path("lastLoginTime").asString()).endsWith("Z");
+        assertThat(account.path("user").path("createTime").asString()).isEqualTo("2026-10-01 08:30");
+        assertThat(account.path("user").path("lastLoginTime").asString()).matches("[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}");
         assertThat(account.path("roleCodes").toString()).contains("writer", "editor").doesNotContain("admin");
         assertThat(account.path("permissionCodes").size()).isEqualTo(3);
         assertThat(account.path("dataScopes").path("blog:tag:query").asString()).isEqualTo("ALL");
         assertThat(account.path("dataScopes").path("blog:article:update").asString()).isEqualTo("SELF");
         JsonNode roots = account.path("menus");
         assertThat(roots.size()).isEqualTo(1);
-        assertThat(roots.get(0).path("createTime").asString()).isEqualTo("2026-10-01T00:30:00.000Z");
+        assertThat(roots.get(0).path("createTime").asString()).isEqualTo("2026-10-01 08:30");
         JsonNode pages = roots.get(0).path("children");
         assertThat(pages.size()).isEqualTo(1);
         assertThat(pages.get(0).path("menuId").asString()).isEqualTo("12");

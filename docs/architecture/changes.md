@@ -26,7 +26,7 @@
 | `WebSocketConfig`、`OnlineHandshakeInterceptor` | 代理支持升级，握手检查来源和封禁。票据只随 join 消息发送 |
 | `security.SecurityConst`、`SessionInterceptor`、`SaTokenConfig` | 后台接口同时校验入口与操作权限。未登录返回 401，权限不足返回 403 |
 | `GlobalExceptionHandler`、`Result` | HTTP 状态码与业务结果一致，校验失败返回字段错误 |
-| `TimeConfig`、`MyMetaObjectHandler` | 写入遵循数据库时区，在线快照按 UTC 输出 |
+| `TimeConfig`、`WebMvcConfig`、`JacksonConfig`、`MyMetaObjectHandler` | 采用数据库时区，MVC 查询参数、JSON 和在线快照共用 `spring.mvc.format`，无效日期应被拒绝 |
 | `IRateLimitService`、`RateLimitAspect` | 令牌不足返回 429 和重试时间，限流服务不可用返回 503 |
 
 ## 3　按变更类型确定影响范围
@@ -56,9 +56,11 @@ flowchart LR
 | 改评论或留言审核 | DiscussionTree、对应 Service 和 Mapper、IDashboardService、公开计数、通知 | 目标在第二页、父级被驳回、只读账号、手机范围交集、悄悄话 |
 | 修改账号、换绑或分配角色 | IUserService、IAccountService、ICaptchaService、IFileReferenceService、AdminGuard、UserMapper、SubscriptionMapper | 双端分权、空数组与省略、凭据隔离、邮箱与订阅回滚、并发撤权与审计 |
 | 批量启停或删除账号 | IUserService、AdminGuard、UserMapper、IFileReferenceService、SaTokenGrantCache、IOperationLogService、IAnalyticsService | 整批回滚、实际变更、内容归属、关联保留、自操作、在途历史写入与会话注销 |
+| 查看手机会话和强制退出 | ISessionService、SessionClient、MobileSessionVO、UserMapper、AdminGuard、SaTokenGrantCache | 摘要不能登录、跨账号与终端隔离、到期、撤权重验、回滚、本人退出与审计脱敏 |
 | 调整角色授权 | IRoleService、SecurityConst、AdminGuard、RoleMapper、PermissionMapper、MenuMapper、SaTokenAuthorization、UserMapper.xml、SaTokenGrantCache | 核对原始种子、三组权限码和注册角色配置，直接改库后下一请求重查，验证多角色、并发交叉撤权与回滚 |
 | 调整菜单 | IMenuService、MenuMapper、RoleMapper、PermissionMapper、AdminGuard、IAccountService | 同步核对种子菜单、组件和图标键，验证同级全集、父链及授权树，不改变独立操作权限 |
 | 修改附件或曲目 | IFileReferenceService、IFileReadService、IAudioMetadataService、IMusicService | 草稿引用、派生图、人工覆盖、分段读取、部分删除失败和重试 |
+| 查询或清理操作日志 | AdminLogController、IOperationLogService、OperationLogServiceImpl、OperationLogAspect、OperationType、AdminGuard | 入口和操作均须 ALL、历史快照与错误码、选中目标隔离、清理留痕、写审计失败不影响业务 |
 | 更换站点资料字段 | ISiteService、对应公开 VO、后台表单、展示图引用 | 主页、简历、博客分别预览，确认不暴露私有配置和登录邮箱 |
 | 改时间与统计 | TimeConfig、JacksonConfig、数据库时区、统计范围、访客与在线服务 | UTC 月界、上海配额换日、多端在线去重、确认心跳不计 PV |
 
@@ -70,11 +72,12 @@ flowchart LR
 | --- | --- |
 | `controller/admin/AdminPermissionApiTest` | Web 和 Android、字典校验与唯一约束、内置权限防删与菜单引用、恢复码缺失和停用、管理员并发保护、授权及会话在提交和回滚时的行为 |
 | `controller/admin/AdminMenuApiTest` | 双端六项操作、完整表单、初始化菜单、权限与账号隔离、父子和环、同级排序、叶子删除、回滚与并发引用、`/me` 和审计 |
-| `controller/admin/AdminUserApiTest` | 双端六项操作、过滤与分页、密码、发码及换绑隔离、头像引用、订阅事务、批量边界、归属阻断、关联与历史保留、并发保护、多端会话和自删异步审计 |
+| `controller/admin/AdminUserApiTest` | 双端九项操作、过滤与分页、密码、发码及换绑隔离、头像引用、订阅事务、批量边界、归属阻断、关联与历史保留、并发保护、单台及全部撤销、失效凭据、本人操作和异步审计 |
+| `controller/admin/AdminLogApiTest` | 双端四项操作、逐项撤权和范围、组合筛选、本地时间筛选和毫秒边界、大 ID、历史快照、设备撤销审计、指定清理、并发与回滚、异步失败隔离 |
 | `controller/admin/AdminRoleApiTest` | Web 和 Android 六项操作、PATCH 分权、任意码与同名无特权、注册候选并发重验、批量边界、完整祖先链、并发与回滚、会话、授权树和自撤权审计 |
 | `controller/admin/AdminTaxonomyListTest`、`config/PaginationTest`、`service/article/SpringCacheTest` | 分类和标签的列表、详情、批量操作、分页和缓存失效 |
 | `security/authorization/SaTokenAuthorizationTest`、`security/session/SaTokenRedisTest`、`aspect/RateLimitTest` | 旧路由 404、请求内只查一次授权、直接改库后重查、拒绝通配符、同一权限范围合并和多项权限范围交集、事务提交和回滚、会话有效期及限流 |
-| `InfrastructureTest`、`config/OssConfigTest`、`handler/TimeFillTest` | 各业务接口与 Spring 实现的装配、基础组件、存储及数据库时间 |
+| `InfrastructureTest`、`config/OssConfigTest`、`handler/TimeFillTest` | 各业务接口与 Spring 实现的装配、基础组件、存储、数据库时间、替换全局格式后的 MVC 与 JSON 读写 |
 | `handler/GlobalExceptionHandlerTest` | MVC 响应头、参数校验、认证错误码与 HTTP 状态、异常信息脱敏 |
 | `controller/HealthControllerTest` | 应用存活检查 |
 | `resolver/SiteOriginResolverTest` | 公开站点与会话来源隔离、重复 Origin 拒绝及 GET 来源页回退 |

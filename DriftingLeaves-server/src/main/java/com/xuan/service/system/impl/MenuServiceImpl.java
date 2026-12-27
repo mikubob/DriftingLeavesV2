@@ -20,9 +20,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
-import java.time.Clock;
-import java.time.LocalDateTime;
-import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -51,7 +48,6 @@ public class MenuServiceImpl extends ServiceImpl<MenuMapper, SysMenu> implements
     private final PermissionMapper permissionMapper;
     private final RoleMenuMapper roleMenuMapper;
     private final AdminGuard adminGuard;
-    private final Clock clock;
 
     /**
      * 查询后台维护用的菜单树或指定节点。
@@ -64,7 +60,6 @@ public class MenuServiceImpl extends ServiceImpl<MenuMapper, SysMenu> implements
         List<MenuNodeVO> nodes = baseMapper.listMenus(id);
         if (id != null) {
             // 详情只返回命中的节点，保留原父级 ID，不展开子树。
-            nodes.forEach(this::convertTime);
             return nodes;
         }
         return buildTree(nodes);
@@ -99,7 +94,6 @@ public class MenuServiceImpl extends ServiceImpl<MenuMapper, SysMenu> implements
         // 1. 先把所有节点按 ID 存好。即使子菜单排在前面，也能找到它的上级。
         Map<Long, MenuNodeVO> index = new HashMap<>();
         for (MenuNodeVO node : nodes) {
-            convertTime(node);
             index.put(node.getMenuId(), node);
         }
 
@@ -345,7 +339,7 @@ public class MenuServiceImpl extends ServiceImpl<MenuMapper, SysMenu> implements
      * @return 菜单资料
      */
     private MenuVO toMenu(SysMenu menu) {
-        MenuVO result = MenuVO.builder()
+        return MenuVO.builder()
                 .menuId(menu.getMenuId())
                 .menuCode(menu.getMenuCode())
                 .parentId(menu.getParentId())
@@ -363,27 +357,5 @@ public class MenuServiceImpl extends ServiceImpl<MenuMapper, SysMenu> implements
                 .createTime(menu.getCreateTime())
                 .updateTime(menu.getUpdateTime())
                 .build();
-        convertTime(result);
-        return result;
-    }
-
-    /**
-     * 菜单查询和保存结果统一按数据库时区还原为 UTC 毫秒时间。
-     *
-     * @param menu 菜单资料或树节点
-     */
-    private void convertTime(MenuVO menu) {
-        menu.setCreateTime(utc(menu.getCreateTime()));
-        menu.setUpdateTime(utc(menu.getUpdateTime()));
-    }
-
-    /**
-     * 数据库时间按配置的连接时区转换。
-     *
-     * @param time 数据库时间
-     * @return 对应的 UTC 时间
-     */
-    private LocalDateTime utc(LocalDateTime time) {
-        return time == null ? null : time.atZone(clock.getZone()).withZoneSameInstant(ZoneOffset.UTC).toLocalDateTime();
     }
 }

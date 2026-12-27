@@ -184,11 +184,11 @@
 ["SYSTEM","POST /admin/users/{userId}/email-change-code","向新邮箱发码","controller.admin.AdminUserController","emailCode","dto.EmailDTO","service.auth.IAccountService","adminEmailCode","User Redis","-","sys:user:update","null","email","users"],
 ["SYSTEM","PUT /admin/users/status","批量启停","controller.admin.AdminUserController","changeStatus","dto.BinaryStatusDTO","service.system.IUserService","changeStatus","User Role","-","sys:user:update，最后管理员保护","null","ids, status","users"],
 ["SYSTEM","DELETE /admin/users","删除账号","controller.admin.AdminUserController","delete","查询串 ids","service.system.IUserService","delete","User UserRole Role OAuth ArticleLike Subscription FriendLinkQuota FriendLink PageView OperationLog FileReference","-","sys:user:delete，检查归属与最后管理员","null","ids","users"],
-["SYSTEM","GET /admin/users/{userId}/mobile-sessions","查看手机会话","controller.admin.AdminUserController","sessions","-","service.auth.ISessionService","mobileSessions","Redis","vo.auth.MobileSessionVO","sys:user:update","{sessionId,authenticatedAt,expiresAt}[]","—","users"],
-["SYSTEM","DELETE /admin/users/{userId}/mobile-sessions/{sessionId}","撤销一台手机","controller.admin.AdminUserController","revokeMobile","-","service.auth.ISessionService","revokeMobile","Redis","-","sys:user:update","null","—","users"],
-["SYSTEM","DELETE /admin/users/{userId}/sessions","撤销全部会话","controller.admin.AdminUserController","revokeAll","-","service.auth.ISessionService","revokeAll","Redis","-","sys:user:update","null","—","users"],
+["SYSTEM","GET /admin/users/{userId}/mobile-sessions","查看手机会话","controller.admin.AdminUserController","sessions","-","service.auth.ISessionService","mobileSessions","User Redis","vo.auth.MobileSessionVO","admin:access 和 sys:user:update，SELF 仅本人","{sessionId,authenticatedAt,expiresAt}[]","—","users"],
+["SYSTEM","DELETE /admin/users/{userId}/mobile-sessions/{sessionId}","撤销一台手机","controller.admin.AdminUserController","revokeMobile","-","service.auth.ISessionService","revokeMobile","User Role Redis","-","admin:access 和 sys:user:update，SELF 仅本人，核对预期账号","null","—","users"],
+["SYSTEM","DELETE /admin/users/{userId}/sessions","撤销全部会话","controller.admin.AdminUserController","revokeAll","-","service.auth.ISessionService","revokeAll","User Role Redis","-","admin:access 和 sys:user:update，SELF 仅本人，核对预期账号","null","—","users"],
 ["SYSTEM","GET /admin/roles","角色列表与用户选项","controller.admin.AdminRoleController","list","dto.system.RoleQueryDTO","service.system.IRoleService","list","Role","vo.system.RoleSummaryVO","sys:role:query","RoleSummary[]","keyword?, status?","roles"],
-["SYSTEM","GET /admin/roles/{roleId}","查看单个角色及授权","controller.admin.AdminRoleController","detail","-","service.system.IRoleService","detail","Role RolePermission RoleMenu","vo.system.RoleVO","sys:role:query","Role RolePermission RoleMenu","—","roles"],
+["SYSTEM","GET /admin/roles/{roleId}","查看单个角色及授权","controller.admin.AdminRoleController","detail","-","service.system.IRoleService","detail","Role RolePermission RoleMenu","vo.system.RoleVO","sys:role:query","Role","—","roles"],
 ["SYSTEM","POST /admin/roles","新增角色","controller.admin.AdminRoleController","create","dto.system.RoleCreateDTO","service.system.IRoleService","create","Role","vo.system.RoleVO","sys:role:create","201 · Role","roleCode, roleName, description?, dataScope?, status?","roles"],
 ["SYSTEM","PATCH /admin/roles/{roleId}","修改角色或授权","controller.admin.AdminRoleController","update","dto.system.RolePatchDTO","service.system.IRoleService","update","Role RolePermission RoleMenu Permission Menu","vo.system.RoleVO","按字段查 sys:role:update 或 grant，混合提交两者都查","Role","roleName?, description?, dataScope?, status?, permissionIds?, menuIds?","roles"],
 ["SYSTEM","PUT /admin/roles/status","批量启停","controller.admin.AdminRoleController","changeStatus","dto.BinaryStatusDTO","service.system.IRoleService","changeStatus","Role","-","sys:role:update","null","ids, status","roles"],
@@ -204,10 +204,10 @@
 ["SYSTEM","PUT /admin/menus/status","批量启停","controller.admin.AdminMenuController","changeStatus","dto.BinaryStatusDTO","service.system.IMenuService","changeStatus","Menu","-","sys:menu:update","null","ids, status","menus"],
 ["SYSTEM","PUT /admin/menus/order","同级排序","controller.admin.AdminMenuController","reorder","dto.system.MenuOrderDTO","service.system.IMenuService","reorder","Menu","-","sys:menu:update，同一父级","null","parentId, ids","menus"],
 ["SYSTEM","DELETE /admin/menus","删除叶子节点","controller.admin.AdminMenuController","delete","查询串 ids","service.system.IMenuService","delete","Menu Role RoleMenu","-","sys:menu:delete，仅叶子","null","ids","menus"],
-["SYSTEM","GET /admin/logs/types","筛选项","controller.admin.AdminLogController","types","-","service.system.IOperationLogService","types","枚举","vo.system.LogTypeVO","sys:log:query ALL","{code,label}[]","—","logs"],
-["SYSTEM","GET /admin/logs","查询日志","controller.admin.AdminLogController","list","dto.system.LogQueryDTO","service.system.IOperationLogService","list","OperationLog","vo.system.LogVO","sys:log:query ALL","Page\u003cLog>","分页，userId?, targetId?, operationType?, operationTarget?, result?, begin?, end?","logs"],
-["SYSTEM","GET /admin/logs/{logId}","查看参数","controller.admin.AdminLogController","detail","-","service.system.IOperationLogService","detail","OperationLog","vo.system.LogDetailVO","sys:log:query ALL","Log 去掉 selectedCount，增加 operationData","—","logs"],
-["SYSTEM","DELETE /admin/logs","清理指定记录","controller.admin.AdminLogController","delete","dto.BatchIdsDTO","service.system.IOperationLogService","delete","OperationLog","-","sys:log:delete ALL","null","ids","logs"]
+["SYSTEM","GET /admin/logs/types","筛选项","controller.admin.AdminLogController","types","-","service.system.IOperationLogService","types","OperationType","vo.system.LogTypeVO","admin:access 与 sys:log:query 均为 ALL","{code,label}[]","—","logs"],
+["SYSTEM","GET /admin/logs","查询日志","controller.admin.AdminLogController","list","dto.system.LogQueryDTO","service.system.IOperationLogService","list","OperationLog","vo.system.LogVO","admin:access 与 sys:log:query 均为 ALL","Page\u003cLog>","分页，userId?, targetId?, operationType?, operationTarget?, result?, begin?, end?","logs"],
+["SYSTEM","GET /admin/logs/{logId}","查看参数","controller.admin.AdminLogController","detail","路径 logId","service.system.IOperationLogService","detail","OperationLog","vo.system.LogDetailVO","admin:access 与 sys:log:query 均为 ALL","Log 去掉 selectedCount，增加 operationData","—","logs"],
+["SYSTEM","DELETE /admin/logs","清理指定记录","controller.admin.AdminLogController","delete","查询串 ids","service.system.IOperationLogService","delete","OperationLog","-","admin:access 与 sys:log:delete 均为 ALL，写入核对预期账号","null","ids","logs"]
 ],
 "classes":[
 ["annotation.OperationLog","server","annotation.OperationLog"],
@@ -236,7 +236,7 @@
 ["controller.admin.AdminFileContentController","server",""],
 ["controller.admin.AdminFileController","server",""],
 ["controller.admin.AdminLinkController","server",""],
-["controller.admin.AdminLogController","server",""],
+["controller.admin.AdminLogController","server","controller.admin.AdminLogController"],
 ["controller.admin.AdminMenuController","server","controller.admin.AdminMenuController"],
 ["controller.admin.AdminMessageController","server",""],
 ["controller.admin.AdminMusicController","server",""],
@@ -337,7 +337,7 @@
 ["dto.subscription.SubscriptionQueryDTO","domain",""],
 ["dto.subscription.SubscriptionRequestDTO","domain",""],
 ["dto.subscription.SubscriptionStatusDTO","domain",""],
-["dto.system.LogQueryDTO","domain",""],
+["dto.system.LogQueryDTO","domain","dto.system.LogQueryDTO"],
 ["dto.system.MenuCreateDTO","domain","dto.system.MenuCreateDTO"],
 ["dto.system.MenuOrderDTO","domain","dto.system.MenuOrderDTO"],
 ["dto.system.MenuUpdateDTO","domain","dto.system.MenuUpdateDTO"],
@@ -509,7 +509,7 @@
 ["vo.auth.AccountVO","domain","vo.auth.AccountVO"],
 ["vo.auth.BindingVO","domain",""],
 ["vo.auth.CaptchaVO","domain","vo.auth.CaptchaVO"],
-["vo.auth.MobileSessionVO","domain",""],
+["vo.auth.MobileSessionVO","domain","vo.auth.MobileSessionVO"],
 ["vo.auth.OAuthAuthorizeVO","domain",""],
 ["vo.auth.OAuthExchangeVO","domain",""],
 ["vo.auth.ProviderVO","domain",""],
@@ -557,9 +557,9 @@
 ["vo.subscription.SubscriptionResultVO","domain",""],
 ["vo.subscription.SubscriptionRowVO","domain",""],
 ["vo.subscription.SubscriptionVO","domain",""],
-["vo.system.LogDetailVO","domain",""],
-["vo.system.LogTypeVO","domain",""],
-["vo.system.LogVO","domain",""],
+["vo.system.LogDetailVO","domain","vo.system.LogDetailVO"],
+["vo.system.LogTypeVO","domain","vo.system.LogTypeVO"],
+["vo.system.LogVO","domain","vo.system.LogVO"],
 ["vo.system.MenuNodeVO","domain","vo.system.MenuNodeVO"],
 ["vo.system.MenuVO","domain","vo.system.MenuVO"],
 ["vo.system.PermissionVO","domain","vo.system.PermissionVO"],
@@ -786,7 +786,7 @@
   "log_id",
   "OperationLog",
   "IOperationLogService",
-  "通过 save 异步写入脱敏参数，保留请求时采集的操作时间。B05 删号只清空 user_id，保留目标及快照。异步写入事务先锁账号，已删除则存空关联。"
+  "通过 save 异步写入脱敏参数，保留请求时采集的操作时间。B05 删号只清空 user_id，保留目标及快照。异步写入事务先锁账号，已删除则存空关联。B07 分页和详情按 ALL 范围读取，清理只按所选主键删除并核对影响行数。"
  ],
  "SysPermission": [
   "sys_permission",
@@ -821,7 +821,7 @@
   "user_id",
   "User",
   "IAccountService / IUserService",
-  "B04 由 IUserService 编排资料、角色与头像，IAccountService 在同一事务更新邮箱和旧订阅。B05 先锁恢复权限，再按主键锁账号，启停只改变化项，删除前检查全部内容归属。注册与本人编辑仍在规划中。"
+  "B04 由 IUserService 编排资料、角色与头像，IAccountService 在同一事务更新邮箱和旧订阅。B05 先锁恢复权限，再按主键锁账号，启停只改变化项，删除前检查全部内容归属。B06 核对账号和状态，设备会话仅保存在 Redis。注册与本人编辑仍在规划中。"
  ],
  "SysUserOAuth": [
   "sys_user_oauth",
@@ -907,7 +907,7 @@
  "security": ["SecurityConst","维护 86 个内置防删码、18 个恢复必需码和 7 个注册允许码。实际授权按数据库关系计算。"],
  "security.authorization": [
   "AdminGuard SaTokenAuthorization",
-  "B01～B05 先锁定并核齐 18 个恢复权限，包含停用项。账号、角色和权限写入再按整批最终状态逐账号核验 ALL 授权。操作权限由 Sa-Token 检查。"
+  "B01～B07 写入先锁定并核齐 18 个恢复权限，包含停用项。账号、角色和权限写入再按整批最终状态逐账号核验 ALL 授权。操作权限由 Sa-Token 检查。"
  ],
  "security.password": [
   "PasswordHasher",
@@ -930,7 +930,7 @@
   "提交后读取订阅与内容的当前可见性，决定文章与留言通知对象。"
  ],
  "integration.oss": ["AliOssClient","共享 OSS SDK 客户端，按扩展名上传并编码访问地址。"],
- "security.cache": ["UserMapper GrantRow SaTokenGrantCache","UserMapper.xml 保留无角色的启用账号和无权限的角色。每请求按账号查 MySQL，按权限码合并范围，提交后撤销受影响会话。"],
+ "security.cache": ["UserMapper GrantRow SaTokenGrantCache","UserMapper.xml 保留无角色的启用账号和无权限的角色。每请求按账号查 MySQL，按权限码合并范围。设备撤销等锁后重查，提交后注销单台手机或全部终端。"],
  "captcha": ["CaptchaServiceImpl","邮件码使用 lua/consume-code.lua 原子核对并删除。"],
  "integration.mail": [
   "MailSender",
@@ -946,10 +946,11 @@
  ],
  "handler.mvc": ["GlobalExceptionHandler","在 server 内将业务异常、认证错误码、参数校验和数据库异常映射为 HTTP 状态、响应头及错误体。"],
  "handler.mybatis": ["MyMetaObjectHandler","使用 TimeConfig 的数据库时钟，在新增和更新时填充时间字段。"],
+ "config.time": ["TimeConfig WebMvcConfig JacksonConfig","TimeConfig 按配置创建数据库时钟和日期时间格式化器。MVC 和 JSON 共用全局格式，拒绝无效日期。"],
  "config.ip": ["Ip2RegionConfig IpUtil","由 server 注册共享双栈地址库和 IP 工具，common 提供归属地查询。"],
  "handler": [
   "OnlineWebSocketHandler",
-  "处理入场、心跳和断开，在线去重归 IOnlineService。"
+  "处理入场、心跳和断开，在线去重归 IOnlineService。人数快照的 serverTime 使用全局日期时间格式。"
  ],
  "config": [
   "WebSocketConfig",
@@ -964,8 +965,8 @@
   "只含公开署名，供文章、评论和留言使用。"
  ],
  "vo.auth": [
-  "AccountVO",
-  "授权摘要只由当前账号接口和登录响应使用。"
+  "AccountVO MobileSessionVO",
+  "授权摘要只由当前账号接口和登录响应使用。手机会话只返回不可登录的摘要及登录、到期时间。时间使用数据库时区和全局日期时间格式。"
  ],
  "vo.article": [
   "PublicCategoryVO PublicTagVO",
@@ -1015,7 +1016,7 @@ const T=Object.entries(D.tables).map(([entity,[name,pk,map,owner,note]],i)=>({en
 // 这些类型只在外层对象内部使用，单看方法签名容易漏掉它们。
 const nested={
  SessionVO:'AccountVO',AccountVO:'UserVO MenuNodeVO',OAuthExchangeVO:'SessionVO BindingVO',
- UserRowVO:'UserVO',RoleVO:'RoleSummaryVO',MenuNodeVO:'MenuVO',
+ LogDetailVO:'LogVO',UserRowVO:'UserVO',RoleVO:'RoleSummaryVO',MenuNodeVO:'MenuVO',
  ArticleVO:'PublicUserVO PublicCategoryVO PublicTagVO',PublicDetailVO:'ArticleVO',
  LikedArticleVO:'ArticleVO',NavigationVO:'PublicCategoryVO PublicTagVO',AuthorVO:'PublicUserVO',
  ArticleRowVO:'CategoryVO TagVO',ArticleDetailVO:'ArticleRowVO',
@@ -1053,6 +1054,11 @@ function infrastructure(method,url,k,db,args,ret){
  if(url==='/admin/users'&&method==='POST')add('PasswordHasher')
  if(url==='/admin/users/{userId}'&&method==='PATCH')add('IAccountService ICaptchaService')
  if(k==='SYSTEM'&&db.includes('FileReference')&&method!=='DELETE')add('UserFormDTO IdListDTO AliOssProperties')
+ if(method==='DELETE'&&url.startsWith('/admin/users/{userId}/'))add('AdminGuard')
+ if(url==='/admin/logs'&&method==='DELETE')add('AdminGuard RoleMapper')
+ if(url==='/admin/logs'&&method==='GET')add('PageQueryDTO TimeConfig')
+ if(url==='/admin/users/{userId}/mobile-sessions')add('TimeConfig')
+ if(method==='WS')add('TimeConfig JacksonConfig')
  if(url==='/admin/users/status')add('BatchIdsDTO IdListDTO')
  if(url.endsWith('/email-change-code'))add('MailSender ICaptchaService')
  if(url==='/site'||url.startsWith('/cv/')||url.startsWith('/analytics/')||url==='/ws/online')add('SiteProperties SiteOriginResolver UrlUtil IBlockService VisitorMapper RedisConfig IpUtil Ip2RegionConfig')

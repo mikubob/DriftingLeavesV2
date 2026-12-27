@@ -63,10 +63,8 @@ public class MenuVO {
     private Integer status;
 
     /** 创建时间。 */
-    @JsonFormat(pattern = "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'")
     private LocalDateTime createTime;
 
     /** 更新时间。 */
-    @JsonFormat(pattern = "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'")
     private LocalDateTime updateTime;
 }

@@ -13,7 +13,9 @@ import com.xuan.dto.system.UserQueryDTO;
 import com.xuan.enumeration.OperationType;
 import com.xuan.result.Result;
 import com.xuan.service.auth.IAccountService;
+import com.xuan.service.auth.ISessionService;
 import com.xuan.service.system.IUserService;
+import com.xuan.vo.auth.MobileSessionVO;
 import com.xuan.vo.system.UserRowVO;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
@@ -39,7 +41,7 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.List;
 
 /**
- * 管理端账号资料、换绑邮箱、分配角色与批量启停、删除接口。
+ * 管理端账号资料、换绑邮箱、分配角色、批量启停、删除与设备会话接口。
  */
 @Slf4j
 @RestController
@@ -49,6 +51,7 @@ public class AdminUserController {
 
     private final IUserService userService;
     private final IAccountService accountService;
+    private final ISessionService sessionService;
 
     /**
      * 分页查询账号及已分配的角色。
@@ -148,6 +151,54 @@ public class AdminUserController {
                                List<@Pattern(regexp = "[1-9][0-9]{0,18}") @Max(Long.MAX_VALUE) String> ids) {
         userService.delete(ids.stream().map(Long::valueOf).toList());
         log.info("删除账号成功，数量={}", ids.size());
+        return Result.ok(null);
+    }
+
+    /**
+     * 查看目标账号的有效手机会话。
+     *
+     * @param userId 目标账号 ID
+     * @return 手机会话摘要列表，没有有效会话时返回空数组
+     */
+    @GetMapping("/{userId}/mobile-sessions")
+    @SaCheckPermission("sys:user:update")
+    public Result<List<MobileSessionVO>> sessions(
+            @PathVariable @Pattern(regexp = "[1-9][0-9]{0,18}") @Max(Long.MAX_VALUE) String userId) {
+        log.debug("查询手机会话，用户 ID={}", userId);
+        return Result.ok(sessionService.mobileSessions(Long.valueOf(userId)));
+    }
+
+    /**
+     * 撤销目标账号的一次手机登录。
+     *
+     * @param userId 目标账号 ID
+     * @param sessionId 手机会话列表返回的摘要
+     * @return 操作结果
+     */
+    @DeleteMapping("/{userId}/mobile-sessions/{sessionId}")
+    @SaCheckPermission("sys:user:update")
+    @OperationLog(value = OperationType.REVOKE_MOBILE, target = "sys:user", targetId = "#userId")
+    public Result<Void> revokeMobile(
+            @PathVariable @Pattern(regexp = "[1-9][0-9]{0,18}") @Max(Long.MAX_VALUE) String userId,
+            @PathVariable @Pattern(regexp = "[a-f0-9]{64}") String sessionId) {
+        sessionService.revokeMobile(Long.valueOf(userId), sessionId);
+        log.info("撤销手机会话成功，用户 ID={}", userId);
+        return Result.ok(null);
+    }
+
+    /**
+     * 撤销目标账号的全部网页和手机会话。
+     *
+     * @param userId 目标账号 ID
+     * @return 操作结果
+     */
+    @DeleteMapping("/{userId}/sessions")
+    @SaCheckPermission("sys:user:update")
+    @OperationLog(value = OperationType.REVOKE_ALL, target = "sys:user", targetId = "#userId")
+    public Result<Void> revokeAll(
+            @PathVariable @Pattern(regexp = "[1-9][0-9]{0,18}") @Max(Long.MAX_VALUE) String userId) {
+        sessionService.revokeAll(Long.valueOf(userId));
+        log.info("撤销账号全部会话成功，用户 ID={}", userId);
         return Result.ok(null);
     }
 }

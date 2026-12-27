@@ -96,7 +96,7 @@ public class BlogAudioMetadata implements Serializable {
     private String errorCode;
 
     /**
-     * 最近解析时间（UTC）
+     * 最近解析时间（数据库本地时间）
      */
     @TableField("parsed_at")
     private LocalDateTime parsedAt;

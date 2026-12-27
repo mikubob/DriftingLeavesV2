@@ -2,7 +2,7 @@
 
 **统一前缀 `/api`**　七份业务分册规划了 172 个 HTTP 操作和 1 个 WebSocket 入口。分册表格使用相对路径，前端将请求基址设为 `/api`，调用 `/site` 时实际请求 `/api/site`。代理转发时保留完整路径。
 
-**已接入**　[验证码、邮件码、登录与退出](API_ACCESS.md#login)、[当前账号](API_ACCESS.md#profile)、三站[公共资料](API_SITE.md#public)、[简历经历与技能](API_SITE.md#public)、[页面浏览采集](API_STATS.md#views)、[在线票据和 WebSocket](API_STATS.md#online)、[分类和标签管理](../../../../../README.md#taxonomy)、[权限字典](API_SYSTEM.md#permissions)、[菜单树与同级排序](API_SYSTEM.md#menus)、[角色与权限分配](API_SYSTEM.md#roles)、[后台账号资料、换绑、分配角色、批量启停与删除](API_SYSTEM.md#users)。应用存活检查 `GET /api/health` 返回 `data.status="UP"`，独立于业务接口。
+**已接入**　[验证码、邮件码、登录与退出](API_ACCESS.md#login)、[当前账号](API_ACCESS.md#profile)、三站[公共资料](API_SITE.md#public)、[简历经历与技能](API_SITE.md#public)、[页面浏览采集](API_STATS.md#views)、[在线票据和 WebSocket](API_STATS.md#online)、[分类和标签管理](../../../../../README.md#taxonomy)、[权限字典](API_SYSTEM.md#permissions)、[菜单树与同级排序](API_SYSTEM.md#menus)、[角色与权限分配](API_SYSTEM.md#roles)、[后台账号管理、手机会话与强制退出](API_SYSTEM.md#users)、[操作日志查询与清理](API_SYSTEM.md#logs)。应用存活检查 `GET /api/health` 返回 `data.status="UP"`，独立于业务接口。
 
 | 按业务查找 | HTTP 数 | 常用入口 |
 | --- | ---: | --- |
@@ -62,8 +62,8 @@ JSON 接口先看 HTTP 状态。成功时 `code="OK"`，表中列出 `data` 的�
 | 保存顺序 | `PUT …/order` 提交完整有序 `ids`，菜单限同一父级。每项恰好一次，缺项、重复或多项均不写入，成功后从 0 重排。不要拿当前分页或筛选结果覆盖整组 |
 | 批量边界 | 除完整排序外，`ids` 为 1～100 个不同 ID。先核对整批目标及权限，再一次写入。文件删除按项报告 |
 
-- **类型**　ID 是无前导零的正整数十进制字符串，计数、字节数、`total` 和 `totalPages` 也是十进制字符串。页码、排序值、状态和 0/1 开关为整数。`liked, isOwn, replyable, hasChildren, canReview, articleAuthor, siteAuthor, siteAdmin, secret, recorded, hasPassword, publicImage` 为布尔值。
-- **时间**　维护时间指 `createTime, updateTime`。时间点使用 UTC，格式 `2026-10-29T02:00:00.000Z`，日期用 `yyyy-MM-dd`。日期区间和月份默认按 UTC，友链限额按上海自然日。
+- **类型**　除单独说明的会话摘要等字段外，ID 是无前导零的正整数十进制字符串，计数、字节数、`total` 和 `totalPages` 也是十进制字符串。页码、排序值、状态和 0/1 开关为整数。`liked, isOwn, replyable, hasChildren, canReview, articleAuthor, siteAuthor, siteAdmin, secret, recorded, hasPassword, publicImage` 为布尔值。
+- **时间**　维护时间指 `createTime, updateTime`。日期时间字段和查询参数使用[全局配置](../../../../../README.md#时间处理)的本地时间，默认时区 `Asia/Shanghai`、格式 `yyyy-MM-dd HH:mm`，如 `2026-10-29 10:00`，不带时区后缀。日期用 `yyyy-MM-dd`，时间用 `HH:mm:ss`。报表的统计日和月份仍按 UTC 划分，友链限额按上海自然日。
 - **链接**　`slug` 由英文字母、数字组成，可用单个连字符连接词段，同类唯一且区分大小写。外链为 HTTP(S) 绝对地址，最多 2048 字符。本站附件地址见[文件读取](API_MEDIA.md#read)。Markdown 渲染后过滤不安全的 HTML。
 
 <a id="ownership"></a>

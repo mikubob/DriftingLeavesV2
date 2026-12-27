@@ -569,7 +569,7 @@ class HomeApiTest {
             assertThat(data.path("userCount").asString()).isEqualTo(String.valueOf(users));
             assertThat(data.path("guestCount").asString()).isEqualTo(String.valueOf(guests));
             assertThat(data.path("onlineCount").toString()).isEqualTo("\"" + (users + guests) + "\"");
-            assertThat(data.path("serverTime").asString()).matches(".*T.*\\.\\d{3}Z");
+            assertThat(data.path("serverTime").asString()).matches("[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}");
         }
 
         void expectClosed() throws InterruptedException {

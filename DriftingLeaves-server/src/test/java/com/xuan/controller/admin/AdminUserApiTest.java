@@ -1,7 +1,10 @@
 package com.xuan.controller.admin;
 
+import cn.dev33.satoken.context.mock.SaTokenContextMockUtil;
+import cn.dev33.satoken.stp.StpUtil;
 import cn.hutool.crypto.digest.DigestUtil;
 import com.xuan.entity.SysOperationLog;
+import com.xuan.service.auth.ISessionService;
 import com.xuan.service.system.IOperationLogService;
 import com.xuan.service.system.IRoleService;
 import com.xuan.service.system.IUserService;
@@ -10,10 +13,13 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -30,6 +36,10 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -48,7 +58,7 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 
 /**
- * 通过真实 HTTP 登录管理网页和 Android，验证账号资料、角色分配、换绑、批量操作及并发保护。
+ * 通过真实 HTTP 登录管理网页和 Android，验证账号资料、角色分配、换绑、批量操作、设备会话及并发保护。
  */
 @EnabledIfEnvironmentVariable(named = "TEST_REDIS_PORT", matches = "[0-9]+")
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
@@ -84,6 +94,7 @@ class AdminUserApiTest {
     @Autowired private StringRedisTemplate redis;
     @Autowired private IRoleService roles;
     @Autowired private IUserService users;
+    @Autowired private ISessionService sessions;
     @Autowired private IOperationLogService logs;
     @Autowired private TransactionTemplate transaction;
     @Autowired private JsonMapper mapper;
@@ -93,6 +104,8 @@ class AdminUserApiTest {
     private final long readerId = userId + 1;
     private final long adminId = userId + 2;
     private final String path = ROOT + "/" + readerId;
+    private final String mobile = path + "/mobile-sessions";
+    private final String allSessions = path + "/sessions";
     private final List<String> codes = new ArrayList<>();
 
     /**
@@ -188,6 +201,9 @@ class AdminUserApiTest {
                 new Operation("PATCH", path, CLEAR, "assignRole"),
                 new Operation("PUT", STATUS, statusBody(0, readerId), "update"),
                 new Operation("DELETE", DELETE + readerId, null, "delete"),
+                new Operation("GET", mobile, null, "update"),
+                new Operation("DELETE", mobile + "/" + "a".repeat(64), null, "update"),
+                new Operation("DELETE", allSessions, null, "update"),
                 new Operation("POST", path + "/email-change-code", EMAIL, "update"));
         for (Operation op : operations) {
             if (!"GET".equals(op.method())) {
@@ -251,7 +267,7 @@ class AdminUserApiTest {
         assertThat(created.path("hasPassword").isBoolean()).isTrue();
         assertThat(created.path("hasPassword").asBoolean()).isTrue();
         assertThat(created.path("lastLoginTime").isNull()).isTrue();
-        assertThat(created.path("createTime").asString()).matches(".*T.*\\.\\d{3}Z");
+        assertThat(created.path("createTime").asString()).matches("[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}");
         assertThat(created.path("roleIds").toString()).isEqualTo("[]");
         assertThat(created.path("roles").toString()).isEqualTo("[]");
         assertThat(created.toString()).doesNotContain("password", "123456 ", "token", "emailCode", "$2a$");
@@ -315,7 +331,7 @@ class AdminUserApiTest {
         assertThat(row.at("/roles/1/status").asInt()).isZero();
         assertThat(row.path("lastLoginIp").asString()).isEqualTo("127.0.0.1");
         assertThat(row.path("lastLoginLocation").asString()).isEqualTo("本地");
-        assertThat(row.path("lastLoginTime").asString()).isEqualTo("2026-12-01T00:00:00.123Z");
+        assertThat(row.path("lastLoginTime").asString()).isEqualTo("2026-12-01 08:00");
         assertThat(row.path("hasPassword").asBoolean()).isFalse();
         for (String keyword : List.of("%25", "_", "百分", "OLD@", "USER" + readerId)) {
             assertThat(get(session, ROOT + "?keyword=" + keyword).path("total").asString()).isEqualTo("1");
@@ -1056,6 +1072,247 @@ class AdminUserApiTest {
                 SELECT COUNT(*) FROM sys_operation_log WHERE user_id IS NULL AND target_id=? AND result=1
                     AND operation_type='update' AND operation_data='{}'
                 """, Integer.class, userId)).isOne());
+    }
+
+    /**
+     * 两端都能只凭入口和修改权限管理设备。撤销一台后，其余手机和两站网页仍能访问本人资料。
+     *
+     * @param client 操作者使用的终端
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {ADMIN, PHONE})
+    void managesMobileSessions(String client) throws Exception {
+        // 1. 仅授予入口和账号修改权限。目标只有网页在线时，手机列表为空。
+        jdbc.update("UPDATE sys_role SET data_scope='ALL' WHERE role_id=1");
+        jdbc.update("""
+                DELETE FROM sys_role_permission WHERE role_id=1 AND permission_id NOT IN
+                (SELECT permission_id FROM sys_permission WHERE permission_code IN ('admin:access','sys:user:update'))
+                """);
+        Session operator = login(client);
+        Session other = login(PHONE, adminId);
+        Session web = login(ADMIN, readerId);
+        Session blog = login(BLOG, readerId);
+        assertThat(get(operator, mobile).isEmpty()).isTrue();
+
+        // 2. 同一账号连续登录两次，时间和摘要各自独立。反复查看不会续期，摘要不能用来登录。
+        ZoneId zone = ZoneId.of("Asia/Shanghai");
+        LocalDateTime beforeLogin = LocalDateTime.now(zone).truncatedTo(ChronoUnit.MINUTES);
+        Session first = login(PHONE, readerId);
+        JsonNode initial = get(operator, mobile).get(0);
+        String sessionId = initial.path("sessionId").stringValue();
+        assertThat(sessionId).matches("[a-f0-9]{64}").isNotEqualTo(first.token());
+        check(builder("/me").header("Authorization", "Bearer " + sessionId), 401);
+        check(builder("/me").header("Origin", ADMIN).header("Cookie", COOKIE + sessionId), 401);
+        Session second = login(PHONE, readerId);
+        JsonNode list = get(operator, mobile);
+        assertThat(list.isArray()).isTrue();
+        assertThat(list.size()).isEqualTo(2);
+        assertThat(list.get(1)).isEqualTo(initial);
+        assertThat(list.get(0).path("sessionId").stringValue()).isNotEqualTo(sessionId);
+        assertThat(list.toString()).doesNotContain(first.token(), second.token(), web.token(), blog.token(), other.token());
+        DateTimeFormatter format = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
+        for (JsonNode item : list) {
+            assertThat(item.size()).isEqualTo(3);
+            String login = item.path("authenticatedAt").stringValue();
+            String expiry = item.path("expiresAt").stringValue();
+            LocalDateTime authenticatedAt = LocalDateTime.parse(login, format);
+            assertThat(authenticatedAt).isBetween(beforeLogin, LocalDateTime.now(zone));
+            assertThat(LocalDateTime.parse(expiry, format)).isEqualTo(authenticatedAt.plusDays(7));
+        }
+        assertThat(get(operator, mobile)).isEqualTo(list);
+
+        // 3. 按旧摘要撤销第一台。旧凭据和旧摘要都失效，不能影响新登录的手机。
+        String selected = mobile + "/" + sessionId;
+        assertThat(write(operator, "DELETE", selected, null).isNull()).isTrue();
+        check(request(first, "GET", "/me", null), 401);
+        check(request(operator, "DELETE", selected, null), 404, "NOT_FOUND");
+        JsonNode remaining = get(operator, mobile);
+        assertThat(remaining.size()).isOne();
+        assertThat(remaining.get(0)).isEqualTo(list.get(0));
+        for (Session session : List.of(second, web, blog, other, operator)) {
+            get(session, "/me");
+        }
+
+        // 4. 撤销全部会话覆盖该账号的所有终端，重复操作仍成功。重新登录不受影响。
+        Session third = login(PHONE, readerId);
+        assertThat(write(operator, "DELETE", allSessions, null).isNull()).isTrue();
+        for (Session session : List.of(second, third, web, blog)) {
+            check(request(session, "GET", "/me", null), 401);
+        }
+        assertThat(get(operator, mobile).isEmpty()).isTrue();
+        assertThat(write(operator, "DELETE", allSessions, null).isNull()).isTrue();
+        get(other, "/me");
+        get(login(PHONE, readerId), "/me");
+    }
+
+    /** 博客身份、混合凭据和匿名请求都不能查看或撤销真实存在的手机会话。 */
+    @Test
+    void isolatesSessionClients() throws Exception {
+        Session operator = login(ADMIN, adminId);
+        Session blog = login(BLOG, adminId);
+        Session phone = login(PHONE, readerId);
+        String selected = mobile + "/" + get(operator, mobile).get(0).path("sessionId").stringValue();
+        for (String url : List.of(mobile, selected, allSessions)) {
+            String method = url.equals(mobile) ? "GET" : "DELETE";
+            check(builder(url).method(method, HttpRequest.BodyPublishers.noBody()), 401);
+            check(request(blog, method, url, null), 403);
+            check(request(operator, method, url, null).header("Authorization", "Bearer " + phone.token()), 403);
+        }
+        get(phone, "/me");
+    }
+
+    /** 账号主键、摘要格式和会话归属分别检查，不能用其他账号的摘要或网页令牌的摘要注销。 */
+    @Test
+    void checksSessionTargets() throws Exception {
+        Session operator = login(ADMIN, adminId);
+        Session web = login(ADMIN, readerId);
+        Session blog = login(BLOG, readerId);
+        Session phone = login(PHONE, readerId);
+        Session other = login(PHONE);
+        String sessionId = get(operator, mobile).get(0).path("sessionId").stringValue();
+        for (String id : List.of("0", "01", "-1", "9223372036854775808", "999999")) {
+            int status = id.equals("999999") ? 404 : 400;
+            String target = ROOT + "/" + id;
+            check(request(operator, "GET", target + "/mobile-sessions", null), status);
+            check(request(operator, "DELETE", target + "/mobile-sessions/" + sessionId, null), status);
+            check(request(operator, "DELETE", target + "/sessions", null), status);
+        }
+        for (String invalid : List.of("a".repeat(63), "a".repeat(65), "A".repeat(64), "g".repeat(64))) {
+            check(request(operator, "DELETE", mobile + "/" + invalid, null), 400, "VALIDATION_ERROR");
+        }
+        for (Session session : List.of(other, web, blog)) {
+            String digest = DigestUtil.sha256Hex(session.token());
+            check(request(operator, "DELETE", mobile + "/" + digest, null), 404, "NOT_FOUND");
+            get(session, "/me");
+        }
+        get(phone, "/me");
+    }
+
+    /** 令牌先过期时，账号的其他会话仍在，残留的终端记录不能再查看或撤销。 */
+    @Test
+    void skipsExpiredAndLoggedOutSessions() throws Exception {
+        Session operator = login(ADMIN, adminId);
+        Session phone = login(PHONE, readerId);
+        String selected = mobile + "/" + get(operator, mobile).get(0).path("sessionId").stringValue();
+        Session second = login(PHONE, readerId);
+        String key = StpUtil.getStpLogic().splicingKeyTokenValue(phone.token());
+        redis.expire(key, 1, TimeUnit.MILLISECONDS);
+        await().until(() -> !redis.hasKey(key));
+        check(request(phone, "GET", "/me", null), 401);
+        assertThat(get(operator, mobile).size()).isOne();
+        check(request(operator, "DELETE", selected, null), 404);
+        write(second, "POST", "/auth/logout", "{}");
+        assertThat(get(operator, mobile).isEmpty()).isTrue();
+    }
+
+    /** 账号停用后残存的令牌不属于有效手机会话，仍可对该账号执行全部注销。 */
+    @Test
+    void clearsDisabledAccountSessions() throws Exception {
+        Session operator = login(PHONE, adminId);
+        Session phone = login(PHONE, readerId);
+        String selected = mobile + "/" + get(operator, mobile).get(0).path("sessionId").stringValue();
+        jdbc.update("UPDATE sys_user SET status=0 WHERE user_id=?", readerId);
+        assertThat(get(operator, mobile).isEmpty()).isTrue();
+        check(request(operator, "DELETE", selected, null), 404);
+        write(operator, "DELETE", allSessions, null);
+        jdbc.update("UPDATE sys_user SET status=1 WHERE user_id=?", readerId);
+        check(request(phone, "GET", "/me", null), 401);
+    }
+
+    /**
+     * 入口和修改权限取交集，任一项仅限本人时，持有其他账号的有效摘要也不能扩大范围。
+     *
+     * @param permission 由另一个 ALL 角色额外授予的权限
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"admin:access", "sys:user:update"})
+    void limitsSessionScope(String permission) throws Exception {
+        jdbc.update("UPDATE sys_role SET data_scope='ALL', status=1 WHERE role_id=3");
+        jdbc.update("INSERT INTO sys_role_permission SELECT 3, permission_id FROM sys_permission WHERE permission_code=?",
+                permission);
+        jdbc.update("INSERT INTO sys_user_role VALUES(?,3)", userId);
+        Session operator = login(PHONE);
+        Session phone = login(PHONE, readerId);
+        String selected = mobile + "/" + get(login(ADMIN, adminId), mobile).get(0).path("sessionId").stringValue();
+        check(request(operator, "GET", mobile, null), 404);
+        check(request(operator, "DELETE", selected, null), 404);
+        check(request(operator, "DELETE", allSessions, null), 404);
+        get(phone, "/me");
+    }
+
+    /**
+     * 本人退出后仍按操作前的身份审计，成功和失败都不记录令牌或请求中的摘要。
+     *
+     * @param output 本次测试期间的应用日志
+     */
+    @Test
+    @ExtendWith(OutputCaptureExtension.class)
+    void auditsSelfLogout(CapturedOutput output) throws Exception {
+        Session web = login(ADMIN);
+        Session phone = login(PHONE);
+        String own = ROOT + "/" + userId;
+        String list = own + "/mobile-sessions";
+        String sessionId = get(phone, list).get(0).path("sessionId").stringValue();
+        String selected = list + "/" + sessionId;
+        // 即使误把登录令牌当成摘要提交，校验失败也不能回显令牌或撤销会话。
+        JsonNode invalid = check(request(web, "DELETE", list + "/" + phone.token(), null), 400, "VALIDATION_ERROR");
+        assertThat(invalid.toString()).doesNotContain(phone.token());
+        assertThat(write(phone, "DELETE", selected, null).isNull()).isTrue();
+        check(request(phone, "GET", "/me", null), 401);
+        check(request(web, "DELETE", selected, null), 404);
+        assertThat(write(web, "DELETE", own + "/sessions", null).isNull()).isTrue();
+        check(request(web, "GET", "/me", null), 401);
+        await().untilAsserted(() -> assertThat(jdbc.queryForList("""
+                SELECT CONCAT(operation_type,':',result,':',COALESCE(error_message,''),':',operation_data)
+                FROM sys_operation_log WHERE user_id=? AND target_id=? AND operation_target='sys:user'
+                    AND permission_code='sys:user:update'
+                """, String.class, userId, userId)).containsExactlyInAnyOrder(
+                "revoke-mobile:1::{}", "revoke-mobile:0:HTTP_404:{}", "revoke-all:1::{}"));
+        assertThat(output.getAll()).doesNotContain(web.token(), phone.token(), sessionId);
+    }
+
+    /** 单台和全部撤销都要等外层事务提交，回滚后所有原凭据应继续有效。 */
+    @Test
+    void rollsBackSessionRevocation() throws Exception {
+        Session operator = login(ADMIN, adminId);
+        Session phone = login(PHONE, readerId);
+        Session web = login(ADMIN, readerId);
+        String sessionId = get(operator, mobile).get(0).path("sessionId").stringValue();
+        SaTokenContextMockUtil.setMockContext(() -> {
+            StpUtil.setTokenValueToStorage(operator.token());
+            transaction.executeWithoutResult(status -> {
+                sessions.revokeMobile(readerId, sessionId);
+                sessions.revokeAll(readerId);
+                assertThat(StpUtil.getLoginIdByToken(phone.token())).isNotNull();
+                status.setRollbackOnly();
+            });
+        });
+        get(phone, "/me");
+        get(web, "/me");
+    }
+
+    /**
+     * 撤销请求等待授权锁期间收回修改权限，拿到锁后必须重新查库，不能继续注销。
+     *
+     * @param single 是否只撤销一台手机
+     */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void rechecksSessionPermission(boolean single) throws Exception {
+        Session operator = login(ADMIN, adminId);
+        Session phone = login(PHONE, readerId);
+        String selected = mobile + "/" + get(operator, mobile).get(0).path("sessionId").stringValue();
+        try (var executor = Executors.newSingleThreadExecutor()) {
+            var pending = transaction.execute(status -> {
+                jdbc.update("UPDATE sys_permission SET status=0 WHERE permission_code='sys:user:update'");
+                var future = executor.submit(() -> check(request(operator, "DELETE", single ? selected : allSessions,
+                        null), 403, "FORBIDDEN"));
+                awaitBlockedWriter();
+                return future;
+            });
+            pending.get(5, TimeUnit.SECONDS);
+        }
+        get(phone, "/me");
     }
 
     /** 等另一个连接确实被锁挡住，再让当前事务提交。 */

@@ -123,9 +123,9 @@ HTTP 和 WebSocket 共用 `/api` 前缀。前端 HTTP 客户端使用 `baseURL: 
 
 授权时一起提交两个完整数组，各最多 1000 个不同的启用项。支持只授接口权限。选择按钮时还要显式授予上级页面所需权限，服务端补齐启用的祖先菜单。启停和删除每批 1～100 个不同 ID。所有角色适用相同规则，最后管理员保护失败返回 `409 LAST_ADMIN`。客户端接入见[对接记录](docs/admin-progress.md#b03-integration)。
 
-### 账号资料、换邮箱、分配角色与批量操作
+### 账号与设备管理
 
-[B04、B05 的 6 个操作](DriftingLeaves-server/src/main/resources/API/API_SYSTEM.md#users)共用 `/api/admin/users`，支持管理网页 Cookie 和 Android Bearer。先检查 `admin:access`，再检查下表的 `sys:user` 操作权限。写请求带 `X-Expected-User-Id`。
+[B04～B06 的 9 个操作](DriftingLeaves-server/src/main/resources/API/API_SYSTEM.md#users)共用 `/api/admin/users`，支持管理网页 Cookie 和 Android Bearer。先检查 `admin:access`，再检查下表的 `sys:user` 操作权限。写请求带 `X-Expected-User-Id`。
 
 | 请求 | 权限和行为 |
 | --- | --- |
@@ -135,10 +135,28 @@ HTTP 和 WebSocket 共用 `/api` 前缀。前端 HTTP 客户端使用 `baseURL: 
 | `POST /{userId}/email-change-code` | `update`。只提交新邮箱 `email`，成功后在 PATCH 中提交 `email, emailCode` |
 | `PUT /status` | `update`。例如 `{"ids":["7","12"],"status":0}` 批量停用，`1` 启用 |
 | DELETE 根路径 | `delete`。用 `?ids=7` 或 `?ids=7,12` 物理删除 |
+| `GET /{userId}/mobile-sessions` | `update`。返回有效手机会话摘要数组，含 `sessionId, authenticatedAt, expiresAt` |
+| `DELETE /{userId}/mobile-sessions/{sessionId}` | `update`。只撤销该账号的指定手机会话 |
+| `DELETE /{userId}/sessions` | `update`。退出该账号的管理网页、博客网页及全部 Android 会话 |
 
-角色数组省略时保留，传 `[]` 清空。换绑码 5 分钟内一次有效，限操作者、目标账号和新地址使用。邮件发送失败保留未过期旧码。换绑成功同时终止旧地址订阅。设备管理仍在规划中。客户端接入见 [B04](docs/admin-progress.md#b04-integration) 和 [B05](docs/admin-progress.md#b05-integration)。
+角色数组省略时保留，传 `[]` 清空。换绑码 5 分钟内一次有效，限操作者、目标账号和新地址使用。邮件发送失败保留未过期旧码。换绑成功同时终止旧地址订阅。客户端接入见 [B04](docs/admin-progress.md#b04-integration) 和 [B05](docs/admin-progress.md#b05-integration)。
 
 批量操作每次 1～100 个不同 ID，成功返回 200、`data=null`。任一目标缺失返回 404。删除时仍有文章、上传文件、评论或留言（含回复）返回 `409 CONFLICT`。两项操作均保护最后管理员，违反时返回 `409 LAST_ADMIN`。整批失败不改数据、不撤销会话。
+
+[B06 设备管理](docs/admin-progress.md#b06-integration)按后台入口和账号修改权限的交集限制范围，`SELF` 仅限本人。使用列表中的完整摘要指定会话，不能用摘要登录。两个 DELETE 均在提交后注销，成功返回 200、`data=null`。操作本人后可通过 `GET /api/me` 核对当前登录状态。
+
+### 后台操作日志
+
+[B07 的 4 个操作](DriftingLeaves-server/src/main/resources/API/API_SYSTEM.md#logs)共用 `/api/admin/logs`。管理网页 Cookie 和 Android Bearer 都要求 `admin:access` 及相应操作权限，两者均须为 `ALL`。
+
+| 方法与路径 | 权限 | 用途 |
+| --- | --- | --- |
+| `GET /api/admin/logs/types` | `sys:log:query` | 返回操作类型码和中文标签 |
+| `GET /api/admin/logs` | `sys:log:query` | 按操作人、目标 ID、类型、目标、结果和本地时间范围分页，列表只显示选中数量 |
+| `GET /api/admin/logs/{logId}` | `sys:log:query` | 查看允许展示的参数，批量目标和数量在 `operationData` 中 |
+| `DELETE /api/admin/logs?ids=7,12` | `sys:log:delete` | 带 `X-Expected-User-Id`，一次清理 1～100 条指定日志，任一缺失整批保留 |
+
+清理本身也会异步记录，写审计失败不影响业务结果。两端迁移方式见 [B07 对接记录](docs/admin-progress.md#b07-integration)。
 
 ### Home、CV 与三站公共接口
 
@@ -189,11 +207,11 @@ mvn test "-Dtest=CvControllerTest,HomeApiTest,OnlineWebSocketHandlerTest" "-Dsur
 
 ## 时间处理
 
-`TimeConfig` 按 `app.database-zone` 提供共享的 `Clock`，`JacksonConfig` 负责时间格式与分页输出。
+`TimeConfig` 按 `app.database-zone` 提供共享的 `Clock`，按 `spring.mvc.format.date-time` 创建日期时间格式化器。`WebMvcConfig` 与 `JacksonConfig` 共用该格式化器，避免无效日期被自动调整。例如 `2026-02-29 00:00` 会被拒绝。
 
 MyBatis-Plus 插入实体时自动补齐空的 `createTime` 和 `updateTime`。调用 `updateById(entity)` 或 `update(entity, wrapper)` 时，数据库中的创建时间保持不变，更新时间自动刷新。时间精确到毫秒。
 
-数据库时区由 `DB_TIME_ZONE` 统一指定，默认 `Asia/Shanghai`。自定义 `DB_URL` 时请保持连接时区与已有数据一致。`LocalDateTime` 默认使用本地时间，格式为 `yyyy-MM-dd HH:mm`（如 `2026-10-29 10:00`）。`LocalDate` 使用 `yyyy-MM-dd`，`LocalTime` 使用 `HH:mm:ss`。格式集中在 `application.yml` 的 `spring.mvc.format` 中配置。账号、角色、菜单和权限字典响应遵循共享契约，将数据库时间转换为 UTC 毫秒时间点，如 `2026-10-29T02:00:00.000Z`。
+数据库时区由 `DB_TIME_ZONE` 统一指定，默认 `Asia/Shanghai`。自定义 `DB_URL` 时请保持连接时区与已有数据一致。`LocalDateTime` 默认使用本地时间，格式为 `yyyy-MM-dd HH:mm`（如 `2026-10-29 10:00`）。`LocalDate` 使用 `yyyy-MM-dd`，`LocalTime` 使用 `HH:mm:ss`。格式集中在 `application.yml` 的 `spring.mvc.format` 中配置。账号、角色、菜单、权限字典、手机会话、操作日志和 WebSocket 的 `serverTime` 均复用此配置。日志查询的 `begin`、`end` 按相同格式传入。会话有效期按实际签发时间计算，展示精度不影响过期判断。
 
 仅使用 Wrapper 且不传实体时不会触发实体填充。对于直接执行的 SQL，建表脚本中的 MySQL 默认值和 `ON UPDATE` 规则仍然有效。
 
@@ -232,7 +250,7 @@ Spring MVC 通过 [GlobalExceptionHandler](DriftingLeaves-server/src/main/java/c
 
 ### 授权数据来源
 
-1. Redis 管会话、验证码和限流。登录和后续每个需要鉴权的请求由 `SaTokenGrantCache` 按账号调用一次 [UserMapper.listGrants](DriftingLeaves-server/src/main/resources/mapper/UserMapper.xml)。入口、操作注解、数据范围和本人资料复用请求内结果。数据库提交后下个请求重新查询，直接改库不触发应用注销或审计，也绕过写入保护。
+1. Redis 管会话、验证码和限流。登录和后续每个需要鉴权的请求由 `SaTokenGrantCache` 按账号调用 [UserMapper.listGrants](DriftingLeaves-server/src/main/resources/mapper/UserMapper.xml)。入口、操作注解、数据范围和本人资料复用请求内结果。B06 撤销会话和 B07 清理日志拿到授权锁后会重新查询操作者权限。数据库提交后下个请求重新查询，直接改库不触发应用注销或审计，也绕过写入保护。
 2. 任意合法角色码都可使用。角色码创建后不可改，名称、主键、终端和菜单均不授予操作权限。初装种子 `admin`、`author`、`member` 与其他角色一样可编辑、启停和删除。角色之间无继承，新增权限需显式授权。
 3. [管理能力保护](docs/architecture/system.md)按同一启用账号汇总启用角色的权限。必须有一个账号对每项恢复权限都有有效的 `ALL`。替换管理角色时，先把新授权交给有效账号并验证登录，再撤销旧授权。
 

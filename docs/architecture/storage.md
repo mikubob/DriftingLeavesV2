@@ -59,7 +59,7 @@ flowchart TB
 
 | 表名与主键 | 实体 | 主要 Mapper | 写入归属和关系处理 |
 | --- | --- | --- | --- |
-| `sys_user`<br>`user_id` | `SysUser` | `UserMapper` | `IAccountService` / `IUserService`。B04 由 IUserService 编排资料、角色与头像，IAccountService 在同一事务更新邮箱和旧订阅。B05 先锁恢复权限，再按主键锁账号，启停只改变化项，删除前检查全部内容归属。注册与本人编辑仍在规划中。 |
+| `sys_user`<br>`user_id` | `SysUser` | `UserMapper` | `IAccountService` / `IUserService`。B04 由 IUserService 编排资料、角色与头像，IAccountService 在同一事务更新邮箱和旧订阅。B05 先锁恢复权限，再按主键锁账号，启停只改变化项，删除前检查全部内容归属。B06 核对账号和状态，设备会话仅保存在 Redis。注册与本人编辑仍在规划中。 |
 | `sys_user_role`<br>`user_id, role_id` | `SysUserRole` | `UserRoleMapper` | `IUserService`。注册规划在同一事务重验配置指定的角色并写入关联。后台整体替换角色，删用户或角色时清理。 |
 | `sys_role`<br>`role_id` | `SysRole` | `RoleMapper` | `IRoleService`。先锁恢复权限，再按主键顺序锁定目标角色。角色可替换。 |
 | `sys_role_permission`<br>`role_id, permission_id` | `SysRolePermission` | `RolePermissionMapper` | B01 通过 [RoleMapper.xml](../../DriftingLeaves-server/src/main/resources/mapper/RoleMapper.xml) 查询受影响账号和按账号合并的管理能力。启停保留关系，删字典项时按权限 ID 清理。B03 仅接受启用权限，按角色 ID 全量替换。 |
@@ -67,7 +67,7 @@ flowchart TB
 | `sys_menu`<br>`menu_id` | `SysMenu` | `MenuMapper` | B02 的 [MenuMapper.xml](../../DriftingLeaves-server/src/main/resources/mapper/MenuMapper.xml) 分开读取维护树与授权树。保存时校验父链和权限引用，排序时锁定完整同级集合，从 0 重排。 |
 | `sys_permission`<br>`permission_id` | `SysPermission` | `PermissionMapper` | `IPermissionService`。按主键顺序锁定所选权限。按内置权限码防删，删除前用 `MenuMapper` 检查全部菜单引用。 |
 | `sys_user_oauth`<br>`oauth_id` | `SysUserOAuth` | `OAuthMapper` | `IOAuthService`。同身份唯一。B05 通过 OAuthMapper 按账号清除所有第三方绑定。 |
-| `sys_operation_log`<br>`log_id` | `SysOperationLog` | `OperationLogMapper` | `IOperationLogService` 通过 `save` 异步写入脱敏参数，保留请求时采集的操作时间。B05 删号只清空 user_id，保留目标及快照。异步写入事务先锁账号，已删除则存空关联。 |
+| `sys_operation_log`<br>`log_id` | `SysOperationLog` | `OperationLogMapper` | `IOperationLogService` 通过 `save` 异步写入脱敏参数，保留请求时采集的操作时间。B05 删号只清空 user_id，保留目标及快照。异步写入事务先锁账号，已删除则存空关联。B07 分页和详情按 ALL 范围读取，清理只按所选主键删除并核对影响行数。 |
 | `blog_article`<br>`article_id` | `BlogArticle` | `ArticleMapper` | `IArticleService`。作者、发布、置顶、可见性和回收站。view_count 由详情累计，comment_count 由评论变更维护。表内没有 like_count。 |
 | `blog_article_content`<br>`article_id` | `BlogArticleContent` | `ArticleMapper` | `IArticleService`。与文章同 ID，一次提交 Markdown、转换后的 HTML 和关联，列表不加载正文。 |
 | `blog_article_tag`<br>`article_id, tag_id` | `BlogArticleTag` | `ArticleTagMapper` | `IArticleService`。按文章完整替换标签，用两列定位。标签删除时清理对应关系。 |
@@ -97,11 +97,11 @@ flowchart TB
 | 场景 | 放置 | 边界 |
 | --- | --- | --- |
 | 后台账号 | [UserMapper.xml](../../DriftingLeaves-server/src/main/resources/mapper/UserMapper.xml) → `UserMapper.Profile`、`UserRowVO.Role` → `UserRowVO` | 账号分页、当前页角色批量查询，密码只投影是否存在。写入先锁恢复权限，修改时再锁账号和所选角色。B05 在 `UserMapper.xml` 按作者或上传者当前读检查文章、文件、评论和留言，不过滤状态或回复层级。后续新增归属记录也须在同一事务先锁定并核对账号，防止删除后写入悬空关系 |
-| 登录授权 | [UserMapper.xml](../../DriftingLeaves-server/src/main/resources/mapper/UserMapper.xml) → `GrantRow` → `SaTokenGrantCache` → `Grants` | 保留启用账号 ID 和无权限的角色。仅同一权限码合并范围，ALL 覆盖 SELF。菜单树另走 `MenuMapper`。仅请求内复用，提交后注销受影响账号，回滚保留会话 |
+| 登录授权 | [UserMapper.xml](../../DriftingLeaves-server/src/main/resources/mapper/UserMapper.xml) → `GrantRow` → `SaTokenGrantCache` → `Grants` | 保留启用账号 ID 和无权限的角色。仅同一权限码合并范围，ALL 覆盖 SELF。菜单树另走 `MenuMapper`。请求内复用，B06 撤销会话和 B07 清理日志等锁后重查。提交后注销指定手机或全部终端，回滚保留会话 |
 | 跨表报表 | `StatisticsMapper.java` 和 `mapper/StatisticsMapper.xml` | 只读访问、访客、文章、分类、标签、评论和留言，周期聚合归 `IStatisticsService`。没有 Statistics 实体 |
 | 工作台 | `IDashboardService` 调用 `CommentMapper`、`MessageMapper` 和 `StatisticsMapper` 的受限查询 | 预览不加载全部正文，审核写回原业务。无需单独的工作台表 |
 | 在线与短时凭据 | `IOnlineService`、`ISessionService`、`ICaptchaService`、`IOAuthService` 使用 Redis | 在线人数、票据与验证码不作为 PV，也不新增业务实体 |
-| 序列化 | `JacksonConfig` 及各 VO | 时间点转换、十进制字符串、嵌套结果属于出站逻辑，不为每个展示字段新增列 |
+| 序列化 | `JacksonConfig` 及各 VO | 数据库本地时间直接映射为 `LocalDateTime`，由全局配置统一格式化。十进制字符串和嵌套结果属于出站逻辑，不为每个展示字段新增列 |
 
 ## 修改字段的最短路径
 
@@ -133,6 +133,6 @@ flowchart LR
 
 **上线检查**　核对 18 个权限码在字典中完整且启用，至少一个启用账号通过一个或多个启用的 `ALL` 角色获得全部 18 项。换管理角色时先验证替代账号可以登录并具备全部权限，再撤旧授权。字典缺行须先修复数据，不能以剩余权限推算保护范围。
 
-**并发写入**　B01～B05 先按主键顺序锁定恢复权限行，包含已停用项，再锁业务目标。缺行立即返回 `409 LAST_ADMIN`。账号、角色和字典写入后使用当前读逐账号核对整批结果，允许本次写入恢复停用项。仍缺有效授权则回滚，提交后才注销受影响账号的会话。菜单写入共用锁，菜单本身不授予操作权限。
+**并发写入**　B01～B07 先按主键顺序锁定恢复权限行，包含已停用项，再锁业务目标。缺行立即返回 `409 LAST_ADMIN`。账号、角色和字典写入后使用当前读逐账号核对整批结果，允许本次写入恢复停用项。仍缺有效授权则回滚，提交后才注销受影响账号的会话。菜单写入共用锁，菜单本身不授予操作权限。B06 撤销会话时先等授权锁，再重查操作者权限并锁目标账号，不改变数据库授权。B07 清理日志等锁后重查入口和清理权限，两项都须为 `ALL`。只删除指定行，操作本身由切面异步记录。
 
 **注册候选**　`app.registration-role-code` 由 `REGISTRATION_ROLE_CODE` 指定，默认留空。注册接口尚未开放。预留的 `IRoleService.selectRegistrationRoleForUpdate` 必须在调用方事务中执行，使用同一组锁，按配置精确重查启用的 `SELF` 角色。任何菜单、悬空关联或清单外权限（含停用项）都使候选无效。后台新增账号不读取该配置。

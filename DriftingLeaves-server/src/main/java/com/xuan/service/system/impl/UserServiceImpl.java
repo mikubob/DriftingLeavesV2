@@ -40,7 +40,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
-import java.time.Clock;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -69,7 +68,6 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
     private final PasswordHasher passwordHasher;
     private final IAccountService accountService;
     private final IFileReferenceService fileReferenceService;
-    private final Clock clock;
 
     /**
      * 分页查询账号及已分配的角色。
@@ -350,7 +348,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
     }
 
     /**
-     * 一次查询当前页全部角色，按数据库时区还原 UTC 时间点。
+     * 一次查出当前页账号的全部角色，按账号组装列表。
      *
      * @param profiles 当前页账号资料
      * @return 与查询顺序一致的账号列表
@@ -378,11 +376,9 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
             row.setHasPassword(user.hasPassword());
             row.setLastLoginIp(user.lastLoginIp());
             row.setLastLoginLocation(user.lastLoginLocation());
-            if (user.lastLoginTime() != null) {
-                row.setLastLoginTime(user.lastLoginTime().atZone(clock.getZone()).toInstant());
-            }
-            row.setCreateTime(user.createTime().atZone(clock.getZone()).toInstant());
-            row.setUpdateTime(user.updateTime().atZone(clock.getZone()).toInstant());
+            row.setLastLoginTime(user.lastLoginTime());
+            row.setCreateTime(user.createTime());
+            row.setUpdateTime(user.updateTime());
             row.setRoles(roles.getOrDefault(user.userId(), List.of()));
             row.setRoleIds(row.getRoles().stream().map(role -> role.roleId().toString()).toList());
             return row;

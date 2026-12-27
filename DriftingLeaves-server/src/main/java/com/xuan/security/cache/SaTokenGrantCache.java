@@ -64,17 +64,33 @@ public class SaTokenGrantCache {
             return;
         }
 
-        // 2. 没有事务回调可用时，直接注销。
+        // 2. 提交后再注销整批账号，回滚时保留原来的登录状态。
+        afterCommit(() -> affected.forEach(this::revokeAccount));
+    }
+
+    /**
+     * 提交后仅注销已经核对过的手机会话，不影响该账号的其他终端。
+     *
+     * @param token 从目标账号的手机会话中找到的令牌
+     */
+    public void revokeMobileAfterCommit(String token) {
+        afterCommit(() -> StpUtil.logoutByTokenValue(token));
+    }
+
+    /**
+     * 有事务时等提交成功再执行，没有事务时直接注销。
+     *
+     * @param revoke 要执行的注销操作
+     */
+    private void afterCommit(Runnable revoke) {
         if (!TransactionSynchronizationManager.isSynchronizationActive()) {
-            affected.forEach(this::revokeAccount);
+            revoke.run();
             return;
         }
-
-        // 3. 有事务时等提交成功再注销。要是修改回滚了，用户仍然可以继续操作。
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override
             public void afterCommit() {
-                affected.forEach(SaTokenGrantCache.this::revokeAccount);
+                revoke.run();
             }
         });
     }
@@ -86,8 +102,15 @@ public class SaTokenGrantCache {
      */
     public void revokeAccount(long userId) {
         StpUtil.logout(userId);
+        clearRequestGrants(userId);
+    }
 
-        // 如果改的是自己的权限，本次请求也不能再用旧结果。
+    /**
+     * 清除本次请求的授权副本，下次鉴权时重新查库。
+     *
+     * @param userId 需要重新核对授权的账号 ID
+     */
+    public void clearRequestGrants(long userId) {
         RequestAttributes request = RequestContextHolder.getRequestAttributes();
         if (request != null) {
             request.removeAttribute(REQUEST_PREFIX + userId, RequestAttributes.SCOPE_REQUEST);

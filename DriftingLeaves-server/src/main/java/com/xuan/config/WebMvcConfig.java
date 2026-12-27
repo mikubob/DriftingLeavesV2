@@ -11,6 +11,7 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.format.FormatterRegistry;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.server.ServerHttpResponse;
@@ -23,6 +24,8 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.io.IOException;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.List;
 
 /**
@@ -40,6 +43,18 @@ public class WebMvcConfig implements WebMvcConfigurer {
     private final SiteProperties sites;
     private final AccessBlockInterceptor accessBlockInterceptor;
     private final NotFoundInterceptor notFoundInterceptor;
+    private final DateTimeFormatter dateTimeFormatter;
+
+    /**
+     * 查询参数与 JSON 使用同一套日期时间校验，避免无效日期改变筛选范围。
+     *
+     * @param registry MVC 参数转换器注册表
+     */
+    @Override
+    @NullMarked
+    public void addFormatters(FormatterRegistry registry) {
+        registry.addConverter(String.class, LocalDateTime.class, value -> LocalDateTime.parse(value, dateTimeFormatter));
+    }
 
     /**
      * 各组接口独立限制来源，拒绝跨域时仍返回统一的 JSON 错误。

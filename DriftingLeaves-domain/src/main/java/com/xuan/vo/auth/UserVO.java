@@ -6,7 +6,7 @@ import lombok.Builder;
 import lombok.NoArgsConstructor;
 import lombok.Data;
 
-import java.time.Instant;
+import java.time.LocalDateTime;
 
 /**
  * 本人账号资料，不返回密码哈希和登录地址。
@@ -43,14 +43,11 @@ public class UserVO {
     private boolean hasPassword;
 
     /** 最近登录时间。 */
-    @JsonFormat(pattern = "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", timezone = "UTC")
-    private Instant lastLoginTime;
+    private LocalDateTime lastLoginTime;
 
     /** 创建时间。 */
-    @JsonFormat(pattern = "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", timezone = "UTC")
-    private Instant createTime;
+    private LocalDateTime createTime;
 
     /** 更新时间。 */
-    @JsonFormat(pattern = "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", timezone = "UTC")
-    private Instant updateTime;
+    private LocalDateTime updateTime;
 }

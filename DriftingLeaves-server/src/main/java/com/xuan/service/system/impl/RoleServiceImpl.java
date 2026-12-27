@@ -34,7 +34,6 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
-import java.time.Clock;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -55,7 +54,6 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, SysRole> implements
     private final AdminGuard adminGuard;
     private final SaTokenAuthorization authorization;
     private final SaTokenGrantCache grantCache;
-    private final Clock clock;
 
     @Value("${app.registration-role-code}")
     private String registrationRoleCode;
@@ -430,7 +428,7 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, SysRole> implements
     }
 
     /**
-     * 组装列表和详情共用的角色资料，按数据库时区还原 UTC 时间点。
+     * 组装列表和详情共用的角色资料。
      *
      * @param result 角色摘要或详情
      * @param role 角色实体
@@ -442,7 +440,7 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, SysRole> implements
         result.setDescription(role.getDescription());
         result.setDataScope(role.getDataScope());
         result.setStatus(role.getStatus());
-        result.setCreateTime(role.getCreateTime().atZone(clock.getZone()).toInstant());
-        result.setUpdateTime(role.getUpdateTime().atZone(clock.getZone()).toInstant());
+        result.setCreateTime(role.getCreateTime());
+        result.setUpdateTime(role.getUpdateTime());
     }
 }

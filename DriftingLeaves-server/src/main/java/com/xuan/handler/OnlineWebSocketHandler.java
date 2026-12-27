@@ -19,8 +19,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 import java.io.IOException;
 import java.time.Clock;
-import java.time.format.DateTimeFormatter;
-import java.time.format.DateTimeFormatterBuilder;
+import java.time.LocalDateTime;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -32,7 +31,6 @@ import java.util.concurrent.ConcurrentHashMap;
 @RequiredArgsConstructor
 public class OnlineWebSocketHandler extends TextWebSocketHandler {
 
-    private static final DateTimeFormatter UTC_TIME = new DateTimeFormatterBuilder().appendInstant(3).toFormatter();
     private static final TextMessage PONG = new TextMessage("{\"type\":\"pong\"}");
 
     private final Map<String, Client> clients = new ConcurrentHashMap<>();
@@ -193,9 +191,9 @@ public class OnlineWebSocketHandler extends TextWebSocketHandler {
             return;
         }
         lastCounts = counts;
-        var data = Map.of("onlineCount", String.valueOf(counts.users() + counts.guests()),
+        Map<String, Object> data = Map.of("onlineCount", String.valueOf(counts.users() + counts.guests()),
                 "userCount", String.valueOf(counts.users()), "guestCount", String.valueOf(counts.guests()),
-                "serverTime", UTC_TIME.format(clock.instant()));
+                "serverTime", LocalDateTime.now(clock));
         TextMessage snapshot = new TextMessage(jsonMapper.writeValueAsString(
                 Map.of("type", "online.count", "data", data)));
         for (Client client : clients.values()) {

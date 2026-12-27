@@ -3,7 +3,7 @@ package com.xuan.vo.system;
 import com.fasterxml.jackson.annotation.JsonFormat;
 import lombok.Data;
 
-import java.time.Instant;
+import java.time.LocalDateTime;
 
 /**
  * 后台角色摘要，不包含授权列表。
@@ -31,10 +31,8 @@ public class RoleSummaryVO {
     private Integer status;
 
     /** 创建时间。 */
-    @JsonFormat(pattern = "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", timezone = "UTC")
-    private Instant createTime;
+    private LocalDateTime createTime;
 
     /** 更新时间。 */
-    @JsonFormat(pattern = "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", timezone = "UTC")
-    private Instant updateTime;
+    private LocalDateTime updateTime;
 }

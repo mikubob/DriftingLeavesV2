@@ -74,7 +74,7 @@ DriftingLeavesBackend/
 | `result` | `Result` |
 | `utils` | `IpUtil`、`LikeUtils`、`UrlUtil` |
 
-**DriftingLeaves-server**　入口保留在包根 `DriftingLeavesApplication`，下表含现有类和待补的接入点。框架处理器统一放在本模块的 `handler` 包。`OperationLogAspect` 收集脱敏参数，`IOperationLogService` 写入或查询日志。`RateLimitAspect` 复用 `IRateLimitService` 和原 Lua 脚本。
+**DriftingLeaves-server**　入口保留在包根 `DriftingLeavesApplication`，下表含现有类和待补的接入点。框架处理器统一放在本模块的 `handler` 包。`OperationLogAspect` 收集脱敏参数，`IOperationLogService` 异步写入、查询和清理日志。[OperationLogServiceImpl](../../DriftingLeaves-server/src/main/java/com/xuan/service/system/impl/OperationLogServiceImpl.java) 的私有方法按允许清单筛选展示字段和错误码。`RateLimitAspect` 复用 `IRateLimitService` 和原 Lua 脚本。
 
 | Java 包（省略 `com.xuan.`） | 顶层类、接口或枚举 |
 | --- | --- |
@@ -129,7 +129,7 @@ DriftingLeavesBackend/
 | 本人账号和后台换绑 | `service.auth` | [IAccountService](../../DriftingLeaves-server/src/main/java/com/xuan/service/auth/IAccountService.java) | [AccountServiceImpl](../../DriftingLeaves-server/src/main/java/com/xuan/service/auth/impl/AccountServiceImpl.java) |
 | 登录认证 | `service.auth` | [IAuthService](../../DriftingLeaves-server/src/main/java/com/xuan/service/auth/IAuthService.java) | [AuthServiceImpl](../../DriftingLeaves-server/src/main/java/com/xuan/service/auth/impl/AuthServiceImpl.java) |
 | 验证码 | `service.auth` | [ICaptchaService](../../DriftingLeaves-server/src/main/java/com/xuan/service/auth/ICaptchaService.java) | [CaptchaServiceImpl](../../DriftingLeaves-server/src/main/java/com/xuan/service/auth/impl/CaptchaServiceImpl.java) |
-| 登录会话 | `service.auth` | [ISessionService](../../DriftingLeaves-server/src/main/java/com/xuan/service/auth/ISessionService.java) | [SessionServiceImpl](../../DriftingLeaves-server/src/main/java/com/xuan/service/auth/impl/SessionServiceImpl.java) |
+| 登录、手机会话与强制退出 | `service.auth` | [ISessionService](../../DriftingLeaves-server/src/main/java/com/xuan/service/auth/ISessionService.java) | [SessionServiceImpl](../../DriftingLeaves-server/src/main/java/com/xuan/service/auth/impl/SessionServiceImpl.java) |
 | 简历经历 | `service.site` | [IExperienceService](../../DriftingLeaves-server/src/main/java/com/xuan/service/site/IExperienceService.java) | [ExperienceServiceImpl](../../DriftingLeaves-server/src/main/java/com/xuan/service/site/impl/ExperienceServiceImpl.java) |
 | 三站公共资料 | `service.site` | [ISiteService](../../DriftingLeaves-server/src/main/java/com/xuan/service/site/ISiteService.java) | [SiteServiceImpl](../../DriftingLeaves-server/src/main/java/com/xuan/service/site/impl/SiteServiceImpl.java) |
 | 简历技能 | `service.site` | [ISkillService](../../DriftingLeaves-server/src/main/java/com/xuan/service/site/ISkillService.java) | [SkillServiceImpl](../../DriftingLeaves-server/src/main/java/com/xuan/service/site/impl/SkillServiceImpl.java) |
@@ -160,7 +160,7 @@ DriftingLeavesBackend/
 
 | 业务包 | 负责的决定 |
 | --- | --- |
-| `service.auth` | 登录、验证码、本人资料、会话和 OAuth。后台改他人账号走 system。 |
+| `service.auth` | 登录、验证码、本人资料、会话和 OAuth。后台设备管理复用 ISessionService，账号资料维护走 system。 |
 | `service.article` | 前台读、写作、分类、标签、点赞和公开判定。 |
 | `service.discussion` | 评论与留言各自处理审核和可见性，复用树操作。 |
 | `service.subscription` | 本人和后台订阅、RSS、地图、通知。 |
@@ -174,9 +174,9 @@ DriftingLeavesBackend/
 | 包 | 协作类 | 职责 |
 | --- | --- | --- |
 | `security.session` | `SessionCredentials` | 处理两站 Cookie、移动 Bearer 和统计身份，复用预期账号校验。 |
-| `security.cache` | `SaTokenGrantCache` | 按账号复用本次请求的 MySQL 授权，事务提交后撤销相关会话。 |
+| `security.cache` | `SaTokenGrantCache` | 按账号复用本次请求的 MySQL 授权，设备撤销在等锁后重查授权，事务提交后撤销单台手机或全部终端。 |
 | `security` | `SecurityConst` | 维护 86 个内置防删码、18 个恢复必需码和 7 个注册允许码。实际授权按数据库关系计算。 |
-| `security.authorization` | `AdminGuard` | B01～B05 先锁定并核齐 18 个恢复权限，包含停用项。账号、角色和权限写入再按整批最终状态逐账号核验 ALL 授权。操作权限由 Sa-Token 检查。 |
+| `security.authorization` | `AdminGuard` | B01～B07 写入先锁定并核齐 18 个恢复权限，包含停用项。账号、角色和权限写入再按整批最终状态逐账号核验 ALL 授权。操作权限由 Sa-Token 检查。 |
 | `security.password` | `PasswordHasher` | 登录和后台新增共用字符数、字节数限制和 BCrypt 校验或散列。 |
 | `service.article` | `ArticleVisibility` | 规划统一文章公开条件。当前浏览采集在 AnalyticsServiceImpl 中用 LambdaQueryWrapper 核对可见性和发布时间。 |
 | `service.discussion` | `DiscussionTree` | 纯父链、根定位、子树收集和目标分页。私密性与审核条件仍由调用者提供。 |

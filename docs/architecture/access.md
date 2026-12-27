@@ -8,7 +8,7 @@
 
 现行后台入口统一匹配 `/admin/**`，再检查操作权限。`GET /me` 由登录注解保护，三端均可恢复本端身份。`POST /auth/logout` 要求会话有效并核对预期账号。旧的系统管理前缀和嵌套的 `auth` 路径均无业务映射，回归测试要求返回 404。
 
-后台登录和 `GET /me` 由 `AccountServiceImpl` 调用 [IMenuService.grantedTree](system.md#adminmenucontroller)，每次按有效权限和角色菜单关系组树。`SaTokenAuthorization` 通过 `SaTokenGrantCache` 按请求、账号查询一次 MySQL，Redis 保留会话。博客仍返回空数组。
+后台登录和 `GET /me` 由 `AccountServiceImpl` 调用 [IMenuService.grantedTree](system.md#adminmenucontroller)，每次按有效权限和角色菜单关系组树。`SaTokenAuthorization` 通过 `SaTokenGrantCache` 在请求内按账号复用 MySQL 授权，Redis 保留会话。[撤销会话](system.md#adminusercontroller)和[清理操作日志](system.md#adminlogcontroller)在写入前等授权锁并重新核权。博客仍返回空数组。
 
 ## 登录和注册的分工
 
