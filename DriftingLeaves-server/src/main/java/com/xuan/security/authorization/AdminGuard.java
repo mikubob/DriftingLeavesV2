@@ -2,8 +2,8 @@ package com.xuan.security.authorization;
 
 import com.xuan.exception.AuthException;
 import com.xuan.mapper.system.RoleMapper;
+import com.xuan.model.system.GrantRow;
 import com.xuan.security.SecurityConst;
-import com.xuan.security.model.GrantRow;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 

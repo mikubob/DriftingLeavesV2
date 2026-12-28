@@ -10,6 +10,8 @@ import com.xuan.entity.site.BlogFriendLink;
 import com.xuan.entity.system.SysUser;
 import com.xuan.mapper.site.FriendLinkMapper;
 import com.xuan.mapper.system.UserMapper;
+import com.xuan.security.SecurityConst;
+import com.xuan.security.authorization.SaTokenAuthorization;
 import com.xuan.service.media.IFileService;
 import com.xuan.service.site.IFriendLinkService;
 import com.xuan.utils.LikeUtil;
@@ -38,7 +40,7 @@ import java.util.stream.Collectors;
 public class FriendLinkServiceImpl implements IFriendLinkService {
 
     private final FriendLinkMapper friendLinkMapper;
-    private final SiteAccess siteAccess;
+    private final SaTokenAuthorization saTokenAuthorization;
     private final IFileService fileService;
     private final UserMapper userMapper;
 
@@ -80,7 +82,7 @@ public class FriendLinkServiceImpl implements IFriendLinkService {
     @Transactional
     public AdminLinkVO addFriendLink(AdminLinkDTO adminLinkDTO) {
         // 1. 检查操作权限，再按当前账号的文件范围核对图片。
-        siteAccess.check("blog:link:create");
+        saTokenAuthorization.dataScope(SecurityConst.ADMIN_ACCESS, "blog:link:create");
         checkLink(adminLinkDTO, null);
 
         // 2. 后台创建的友链固定标记为 ADMIN，不占用博客申请次数。
@@ -101,7 +103,7 @@ public class FriendLinkServiceImpl implements IFriendLinkService {
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public AdminLinkVO updateFriendLink(Long linkId, AdminLinkDTO adminLinkDTO) {
         // 1. 读取原申请人，只在换绑时核对新账号。
-        siteAccess.check("blog:link:update");
+        saTokenAuthorization.dataScope(SecurityConst.ADMIN_ACCESS, "blog:link:update");
         BlogFriendLink current = friendLinkMapper.selectById(linkId);
         if (current == null) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "友链不存在");
@@ -136,7 +138,7 @@ public class FriendLinkServiceImpl implements IFriendLinkService {
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public void batchUpdateFriendLinkStatus(List<Long> linkIds, Integer status) {
         // 1. 任意一项不存在时整批拒绝。
-        siteAccess.check("blog:link:update");
+        saTokenAuthorization.dataScope(SecurityConst.ADMIN_ACCESS, "blog:link:update");
         checkFriendLinkIds(linkIds);
 
         // 2. 下架不解除账号绑定，也不改变来源。
@@ -175,7 +177,7 @@ public class FriendLinkServiceImpl implements IFriendLinkService {
     @Transactional
     public void updateFriendLinkOrder(List<Long> linkIds) {
         // 1. 包含所有状态，拒绝过期的列表或分页结果。
-        siteAccess.check("blog:link:update");
+        saTokenAuthorization.dataScope(SecurityConst.ADMIN_ACCESS, "blog:link:update");
         List<Long> currentLinkIds = friendLinkMapper.selectObjs(new LambdaQueryWrapper<BlogFriendLink>()
                 .select(BlogFriendLink::getLinkId));
         if (linkIds.isEmpty() || currentLinkIds.size() != linkIds.size()
@@ -196,7 +198,7 @@ public class FriendLinkServiceImpl implements IFriendLinkService {
     @Transactional
     public void batchDeleteFriendLinks(List<Long> linkIds) {
         // 1. 检查删除权限，确认所选友链全部存在。
-        siteAccess.check("blog:link:delete");
+        saTokenAuthorization.dataScope(SecurityConst.ADMIN_ACCESS, "blog:link:delete");
         checkFriendLinkIds(linkIds);
 
         // 2. 核对后若有友链被其他请求删除，回滚本次已删除的记录。

@@ -13,16 +13,18 @@ import com.xuan.entity.system.SysUser;
 import com.xuan.mapper.media.AudioMetadataMapper;
 import com.xuan.mapper.media.FileMapper;
 import com.xuan.mapper.system.UserMapper;
+import com.xuan.model.media.ParsedAudio;
+import com.xuan.model.media.ValidatedFile;
 import com.xuan.properties.AliOssProperties;
 import com.xuan.properties.SiteProperties;
 import com.xuan.security.SecurityConst;
 import com.xuan.security.authorization.SaTokenAuthorization;
 import com.xuan.security.cache.SaTokenGrantCache;
 import com.xuan.security.model.DataScope;
-import com.xuan.service.media.IAudioMetadataService.ParsedAudio;
 import com.xuan.service.media.IAudioMetadataService;
 import com.xuan.service.media.IFileService;
 import com.xuan.service.media.IFileStorageService;
+import com.xuan.service.media.IMediaReferenceService;
 import com.xuan.utils.LikeUtil;
 import com.xuan.utils.UrlUtil;
 import com.xuan.validation.DecimalId;
@@ -72,7 +74,7 @@ public class FileServiceImpl implements IFileService {
     private final IFileStorageService fileStorageService;
     private final ObjectProvider<AliOssProperties> aliOssPropertiesProvider;
     private final SiteProperties siteProperties;
-    private final MediaReferences mediaReferences;
+    private final IMediaReferenceService mediaReferenceService;
 
     /**
      * 检查正文和封面，本站附件须在查询范围内且实际可读。
@@ -83,7 +85,7 @@ public class FileServiceImpl implements IFileService {
      */
     @Override
     public void checkArticleFiles(Long articleId, String coverUrl, String markdownContent) {
-        mediaReferences.checkArticleFiles(articleId, coverUrl, markdownContent);
+        mediaReferenceService.checkArticleFiles(articleId, coverUrl, markdownContent);
     }
 
     /**
@@ -155,7 +157,7 @@ public class FileServiceImpl implements IFileService {
         // 1. 无论上传权限范围如何，上传者始终取当前账号，原名不参与路径拼接。
         saTokenAuthorization.dataScope(SecurityConst.ADMIN_ACCESS, "blog:file:upload");
         long userId = StpUtil.getLoginIdAsLong();
-        FileUploadValidator.ValidatedFile upload = fileUploadValidator.validate(file, uploadDTO);
+        ValidatedFile upload = fileUploadValidator.validate(file, uploadDTO);
         String key = upload.getDirectory() + UUID.randomUUID() + "." + upload.getExtension();
         BlogFile record = BlogFile.builder()
                 .uploaderId(userId)

@@ -15,17 +15,20 @@ sequenceDiagram
     participant G as SaTokenAuthorization
     participant M as ArticleMapper
     participant F as IFileService
+    participant L as ArticleChangedListener
     participant N as INotificationService
     C->>A: addArticle / updateArticle / batchUpdateArticleStatus
     A->>G: 按实际操作取权限范围交集
     A->>M: 读取目标与原状态，核对作者
     A->>F: 检查文件、可读范围及用途
     A->>M: 保存主表、正文和标签
+    A->>A: 发布 ArticleChangedEvent，登记提交后处理
     alt 失败
         A-->>C: 整体回滚，不发邮件
     else 提交成功
-        A->>A: 提交后立即使文章及报表缓存失效
-        A--)N: notifyArticlePublished（仅首次发布即公开）
+        A->>L: 事务提交后处理事件
+        L->>L: 依次失效文章和报表缓存
+        L--)N: notifyArticlePublished（仅首次发布即公开）
         A-->>C: 保存结果或空数据
         N->>M: 复核当前公开状态
         N->>SubscriptionMapper: 查询启用账号的有效订阅
@@ -49,7 +52,7 @@ stateDiagram-v2
 
 `Draft / Published / Offline` 对应 0 / 1 / 2。`Trash` 表示 `deleted_at` 有值，保留原状态。`visibility` 独立。批量发布复用同一校验。回收不释放附件，永久删除才清理关系并保留浏览和审计历史。
 
-[ArticleServiceImpl](../../DriftingLeaves-server/src/main/java/com/xuan/service/article/impl/ArticleServiceImpl.java) 按作者、原状态、回收标记和首发时间是否为空做条件更新。发布时整批复核实际正文和关联。首次发布只能由写入首发时间的一方触发通知。回滚时不清缓存、不发邮件。后台详情按请求范围读取，不复用其他作者的结果。永久删除按文章 ID 清除正文、全部评论、点赞和标签关系，浏览明细只清空文章 ID。
+[ArticleServiceImpl](../../DriftingLeaves-server/src/main/java/com/xuan/service/article/impl/ArticleServiceImpl.java) 按作者、原状态、回收标记和首发时间是否为空做条件更新。发布时整批复核实际正文和关联。首次发布只能由写入首发时间的一方触发通知。回滚时不清缓存、不发邮件。`ArticleChangedListener` 先清缓存再提交首发通知，每次清理和投递的失败分别处理。后台详情按请求范围读取，不复用其他作者的结果。永久删除按文章 ID 清除正文、全部评论、点赞和标签关系，浏览明细只清空文章 ID。
 
 [SubscriptionServiceImpl](../../DriftingLeaves-server/src/main/java/com/xuan/service/subscription/impl/SubscriptionServiceImpl.java) 在激活前后对照账号当前邮箱，邮箱占用冲突由唯一索引处理。[NotificationServiceImpl](../../DriftingLeaves-server/src/main/java/com/xuan/service/subscription/impl/NotificationServiceImpl.java) 在独立线程检查公开状态和订阅有效性，逐个尝试投递。没有持久化队列或自动重试。
 
@@ -67,16 +70,22 @@ flowchart LR
     CS --> CM["CommentMapper"]
     MS --> MM["MessageMapper"]
     CS --> A["ArticleMapper<br/>按通过父链重算计数"]
-    A -.提交后.-> R["ArticleRefresh<br/>文章和统计缓存"]
-    MS --> B["MessageThreads<br/>父链和私密继承"]
-    MS -.提交后.-> N["INotificationService<br/>父留言作者、可见性和订阅"]
-    CS --> P["ReviewDisplay<br/>按启用权限显示标记"]
+    CS --> E["ArticleChangedEvent"]
+    E -.提交后.-> R["ArticleChangedListener<br/>文章和统计缓存"]
+    MS --> B["IMessageThreadService<br/>批量读取留言关系"]
+    B --> T
+    CS --> CA["ConversationAssembler<br/>定位回复页并组装详情"]
+    MS --> CA
+    MS --> ME["MessageRepliedEvent"]
+    ME -.提交后.-> ML["MessageNotificationListener"]
+    ML --> N["INotificationService<br/>父留言作者、可见性和订阅"]
+    CS --> P["ReviewAssembler<br/>按启用权限显示标记"]
     MS --> P
 ```
 
 - 审核只将选中项设为 1 或 2。评论通过不自动通过父级。审核和删除按文章合并变更，写入可见评论数后再核对一次完整父链，避免遗漏同时提交的其他分支。留言通过按整批最终状态检查祖先，后台回复也检查留言开关和私密性。对话省略页码直接定位目标。先读取同一会话内的关系，再按根和本页 ID 查详情。评论的父子关联另核对文章 ID。
 - [双端验收](../admin-progress.md#f-integration)覆盖独立删除权、移动审核的查询交集、父链回滚、重复操作和提交后通知。
-- 现有分类和标签入口在 `controller.admin`，表单和分页参数在 `dto.article`，排序查询返回 `vo.article.CategorySortVO`。写入口继续调用 `ICategoryService`、`ITagService`，实现放 `service.article.impl`。现有方法和路径见[分类与标签管理](../../README.md#taxonomy)。
+- 现有分类和标签入口在 `controller.admin`，表单和分页参数在 `dto.article`，分页和详情使用 `CategoryVO`、`TagVO`，文章中的嵌套分类和标签复用这两类响应。排序查询返回 `vo.article.CategorySortVO`。写入口继续调用 `ICategoryService`、`ITagService`，实现放 `service.article.impl`。现有方法和路径见[分类与标签管理](../../README.md#taxonomy)。
 - **验证**　只拥有 update 不能改已发布文章。批次包含无权记录时全部回滚。重发不重复通知。删除相交回复分支只处理一次。
 
 ## 接口逐项定位
@@ -112,10 +121,10 @@ flowchart LR
 
 | 接口与用途 | 入口方法与输入 | 服务调用与数据源 | 输出 | 权限与限制 |
 | --- | --- | --- | --- | --- |
-| `GET /admin/categories`<br>分类分页 | `pageCategories`<br>`CategoryPageQueryDTO` | `ICategoryService.pageCategories`<br>Category | `Page<BlogCategory>` | blog:category:query |
-| `GET /admin/categories/detail/{categoryId}`<br>分类详情 | `getCategoryById` | `ICategoryService.getCategoryById`<br>Category | `BlogCategory` | blog:category:query |
-| `POST /admin/categories/add`<br>新增分类 | `addCategory`<br>`CategoryAddDTO` | `ICategoryService.addCategory`<br>Category | `BlogCategory` | blog:category:create |
-| `PUT /admin/categories/update/{categoryId}`<br>修改分类 | `updateCategory`<br>`CategoryDTO` | `ICategoryService.updateCategory`<br>Category | `BlogCategory` | blog:category:update |
+| `GET /admin/categories`<br>分类分页 | `pageCategories`<br>`CategoryPageQueryDTO` | `ICategoryService.pageCategories`<br>Category | `Page<CategoryVO>` | blog:category:query |
+| `GET /admin/categories/detail/{categoryId}`<br>分类详情 | `getCategoryById` | `ICategoryService.getCategoryById`<br>Category | `CategoryVO` | blog:category:query |
+| `POST /admin/categories/add`<br>新增分类 | `addCategory`<br>`CategoryAddDTO` | `ICategoryService.addCategory`<br>Category | `CategoryVO` | blog:category:create |
+| `PUT /admin/categories/update/{categoryId}`<br>修改分类 | `updateCategory`<br>`CategoryDTO` | `ICategoryService.updateCategory`<br>Category | `CategoryVO` | blog:category:update |
 | `POST /admin/categories/BatchDelete`<br>批量删除分类 | `batchDeleteCategories`<br>`BatchIdsDTO` | `ICategoryService.batchDeleteCategories`<br>Category · Article | `Void` | blog:category:delete |
 | `PUT /admin/categories/BatchUpdateStatus`<br>批量显隐 | `batchUpdateCategoryStatus`<br>`BinaryStatusDTO` | `ICategoryService.batchUpdateCategoryStatus`<br>Category | `Void` | blog:category:update |
 | `GET /admin/categories/sort-order`<br>读取完整顺序 | `listCategorySortOrder` | `ICategoryService.listCategorySortOrder`<br>Category | `CategorySortVO[]` | blog:category:query + blog:category:update |
@@ -131,10 +140,10 @@ flowchart LR
 
 | 接口与用途 | 入口方法与输入 | 服务调用与数据源 | 输出 | 权限与限制 |
 | --- | --- | --- | --- | --- |
-| `GET /admin/tags`<br>标签分页 | `pageTags`<br>`TagPageQueryDTO` | `ITagService.pageTags`<br>Tag | `Page<BlogTag>` | blog:tag:query |
-| `GET /admin/tags/detail/{tagId}`<br>标签详情 | `getTagById` | `ITagService.getTagById`<br>Tag | `BlogTag` | blog:tag:query |
-| `POST /admin/tags/add`<br>新增标签 | `addTag`<br>`TagDTO` | `ITagService.addTag`<br>Tag | `BlogTag` | blog:tag:create |
-| `PUT /admin/tags/update/{tagId}`<br>修改标签 | `updateTag`<br>`TagDTO` | `ITagService.updateTag`<br>Tag | `BlogTag` | blog:tag:update |
+| `GET /admin/tags`<br>标签分页 | `pageTags`<br>`TagPageQueryDTO` | `ITagService.pageTags`<br>Tag | `Page<TagVO>` | blog:tag:query |
+| `GET /admin/tags/detail/{tagId}`<br>标签详情 | `getTagById` | `ITagService.getTagById`<br>Tag | `TagVO` | blog:tag:query |
+| `POST /admin/tags/add`<br>新增标签 | `addTag`<br>`TagDTO` | `ITagService.addTag`<br>Tag | `TagVO` | blog:tag:create |
+| `PUT /admin/tags/update/{tagId}`<br>修改标签 | `updateTag`<br>`TagDTO` | `ITagService.updateTag`<br>Tag | `TagVO` | blog:tag:update |
 | `POST /admin/tags/BatchDelete`<br>批量删除标签 | `batchDeleteTags`<br>`BatchIdsDTO` | `ITagService.batchDeleteTags`<br>Tag · ArticleTag | `Void` | blog:tag:delete |
 
 <a id="admincommentcontroller"></a>

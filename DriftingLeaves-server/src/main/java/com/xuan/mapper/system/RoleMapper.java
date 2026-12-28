@@ -2,7 +2,7 @@ package com.xuan.mapper.system;
 
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.xuan.entity.system.SysRole;
-import com.xuan.security.model.GrantRow;
+import com.xuan.model.system.GrantRow;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 

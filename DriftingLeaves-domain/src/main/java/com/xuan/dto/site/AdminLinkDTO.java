@@ -2,7 +2,7 @@ package com.xuan.dto.site;
 
 import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonProperty;
-import com.xuan.dto.IdListDTO;
+import com.xuan.utils.IdUtil;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
@@ -84,7 +84,7 @@ public class AdminLinkDTO {
      */
     public void setApplicantId(String applicantId) {
         applicantSpecified = true;
-        this.applicantId = applicantId == null ? null : IdListDTO.parseId(applicantId);
+        this.applicantId = applicantId == null ? null : IdUtil.parseId(applicantId);
     }
 
     /**

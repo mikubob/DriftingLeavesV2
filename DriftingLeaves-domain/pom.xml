@@ -14,6 +14,11 @@
     <artifactId>DriftingLeaves-domain</artifactId>
 
     <dependencies>
+        <dependency>
+            <groupId>com.xuan</groupId>
+            <artifactId>DriftingLeaves-common</artifactId>
+            <version>${project.version}</version>
+        </dependency>
         <!-- 提供请求参数的校验注解。 -->
         <dependency>
             <groupId>jakarta.validation</groupId>

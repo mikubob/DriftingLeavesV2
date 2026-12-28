@@ -8,9 +8,9 @@
 - `DriftingLeaves-domain` 存放 `com.xuan.entity` 下的 MyBatis-Plus 实体和接口数据模型。
 - `DriftingLeaves-server` 提供 Spring MVC 接口和应用入口。`com.xuan.handler` 统一放置全局异常处理器、MyBatis-Plus 字段填充处理器和 WebSocket 消息处理器。服务端直接声明 OSS SDK、Hutool 摘要和验证码依赖。`integration.geo` 使用服务端直接引入的 `hutool-core` 和 `ip2region` 解析 IP 归属地。
 
-server 分别依赖 domain 和 common，后两者相互独立。实体放在 `entity.<业务包>`，对应的 Mapper 接口放在 `mapper.<业务包>`，详见[包树与类清单](docs/architecture/packages.md)。
+server 依赖 domain 和 common。domain 复用 common 的 ID 与邮箱工具。实体放在 `entity.<业务包>`，对应的 Mapper 接口放在 `mapper.<业务包>`，详见[包树与类清单](docs/architecture/packages.md)。
 
-分类、标签的入口在 `controller.admin`，请求和排序结果分别放在 `dto.article`、`vo.article`。`dto.BatchIdsDTO` 限制批量操作数量，完整排序使用 `dto.IdListDTO`。测试按被测包组织，整体验证保留在根包的 `InfrastructureTest`。
+分类、标签的入口在 `controller.admin`，请求和响应分别放在 `dto.article`、`vo.article`。`dto.BatchIdsDTO` 限制批量操作数量，完整排序使用 `dto.IdListDTO`。测试按被测包组织，整体验证保留在根包的 `InfrastructureTest`。
 
 生产和测试中的数据类统一用普通 Java 类和 Lombok，字段访问与敏感信息处理见[数据类约定](AGENTS.md#数据类与-lombok)。
 
@@ -311,9 +311,9 @@ MyBatis-Plus 插入实体时自动补齐空的 `createTime` 和 `updateTime`。�
 
 数据库时区由 `DB_TIME_ZONE` 统一指定，默认 `Asia/Shanghai`。自定义 `DB_URL` 时请保持连接时区与已有数据一致。`LocalDateTime` 默认使用本地时间，格式为 `yyyy-MM-dd HH:mm`（如 `2026-10-29 10:00`）。`LocalDate` 默认使用 `yyyy-MM-dd`，`LocalTime` 默认使用 `HH:mm:ss`。格式集中在 `application.yml` 的 `spring.mvc.format` 中配置。账号、角色、菜单、权限字典、手机会话、操作日志和 WebSocket 的 `serverTime` 均复用此配置。日志查询的 `begin`、`end` 按相同格式传入。会话有效期按实际签发时间计算，展示精度不影响过期判断。
 
-控制台、生产日志文件和按日归档使用同一数据库时区，日志保留毫秒。工作台和报表使用 UTC 自然日，[StatisticsCalendar](DriftingLeaves-server/src/main/java/com/xuan/service/stats/impl/StatisticsCalendar.java) 分别换算起点与终点。建站日期按 ISO 日期保存在配置表中，修改展示格式不需要重写原数据。
+控制台、生产日志文件和按日归档使用同一数据库时区，日志保留毫秒。工作台和报表使用 UTC 自然日，[StatisticsCalendar](DriftingLeaves-server/src/main/java/com/xuan/time/stats/StatisticsCalendar.java) 分别换算起点与终点。建站日期按 ISO 日期保存在配置表中，修改展示格式不需要重写原数据。
 
-[DecimalIdBinder](DriftingLeaves-server/src/main/java/com/xuan/config/DecimalIdBinder.java) 将路径和查询中的主键直接绑定为 `Long`。批量参数 `ids` 与表单共用 [IdListDTO](DriftingLeaves-domain/src/main/java/com/xuan/dto/IdListDTO.java) 校验十进制写法、范围和重复项。保留字符串的 ID 字段用 [DecimalId](DriftingLeaves-domain/src/main/java/com/xuan/validation/DecimalId.java) 校验。响应 ID、ID 列表、计数和字节数的格式见 [JacksonConfig](DriftingLeaves-server/src/main/java/com/xuan/config/JacksonConfig.java)，页码和音频时长仍为数值。
+[DecimalIdBinder](DriftingLeaves-server/src/main/java/com/xuan/binder/DecimalIdBinder.java) 将路径和查询中的主键直接绑定为 `Long`。批量参数 `ids` 与表单通过 `IdUtil` 和 [IdListDTO](DriftingLeaves-domain/src/main/java/com/xuan/dto/IdListDTO.java) 校验十进制写法、范围和重复项。保留字符串的 ID 字段用 [DecimalId](DriftingLeaves-domain/src/main/java/com/xuan/validation/DecimalId.java) 校验。响应 ID、ID 列表、计数和字节数的格式见 [JacksonConfig](DriftingLeaves-server/src/main/java/com/xuan/config/JacksonConfig.java)，页码和音频时长仍为数值。
 
 仅使用 Wrapper 且不传实体时不会触发实体填充。对于直接执行的 SQL，建表脚本中的 MySQL 默认值和 `ON UPDATE` 规则仍然有效。
 

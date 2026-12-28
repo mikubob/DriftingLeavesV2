@@ -2,8 +2,8 @@ package com.xuan.security.cache;
 
 import cn.dev33.satoken.stp.StpUtil;
 import com.xuan.mapper.system.UserMapper;
+import com.xuan.model.system.GrantRow;
 import com.xuan.security.model.DataScope;
-import com.xuan.security.model.GrantRow;
 import com.xuan.security.model.Grants;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;

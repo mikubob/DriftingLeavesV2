@@ -13,6 +13,7 @@ import com.xuan.mapper.media.MusicMapper;
 import com.xuan.security.authorization.SaTokenAuthorization;
 import com.xuan.security.model.DataScope;
 import com.xuan.service.media.IAudioMetadataService;
+import com.xuan.service.media.IMediaReferenceService;
 import com.xuan.service.media.IMusicService;
 import com.xuan.utils.LikeUtil;
 import com.xuan.vo.OrderItemVO;
@@ -41,7 +42,7 @@ public class MusicServiceImpl implements IMusicService {
 
     private final MusicMapper musicMapper;
     private final SaTokenAuthorization saTokenAuthorization;
-    private final MediaReferences mediaReferences;
+    private final IMediaReferenceService mediaReferenceService;
     private final IAudioMetadataService audioMetadataService;
     private final JsonMapper jsonMapper;
 
@@ -135,7 +136,7 @@ public class MusicServiceImpl implements IMusicService {
      */
     private BlogMusic mergeMusicFields(MusicFormDTO musicFormDTO, BlogMusic originalMusic) {
         // 1. 校验原音频，读取解析结果。未解析或解析失败的音频也可以手填。
-        BlogFile audioFile = mediaReferences.resolveMediaFile(musicFormDTO.getAudioUrl(), null, "SONG", null);
+        BlogFile audioFile = mediaReferenceService.resolveMediaFile(musicFormDTO.getAudioUrl(), null, "SONG", null);
         AudioMetadataVO audioMetadata = null;
         if (audioFile != null) {
             boolean selfOnly = saTokenAuthorization.dataScope("blog:file:query") == DataScope.SELF;
@@ -252,13 +253,13 @@ public class MusicServiceImpl implements IMusicService {
      */
     private void checkMusicAttachments(BlogMusic music) {
         if (music.getCoverUrl() != null) {
-            mediaReferences.resolveMediaFile(music.getCoverUrl(), null, "MUSIC_COVER", null);
+            mediaReferenceService.resolveMediaFile(music.getCoverUrl(), null, "MUSIC_COVER", null);
         }
         if ((music.getLyricUrl() == null) != (music.getLyricType() == null)) {
             throw new IllegalArgumentException("歌词和格式必须配对");
         }
         if (music.getLyricUrl() != null) {
-            mediaReferences.resolveMediaFile(music.getLyricUrl(), null, "LYRIC", music.getLyricType());
+            mediaReferenceService.resolveMediaFile(music.getLyricUrl(), null, "LYRIC", music.getLyricType());
         }
     }
 
@@ -323,7 +324,7 @@ public class MusicServiceImpl implements IMusicService {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "曲目状态已变化");
             }
             if (status == 1) {
-                BlogFile audioFile = mediaReferences.resolveMediaFile(music.getAudioUrl(), null, "SONG", null);
+                BlogFile audioFile = mediaReferenceService.resolveMediaFile(music.getAudioUrl(), null, "SONG", null);
                 if (!Objects.equals(music.getAudioFileId(), audioFile == null ? null : audioFile.getFileId())) {
                     throw new ResponseStatusException(HttpStatus.CONFLICT, "音频地址已变化");
                 }

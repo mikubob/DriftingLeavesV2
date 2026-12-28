@@ -10,7 +10,7 @@
             <id column="author_id" property="userId"/>
             <result column="nickname" property="nickname"/>
         </association>
-        <association property="category" javaType="com.xuan.entity.article.BlogCategory" notNullColumn="category_name">
+        <association property="category" javaType="com.xuan.vo.article.CategoryVO" notNullColumn="category_name">
             <id column="category_id" property="categoryId"/>
             <result column="category_name" property="categoryName"/>
             <result column="category_slug" property="slug"/>

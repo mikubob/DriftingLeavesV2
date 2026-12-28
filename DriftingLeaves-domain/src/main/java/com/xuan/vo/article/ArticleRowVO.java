@@ -1,7 +1,5 @@
 package com.xuan.vo.article;
 
-import com.xuan.entity.article.BlogCategory;
-import com.xuan.entity.article.BlogTag;
 import lombok.Data;
 
 import java.math.BigInteger;
@@ -32,12 +30,12 @@ public class ArticleRowVO {
     /**
      * 所属分类，未分类或分类已删除时为空
      */
-    private BlogCategory category;
+    private CategoryVO category;
 
     /**
      * 按 ID 升序排列的标签
      */
-    private List<BlogTag> tags;
+    private List<TagVO> tags;
 
     /**
      * 文章标题

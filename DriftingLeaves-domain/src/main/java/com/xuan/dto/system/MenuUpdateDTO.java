@@ -2,7 +2,7 @@ package com.xuan.dto.system;
 
 import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonProperty;
-import com.xuan.dto.IdListDTO;
+import com.xuan.utils.IdUtil;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
@@ -111,12 +111,12 @@ public class MenuUpdateDTO {
             @JsonProperty(value = "component", required = true) String component,
             @JsonProperty(value = "icon", required = true) String icon,
             @JsonProperty(value = "permissionId", required = true) String permissionId) {
-        this.parentId = parentId == null ? null : IdListDTO.parseId(parentId);
+        this.parentId = parentId == null ? null : IdUtil.parseId(parentId);
         this.routeName = routeName;
         this.path = path;
         this.component = component;
         this.icon = icon;
-        this.permissionId = permissionId == null ? null : IdListDTO.parseId(permissionId);
+        this.permissionId = permissionId == null ? null : IdUtil.parseId(permissionId);
     }
 
     /**

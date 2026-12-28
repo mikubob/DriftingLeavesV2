@@ -2,9 +2,8 @@ package com.xuan.validator.media;
 
 import com.xuan.dto.media.FileUploadDTO;
 import com.xuan.entity.media.BlogFile;
-import com.xuan.properties.StorageProperties;
-import lombok.AllArgsConstructor;
-import lombok.Getter;
+import com.xuan.model.media.ValidatedFile;
+import com.xuan.processor.media.ImageProcessor;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
@@ -15,17 +14,10 @@ import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
-import javax.imageio.ImageIO;
-import javax.imageio.ImageReader;
-import javax.imageio.stream.MemoryCacheImageInputStream;
-import java.awt.image.BufferedImage;
-import java.io.ByteArrayInputStream;
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
-import java.util.Iterator;
 import java.util.Locale;
 import java.util.Set;
 import java.util.regex.Pattern;
@@ -42,9 +34,18 @@ public class FileUploadValidator {
             "MUSIC_COVER", "AVATAR", "LINK_AVATAR", "EXPERIENCE_LOGO", "ICON");
     private static final Pattern TIMESTAMP = Pattern.compile("(?m)^\\h*\\[[0-9]{1,6}:[0-5][0-9](?:\\.[0-9]{1,3})?]");
     private static final int MIB = 1024 * 1024;
-    private static final int MAX_PIXELS = 24_000_000;
 
-    private final StorageProperties storageProperties;
+    /**
+     * 上传图片和音频封面的最大原始字节数。
+     */
+    public static final int MAX_IMAGE_BYTES = 10 * MIB;
+
+    /**
+     * 单个歌词文件或音频内嵌歌词的最大 UTF-8 字节数。
+     */
+    public static final int MAX_LYRIC_BYTES = MIB;
+
+    private final ImageProcessor imageProcessor;
     private final JsonMapper jsonMapper;
 
     /**
@@ -56,63 +57,6 @@ public class FileUploadValidator {
     public static boolean isDisplayImage(BlogFile file) {
         return file.getObjectKey().matches("public/images/[a-zA-Z0-9_-]+[.](png|jpe?g|webp)")
                 && IMAGES.contains(file.getMimeType());
-    }
-
-    /**
-     * 通过校验的上传内容。音频保留原始文件流，只有压缩后更小的图片需要替换内容。
-     */
-    @Getter
-    @AllArgsConstructor
-    public static class ValidatedFile {
-
-        /**
-         * 原始上传文件
-         */
-        private final MultipartFile file;
-
-        /**
-         * 规范化扩展名
-         */
-        private final String extension;
-
-        /**
-         * 服务端确定的 MIME 类型
-         */
-        private final String mimeType;
-
-        /**
-         * 已核对的用途
-         */
-        private final String usage;
-
-        /**
-         * 存储目录
-         */
-        private final String directory;
-
-        /**
-         * 压缩图片，保留原文件时为空
-         */
-        private final byte[] compressed;
-
-        /**
-         * 计算文件入库时记录的大小。
-         *
-         * @return 实际需要存储的字节数
-         */
-        public long getSizeBytes() {
-            return compressed == null ? file.getSize() : compressed.length;
-        }
-
-        /**
-         * 优先读取压缩后的图片，其他文件读取原始内容。
-         *
-         * @return 可交给存储层的文件流，由调用方关闭
-         * @throws IOException 无法重新打开上传文件
-         */
-        public InputStream openStream() throws IOException {
-            return compressed == null ? file.getInputStream() : new ByteArrayInputStream(compressed);
-        }
     }
 
     /**
@@ -140,13 +84,13 @@ public class FileUploadValidator {
         long limit;
         String defaultUsage;
         if (image) {
-            limit = 10 * MIB;
+            limit = MAX_IMAGE_BYTES;
             defaultUsage = "IMAGE";
         } else if (audio) {
             limit = 128 * MIB;
             defaultUsage = "SONG";
         } else {
-            limit = MIB;
+            limit = MAX_LYRIC_BYTES;
             defaultUsage = "LYRIC";
         }
         if (file.getSize() > limit) {
@@ -161,14 +105,14 @@ public class FileUploadValidator {
         // 3. 内容校验通过后才能交给存储层。音频只检查容器和帧，不提取标签。
         try (InputStream input = file.getInputStream()) {
             if (image) {
-                byte[] compressed = checkImage(input, mime, file.getSize());
+                byte[] compressed = imageProcessor.validateAndCompress(input, mime, file.getSize());
                 String directory = display ? "public/images/" : "private/images/";
                 return new ValidatedFile(file, extension, mime, usage, directory, compressed);
             }
             if (audio) {
                 AudioFormatValidator.validate(input, extension, file.getSize());
             } else {
-                checkLyric(input.readNBytes(MIB + 1), extension);
+                checkLyric(input.readNBytes(MAX_LYRIC_BYTES + 1), extension);
             }
             String directory = audio ? "private/audio/" : "private/lyrics/";
             return new ValidatedFile(file, extension, mime, usage, directory, null);
@@ -181,10 +125,10 @@ public class FileUploadValidator {
      * 按扩展名确定标准类型，允许终端未指定类型、通用二进制和常见别名。
      *
      * @param extension 小写扩展名
-     * @param declared 文件分段声明的类型
+     * @param declared 文件分段声明的类型，未指定或读取内嵌附件时可为空
      * @return 保存到文件库的标准类型
      */
-    private String resolveMimeType(String extension, String declared) {
+    public String resolveMimeType(String extension, String declared) {
         // 1. 根据扩展名确定入库类型，拒绝不支持的文件格式。
         String mime = switch (extension) {
             case "jpg", "jpeg" -> "image/jpeg";
@@ -224,117 +168,13 @@ public class FileUploadValidator {
     }
 
     /**
-     * 依据内嵌封面的实际内容确定类型，复用上传图片的解码和大小限制。
+     * 使用与上传 LRC 文件相同的规则识别音频内嵌歌词时间轴。
      *
-     * @param bytes 标签中的图片
-     * @return 校验后的封面及写入格式
-     * @throws IOException 图片无法解码
+     * @param text 歌词原文
+     * @return 是否存在格式正确的行首时间戳
      */
-    public Attachment cover(byte[] bytes) throws IOException {
-        if (bytes.length == 0 || bytes.length > 10 * MIB) {
-            throw new IllegalArgumentException("封面大小不合法");
-        }
-        String extension = switch (bytes[0] & 255) {
-            case 137 -> "png";
-            case 255 -> "jpg";
-            case 82 -> "webp";
-            default -> throw new IllegalArgumentException("封面类型不支持");
-        };
-        String mime = resolveMimeType(extension, null);
-        byte[] compressed = checkImage(new ByteArrayInputStream(bytes), mime, bytes.length);
-        return new Attachment(extension, mime, compressed == null ? bytes : compressed);
-    }
-
-    /**
-     * 内嵌歌词先识别时间轴和 JSON 行，再按对应上传格式检查。
-     *
-     * @param text 标签中的歌词
-     * @return 可写入受限分区的 UTF-8 歌词
-     * @throws IOException 歌词编码无效
-     */
-    public Attachment lyric(String text) throws IOException {
-        byte[] bytes = text.getBytes(StandardCharsets.UTF_8);
-        if (bytes.length > MIB) {
-            throw new IllegalArgumentException("歌词过大");
-        }
-        String extension = "txt";
-        if (TIMESTAMP.matcher(text).find()) {
-            extension = "lrc";
-        } else if (text.matches("(?s)\\s*\\[\\s*\\{.*")) {
-            extension = "json";
-        }
-        checkLyric(bytes, extension);
-        return new Attachment(extension, resolveMimeType(extension, null), bytes);
-    }
-
-    /**
-     * 校验后的派生附件。
-     */
-    @Getter
-    @AllArgsConstructor
-    public static class Attachment {
-
-        /**
-         * 存储扩展名
-         */
-        private final String extension;
-
-        /**
-         * 校验后的媒体类型
-         */
-        private final String mimeType;
-
-        /**
-         * 实际写入内容
-         */
-        private final byte[] bytes;
-    }
-
-    /**
-     * 先限制解码像素数，再完整读取图片。压缩不改变文件格式和尺寸。
-     *
-     * @param input 图片内容流
-     * @param mime 预期图片类型
-     * @param size 上传字节数
-     * @return 更小的压缩版本，保留原图时为空
-     * @throws IOException 图片无法读取
-     */
-    private byte[] checkImage(InputStream input, String mime, long size) throws IOException {
-        try (MemoryCacheImageInputStream stream = new MemoryCacheImageInputStream(input)) {
-            // 1. 先检查图片格式和像素总数，再分配解码所需的内存。
-            Iterator<ImageReader> readers = ImageIO.getImageReaders(stream);
-            if (!readers.hasNext()) {
-                throw new IllegalArgumentException("无法识别图片");
-            }
-            ImageReader reader = readers.next();
-            try {
-                reader.setInput(stream);
-                String format = mime.substring("image/".length());
-                if (!format.equalsIgnoreCase(reader.getFormatName())
-                        || (long) reader.getWidth(0) * reader.getHeight(0) > MAX_PIXELS) {
-                    throw new IllegalArgumentException("图片格式或尺寸不合法");
-                }
-
-                // 2. 解码器可能在数据损坏时只给出警告，这类图片也不能入库。
-                reader.addIIOReadWarningListener((source, warning) -> {
-                    throw new IllegalArgumentException("图片数据损坏");
-                });
-                BufferedImage image = reader.read(0);
-
-                // 3. WebP 保留原文件，其他图片仅在压缩后更小时替换。
-                if (storageProperties.isCompressImages() && !"webp".equals(format)) {
-                    ByteArrayOutputStream output = new ByteArrayOutputStream();
-                    if (ImageIO.write(image, format, output) && output.size() < size) {
-                        return output.toByteArray();
-                    }
-                }
-                return null;
-            } finally {
-                reader.dispose();
-            }
-        } catch (RuntimeException ex) {
-            throw new IllegalArgumentException("图片内容不合法");
-        }
+    public boolean hasTimestamp(String text) {
+        return TIMESTAMP.matcher(text).find();
     }
 
     /**
@@ -344,7 +184,7 @@ public class FileUploadValidator {
      * @param extension 歌词扩展名
      * @throws IOException 不是合法的 UTF-8
      */
-    private void checkLyric(byte[] bytes, String extension) throws IOException {
+    public void checkLyric(byte[] bytes, String extension) throws IOException {
         // 1. 允许开头的字节顺序标记，拒绝非法编码和非排版控制字符。
         String text = StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes)).toString();
         if (text.startsWith("\uFEFF")) {
@@ -356,7 +196,7 @@ public class FileUploadValidator {
         }
 
         // 2. 纯文本不要求时间轴，LRC 和 JSON 分别检查时间标记和歌词行。
-        if ("lrc".equals(extension) && !TIMESTAMP.matcher(text).find()) {
+        if ("lrc".equals(extension) && !hasTimestamp(text)) {
             throw new IllegalArgumentException("缺少歌词时间轴");
         }
         if ("json".equals(extension)) {

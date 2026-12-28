@@ -12,7 +12,7 @@
 | --- | --- |
 | 一个类属于哪个 Maven 模块、Java 包，哪些可以直接复用 | [完整包树与类清单](packages.md) |
 | 要改接口、加字段或查权限 | 下方按业务选分册，用 HTTP 方法和路径查 Controller、DTO、Service、Mapper、VO |
-| 调整时区、日期格式与 ID 校验 | [统一配置](../../AGENTS.md#复用统一配置) · [ID 绑定](../../DriftingLeaves-server/src/main/java/com/xuan/config/DecimalIdBinder.java) · [时间处理](../../README.md#时间处理) · [统计日界](stats.md) |
+| 调整时区、日期格式与 ID 校验 | [统一配置](../../AGENTS.md#复用统一配置) · [ID 绑定](../../DriftingLeaves-server/src/main/java/com/xuan/binder/DecimalIdBinder.java) · [时间处理](../../README.md#时间处理) · [统计日界](stats.md) |
 | 定义数据类、检查 JSON 输出和日志展示 | [数据类与 Lombok](../../AGENTS.md#数据类与-lombok) · [模型位置](packages.md) · [日志详情](../api/API_SYSTEM.md#logs) |
 | 核对批量删除回滚、完整排序和大整数 ID 筛选 | [数据访问](storage.md) · [并发处理](../write-concurrency.md) · [回归测试](changes.md) |
 | 改表、主键、关联删除或查询投影 | [表 → 实体 → Mapper → XML](storage.md) |
@@ -26,9 +26,10 @@
 flowchart TB
     Boot["DriftingLeaves-server<br/>com.xuan.DriftingLeavesApplication"]
     Common["DriftingLeaves-common<br/>响应、异常和通用工具"]
-    Domain["DriftingLeaves-domain<br/>DTO、VO、实体"]
+    Domain["DriftingLeaves-domain<br/>DTO、VO、实体、内部模型"]
     Boot -->|编译依赖| Common
     Boot -->|编译依赖| Domain
+    Domain -->|ID 与邮箱工具| Common
     Boot --> HTTP["controller / interceptor / handler"]
     HTTP --> S["service 按业务分包"]
     HTTP --> O["resolver.SiteOriginResolver<br/>站点来源与路径校验"]
@@ -47,7 +48,7 @@ flowchart TB
 
 [业务写入与并发处理指南](../write-concurrency.md)说明请求鉴权、批量核对、事务回滚和并发覆盖的边界。[浏览采集](stats.md#analyticscontroller)和[站点资料编辑](site.md)展示了如何在读已提交的事务内回读结果。
 
-**依赖方向**　两个被依赖模块彼此独立，均不引用 server。common 定义异常和响应结构，server 负责 HTTP 状态映射、Spring Bean 装配和框架回调。Controller 只处理接入和输出。Service 负责事务、权限范围和用例。Mapper 负责数据读写。读模型可以跨表，写入要找到负责该数据的服务。三个站点、管理 Web 和 Android 共用一套业务服务。
+**依赖方向**　domain 通过 common 复用 ID 解析和邮箱归一化，二者均不引用 server。common 定义异常和响应结构，server 负责 HTTP 状态映射、Spring Bean 装配和框架回调。Controller 只处理接入和输出。Service 负责事务、权限范围和用例。Mapper 负责数据读写。读模型可以跨表，写入要找到负责该数据的服务。三个站点、管理 Web 和 Android 共用一套业务服务。
 
 ## 2　按功能定位
 

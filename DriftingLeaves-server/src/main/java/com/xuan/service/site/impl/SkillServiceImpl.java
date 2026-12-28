@@ -10,9 +10,11 @@ import com.xuan.dto.page.PageQueryDTO;
 import com.xuan.dto.site.SkillDTO;
 import com.xuan.entity.site.CvSkill;
 import com.xuan.mapper.site.SkillMapper;
+import com.xuan.security.authorization.SaTokenAuthorization;
 import com.xuan.service.site.ISkillService;
 import com.xuan.utils.LikeUtil;
 import com.xuan.utils.UrlUtil;
+import com.xuan.validator.site.SiteIconValidator;
 import com.xuan.vo.site.PublicSkillVO;
 import com.xuan.vo.site.SkillVO;
 import lombok.RequiredArgsConstructor;
@@ -33,7 +35,7 @@ import java.util.List;
 public class SkillServiceImpl implements ISkillService {
 
     private final SkillMapper skillMapper;
-    private final SiteAccess siteAccess;
+    private final SaTokenAuthorization saTokenAuthorization;
     private final SiteIconValidator siteIconValidator;
 
     /**
@@ -73,7 +75,7 @@ public class SkillServiceImpl implements ISkillService {
     @Override
     public List<SkillVO> listSkills(CatalogQueryDTO skillQueryDTO) {
         // 1. 关键词按字面匹配，避免把百分号和下划线解释为通配符。
-        siteAccess.checkAll("cv:skill:query");
+        saTokenAuthorization.requireAdminAll("cv:skill:query");
         String keyword = LikeUtil.escape(skillQueryDTO.getKeyword());
         Long skillId = skillQueryDTO.getId();
         LambdaQueryWrapper<CvSkill> query = new LambdaQueryWrapper<CvSkill>()
@@ -96,7 +98,7 @@ public class SkillServiceImpl implements ISkillService {
     @Transactional
     public SkillVO addSkill(SkillDTO skillDTO) {
         // 1. 检查操作权限，再按当前账号的文件范围核对图片。
-        siteAccess.checkAll("cv:skill:create");
+        saTokenAuthorization.requireAdminAll("cv:skill:create");
         siteIconValidator.check(skillDTO.getIcon());
 
         // 2. 保存后返回生成的主键和维护时间。
@@ -116,7 +118,7 @@ public class SkillServiceImpl implements ISkillService {
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public SkillVO updateSkill(Long skillId, SkillDTO skillDTO) {
         // 1. 只更新已存在的记录，失效的 ID 不得创建新记录。
-        siteAccess.checkAll("cv:skill:update");
+        saTokenAuthorization.requireAdminAll("cv:skill:update");
         checkSkillIds(List.of(skillId));
         siteIconValidator.check(skillDTO.getIcon());
 
@@ -146,7 +148,7 @@ public class SkillServiceImpl implements ISkillService {
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public void batchUpdateSkillStatus(List<Long> skillIds, Integer status) {
         // 1. 任意一项不存在时整批拒绝。
-        siteAccess.checkAll("cv:skill:update");
+        saTokenAuthorization.requireAdminAll("cv:skill:update");
         checkSkillIds(skillIds);
 
         // 2. 跳过状态相同的记录，保留原更新时间。
@@ -170,7 +172,7 @@ public class SkillServiceImpl implements ISkillService {
     @Transactional
     public void updateSkillOrder(List<Long> skillIds) {
         // 1. 包含所有状态，拒绝过期的列表或分页结果。
-        siteAccess.checkAll("cv:skill:update");
+        saTokenAuthorization.requireAdminAll("cv:skill:update");
         List<Long> currentSkillIds = skillMapper.selectObjs(new LambdaQueryWrapper<CvSkill>()
                 .select(CvSkill::getSkillId));
         if (skillIds.isEmpty() || currentSkillIds.size() != skillIds.size()
@@ -191,7 +193,7 @@ public class SkillServiceImpl implements ISkillService {
     @Transactional
     public void batchDeleteSkills(List<Long> skillIds) {
         // 1. 检查删除权限，确认所选简历技能全部存在。
-        siteAccess.checkAll("cv:skill:delete");
+        saTokenAuthorization.requireAdminAll("cv:skill:delete");
         checkSkillIds(skillIds);
 
         // 2. 核对后若有简历技能被其他请求删除，回滚本次已删除的记录。

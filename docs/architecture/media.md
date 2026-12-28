@@ -13,6 +13,7 @@ flowchart TD
     U["AdminFileController.uploadFile"] --> S["IFileService<br/>大小、用途和上传者"]
     S --> V["validator.media.FileUploadValidator"]
     V --> AV["AudioFormatValidator"]
+    V --> IP["ImageProcessor"]
     S --> FS["IFileStorageService"]
     FS --> FI{"FileStorageServiceImpl"}
     FI --> O["integration.oss.AliOssClient"]
@@ -22,10 +23,12 @@ flowchart TD
     S -->|上传与详情| A["IAudioMetadataService"]
     A --> FS
     A --> P["integration.audio.AudioTagReader"]
+    A --> AP["AudioAttachmentProcessor"]
+    AP --> IP
     A --> AM["AudioMetadataMapper"]
     A --> M
     T["IMusicService<br/>默认值与覆盖项"] --> A
-    T --> R["MediaReferences<br/>地址、上传者和用途"]
+    T --> R["IMediaReferenceService<br/>地址、上传者和用途"]
     S --> R
     R --> FS
     R --> M
@@ -69,12 +72,12 @@ sequenceDiagram
 
 - [IFileReadService](../../DriftingLeaves-server/src/main/java/com/xuan/service/media/IFileReadService.java) 已接入原文件和展示图。后台按上传者核验，展示图检查公开分区和图片类型。授权后处理单段 Range，输出 200、206 或 416。HEAD 只检查可用性。后台文章预览先按作者读取，再按上传者核对文件，检查实际引用与用途后复用区间输出。公开文章和曲目文件读取待接入。
 - B04、D02～D06 与 [H01](access.md#mecontroller) 调用 `IFileService.checkPublicImage`，按展示图地址或配置的 OSS、CDN 直链校验文件，限 `public/images/` 下的 PNG、JPEG、WebP。使用他人的图片需要 `blog:file:query` 的 `ALL` 范围。账号和展示资料只保存地址，更换图片不会删除原文件。本站展示图只接受博客来源下的标准地址，不带查询串和片段。
-- C01 用 `FileUploadValidator` 校验表单、图片解码和歌词结构，`AudioFormatValidator` 核对音频容器或帧。只写服务端生成的随机文件名，展示图放 `public/images/`，受限文件放 `private/`。本地目录不做静态映射。仅当前 OSS 桶的展示图可用配置的 CDN，其他展示图使用博客来源下的绝对地址。
+- C01 用 `FileUploadValidator` 校验表单与歌词结构，`ImageProcessor` 负责图片解码与压缩，`AudioAttachmentProcessor` 处理内嵌封面和歌词，`AudioFormatValidator` 核对音频容器或帧。只写服务端生成的随机文件名，展示图放 `public/images/`，受限文件放 `private/`。本地目录不做静态映射。仅当前 OSS 桶的展示图可用配置的 CDN，其他展示图使用博客来源下的绝对地址。
 - 上传先校验并写存储，再用短事务核实上传者账号存在且启用，清除本次请求的授权副本并复查上传权限。撤权、删号或登记失败时尝试移除本次对象。上传审计使用 `create` 和 `blog:file`，不采集表单。详情按原音频 ID 读解析结果，再检查派生文件的查询范围。上传和重解析在事务外读取音频临时副本。Ogg 先区分编码，Opus 标记为不支持，FLAC 按流编号取出数据并用页内采样位置换算时长。派生文件先写受限分区。重解析写回前复核授权、原文件、上传者和对象键。新附件与解析结果在同一事务登记，回滚时仅回收本轮新对象。
-- `IAudioMetadataService` 通过存储服务和 Mapper 登记派生附件。重解析保留旧附件和已保存曲目，查询时隐藏已删除或不可见的封面、歌词。
+- `IAudioMetadataService` 通过存储服务和 Mapper 登记派生附件。`ParsedAudio` 汇总元数据与附件记录，`AudioAttachment` 保存附件字节和格式。`ValidatedFile` 依赖上传框架，留在 server。重解析保留旧附件和已保存曲目，查询时隐藏已删除或不可见的封面、歌词。
 - `FileServiceImpl.batchDeleteFiles` 先核验整批范围，再按项复核会话和权限。中途 401、403 停止并标记剩余项。删除不查使用关系，不对文件加显式行锁。原地址可能失效，业务资料保持原样。
 - 实际对象删除后，数据库异常只回滚当前项的记录，返回单项 500。存储失败返回单项 503。两者都可按原 ID 重新删除，无需后台任务。重复请求按实际删除行数判断是否已删除。
-- [MediaReferences](../../DriftingLeaves-server/src/main/java/com/xuan/service/media/impl/MediaReferences.java) 解析正文中的图片和链接，按完整路径核对文章及文件 ID。配置的 OSS 和 CDN 按桶和对象键查库。本站附件以存储服务检查可读性和长度，外链不联网。
+- [MediaReferenceServiceImpl](../../DriftingLeaves-server/src/main/java/com/xuan/service/media/impl/MediaReferenceServiceImpl.java) 解析正文中的图片和链接，按完整路径核对文章及文件 ID。配置的 OSS 和 CDN 按桶和对象键查库。本站附件以存储服务检查可读性和长度，外链不联网。
 - [MusicServiceImpl](../../DriftingLeaves-server/src/main/java/com/xuan/service/media/impl/MusicServiceImpl.java) 保存时按字段合并，手动清空也算覆盖。未传覆盖列表时保留原列表，空数组恢复本站音频的默认值。重新展示只校验保存的地址。重排在写入前后核对含隐藏曲目的 ID 集合，移出仅删曲目。
 - **验证**　上传成功但解析失败仍可手填。重新解析保留人工覆盖。非公开文章不能用展示图路径绕过。删除部分失败仅重试失败项。
 

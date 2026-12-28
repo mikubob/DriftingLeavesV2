@@ -40,10 +40,12 @@ flowchart TB
     US -->|清除订阅| SM
     US -->|解除用户关联| PV["PageViewMapper"]
     US -->|解除操作者关联| OL["OperationLogMapper"]
-    U -->|操作快照| LOG["IOperationLogService"]
+    U -.操作留痕.-> LA["OperationLogAspect"]
     LC["AdminLogController"] -->|查询和清理| LOG
-    LC -.清理留痕.-> LA["OperationLogAspect"]
-    LA -->|异步写入| LOG
+    LC -.清理留痕.-> LA
+    LA -->|采集快照| AC["OperationLogCollector"]
+    LA -->|异步写入| LOG["IOperationLogService"]
+    LOG -->|筛选展示字段| AF["OperationLogFormatter"]
     LOG -->|检查入口和操作范围| A
     LOG -->|异步写入前核对操作者| UM
     LOG --> OL
@@ -114,7 +116,7 @@ sequenceDiagram
 
 **九项均已接入**　两端均先查后台入口，写请求核对预期账号。
 
-1. [UserMapper.xml](../../DriftingLeaves-server/src/main/resources/mapper/UserMapper.xml) 用 `EXISTS` 筛选角色，按账号分页后批量取角色。列表只查是否设过密码。修改时不依赖查询权限，按本次提交字段独立检查资料与角色权限。
+1. [UserMapper.xml](../../DriftingLeaves-server/src/main/resources/mapper/UserMapper.xml) 用 `EXISTS` 筛选角色，直接按账号分页映射为 `UserRowVO`，再批量填充角色。密码字段只查询是否已设置。修改时不依赖查询权限，按本次提交字段独立检查资料与角色权限。
 2. [UserServiceImpl](../../DriftingLeaves-server/src/main/java/com/xuan/service/system/impl/UserServiceImpl.java) 编辑前查询目标账号，提交角色时核验所有角色是否存在且启用。角色、资料、头像地址、邮箱和旧订阅在同一事务提交。[H01 本人换绑](access.md#mecontroller)共用资料校验和旧地址退订规则，验证码与后台隔离。核对最后管理员后才消费换绑码。
 3. 账号状态或有效角色集合改变，提交后注销目标账号全部终端。操作前保留操作者 ID，审计仅取状态、角色 ID 和必要权限。新增同时分配角色仍记 `create`，PATCH 分配角色记 `grant`。发码只记目标与结果。
 4. 批量启停和删除先核齐整批账号。缺失返回 404。启停仅写变化项。删除前按归属查所有文章、文件、评论、留言，含回收站、私密内容和回复。任一命中返回 `409 CONFLICT`。两项均按最终授权验证，保护失败返回 `409 LAST_ADMIN`，整批回滚。
@@ -165,7 +167,7 @@ sequenceDiagram
 
 服务　`service.system.IPermissionService`　模型　`dto.system`、`vo.system`、`dto`
 
-1. `SaTokenConfig` 和方法注解分别校验入口与操作权限。权限字典无个人归属字段。`OperationLogAspect` 在写入前保留操作者 ID，自己的会话被撤销时也能记录审计。
+1. `SaTokenConfig` 注册的 `RequestAccessGuard` 和方法注解分别校验入口与操作权限。权限字典无个人归属字段。`OperationLogAspect` 在写入前保留操作者 ID，自己的会话被撤销时也能记录审计。
 2. [PermissionServiceImpl](../../DriftingLeaves-server/src/main/java/com/xuan/service/system/impl/PermissionServiceImpl.java) 在修改和删除前核对整批权限。删除另查内置权限码清单和菜单引用。
 3. 在启停或清理关联前，`RoleMapper` 只取有效授权会变化的账号。`SaTokenGrantCache.revokeAfterCommit` 在提交后注销受影响账号所有终端。核对本事务可见的有效授权，按单个启用账号合并启用且为 `ALL` 的角色，须覆盖所有恢复权限。任一必需项缺失、最终仍停用或无人满足都返回 `409 LAST_ADMIN` 并回滚。
 
@@ -206,10 +208,10 @@ sequenceDiagram
 
 服务　[IOperationLogService](../../DriftingLeaves-server/src/main/java/com/xuan/service/system/IOperationLogService.java) → [OperationLogServiceImpl](../../DriftingLeaves-server/src/main/java/com/xuan/service/system/impl/OperationLogServiceImpl.java)　模型　`vo.system`、`dto.system`
 
-1. `SaTokenConfig` 和方法注解分别检查后台入口及本次操作。四项服务均要求两者的范围交集为 `ALL`。类型筛选项取自 [OperationType](../../DriftingLeaves-common/src/main/java/com/xuan/enumeration/OperationType.java)，包括切面写入的批量类型。
+1. `SaTokenConfig` 注册的 `RequestAccessGuard` 和方法注解分别检查后台入口及本次操作。四项服务均要求两者的范围交集为 `ALL`。类型筛选项取自 [OperationType](../../DriftingLeaves-common/src/main/java/com/xuan/enumeration/OperationType.java)，包括切面写入的批量类型。
 2. MVC 按全局格式将查询边界绑定为 `LocalDateTime`，直接以数据库本地时间做 MyBatis-Plus 单表分页，时间含起点、不含终点。操作人、目标 ID 直接匹配审计列，不关联当前账号和权限字典。时间相同时按主键倒序。
-3. `OperationLogServiceImpl` 的 `snapshotIds` 按顺序校验快照中的字符串 ID 列表，列表和详情均按有效数组长度计算数量，`displayData` 按目标、表单、字段类型和状态取值筛选详情，`displayErrorCode` 只返回允许展示的错误码。评论和留言只提取 `reviewStatusDTO.status`，访客只提取 `visitorBlockDTO.isBlocked`，数值 0 也保留。账号和角色分别筛选授权码，个人中心忽略快照。保留批量 ID 顺序和自删操作人，未知错误不展示原文。快照格式错误不影响其余记录。
-4. 清理时核对入口和操作的 `ALL` 范围。核齐整批 ID 后调用 `OperationLogMapper.deleteByIds`，删除数不符则回滚。[OperationLogAspect](../../DriftingLeaves-server/src/main/java/com/xuan/aspect/OperationLogAspect.java) 在业务返回或抛错后按 `sys:log` 采集清理结果，继续由 `saveLogAsync` 独立保存。
+3. `OperationLogFormatter` 的 `snapshotIds` 按顺序校验快照中的字符串 ID 列表，列表和详情均按有效数组长度计算数量，`displayData` 按目标、表单、字段类型和状态取值筛选详情，`displayErrorCode` 只返回允许展示的错误码。评论和留言只提取 `reviewStatusDTO.status`，访客只提取 `visitorBlockDTO.isBlocked`，数值 0 也保留。账号和角色分别筛选授权码，个人中心忽略快照。保留批量 ID 顺序和自删操作人，未知错误不展示原文。快照格式错误不影响其余记录。
+4. 清理时核对入口和操作的 `ALL` 范围。核齐整批 ID 后调用 `OperationLogMapper.deleteByIds`，删除数不符则回滚。[OperationLogAspect](../../DriftingLeaves-server/src/main/java/com/xuan/aspect/OperationLogAspect.java) 在业务返回或抛错后委托 `OperationLogCollector` 按 `sys:log` 采集清理结果，继续由 `saveLogAsync` 独立保存。
 
 | 接口与用途 | 入口方法与输入 | 服务调用与数据源 | 输出 | 权限与限制 |
 | --- | --- | --- | --- | --- |

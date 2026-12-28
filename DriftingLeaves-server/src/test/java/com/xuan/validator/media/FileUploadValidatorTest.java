@@ -1,6 +1,10 @@
 package com.xuan.validator.media;
 
 import com.xuan.dto.media.FileUploadDTO;
+import com.xuan.model.media.AudioAttachment;
+import com.xuan.model.media.ValidatedFile;
+import com.xuan.processor.media.AudioAttachmentProcessor;
+import com.xuan.processor.media.ImageProcessor;
 import com.xuan.properties.StorageProperties;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -30,7 +34,9 @@ class FileUploadValidatorTest {
 
     private static final int MIB = 1024 * 1024;
     private final StorageProperties properties = new StorageProperties();
-    private final FileUploadValidator validator = new FileUploadValidator(properties, new JsonMapper());
+    private final ImageProcessor imageProcessor = new ImageProcessor(properties);
+    private final FileUploadValidator validator = new FileUploadValidator(imageProcessor, new JsonMapper());
+    private final AudioAttachmentProcessor attachments = new AudioAttachmentProcessor(imageProcessor, validator);
     private final FileUploadDTO uploadDTO = new FileUploadDTO();
 
     /**
@@ -42,7 +48,7 @@ class FileUploadValidatorTest {
     @ValueSource(strings = {"mp3", "wav", "flac", "ogg", "opus", "m4a", "aac"})
     void recognizesAudio(String extension) throws Exception {
         byte[] bytes = new ClassPathResource("media/silence." + extension).getContentAsByteArray();
-        FileUploadValidator.ValidatedFile audio = validate(extension, bytes);
+        ValidatedFile audio = validate(extension, bytes);
         assertThat(audio.getDirectory()).isEqualTo("private/audio/");
         assertThat(audio.getUsage()).isEqualTo("SONG");
         assertThat(audio.getSizeBytes()).isEqualTo(bytes.length);
@@ -78,7 +84,7 @@ class FileUploadValidatorTest {
                 "UklGRjgAAABXRUJQVlA4ICwAAACQAQCdASoEAAQAAgA0JaACdLoAA5gA/vmTb/+QH/+QH/+QH/8gP+IXeyAwAA==");
         for (String extension : List.of("jpg", "jpeg", "webp", "png")) {
             byte[] data = "webp".equals(extension) ? webp : image(extension);
-            FileUploadValidator.ValidatedFile result = validate(extension, data);
+            ValidatedFile result = validate(extension, data);
             assertThat(result.getUsage()).isEqualTo("IMAGE");
             assertThat(result.getDirectory()).isEqualTo("private/images/");
             assertThatIllegalArgumentException().isThrownBy(() -> validate(extension, Arrays.copyOf(data, 20)));
@@ -101,10 +107,32 @@ class FileUploadValidatorTest {
         byte[] png = Arrays.copyOf(image("png"), 10 * MIB);
         assertThat(validate("png", png).getSizeBytes()).isEqualTo(10 * MIB);
         properties.setCompressImages(true);
-        FileUploadValidator.ValidatedFile upload = validate("png", png);
+        ValidatedFile upload = validate("png", png);
         assertThat(upload.getSizeBytes()).isLessThan(png.length);
         assertThat(ImageIO.read(upload.openStream()).getWidth()).isEqualTo(10);
         assertThat(upload.getMimeType()).isEqualTo("image/png");
+    }
+
+    /**
+     * 内嵌封面沿用上传图片的解码和压缩规则，歌词根据原文识别格式并校验内容。
+     */
+    @Test
+    void appliesUploadRulesToAudioAttachments() throws Exception {
+        properties.setCompressImages(true);
+        byte[] png = Arrays.copyOf(image("png"), 1024);
+        AudioAttachment cover = attachments.cover(png);
+        assertThat(cover.getExtension()).isEqualTo("png");
+        assertThat(cover.getMimeType()).isEqualTo("image/png");
+        assertThat(cover.getBytes().length).isLessThan(png.length);
+        assertThat(cover.getBytes()).isEqualTo(validate("png", png).getCompressed());
+        assertThatIllegalArgumentException().isThrownBy(() -> attachments.cover(new byte[0]));
+
+        assertThat(attachments.lyric("普通歌词").getExtension()).isEqualTo("txt");
+        assertThat(attachments.lyric("[00:01.23]歌词").getExtension()).isEqualTo("lrc");
+        AudioAttachment json = attachments.lyric("[{\"time\":0.5,\"text\":\"内容\"}]");
+        assertThat(json.getExtension()).isEqualTo("json");
+        assertThat(json.getMimeType()).isEqualTo("application/json");
+        assertThatIllegalArgumentException().isThrownBy(() -> attachments.lyric("[{\"time\":-1,\"text\":\"内容\"}]"));
     }
 
     /**
@@ -192,7 +220,7 @@ class FileUploadValidatorTest {
      * @param bytes 原始上传内容
      * @return 校验通过的文件信息
      */
-    private FileUploadValidator.ValidatedFile validate(String extension, byte[] bytes) {
+    private ValidatedFile validate(String extension, byte[] bytes) {
         return validator.validate(new MockMultipartFile("file", "test." + extension, null, bytes), uploadDTO);
     }
 

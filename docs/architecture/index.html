@@ -84,15 +84,15 @@
 ["ADMIN","DELETE /admin/articles","移入回收站","controller.admin.AdminArticleController","batchRecycleArticles","ids","service.article.IArticleService","batchRecycleArticles","Article","-","blog:article:delete","null","ids","articles"],
 ["ADMIN","PUT /admin/articles/restore","恢复为下架状态","controller.admin.AdminArticleController","batchRestoreArticles","dto.BatchIdsDTO","service.article.IArticleService","batchRestoreArticles","Article","-","blog:article:restore","null","ids","articles"],
 ["ADMIN","DELETE /admin/articles/trash","永久删除","controller.admin.AdminArticleController","batchPurgeArticles","ids","service.article.IArticleService","batchPurgeArticles","Article ArticleContent ArticleTag ArticleLike Comment PageView","-","blog:article:delete + purge，仅回收站","null","ids","articles"],
-["ADMIN","GET /admin/categories","分类分页","controller.admin.AdminCategoryController","pageCategories","dto.article.CategoryPageQueryDTO","service.article.ICategoryService","pageCategories","Category","entity.article.BlogCategory","blog:category:query","Page<BlogCategory>","page?, pageSize?, keyword?, status?","taxonomy"],
-["ADMIN","POST /admin/categories/add","新增分类","controller.admin.AdminCategoryController","addCategory","dto.article.CategoryAddDTO","service.article.ICategoryService","addCategory","Category","entity.article.BlogCategory","blog:category:create","BlogCategory","categoryName, slug, description?, sortOrder, status?","taxonomy"],
-["ADMIN","PUT /admin/categories/update/{categoryId}","修改分类","controller.admin.AdminCategoryController","updateCategory","dto.article.CategoryDTO","service.article.ICategoryService","updateCategory","Category","entity.article.BlogCategory","blog:category:update","BlogCategory","categoryName, slug, description, sortOrder","taxonomy"],
+["ADMIN","GET /admin/categories","分类分页","controller.admin.AdminCategoryController","pageCategories","dto.article.CategoryPageQueryDTO","service.article.ICategoryService","pageCategories","Category","vo.article.CategoryVO","blog:category:query","Page<CategoryVO>","page?, pageSize?, keyword?, status?","taxonomy"],
+["ADMIN","POST /admin/categories/add","新增分类","controller.admin.AdminCategoryController","addCategory","dto.article.CategoryAddDTO","service.article.ICategoryService","addCategory","Category","vo.article.CategoryVO","blog:category:create","CategoryVO","categoryName, slug, description?, sortOrder, status?","taxonomy"],
+["ADMIN","PUT /admin/categories/update/{categoryId}","修改分类","controller.admin.AdminCategoryController","updateCategory","dto.article.CategoryDTO","service.article.ICategoryService","updateCategory","Category","vo.article.CategoryVO","blog:category:update","CategoryVO","categoryName, slug, description, sortOrder","taxonomy"],
 ["ADMIN","PUT /admin/categories/BatchUpdateStatus","批量显隐","controller.admin.AdminCategoryController","batchUpdateCategoryStatus","dto.BinaryStatusDTO","service.article.ICategoryService","batchUpdateCategoryStatus","Category","-","blog:category:update","null","ids, status","taxonomy"],
 ["ADMIN","PUT /admin/categories/BatchUpdateSortOrder","保存完整顺序","controller.admin.AdminCategoryController","updateCategoryOrder","dto.IdListDTO","service.article.ICategoryService","updateCategoryOrder","Category","-","blog:category:update","null","ids","taxonomy"],
 ["ADMIN","POST /admin/categories/BatchDelete","批量删除分类","controller.admin.AdminCategoryController","batchDeleteCategories","dto.BatchIdsDTO","service.article.ICategoryService","batchDeleteCategories","Category Article","-","blog:category:delete","null","ids","taxonomy"],
-["ADMIN","GET /admin/tags","标签分页","controller.admin.AdminTagController","pageTags","dto.article.TagPageQueryDTO","service.article.ITagService","pageTags","Tag","entity.article.BlogTag","blog:tag:query","Page<BlogTag>","page?, pageSize?, keyword?","taxonomy"],
-["ADMIN","POST /admin/tags/add","新增标签","controller.admin.AdminTagController","addTag","dto.article.TagDTO","service.article.ITagService","addTag","Tag","entity.article.BlogTag","blog:tag:create","BlogTag","tagName, slug","taxonomy"],
-["ADMIN","PUT /admin/tags/update/{tagId}","修改标签","controller.admin.AdminTagController","updateTag","dto.article.TagDTO","service.article.ITagService","updateTag","Tag","entity.article.BlogTag","blog:tag:update","BlogTag","tagName, slug","taxonomy"],
+["ADMIN","GET /admin/tags","标签分页","controller.admin.AdminTagController","pageTags","dto.article.TagPageQueryDTO","service.article.ITagService","pageTags","Tag","vo.article.TagVO","blog:tag:query","Page<TagVO>","page?, pageSize?, keyword?","taxonomy"],
+["ADMIN","POST /admin/tags/add","新增标签","controller.admin.AdminTagController","addTag","dto.article.TagDTO","service.article.ITagService","addTag","Tag","vo.article.TagVO","blog:tag:create","TagVO","tagName, slug","taxonomy"],
+["ADMIN","PUT /admin/tags/update/{tagId}","修改标签","controller.admin.AdminTagController","updateTag","dto.article.TagDTO","service.article.ITagService","updateTag","Tag","vo.article.TagVO","blog:tag:update","TagVO","tagName, slug","taxonomy"],
 ["ADMIN","POST /admin/tags/BatchDelete","批量删除标签","controller.admin.AdminTagController","batchDeleteTags","dto.BatchIdsDTO","service.article.ITagService","batchDeleteTags","Tag ArticleTag","-","blog:tag:delete","null","ids","taxonomy"],
 ["ADMIN","GET /admin/comments","评论列表或详情","controller.admin.AdminCommentController","pageComments","dto.discussion.AdminCommentQueryDTO","service.discussion.ICommentService","pageComments","Comment Article User","vo.discussion.CommentReviewVO","blog:comment:query","Page\u003cReview>","下方筛选，另有 articleId?","review"],
 ["ADMIN","GET /admin/comments/{commentId}/conversation","定位评论对话","controller.admin.AdminCommentController","getCommentConversation","dto.discussion.ConversationQueryDTO","service.discussion.ICommentService","getCommentConversation","Comment Article User","vo.discussion.ConversationVO vo.discussion.CommentReviewVO","blog:comment:query","Conversation","分页","review"],
@@ -208,9 +208,9 @@
 ["SYSTEM","GET /admin/logs","查询日志","controller.admin.AdminLogController","pageLogs","dto.system.LogQueryDTO","service.system.IOperationLogService","pageLogs","OperationLog","vo.system.LogVO","admin:access 与 sys:log:query 均为 ALL","Page\u003cLog>","分页，userId?, targetId?, operationType?, operationTarget?, result?, begin?, end?","logs"],
 ["SYSTEM","GET /admin/logs/{logId}","查看参数","controller.admin.AdminLogController","getLogById","路径 logId","service.system.IOperationLogService","getLogById","OperationLog","vo.system.LogDetailVO","admin:access 与 sys:log:query 均为 ALL","Log 去掉 selectedCount，增加 operationData","—","logs"],
 ["SYSTEM","DELETE /admin/logs","清理指定记录","controller.admin.AdminLogController","batchDeleteLogs","查询串 ids","service.system.IOperationLogService","batchDeleteLogs","OperationLog","-","admin:access 与 sys:log:delete 均为 ALL，写入核对预期账号","null","ids","logs"],
-["ADMIN","GET /admin/categories/detail/{categoryId}","分类详情","controller.admin.AdminCategoryController","getCategoryById","-","service.article.ICategoryService","getCategoryById","Category","entity.article.BlogCategory","blog:category:query","BlogCategory","categoryId","taxonomy"],
+["ADMIN","GET /admin/categories/detail/{categoryId}","分类详情","controller.admin.AdminCategoryController","getCategoryById","-","service.article.ICategoryService","getCategoryById","Category","vo.article.CategoryVO","blog:category:query","CategoryVO","categoryId","taxonomy"],
 ["ADMIN","GET /admin/categories/sort-order","读取完整顺序","controller.admin.AdminCategoryController","listCategorySortOrder","-","service.article.ICategoryService","listCategorySortOrder","Category","vo.article.CategorySortVO","blog:category:query + blog:category:update","CategorySortVO[]","—","taxonomy"],
-["ADMIN","GET /admin/tags/detail/{tagId}","标签详情","controller.admin.AdminTagController","getTagById","-","service.article.ITagService","getTagById","Tag","entity.article.BlogTag","blog:tag:query","BlogTag","tagId","taxonomy"]
+["ADMIN","GET /admin/tags/detail/{tagId}","标签详情","controller.admin.AdminTagController","getTagById","-","service.article.ITagService","getTagById","Tag","vo.article.TagVO","blog:tag:query","TagVO","tagId","taxonomy"]
 ],
 "classes":[
 ["annotation.OperationLog","server","annotation.OperationLog"],
@@ -420,7 +420,7 @@
 ["mapper.site.SkillMapper","server","mapper.site.SkillMapper"],
 ["mapper.site.SocialMapper","server","mapper.site.SocialMapper"],
 ["mapper.stats.StatisticsMapper","server","mapper.stats.StatisticsMapper"],
-["mapper.stats.StatsRange","server","mapper.stats.StatsRange"],
+["model.stats.StatsRange","domain","model.stats.StatsRange"],
 ["mapper.subscription.SubscriptionMapper","server","mapper.subscription.SubscriptionMapper"],
 ["mapper.article.TagMapper","server","mapper.article.TagMapper"],
 ["mapper.system.UserMapper","server","mapper.system.UserMapper"],
@@ -443,7 +443,7 @@
 ["service.article.IArticleLikeService","server",""],
 ["service.article.IArticleReadService","server",""],
 ["service.article.IArticleService","server","service.article.IArticleService"],
-["service.article.ArticleVisibility","server",""],
+["validator.article.ArticleVisibility","server",""],
 ["service.article.ICategoryService","server","service.article.ICategoryService"],
 ["service.article.ITagService","server","service.article.ITagService"],
 ["service.article.impl.CategoryServiceImpl","server","service.article.impl.CategoryServiceImpl"],
@@ -455,7 +455,7 @@
 ["security.password.PasswordHasher","server","security.password.PasswordHasher"],
 ["service.auth.ISessionService","server","service.auth.ISessionService"],
 ["service.discussion.ICommentService","server","service.discussion.ICommentService"],
-["service.discussion.DiscussionTree","server","service.discussion.DiscussionTree"],
+["model.discussion.DiscussionTree","domain","model.discussion.DiscussionTree"],
 ["service.discussion.IMessageService","server","service.discussion.IMessageService"],
 ["service.media.IAudioMetadataService","server","service.media.IAudioMetadataService"],
 ["service.media.IFileReadService","server","service.media.IFileReadService"],
@@ -488,7 +488,7 @@
 ["service.system.IUserService","server","service.system.IUserService"],
 ["integration.audio.AudioTagReader","server","integration.audio.AudioTagReader"],
 ["integration.oss.AliOssClient","server","integration.oss.AliOssClient"],
-["security.model.GrantRow","server","security.model.GrantRow"],
+["model.system.GrantRow","domain","model.system.GrantRow"],
 ["integration.geo.IpRegionResolver","server","integration.geo.IpRegionResolver"],
 ["utils.LikeUtil","common","utils.LikeUtil"],
 ["vo.OrderItemVO","domain","vo.OrderItemVO"],
@@ -499,7 +499,7 @@
 ["vo.article.ArticleVO","domain",""],
 ["vo.article.AuthorVO","domain",""],
 ["vo.article.CategorySortVO","domain","vo.article.CategorySortVO"],
-["vo.article.CategoryVO","domain",""],
+["vo.article.CategoryVO","domain","vo.article.CategoryVO"],
 ["vo.article.HotArticleVO","domain",""],
 ["vo.article.LikeStateVO","domain",""],
 ["vo.article.LikedArticleVO","domain",""],
@@ -507,7 +507,7 @@
 ["vo.article.PublicCategoryVO","domain",""],
 ["vo.article.PublicDetailVO","domain",""],
 ["vo.article.PublicTagVO","domain",""],
-["vo.article.TagVO","domain",""],
+["vo.article.TagVO","domain","vo.article.TagVO"],
 ["vo.auth.AccountVO","domain","vo.auth.AccountVO"],
 ["vo.auth.BindingVO","domain","vo.auth.BindingVO"],
 ["vo.auth.CaptchaVO","domain","vo.auth.CaptchaVO"],
@@ -571,7 +571,7 @@
 ["interceptor.OnlineHandshakeInterceptor","server","interceptor.OnlineHandshakeInterceptor"],
 ["handler.OnlineWebSocketHandler","server","handler.OnlineWebSocketHandler"],
 ["DriftingLeavesApplication","server","DriftingLeavesApplication"],
-["config.DecimalIdBinder","server","config.DecimalIdBinder"],
+["binder.DecimalIdBinder","server","binder.DecimalIdBinder"],
 ["config.TimeConfig","server","config.TimeConfig"],
 ["config.WebMvcConfig","server","config.WebMvcConfig"],
 ["controller.HealthController","server","controller.HealthController"],
@@ -583,8 +583,8 @@
 ["service.auth.impl.AccountServiceImpl","server","service.auth.impl.AccountServiceImpl"],
 ["service.auth.impl.AuthServiceImpl","server","service.auth.impl.AuthServiceImpl"],
 ["service.auth.impl.CaptchaServiceImpl","server","service.auth.impl.CaptchaServiceImpl"],
-["service.auth.impl.LoginMethods","server","service.auth.impl.LoginMethods"],
-["service.auth.impl.OAuthBindings","server","service.auth.impl.OAuthBindings"],
+["security.authorization.LoginMethodGuard","server","security.authorization.LoginMethodGuard"],
+["service.auth.impl.OAuthBindingServiceImpl","server","service.auth.impl.OAuthBindingServiceImpl"],
 ["service.auth.impl.OAuthServiceImpl","server","service.auth.impl.OAuthServiceImpl"],
 ["service.auth.impl.SessionServiceImpl","server","service.auth.impl.SessionServiceImpl"],
 ["service.discussion.impl.CommentServiceImpl","server","service.discussion.impl.CommentServiceImpl"],
@@ -605,7 +605,7 @@
 ["service.stats.impl.DashboardServiceImpl","server","service.stats.impl.DashboardServiceImpl"],
 ["service.stats.impl.OnlineServiceImpl","server","service.stats.impl.OnlineServiceImpl"],
 ["service.stats.impl.PageViewServiceImpl","server","service.stats.impl.PageViewServiceImpl"],
-["service.stats.impl.StatisticsCalendar","server","service.stats.impl.StatisticsCalendar"],
+["time.stats.StatisticsCalendar","server","time.stats.StatisticsCalendar"],
 ["service.stats.impl.StatisticsServiceImpl","server","service.stats.impl.StatisticsServiceImpl"],
 ["service.stats.impl.VisitorServiceImpl","server","service.stats.impl.VisitorServiceImpl"],
 ["service.subscription.impl.FeedServiceImpl","server",""],
@@ -618,15 +618,42 @@
 ["service.system.impl.UserServiceImpl","server","service.system.impl.UserServiceImpl"],
 ["validator.media.AudioFormatValidator","server","validator.media.AudioFormatValidator"],
 ["validator.system.MenuValidator","server","validator.system.MenuValidator"],
-["service.site.impl.SiteAccess","server","service.site.impl.SiteAccess"],
-["service.site.impl.SiteConfigJson","server","service.site.impl.SiteConfigJson"],
-["service.site.impl.SiteIconValidator","server","service.site.impl.SiteIconValidator"],
+["security.authorization.RequestAccessGuard","server","security.authorization.RequestAccessGuard"],
+["json.site.SiteConfigCodec","server","json.site.SiteConfigCodec"],
+["validator.site.SiteIconValidator","server","validator.site.SiteIconValidator"],
 ["mapper.article.ArticleContentMapper","server","mapper.article.ArticleContentMapper"],
-["service.media.impl.MediaReferences","server","service.media.impl.MediaReferences"],
-["service.discussion.MessageThreads","server","service.discussion.MessageThreads"],
-["service.discussion.impl.ReviewDisplay","server","service.discussion.impl.ReviewDisplay"],
-["service.article.ArticleRefresh","server","service.article.ArticleRefresh"],
-["vo.discussion.ReviewVO","domain","vo.discussion.ReviewVO"]
+["service.media.impl.MediaReferenceServiceImpl","server","service.media.impl.MediaReferenceServiceImpl"],
+["service.discussion.IMessageThreadService","server","service.discussion.IMessageThreadService"],
+["assembler.discussion.ReviewAssembler","server","assembler.discussion.ReviewAssembler"],
+["listener.article.ArticleChangedListener","server","listener.article.ArticleChangedListener"],
+["vo.discussion.ReviewVO","domain","vo.discussion.ReviewVO"],
+["assembler.discussion.ConversationAssembler","server","assembler.discussion.ConversationAssembler"],
+["audit.OperationLogCollector","server","audit.OperationLogCollector"],
+["audit.OperationLogFormatter","server","audit.OperationLogFormatter"],
+["constant.CacheNames","server","constant.CacheNames"],
+["constant.OnlineConstants","server","constant.OnlineConstants"],
+["event.article.ArticleChangedEvent","server","event.article.ArticleChangedEvent"],
+["event.discussion.MessageRepliedEvent","server","event.discussion.MessageRepliedEvent"],
+["json.deserializer.EmailCodeDeserializer","server","json.deserializer.EmailCodeDeserializer"],
+["json.deserializer.TimeDeserializer","server","json.deserializer.TimeDeserializer"],
+["json.mixin.PageMixin","server","json.mixin.PageMixin"],
+["json.mixin.UserPatchMixin","server","json.mixin.UserPatchMixin"],
+["json.serializer.IdListSerializer","server","json.serializer.IdListSerializer"],
+["json.serializer.ResponseNumberModifier","server","json.serializer.ResponseNumberModifier"],
+["listener.discussion.MessageNotificationListener","server","listener.discussion.MessageNotificationListener"],
+["model.media.AudioAttachment","domain","model.media.AudioAttachment"],
+["model.media.ParsedAudio","domain","model.media.ParsedAudio"],
+["model.media.ValidatedFile","server","model.media.ValidatedFile"],
+["model.stats.OnlineConnection","domain","model.stats.OnlineConnection"],
+["model.stats.OnlineCounts","domain","model.stats.OnlineCounts"],
+["processor.media.AudioAttachmentProcessor","server","processor.media.AudioAttachmentProcessor"],
+["processor.media.ImageProcessor","server","processor.media.ImageProcessor"],
+["service.auth.IOAuthBindingService","server","service.auth.IOAuthBindingService"],
+["service.discussion.impl.MessageThreadServiceImpl","server","service.discussion.impl.MessageThreadServiceImpl"],
+["service.media.IMediaReferenceService","server","service.media.IMediaReferenceService"],
+["time.ApiTimeFormats","server","time.ApiTimeFormats"],
+["utils.EmailUtil","common","utils.EmailUtil"],
+["utils.IdUtil","common","utils.IdUtil"]
 ],
 "tables":{
  "BlogArticle": [
@@ -875,37 +902,45 @@
 },
 "extra":{
  "Auth": "PasswordHasher SessionCredentials SaTokenAuthorization UserMapper RoleMapper ICaptchaService IAccountService ISessionService",
- "Account": "SaTokenAuthorization SaTokenGrantCache IMenuService",
+ "Account": "SaTokenAuthorization SaTokenGrantCache IMenuService LoginMethodGuard EmailUtil",
  "Session": "SessionCredentials SaTokenGrantCache SaTokenAuthorization",
- "OAuth": "OAuthClient OAuthProperties OAuthBindings LoginMethods ISessionService",
+ "OAuth": "OAuthClient OAuthProperties IOAuthBindingService LoginMethodGuard ISessionService",
  "Captcha": "MailSender SessionCredentials SiteProperties",
  "User": "SaTokenAuthorization SaTokenGrantCache",
  "Role": "SaTokenAuthorization SaTokenGrantCache",
  "Permission": "SaTokenGrantCache",
- "OperationLog": "OperationLog OperationLogAspect OperationType",
- "Article": "ArticleRefresh SaTokenAuthorization IFileService INotificationService",
+ "OperationLog": "OperationLog OperationLogAspect OperationLogCollector OperationLogFormatter OperationType",
+ "Article": "ArticleChangedEvent ArticleChangedListener CacheNames SaTokenAuthorization IFileService IMediaReferenceService INotificationService",
  "ArticleRead": "ArticleVisibility",
  "ArticleLike": "ArticleVisibility",
- "Comment": "DiscussionTree ReviewDisplay ArticleRefresh",
- "Message": "DiscussionTree MessageThreads ReviewDisplay IConfigService INotificationService",
+ "Comment": "DiscussionTree ConversationAssembler ReviewAssembler ArticleChangedEvent ArticleChangedListener CacheNames",
+ "Message": "DiscussionTree IMessageThreadService ReviewAssembler ConversationAssembler IConfigService MessageRepliedEvent MessageNotificationListener INotificationService",
  "Subscription": "SaTokenAuthorization",
  "Feed": "ArticleVisibility",
- "File": "FileUploadValidator SaTokenAuthorization IFileStorageService",
- "FileRead": "IFileStorageService FileUploadValidator MediaReferences IArticleService",
- "AudioMetadata": "AudioTagReader IFileStorageService",
- "Music": "IAudioMetadataService MediaReferences IFileStorageService SaTokenAuthorization",
+ "File": "FileUploadValidator SaTokenAuthorization IFileStorageService ValidatedFile ImageProcessor",
+ "FileRead": "IFileStorageService FileUploadValidator IMediaReferenceService IArticleService",
+ "AudioMetadata": "AudioTagReader IFileStorageService AudioAttachmentProcessor ImageProcessor ParsedAudio AudioAttachment",
+ "Music": "IAudioMetadataService IMediaReferenceService IFileStorageService SaTokenAuthorization",
  "Dashboard": "SaTokenAuthorization",
- "Online": "OnlineHandshakeInterceptor WebSocketConfig IBlockService SessionCredentials",
+ "Online": "OnlineHandshakeInterceptor WebSocketConfig IBlockService SessionCredentials OnlineConstants OnlineConnection OnlineCounts",
  "Analytics": "IBlockService SiteProperties SessionCredentials",
- "Site": "SiteProperties"
+ "Site": "SiteProperties",
+ "Category": "CacheNames CategoryVO",
+ "Tag": "CacheNames TagVO"
 },
 "help":{
- "resolver": ["SiteOriginResolver","识别公开站点和会话来源，校验页面路径。"],
+ "resolver": [
+  "SiteOriginResolver",
+  "识别公开站点和会话来源，校验页面路径。"
+ ],
  "security.session": [
   "SessionCredentials",
   "处理两站 Cookie、移动 Bearer 和统计身份，复用预期账号校验。"
  ],
- "security": ["SecurityConst","维护 86 个内置防删码、18 个恢复必需码和 7 个注册允许码。实际授权按数据库关系计算。"],
+ "security": [
+  "SecurityConst",
+  "维护 86 个内置防删码、18 个恢复必需码和 7 个注册允许码。实际授权按数据库关系计算。"
+ ],
  "security.authorization": [
   "AdminGuard SaTokenAuthorization",
   "账号、角色和权限字典写入后，按事务可见的整批结果检查同一启用账号能否通过 ALL 角色获得全部 18 项恢复权限。操作权限由 Sa-Token 检查。"
@@ -913,18 +948,6 @@
  "security.password": [
   "PasswordHasher",
   "登录、后台新增与本人改密共用字符数、字节数限制和 BCrypt 校验或散列。"
- ],
- "service.article": [
-  "ArticleVisibility",
-  "规划统一文章公开条件。当前浏览采集在 AnalyticsServiceImpl 中用 LambdaQueryWrapper 核对可见性和发布时间。"
- ],
- "service.discussion": [
-  "DiscussionTree MessageThreads",
-  "读取留言关系，定位父链和根，合并子树并定位回复页。私密性与审核条件由业务服务检查。"
- ],
- "service.site.impl": [
-  "SiteAccess SiteConfigJson SiteIconValidator",
-  "站点后台按本次请求授权检查入口、操作和范围，社交和技能共用图标键与展示图校验。建站日期以 ISO 日期入库，前后台按接口格式展示。"
  ],
  "service.media": [
   "IFileService IFileStorageService IAudioMetadataService IFileReadService",
@@ -942,10 +965,22 @@
   "INotificationService",
   "首发提交后复查文章和有效订阅，逐个投递。回复提交后复查直接父留言作者、订阅和整条父链。"
  ],
- "integration.audio": ["AudioTagReader","从临时副本提取内嵌标签和时长，不修改原文件。"],
- "integration.oss": ["AliOssClient","共享 OSS SDK 客户端，流式上传、分段读取、检查对象并清理存储。"],
- "security.cache": ["UserMapper GrantRow SaTokenGrantCache","UserMapper.xml 保留无角色的启用账号和无权限的角色。每请求按账号查 MySQL，按权限码合并范围。提交后注销单台手机或全部终端。"],
- "captcha": ["CaptchaServiceImpl","邮件码使用 lua/consume-code.lua 原子核对并删除。"],
+ "integration.audio": [
+  "AudioTagReader",
+  "从临时副本提取内嵌标签和时长，不修改原文件。"
+ ],
+ "integration.oss": [
+  "AliOssClient",
+  "共享 OSS SDK 客户端，流式上传、分段读取、检查对象并清理存储。"
+ ],
+ "security.cache": [
+  "UserMapper GrantRow SaTokenGrantCache",
+  "UserMapper.xml 保留无角色的启用账号和无权限的角色。每请求按账号查 MySQL，按权限码合并范围。提交后注销单台手机或全部终端。"
+ ],
+ "captcha": [
+  "CaptchaServiceImpl",
+  "邮件码使用 lua/consume-code.lua 原子核对并删除。"
+ ],
  "integration.mail": [
   "MailSender",
   "只负责邮件投递及受理结果，验证码、订阅和通知共用。"
@@ -958,13 +993,30 @@
   "SessionInterceptor AccessBlockInterceptor NotFoundInterceptor OnlineHandshakeInterceptor",
   "会话与预期账号核对、业务请求自动封禁、公开入口手动封禁、未知路由计数及在线握手。"
  ],
- "handler.mvc": ["GlobalExceptionHandler","在 server 内将业务异常、认证错误码、参数校验和数据库异常映射为 HTTP 状态、响应头及错误体。"],
- "handler.mybatis": ["MyMetaObjectHandler","使用 TimeConfig 的数据库时钟，在新增和更新时填充时间字段。"],
- "validation": ["DecimalId DecimalIdBinder IdListDTO","路径与查询主键在 MVC 绑定时按十进制写法及 Long 上限校验。批量提交时另查数量和重复项。"],
- "service.stats.impl": ["StatisticsCalendar StatsRange","工作台和趋势按 UTC 自然日统计。根据数据库时区分别换算查询起点和终点。"],
- "config.time": ["TimeConfig WebMvcConfig JacksonConfig","TimeConfig 按配置创建数据库时钟和日期、时间、日期时间格式化器。MVC 和 JSON 共用全局格式。JacksonConfig 统一响应 ID、计数和字节数的类型。"],
- "config.cache": ["RedisConfig ArticleRefresh","分类、标签和归档共用默认有效期。分类和标签按各自的范围清理缓存，文章变更等提交成功再清理。"],
- "config.ip": ["Ip2RegionConfig IpRegionResolver","server 从 geo/ 加载双栈地址库，解析客户端 IP 和归属地。"],
+ "handler.mvc": [
+  "GlobalExceptionHandler",
+  "在 server 内将业务异常、认证错误码、参数校验和数据库异常映射为 HTTP 状态、响应头及错误体。"
+ ],
+ "handler.mybatis": [
+  "MyMetaObjectHandler",
+  "使用 TimeConfig 的数据库时钟，在新增和更新时填充时间字段。"
+ ],
+ "validation": [
+  "DecimalId DecimalIdBinder IdListDTO IdUtil",
+  "路径与查询主键在 MVC 绑定时按十进制写法及 Long 上限校验。批量提交时另查数量和重复项。"
+ ],
+ "config.time": [
+  "TimeConfig WebMvcConfig JacksonConfig ApiTimeFormats PageMixin UserPatchMixin TimeDeserializer EmailCodeDeserializer ResponseNumberModifier IdListSerializer",
+  "TimeConfig 按配置创建数据库时钟和日期、时间、日期时间格式化器。MVC 和 JSON 共用全局格式。JacksonConfig 统一响应 ID、计数和字节数的类型。"
+ ],
+ "config.cache": [
+  "RedisConfig CacheNames ArticleChangedEvent ArticleChangedListener",
+  "分类和标签的分页与详情以 vo: 开头，旧实体缓存自然过期。文章变更提交后先清理缓存，再逐篇提交首次公开发布的通知。"
+ ],
+ "config.ip": [
+  "Ip2RegionConfig IpRegionResolver",
+  "server 从 geo/ 加载双栈地址库，解析客户端 IP 和归属地。"
+ ],
  "handler": [
   "OnlineWebSocketHandler",
   "处理入场、心跳和断开，在线去重归 IOnlineService。人数快照的 serverTime 使用全局日期时间格式。"
@@ -1000,6 +1052,58 @@
  "vo.stats": [
   "PreviewVO",
   "待审预览。轻量提醒可用 DashboardVO.PendingItem。"
+ ],
+ "model.discussion": [
+  "DiscussionTree IMessageThreadService MessageThreadServiceImpl ConversationAssembler ReviewAssembler",
+  "读取留言关系，定位父链和根，合并子树并定位回复页。私密性与审核条件由业务服务检查。"
+ ],
+ "validator.site": [
+  "SiteConfigCodec SiteIconValidator",
+  "站点后台按本次请求授权检查入口、操作和范围，社交和技能共用图标键与展示图校验。建站日期以 ISO 日期入库，前后台按接口格式展示。"
+ ],
+ "validator.article": [
+  "ArticleVisibility",
+  "规划统一文章公开条件。当前浏览采集在 AnalyticsServiceImpl 中用 LambdaQueryWrapper 核对可见性和发布时间。"
+ ],
+ "time.stats": [
+  "StatisticsCalendar StatsRange",
+  "工作台和趋势按 UTC 自然日统计。根据数据库时区分别换算查询起点和终点。"
+ ],
+ "audit": [
+  "OperationLogAspect OperationLogCollector OperationLogFormatter",
+  "切面保留操作者和执行结果。采集器按注解筛选允许记录的字段，展示时再过滤历史快照和错误码。"
+ ],
+ "event.discussion": [
+  "MessageRepliedEvent MessageNotificationListener",
+  "留言回复或审核通过后，在事务成功提交时投递通知。"
+ ],
+ "media.reference": [
+  "IMediaReferenceService MediaReferenceServiceImpl",
+  "检查文章和曲目的文件地址、归属、用途与可读性，外链只校验格式。"
+ ],
+ "processor.media": [
+  "AudioAttachmentProcessor ImageProcessor AudioAttachment ValidatedFile ParsedAudio",
+  "上传与音频重解析复用图片解码和压缩规则，内嵌歌词与封面作为附件处理。"
+ ],
+ "security.access": [
+  "RequestAccessGuard SaTokenConfig",
+  "按访问入口和注解检查当前终端、会话和后台权限。"
+ ],
+ "auth.binding": [
+  "LoginMethodGuard IOAuthBindingService OAuthBindingServiceImpl",
+  "核对近期身份与可用登录方式，平台请求和票据兑换留在绑定写事务之外。"
+ ],
+ "model.stats": [
+  "OnlineConstants OnlineConnection OnlineCounts",
+  "按连接续期和下线，按用户与浏览器去重。Redis 与 WebSocket 共用 75 秒心跳期限。"
+ ],
+ "vo.taxonomy": [
+  "CategoryVO TagVO",
+  "分类和标签管理接口与文章嵌套字段复用响应模型，ID 使用十进制字符串。"
+ ],
+ "utils.email": [
+  "EmailUtil",
+  "发码、登录和资料修改使用一致的邮箱归一化规则。"
  ]
 },
 "desc":{
@@ -1037,7 +1141,7 @@ const nested={
  LogDetailVO:'LogVO',UserRowVO:'UserVO',RoleVO:'RoleSummaryVO',MenuNodeVO:'MenuVO',
  ArticleVO:'PublicUserVO PublicCategoryVO PublicTagVO',PublicDetailVO:'ArticleVO',
  LikedArticleVO:'ArticleVO',NavigationVO:'PublicCategoryVO PublicTagVO',AuthorVO:'PublicUserVO',
- ArticleRowVO:'BlogCategory BlogTag',ArticleDetailVO:'ArticleRowVO',
+ ArticleRowVO:'CategoryVO TagVO',ArticleDetailVO:'ArticleRowVO',
  CommentVO:'PublicUserVO ReplyTargetVO',ReviewVO:'PublicUserVO ReplyTargetVO',CommentReviewVO:'ReviewVO',
  MessageVO:'PublicUserVO ReplyTargetVO',OwnMessageVO:'ReviewVO',
  ReviewQueueVO:'PreviewVO',SiteVO:'ProfileVO PublicSocialVO',AdminProfileVO:'ProfileVO',
@@ -1053,34 +1157,36 @@ function componentTypes(types){
 function infrastructure(method,url,k,key,db,args,ret){
  const a=[],add=s=>a.push(...words(s))
  if(method!=='WS'){
-  add('WebMvcConfig SaTokenConfig SecurityConst GlobalExceptionHandler BaseException NotFoundInterceptor IBlockService RedisConfig')
-  if(!/文件流|XML|303/.test(ret))add('Result JacksonConfig')
+  add('WebMvcConfig SaTokenConfig RequestAccessGuard SecurityConst GlobalExceptionHandler BaseException NotFoundInterceptor IBlockService RedisConfig')
+  if(!/文件流|XML|303/.test(ret))add('Result JacksonConfig ResponseNumberModifier IdListSerializer ApiTimeFormats TimeDeserializer')
+  if(ret.includes('Page<'))add('PageMixin')
+  if(method==='PATCH'&&(url==='/me'||url.startsWith('/admin/users/')))add('UserPatchMixin EmailCodeDeserializer')
  }
- if(/\{\w+Id\}/.test(url)||method==='DELETE'&&args.includes('ids')||method==='GET'&&/\b(?:\w+Id|id)\b/.test(args))add('DecimalIdBinder')
+ if(/\{\w+Id\}/.test(url)||method==='DELETE'&&args.includes('ids')||method==='GET'&&/\b(?:\w+Id|id)\b/.test(args))add('DecimalIdBinder IdUtil')
  if(url.startsWith('/admin/')||url.startsWith('/me')||k==='ACCESS'||url.endsWith('/like')){
   add('SaTokenAuthorization SaTokenGrantCache SessionInterceptor SessionCredentials SessionClient SiteOriginResolver SiteProperties UrlUtil AuthException Grants DataScope UserMapper GrantRow')
  }
- if(url==='/site'||url.startsWith('/admin/configs'))add('SiteConfigJson TimeConfig')
+ if(url==='/site'||url.startsWith('/admin/configs'))add('SiteConfigCodec TimeConfig')
  if(url.includes('/experiences'))add('TimeConfig')
- if(/\{\w+Id\}/.test(url)||/\b(?:\w+Id|id)s?\b/.test(args))add('DecimalId IdListDTO')
+ if(/\{\w+Id\}/.test(url)||/\b(?:\w+Id|id)s?\b/.test(args))add('DecimalId IdListDTO IdUtil')
  if(k==='SITE'&&url.startsWith('/admin/')){
-  if(method!=='GET'||!['/admin/configs','/admin/links','/admin/links/order'].includes(url))add('SiteAccess')
+  if(method!=='GET'||!['/admin/configs','/admin/links','/admin/links/order'].includes(url))add('SaTokenAuthorization')
   if(db.includes('File'))add('FileUploadValidator AliOssProperties')
   if(db.includes('File')&&(db.includes('Skill')||db.includes('Social')))add('SiteIconValidator')
   if(method==='GET'&&['/admin/experiences','/admin/links'].includes(url))add('PageQueryDTO')
   if(url.endsWith('/status'))add('BatchIdsDTO IdListDTO')
  }
- if(k==='ACCESS'&&url==='/me/password')add('LoginMethods PasswordHasher OAuthProperties')
+ if(k==='ACCESS'&&url==='/me/password')add('LoginMethodGuard PasswordHasher OAuthProperties')
  if(k==='ACCESS'&&url==='/me'&&method==='PATCH')add('ProfileFieldsDTO FileUploadValidator AliOssProperties ICaptchaService')
  if(k==='ACCESS'&&url==='/me/email-change-code')add('ICaptchaService MailSender')
- if(k==='ACCESS'&&method!=='GET'&&(url.startsWith('/me')||url==='/auth/oauth/exchange'))add('OperationLog OperationLogAspect IOperationLogService OperationType')
+ if(k==='ACCESS'&&method!=='GET'&&(url.startsWith('/me')||url==='/auth/oauth/exchange'))add('OperationLog OperationLogAspect OperationLogCollector IOperationLogService OperationType')
  if(url==='/auth/register')add('IRoleService RoleServiceImpl RoleMapper')
  if(method!=='GET'&&k==='SYSTEM'&&['User','Role','Permission'].includes(key))add('AdminGuard')
  if(db.some(m=>D.owners[m])){
   add('MybatisPlusConfig')
   if(method!=='GET')add('TimeConfig MyMetaObjectHandler BaseEntity')
  }
- if(method!=='GET'&&url.startsWith('/admin/'))add('OperationLog OperationLogAspect IOperationLogService OperationType UserMapper')
+ if(method!=='GET'&&url.startsWith('/admin/'))add('OperationLog OperationLogAspect OperationLogCollector IOperationLogService OperationType UserMapper')
  if(db.includes('Redis')||k==='ACCESS'||k==='BLOG'||url.startsWith('/admin/'))add('RedisConfig')
  if(args.includes('keyword')&&url!=='/admin/users')add('LikeUtil')
  if(url==='/admin/users'&&method==='GET')add('KeywordPageQueryDTO PageQueryDTO')
@@ -1092,11 +1198,11 @@ function infrastructure(method,url,k,key,db,args,ret){
  if(url==='/admin/files'&&method==='GET')add('KeywordPageQueryDTO PageQueryDTO')
  if(url==='/admin/files'&&method==='POST')add('UserMapper IFileStorageService StorageProperties AudioFormatValidator')
  if(url==='/admin/files/{fileId}'||url==='/admin/files'&&method!=='GET')add('IAudioMetadataService')
- if(url==='/admin/files'&&method==='POST')add('AudioTagReader')
+ if(url==='/admin/files'&&method==='POST')add('AudioTagReader AudioAttachmentProcessor AudioAttachment ParsedAudio')
  if(url==='/admin/files'&&method==='DELETE')add('IFileStorageService AudioMetadataMapper')
- if(url==='/admin/files/{fileId}/reparse')add('FileUploadValidator')
+ if(url==='/admin/files/{fileId}/reparse')add('FileUploadValidator AudioAttachmentProcessor ImageProcessor AudioAttachment ParsedAudio')
  if(url==='/blog/display-images/{fileId}')add('IBlockService AccessBlockInterceptor')
- if(url.startsWith('/admin/articles')||url.startsWith('/admin/music'))add('MediaReferences UrlUtil SiteProperties')
+ if(url.startsWith('/admin/articles')||url.startsWith('/admin/music'))add('IMediaReferenceService UrlUtil SiteProperties')
  if(url.startsWith('/admin/articles')&&['POST','PUT'].includes(method))add('SubscriptionMapper MailSender')
  if(method==='GET'&&(url==='/admin/articles'||url==='/admin/music'))add('KeywordPageQueryDTO PageQueryDTO')
  if(url.startsWith('/admin/comments')||url.startsWith('/admin/messages')){

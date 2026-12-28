@@ -2,6 +2,7 @@ package com.xuan.dto.auth;
 
 import com.fasterxml.jackson.annotation.JsonSetter;
 import com.fasterxml.jackson.annotation.Nulls;
+import com.xuan.utils.EmailUtil;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.Size;
 import lombok.AccessLevel;
@@ -100,7 +101,7 @@ public abstract class ProfileFieldsDTO {
      */
     public void setEmail(String email) {
         emailSubmitted = true;
-        this.email = EmailCodeDTO.normalize(optionalText(email));
+        this.email = EmailUtil.normalize(optionalText(email));
     }
 
     /**

@@ -1,8 +1,9 @@
 package com.xuan.handler;
 
+import com.xuan.constant.OnlineConstants;
+import com.xuan.model.stats.OnlineConnection;
+import com.xuan.model.stats.OnlineCounts;
 import com.xuan.service.stats.IOnlineService;
-import com.xuan.service.stats.IOnlineService.Connection;
-import com.xuan.service.stats.IOnlineService.Counts;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.NullMarked;
@@ -42,7 +43,7 @@ public class OnlineWebSocketHandler extends TextWebSocketHandler {
     /**
      * 最近一次推送的人数快照，用于跳过人数未变化的广播。
      */
-    private Counts lastCounts;
+    private OnlineCounts lastCounts;
 
     /**
      * 本机连接状态。推送和心跳可能同时写入同一连接。
@@ -54,7 +55,7 @@ public class OnlineWebSocketHandler extends TextWebSocketHandler {
         /**
          * 通过入场校验后关联的在线记录，尚未入场时为空。
          */
-        volatile Connection connection;
+        volatile OnlineConnection connection;
 
         /**
          * 等待入场或下一次心跳的截止时间，单位为毫秒。
@@ -117,7 +118,7 @@ public class OnlineWebSocketHandler extends TextWebSocketHandler {
                 } else {
                     throw new IllegalArgumentException("消息类型错误");
                 }
-                client.deadline = databaseClock.millis() + IOnlineService.HEARTBEAT_TIMEOUT;
+                client.deadline = databaseClock.millis() + OnlineConstants.HEARTBEAT_TIMEOUT;
             }
 
             // 3. 新连接立即收到人数快照，心跳只需回复 pong。
@@ -198,7 +199,7 @@ public class OnlineWebSocketHandler extends TextWebSocketHandler {
         }
 
         // 2. 人数未变且没有新连接时，不重复推送同一份快照。
-        Counts counts = onlineService.counts();
+        OnlineCounts counts = onlineService.counts();
         boolean changed = !counts.equals(lastCounts);
         if (!changed && joined == null) {
             return;

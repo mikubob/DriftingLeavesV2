@@ -59,8 +59,8 @@ sequenceDiagram
 ```
 
 - `IDashboardService` 只查汇总和预览，缺权限的提醒返回空值。查询与审核范围分开判断，提交审核时调用[写作与审核](admin.md)中的服务。私密通知不含原文。
-- 工作台用 `PageViewMapper.selectCount` 统计当日浏览量。概览和趋势等报表在 `StatisticsMapper.xml` 中共用 `viewRange`。[StatisticsCalendar](../../DriftingLeaves-server/src/main/java/com/xuan/service/stats/impl/StatisticsCalendar.java) 根据应用时钟把首日和末日次日的 UTC 零点分别换算到数据库时区。`StatsRange` 只保存选区、查询边界和站点编码。报表日期共用全局格式，趋势按周期左联浏览与首次访问，空期也返回一行。全站新增读访客首次访问，单站新增按该站历史最早明细。报表直接读库。
-- `IAnalyticsService` 按页面记 PV，不增加文章阅读量。`IOnlineService` 管理在线身份，不写浏览记录。`AccessBlockInterceptor` 为公开接口设置 `no-store`，预检以外的请求与 WebSocket 握手共用 `IBlockService.checkBlockedAddress`。`SiteOriginResolver` 校验站点和页面路径。`NotFoundInterceptor` 在业务请求前检查自动封禁，只统计静态资源处理器返回的 404，业务 404 不计入。握手独立检查两种限制。博客和管理网页上报复用 `resolveSession` 核对来源，跳过会话读取。博客另查手动封禁。`IOnlineService` 定义共享的连接身份、人数统计和心跳超时，Redis 中的票据内容由 `OnlineServiceImpl` 管理。
+- 工作台用 `PageViewMapper.selectCount` 统计当日浏览量。概览和趋势等报表在 `StatisticsMapper.xml` 中共用 `viewRange`。[StatisticsCalendar](../../DriftingLeaves-server/src/main/java/com/xuan/time/stats/StatisticsCalendar.java) 根据应用时钟把首日和末日次日的 UTC 零点分别换算到数据库时区。`StatsRange` 只保存选区、查询边界和站点编码。报表日期共用全局格式，趋势按周期左联浏览与首次访问，空期也返回一行。全站新增读访客首次访问，单站新增按该站历史最早明细。报表直接读库。
+- `IAnalyticsService` 按页面记 PV，不增加文章阅读量。`IOnlineService` 管理在线身份，不写浏览记录。`AccessBlockInterceptor` 为公开接口设置 `no-store`，预检以外的请求与 WebSocket 握手共用 `IBlockService.checkBlockedAddress`。`SiteOriginResolver` 校验站点和页面路径。`NotFoundInterceptor` 在业务请求前检查自动封禁，只统计静态资源处理器返回的 404，业务 404 不计入。握手独立检查两种限制。博客和管理网页上报复用 `resolveSession` 核对来源，跳过会话读取。博客另查手动封禁。`model.stats.OnlineConnection` 保存连接身份，`OnlineCounts` 保存去重结果。WebSocket 和 Redis 共用 `OnlineConstants.HEARTBEAT_TIMEOUT`，票据内容由 `OnlineServiceImpl` 管理。
 - **验证**　同账号多站只计一次。重新连接使用新票据。只读用户看不到审核动作。访客删除保留 PV。越权站点无法上报。
 
 ## 接口逐项定位

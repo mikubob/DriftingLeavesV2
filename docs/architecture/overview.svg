@@ -78,7 +78,7 @@
 <text x="1025" y="489" fill="#215587" font-family="Segoe UI, Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="19" font-weight="700">输出模型</text>
 <text x="1025" y="524" fill="#142f39" font-family="Segoe UI, Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="19" font-weight="400">vo / vo.业务包</text>
 <text x="1025" y="554" fill="#425f6a" font-family="Segoe UI, Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="17" font-weight="400">公开、本人和管理端按权限筛选字段。</text>
-<text x="1025" y="604" fill="#425f6a" font-family="Segoe UI, Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="17" font-weight="400">分类和标签使用 dto.article、vo.article。</text>
+<text x="1025" y="604" fill="#425f6a" font-family="Segoe UI, Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="17" font-weight="400">model.业务包存放跨类共享的内部模型。</text>
 <rect x="999" y="670" width="447" height="433" rx="14" fill="white" stroke="#cbdcde" stroke-width="1.4"/>
 <rect x="1015" y="686" width="415" height="60" rx="10" fill="#f5f1fa" stroke="none" stroke-width="1.4"/>
 <text x="1030" y="725" fill="#604580" font-family="Consolas, monospace" font-size="24" font-weight="700">DriftingLeaves-common</text>
@@ -89,9 +89,10 @@
 <text x="1025" y="945" fill="#604580" font-family="Consolas, monospace" font-size="19" font-weight="700">enumeration</text>
 <text x="1025" y="975" fill="#142f39" font-family="Segoe UI, Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="17" font-weight="400">操作日志类型</text>
 <text x="1025" y="1024" fill="#604580" font-family="Consolas, monospace" font-size="19" font-weight="700">utils</text>
-<text x="1025" y="1054" fill="#142f39" font-family="Segoe UI, Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="17" font-weight="400">URL 处理、SQL LIKE 转义</text>
+<text x="1025" y="1054" fill="#142f39" font-family="Segoe UI, Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="17" font-weight="400">ID 与邮箱处理、URL 处理、SQL LIKE 转义</text>
+<path d="M1223 638 V666" stroke="#52757d" fill="none" stroke-width="2.2" marker-end="url(#head)"/>
 <path d="M946 385 H994" stroke="#52757d" fill="none" stroke-width="2.2" marker-end="url(#head)"/>
 <path d="M946 851 H994" stroke="#52757d" fill="none" stroke-width="2.2" marker-end="url(#head)"/>
-<text x="42" y="1151" fill="#425f6a" font-family="Segoe UI, Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="18" font-weight="400">竖向箭头表示请求处理顺序。横向箭头表示 Maven 模块依赖，domain 和 common 互不依赖。</text>
+<text x="42" y="1151" fill="#425f6a" font-family="Segoe UI, Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="18" font-weight="400">竖向箭头表示请求处理顺序。模块间箭头表示 Maven 依赖。domain 复用 common 的 ID 和邮箱工具。</text>
 <text x="1258" y="1150" fill="#006656" font-family="Segoe UI, Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="18" font-weight="600">目标设计  ·  01</text>
 </svg>

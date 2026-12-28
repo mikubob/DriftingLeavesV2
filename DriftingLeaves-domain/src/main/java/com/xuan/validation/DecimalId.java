@@ -1,5 +1,6 @@
 package com.xuan.validation;
 
+import com.xuan.utils.IdUtil;
 import jakarta.validation.Constraint;
 import jakarta.validation.Payload;
 import jakarta.validation.constraints.Max;
@@ -25,7 +26,7 @@ public @interface DecimalId {
     /**
      * 限定十进制写法，实际范围由 Long 解析或上限约束校验。
      */
-    String REGEXP = "[1-9][0-9]{0,18}";
+    String REGEXP = IdUtil.REGEXP;
 
     /**
      * 提供默认错误说明。

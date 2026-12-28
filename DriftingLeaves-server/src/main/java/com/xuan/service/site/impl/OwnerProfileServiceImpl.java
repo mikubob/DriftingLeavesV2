@@ -4,6 +4,7 @@ import cn.hutool.core.bean.BeanUtil;
 import com.xuan.dto.site.OwnerProfileDTO;
 import com.xuan.entity.site.SiteOwnerProfile;
 import com.xuan.mapper.site.OwnerProfileMapper;
+import com.xuan.security.authorization.SaTokenAuthorization;
 import com.xuan.service.media.IFileService;
 import com.xuan.service.site.IOwnerProfileService;
 import com.xuan.utils.UrlUtil;
@@ -24,7 +25,7 @@ public class OwnerProfileServiceImpl implements IOwnerProfileService {
     private static final long PROFILE_ID = 1L;
 
     private final OwnerProfileMapper ownerProfileMapper;
-    private final SiteAccess siteAccess;
+    private final SaTokenAuthorization saTokenAuthorization;
     private final IFileService fileService;
 
     /**
@@ -34,7 +35,7 @@ public class OwnerProfileServiceImpl implements IOwnerProfileService {
      */
     @Override
     public AdminProfileVO getOwnerProfile() {
-        siteAccess.checkAll("site:ownerProfile:query");
+        saTokenAuthorization.requireAdminAll("site:ownerProfile:query");
         SiteOwnerProfile profile = ownerProfileMapper.selectById(PROFILE_ID);
         return profile == null ? null : BeanUtil.copyProperties(profile, AdminProfileVO.class);
     }
@@ -49,7 +50,7 @@ public class OwnerProfileServiceImpl implements IOwnerProfileService {
     @Transactional
     public AdminProfileVO saveOwnerProfile(OwnerProfileDTO ownerProfileDTO) {
         // 1. 核对管理权限，再按当前文件范围检查头像。
-        siteAccess.checkAll("site:ownerProfile:update");
+        saTokenAuthorization.requireAdminAll("site:ownerProfile:update");
         fileService.checkPublicImage(ownerProfileDTO.getAvatar());
         if ((ownerProfileDTO.getWebsite() != null && !UrlUtil.isWebUrl(URI.create(ownerProfileDTO.getWebsite())))
                 || (ownerProfileDTO.getGithubUrl() != null && !UrlUtil.isWebUrl(URI.create(ownerProfileDTO.getGithubUrl())))) {

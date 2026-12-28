@@ -9,9 +9,11 @@ import com.xuan.integration.oauth.OAuthClient;
 import com.xuan.properties.OAuthProperties;
 import com.xuan.properties.SiteProperties;
 import com.xuan.security.SecurityConst;
+import com.xuan.security.authorization.LoginMethodGuard;
 import com.xuan.security.authorization.SaTokenAuthorization;
 import com.xuan.security.session.SessionClient;
 import com.xuan.security.session.SessionCredentials;
+import com.xuan.service.auth.IOAuthBindingService;
 import com.xuan.service.auth.IOAuthService;
 import com.xuan.service.auth.ISessionService;
 import com.xuan.vo.auth.BindingVO;
@@ -62,8 +64,8 @@ public class OAuthServiceImpl implements IOAuthService {
     private final OAuthProperties oAuthProperties;
     private final SiteProperties siteProperties;
     private final OAuthClient oAuthClient;
-    private final OAuthBindings oAuthBindings;
-    private final LoginMethods loginMethods;
+    private final IOAuthBindingService oAuthBindingService;
+    private final LoginMethodGuard loginMethodGuard;
     private final ISessionService sessionService;
     private final SessionCredentials sessionCredentials;
     private final SaTokenAuthorization saTokenAuthorization;
@@ -214,7 +216,7 @@ public class OAuthServiceImpl implements IOAuthService {
         }
         Long bindingId = null;
         if ("LOGIN".equals(authorization.getOperation())) {
-            SysUserOAuth binding = oAuthBindings.findIdentity(source, uuid);
+            SysUserOAuth binding = oAuthBindingService.findIdentity(source, uuid);
             if (binding == null) {
                 return URI.create(page + "error=OAUTH_NOT_BOUND");
             }
@@ -257,12 +259,12 @@ public class OAuthServiceImpl implements IOAuthService {
             if (userId != authorization.getUserId()) {
                 throw AuthException.accountChanged();
             }
-            BindingVO binding = oAuthBindings.bindPlatform(userId, source, exchange.getUuid());
+            BindingVO binding = oAuthBindingService.bindPlatform(userId, source, exchange.getUuid());
             return new OAuthExchangeVO("BIND", null, binding);
         }
 
         // 3. 登录前重新核对绑定，账号状态、后台入口和菜单沿用普通登录。
-        SysUserOAuth binding = oAuthBindings.findIdentity(source, exchange.getUuid());
+        SysUserOAuth binding = oAuthBindingService.findIdentity(source, exchange.getUuid());
         if (binding == null || !binding.getOauthId().equals(exchange.getBindingId())) {
             throw AuthException.notBound();
         }
@@ -278,7 +280,7 @@ public class OAuthServiceImpl implements IOAuthService {
      */
     @Override
     public List<BindingVO> listBindings() {
-        return oAuthBindings.listBindings(StpUtil.getLoginIdAsLong());
+        return oAuthBindingService.listBindings(StpUtil.getLoginIdAsLong());
     }
 
     /**
@@ -288,9 +290,9 @@ public class OAuthServiceImpl implements IOAuthService {
      */
     @Override
     public void unbindPlatform(String source) {
-        loginMethods.checkRecentLogin();
+        loginMethodGuard.checkRecentLogin();
         oAuthProperties.platform(source);
-        oAuthBindings.unbindPlatform(StpUtil.getLoginIdAsLong(), source);
+        oAuthBindingService.unbindPlatform(StpUtil.getLoginIdAsLong(), source);
     }
 
     /**
@@ -315,7 +317,7 @@ public class OAuthServiceImpl implements IOAuthService {
         // 2. 发起和兑换时都要防止换号，绑定前再次确认近期认证仍然有效。
         long userId = StpUtil.getLoginIdAsLong();
         sessionCredentials.checkExpected(request, userId);
-        loginMethods.checkRecentLogin();
+        loginMethodGuard.checkRecentLogin();
         return userId;
     }
 

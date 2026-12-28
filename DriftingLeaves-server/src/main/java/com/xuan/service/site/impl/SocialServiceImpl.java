@@ -8,9 +8,11 @@ import com.xuan.dto.CatalogQueryDTO;
 import com.xuan.dto.site.SocialDTO;
 import com.xuan.entity.site.HomeSocialLink;
 import com.xuan.mapper.site.SocialMapper;
+import com.xuan.security.authorization.SaTokenAuthorization;
 import com.xuan.service.site.ISocialService;
 import com.xuan.utils.LikeUtil;
 import com.xuan.utils.UrlUtil;
+import com.xuan.validator.site.SiteIconValidator;
 import com.xuan.vo.site.SocialVO;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -31,7 +33,7 @@ import java.util.List;
 public class SocialServiceImpl implements ISocialService {
 
     private final SocialMapper socialMapper;
-    private final SiteAccess siteAccess;
+    private final SaTokenAuthorization saTokenAuthorization;
     private final SiteIconValidator siteIconValidator;
 
     /**
@@ -43,7 +45,7 @@ public class SocialServiceImpl implements ISocialService {
     @Override
     public List<SocialVO> listSocialLinks(CatalogQueryDTO socialLinkQueryDTO) {
         // 1. 关键词按字面匹配，避免把百分号和下划线解释为通配符。
-        siteAccess.checkAll("home:social:query");
+        saTokenAuthorization.requireAdminAll("home:social:query");
         String keyword = LikeUtil.escape(socialLinkQueryDTO.getKeyword());
         Long socialId = socialLinkQueryDTO.getId();
         LambdaQueryWrapper<HomeSocialLink> query = new LambdaQueryWrapper<HomeSocialLink>()
@@ -66,7 +68,7 @@ public class SocialServiceImpl implements ISocialService {
     @Transactional
     public SocialVO addSocialLink(SocialDTO socialDTO) {
         // 1. 检查操作权限，再按当前账号的文件范围核对图片。
-        siteAccess.checkAll("home:social:create");
+        saTokenAuthorization.requireAdminAll("home:social:create");
         checkSocial(socialDTO);
 
         // 2. 保存后返回生成的主键和维护时间。
@@ -86,7 +88,7 @@ public class SocialServiceImpl implements ISocialService {
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public SocialVO updateSocialLink(Long socialId, SocialDTO socialDTO) {
         // 1. 只更新已存在的记录，失效的 ID 不得创建新记录。
-        siteAccess.checkAll("home:social:update");
+        saTokenAuthorization.requireAdminAll("home:social:update");
         checkSocialLinkIds(List.of(socialId));
         checkSocial(socialDTO);
 
@@ -116,7 +118,7 @@ public class SocialServiceImpl implements ISocialService {
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public void batchUpdateSocialLinkStatus(List<Long> socialIds, Integer status) {
         // 1. 任意一项不存在时整批拒绝。
-        siteAccess.checkAll("home:social:update");
+        saTokenAuthorization.requireAdminAll("home:social:update");
         checkSocialLinkIds(socialIds);
 
         // 2. 跳过状态相同的记录，保留原更新时间。
@@ -140,7 +142,7 @@ public class SocialServiceImpl implements ISocialService {
     @Transactional
     public void updateSocialLinkOrder(List<Long> socialIds) {
         // 1. 包含所有状态，拒绝过期的列表或分页结果。
-        siteAccess.checkAll("home:social:update");
+        saTokenAuthorization.requireAdminAll("home:social:update");
         List<Long> currentSocialIds = socialMapper.selectObjs(new LambdaQueryWrapper<HomeSocialLink>()
                 .select(HomeSocialLink::getSocialId));
         if (socialIds.isEmpty() || currentSocialIds.size() != socialIds.size()
@@ -161,7 +163,7 @@ public class SocialServiceImpl implements ISocialService {
     @Transactional
     public void batchDeleteSocialLinks(List<Long> socialIds) {
         // 1. 检查删除权限，确认所选社交链接全部存在。
-        siteAccess.checkAll("home:social:delete");
+        saTokenAuthorization.requireAdminAll("home:social:delete");
         checkSocialLinkIds(socialIds);
 
         // 2. 核对后若有社交链接被其他请求删除，回滚本次已删除的记录。

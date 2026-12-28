@@ -53,18 +53,18 @@ X-Expected-User-Id: 12
 
 | 操作 | 方法与路径 | 参数 | 返回内容 |
 | --- | --- | --- | --- |
-| 分类分页 | `GET /admin/categories` | `page?, pageSize?, keyword?, status?` | `Page<BlogCategory>` |
-| 分类详情 | `GET /admin/categories/detail/{categoryId}` | `categoryId` | `BlogCategory` |
-| 新增分类 | `POST /admin/categories/add` | `categoryName, slug, description?, sortOrder, status?` | `BlogCategory` |
-| 修改分类 | `PUT /admin/categories/update/{categoryId}` | `categoryName, slug, description, sortOrder` | `BlogCategory` |
+| 分类分页 | `GET /admin/categories` | `page?, pageSize?, keyword?, status?` | `Page<CategoryVO>` |
+| 分类详情 | `GET /admin/categories/detail/{categoryId}` | `categoryId` | `CategoryVO` |
+| 新增分类 | `POST /admin/categories/add` | `categoryName, slug, description?, sortOrder, status?` | `CategoryVO` |
+| 修改分类 | `PUT /admin/categories/update/{categoryId}` | `categoryName, slug, description, sortOrder` | `CategoryVO` |
 | 批量删除分类 | `POST /admin/categories/BatchDelete` | `ids` | `null` |
 | 批量显隐 | `PUT /admin/categories/BatchUpdateStatus` | `ids, status` | `null` |
 | 读取完整顺序 | `GET /admin/categories/sort-order` | `—` | `CategorySortVO[]` |
 | 保存完整顺序 | `PUT /admin/categories/BatchUpdateSortOrder` | `ids` | `null` |
-| 标签分页 | `GET /admin/tags` | `page?, pageSize?, keyword?` | `Page<BlogTag>` |
-| 标签详情 | `GET /admin/tags/detail/{tagId}` | `tagId` | `BlogTag` |
-| 新增标签 | `POST /admin/tags/add` | `tagName, slug` | `BlogTag` |
-| 修改标签 | `PUT /admin/tags/update/{tagId}` | `tagName, slug` | `BlogTag` |
+| 标签分页 | `GET /admin/tags` | `page?, pageSize?, keyword?` | `Page<TagVO>` |
+| 标签详情 | `GET /admin/tags/detail/{tagId}` | `tagId` | `TagVO` |
+| 新增标签 | `POST /admin/tags/add` | `tagName, slug` | `TagVO` |
+| 修改标签 | `PUT /admin/tags/update/{tagId}` | `tagName, slug` | `TagVO` |
 | 批量删除标签 | `POST /admin/tags/BatchDelete` | `ids` | `null` |
 
 - 默认每页 10 条，最多 100 条。按名称进行字面包含匹配，分类按排序值、ID 升序，标签按 ID 升序。ID 和分页总数使用十进制字符串。

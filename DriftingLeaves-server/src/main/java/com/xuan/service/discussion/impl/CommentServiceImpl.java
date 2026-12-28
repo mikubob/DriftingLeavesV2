@@ -4,21 +4,24 @@ import cn.dev33.satoken.stp.StpUtil;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.xuan.assembler.discussion.ConversationAssembler;
+import com.xuan.assembler.discussion.ReviewAssembler;
 import com.xuan.dto.discussion.AdminCommentQueryDTO;
 import com.xuan.dto.discussion.ConversationQueryDTO;
 import com.xuan.entity.article.BlogArticle;
 import com.xuan.entity.interaction.BlogComment;
+import com.xuan.event.article.ArticleChangedEvent;
 import com.xuan.mapper.article.ArticleMapper;
 import com.xuan.mapper.interaction.CommentMapper;
+import com.xuan.model.discussion.DiscussionTree;
 import com.xuan.security.SecurityConst;
 import com.xuan.security.authorization.SaTokenAuthorization;
 import com.xuan.security.model.DataScope;
-import com.xuan.service.article.ArticleRefresh;
-import com.xuan.service.discussion.DiscussionTree;
 import com.xuan.service.discussion.ICommentService;
 import com.xuan.vo.discussion.CommentReviewVO;
 import com.xuan.vo.discussion.ConversationVO;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
@@ -45,8 +48,8 @@ public class CommentServiceImpl implements ICommentService {
     private final SaTokenAuthorization saTokenAuthorization;
     private final CommentMapper commentMapper;
     private final ArticleMapper articleMapper;
-    private final ReviewDisplay reviewDisplay;
-    private final ArticleRefresh articleRefresh;
+    private final ReviewAssembler reviewAssembler;
+    private final ApplicationEventPublisher eventPublisher;
 
     /**
      * 先按文章作者和筛选条件分页，再批量补齐发言人的展示权限。
@@ -62,7 +65,7 @@ public class CommentServiceImpl implements ICommentService {
         page.setRecords(commentMapper.selectCommentReviews(page, commentQueryDTO, null, authorId));
 
         // 2. 仅为当前页的发言人查询展示权限。
-        reviewDisplay.fillReviews(page.getRecords(), REVIEW);
+        reviewAssembler.fillReviews(page.getRecords(), REVIEW);
         return page;
     }
 
@@ -93,9 +96,9 @@ public class CommentServiceImpl implements ICommentService {
         // 2. 只对根和本页记录查询正文、署名及直接回复对象。
         DiscussionTree<BlogComment> tree = new DiscussionTree<>(nodes,
                 BlogComment::getCommentId, BlogComment::getParentId);
-        return tree.pageConversation(commentId, rootId, conversationQueryDTO, commentIds -> {
+        return ConversationAssembler.pageConversation(tree, commentId, rootId, conversationQueryDTO, commentIds -> {
             List<CommentReviewVO> reviews = commentMapper.selectCommentReviews(null, null, commentIds, authorId);
-            reviewDisplay.fillReviews(reviews, REVIEW);
+            reviewAssembler.fillReviews(reviews, REVIEW);
             return reviews;
         }, CommentReviewVO::getCommentId);
     }
@@ -137,7 +140,7 @@ public class CommentServiceImpl implements ICommentService {
             refreshCommentCount(articleId, authorId);
         }
         if (!changedArticleIds.isEmpty()) {
-            articleRefresh.scheduleArticleRefresh(List.of());
+            eventPublisher.publishEvent(new ArticleChangedEvent(List.of()));
         }
     }
 
@@ -169,7 +172,7 @@ public class CommentServiceImpl implements ICommentService {
             }
             refreshCommentCount(articleId, authorId);
         }
-        articleRefresh.scheduleArticleRefresh(List.of());
+        eventPublisher.publishEvent(new ArticleChangedEvent(List.of()));
     }
 
     /**

@@ -2,7 +2,7 @@ package com.xuan.dto.system;
 
 import com.fasterxml.jackson.annotation.JsonSetter;
 import com.fasterxml.jackson.annotation.Nulls;
-import com.xuan.dto.IdListDTO;
+import com.xuan.utils.IdUtil;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Pattern;
@@ -105,7 +105,7 @@ public class RolePatchDTO {
      * @param permissionIds 权限 ID 字符串列表
      */
     public void setPermissionIds(List<String> permissionIds) {
-        this.permissionIds = IdListDTO.parseIds(permissionIds);
+        this.permissionIds = IdUtil.parseIds(permissionIds);
     }
 
     /**
@@ -114,7 +114,7 @@ public class RolePatchDTO {
      * @param menuIds 菜单 ID 字符串列表
      */
     public void setMenuIds(List<String> menuIds) {
-        this.menuIds = IdListDTO.parseIds(menuIds);
+        this.menuIds = IdUtil.parseIds(menuIds);
     }
 
     /**

@@ -10,6 +10,7 @@ import com.xuan.security.model.DataScope;
 import com.xuan.service.article.IArticleService;
 import com.xuan.service.media.IFileReadService;
 import com.xuan.service.media.IFileStorageService;
+import com.xuan.service.media.IMediaReferenceService;
 import com.xuan.validator.media.FileUploadValidator;
 import com.xuan.vo.article.ArticleDetailVO;
 import jakarta.servlet.http.HttpServletRequest;
@@ -39,7 +40,7 @@ public class FileReadServiceImpl implements IFileReadService {
     private final SaTokenAuthorization saTokenAuthorization;
     private final IFileStorageService fileStorageService;
     private final IArticleService articleService;
-    private final MediaReferences mediaReferences;
+    private final IMediaReferenceService mediaReferenceService;
 
     /**
      * 校验文章范围、文件范围和当前引用后才处理 Range。
@@ -55,7 +56,7 @@ public class FileReadServiceImpl implements IFileReadService {
             HttpServletRequest request, HttpServletResponse response) {
         // 1. 分别核对作者、上传者和实际引用，避免跨文章预览附件。
         ArticleDetailVO article = articleService.getArticleById(articleId);
-        BlogFile file = mediaReferences.getArticleFile(article, fileId);
+        BlogFile file = mediaReferenceService.getArticleFile(article, fileId);
 
         // 2. 授权通过后再处理 Range，避免向无权访问者透露文件长度。
         writeContent(file, request, response);

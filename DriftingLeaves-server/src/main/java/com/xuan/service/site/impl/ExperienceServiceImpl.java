@@ -10,6 +10,7 @@ import com.xuan.dto.site.ExperienceQueryDTO;
 import com.xuan.dto.site.PublicExperienceQueryDTO;
 import com.xuan.entity.site.CvExperience;
 import com.xuan.mapper.site.ExperienceMapper;
+import com.xuan.security.authorization.SaTokenAuthorization;
 import com.xuan.service.media.IFileService;
 import com.xuan.service.site.IExperienceService;
 import com.xuan.utils.LikeUtil;
@@ -50,7 +51,7 @@ public class ExperienceServiceImpl implements IExperienceService {
             .removeProtocols("a", "href", "ftp", "mailto");
 
     private final ExperienceMapper experienceMapper;
-    private final SiteAccess siteAccess;
+    private final SaTokenAuthorization saTokenAuthorization;
     private final IFileService fileService;
 
     /**
@@ -108,7 +109,7 @@ public class ExperienceServiceImpl implements IExperienceService {
     @Override
     public IPage<ExperienceVO> pageExperiences(ExperienceQueryDTO experienceQueryDTO) {
         // 1. 关键词按字面匹配，避免把百分号和下划线解释为通配符。
-        siteAccess.checkAll("cv:experience:query");
+        saTokenAuthorization.requireAdminAll("cv:experience:query");
         String keyword = LikeUtil.escape(experienceQueryDTO.getKeyword());
         Long experienceId = experienceQueryDTO.getId();
         Integer experienceType = experienceQueryDTO.getExperienceType();
@@ -135,7 +136,7 @@ public class ExperienceServiceImpl implements IExperienceService {
     @Transactional
     public ExperienceVO addExperience(ExperienceDTO experienceDTO) {
         // 1. 检查操作权限，再按当前账号的文件范围核对图片。
-        siteAccess.checkAll("cv:experience:create");
+        saTokenAuthorization.requireAdminAll("cv:experience:create");
         checkExperience(experienceDTO);
 
         // 2. 保存后返回生成的主键和维护时间。
@@ -155,7 +156,7 @@ public class ExperienceServiceImpl implements IExperienceService {
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public ExperienceVO updateExperience(Long experienceId, ExperienceDTO experienceDTO) {
         // 1. 只更新已存在的记录，失效的 ID 不得创建新记录。
-        siteAccess.checkAll("cv:experience:update");
+        saTokenAuthorization.requireAdminAll("cv:experience:update");
         checkExperienceIds(List.of(experienceId));
         checkExperience(experienceDTO);
 
@@ -189,7 +190,7 @@ public class ExperienceServiceImpl implements IExperienceService {
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public void batchUpdateExperienceStatus(List<Long> experienceIds, Integer status) {
         // 1. 任意一项不存在时整批拒绝。
-        siteAccess.checkAll("cv:experience:update");
+        saTokenAuthorization.requireAdminAll("cv:experience:update");
         checkExperienceIds(experienceIds);
 
         // 2. 跳过状态相同的记录，保留原更新时间。
@@ -211,7 +212,7 @@ public class ExperienceServiceImpl implements IExperienceService {
      */
     @Override
     public List<OrderItemVO> getExperienceOrder() {
-        siteAccess.checkAll("cv:experience:query", "cv:experience:update");
+        saTokenAuthorization.requireAdminAll("cv:experience:query", "cv:experience:update");
         return experienceMapper.selectList(new LambdaQueryWrapper<CvExperience>()
                         .select(CvExperience::getExperienceId, CvExperience::getTitle, CvExperience::getSortOrder)
                         .orderByAsc(CvExperience::getSortOrder, CvExperience::getExperienceId))
@@ -229,7 +230,7 @@ public class ExperienceServiceImpl implements IExperienceService {
     @Transactional
     public void updateExperienceOrder(List<Long> experienceIds) {
         // 1. 包含所有状态，拒绝过期的列表或分页结果。
-        siteAccess.checkAll("cv:experience:update");
+        saTokenAuthorization.requireAdminAll("cv:experience:update");
         List<Long> currentExperienceIds = experienceMapper.selectObjs(new LambdaQueryWrapper<CvExperience>()
                 .select(CvExperience::getExperienceId));
         if (experienceIds.isEmpty() || currentExperienceIds.size() != experienceIds.size()
@@ -250,7 +251,7 @@ public class ExperienceServiceImpl implements IExperienceService {
     @Transactional
     public void batchDeleteExperiences(List<Long> experienceIds) {
         // 1. 检查删除权限，确认所选简历经历全部存在。
-        siteAccess.checkAll("cv:experience:delete");
+        saTokenAuthorization.requireAdminAll("cv:experience:delete");
         checkExperienceIds(experienceIds);
 
         // 2. 核对后若有简历经历被其他请求删除，回滚本次已删除的记录。

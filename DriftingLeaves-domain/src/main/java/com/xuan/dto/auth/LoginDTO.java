@@ -2,6 +2,7 @@ package com.xuan.dto.auth;
 
 import com.fasterxml.jackson.annotation.JsonSetter;
 import com.fasterxml.jackson.annotation.Nulls;
+import com.xuan.utils.EmailUtil;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
@@ -49,6 +50,6 @@ public class LoginDTO {
      */
     @JsonSetter(nulls = Nulls.FAIL)
     public void setEmail(String email) {
-        this.email = EmailCodeDTO.normalize(email);
+        this.email = EmailUtil.normalize(email);
     }
 }

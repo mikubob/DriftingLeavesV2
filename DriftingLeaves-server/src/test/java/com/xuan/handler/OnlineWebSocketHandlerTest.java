@@ -1,5 +1,7 @@
 package com.xuan.handler;
 
+import com.xuan.model.stats.OnlineConnection;
+import com.xuan.model.stats.OnlineCounts;
 import com.xuan.service.stats.IOnlineService;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpHeaders;
@@ -14,6 +16,7 @@ import java.time.ZoneId;
 import java.util.Map;
 import java.util.UUID;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -32,6 +35,18 @@ class OnlineWebSocketHandlerTest {
     private final WebSocketSession session = mock(WebSocketSession.class);
 
     /**
+     * Redis 中的连接快照保留去重所需的摘要，日志字符串不能包含该值。
+     */
+    @Test
+    void keepsBrowserDigestOnlyInConnectionSnapshot() {
+        OnlineConnection connection = new OnlineConnection(UUID.randomUUID(), "browser-digest", null);
+        JsonMapper mapper = JsonMapper.builder().build();
+        String snapshot = mapper.writeValueAsString(connection);
+        assertThat(mapper.readValue(snapshot, OnlineConnection.class)).isEqualTo(connection);
+        assertThat(connection.toString()).doesNotContain("browser-digest");
+    }
+
+    /**
      * 心跳续期后连接仍有效，多次关闭只清理一次在线记录。
      */
     @Test
@@ -43,9 +58,9 @@ class OnlineWebSocketHandlerTest {
         when(session.getAttributes()).thenReturn(Map.of());
         when(clock.instant()).thenReturn(Instant.EPOCH);
         when(clock.getZone()).thenReturn(ZoneId.of("Asia/Shanghai"));
-        IOnlineService.Connection connection = new IOnlineService.Connection(UUID.randomUUID(), "browser", null);
+        OnlineConnection connection = new OnlineConnection(UUID.randomUUID(), "browser", null);
         when(service.join("ticket", headers.getOrigin(), null)).thenReturn(connection);
-        when(service.counts()).thenReturn(new IOnlineService.Counts(0, 1));
+        when(service.counts()).thenReturn(new OnlineCounts(0, 1));
         handler.afterConnectionEstablished(session);
         handler.handleTextMessage(session, new TextMessage("{\"type\":\"join\",\"ticket\":\"ticket\"}"));
 

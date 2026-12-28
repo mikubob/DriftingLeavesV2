@@ -4,7 +4,6 @@ import cn.dev33.satoken.exception.NotPermissionException;
 import cn.dev33.satoken.stp.StpUtil;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
-import com.xuan.dto.auth.EmailCodeDTO;
 import com.xuan.dto.auth.PasswordSetDTO;
 import com.xuan.dto.auth.ProfilePatchDTO;
 import com.xuan.entity.subscription.BlogRssSubscription;
@@ -13,6 +12,7 @@ import com.xuan.exception.AuthException;
 import com.xuan.mapper.subscription.SubscriptionMapper;
 import com.xuan.mapper.system.UserMapper;
 import com.xuan.security.SecurityConst;
+import com.xuan.security.authorization.LoginMethodGuard;
 import com.xuan.security.cache.SaTokenGrantCache;
 import com.xuan.security.model.Grants;
 import com.xuan.security.password.PasswordHasher;
@@ -20,6 +20,7 @@ import com.xuan.service.auth.IAccountService;
 import com.xuan.service.auth.ICaptchaService;
 import com.xuan.service.media.IFileService;
 import com.xuan.service.system.IMenuService;
+import com.xuan.utils.EmailUtil;
 import com.xuan.vo.auth.AccountVO;
 import com.xuan.vo.auth.UserVO;
 import lombok.RequiredArgsConstructor;
@@ -46,7 +47,7 @@ import java.util.TreeMap;
 public class AccountServiceImpl implements IAccountService {
 
     private final PasswordHasher passwordHasher;
-    private final LoginMethods loginMethods;
+    private final LoginMethodGuard loginMethodGuard;
     private final IFileService fileService;
     private final UserMapper userMapper;
     private final SubscriptionMapper subscriptionMapper;
@@ -156,7 +157,7 @@ public class AccountServiceImpl implements IAccountService {
         if (user == null) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "账号不存在");
         }
-        if (email.equals(EmailCodeDTO.normalize(user.getEmail()))) {
+        if (email.equals(EmailUtil.normalize(user.getEmail()))) {
             throw new IllegalArgumentException("请填写新邮箱");
         }
 
@@ -188,7 +189,7 @@ public class AccountServiceImpl implements IAccountService {
      */
     private void changeEmail(SysUser user, String email, String code, boolean self) {
         // 1. 先统一邮箱格式。只改了大小写就直接返回，不用验证码。
-        String previous = EmailCodeDTO.normalize(user.getEmail());
+        String previous = EmailUtil.normalize(user.getEmail());
         if (Objects.equals(previous, email)) {
             return;
         }
@@ -308,7 +309,7 @@ public class AccountServiceImpl implements IAccountService {
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public void setPassword(PasswordSetDTO passwordSetDTO) {
         // 1. 只看这次登录的时间和方式，其他设备重新登录不能延长窗口。
-        boolean platformLogin = loginMethods.checkRecentLogin();
+        boolean platformLogin = loginMethodGuard.checkRecentLogin();
         SysUser user = requireUser(StpUtil.getLoginIdAsLong());
         String currentPassword = passwordSetDTO.getCurrentPassword();
         if (user.getPasswordHash() == null) {
@@ -335,7 +336,7 @@ public class AccountServiceImpl implements IAccountService {
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public void clearPassword(String currentPassword) {
         // 1. 区分从未设置密码和原密码错误。
-        loginMethods.checkRecentLogin();
+        loginMethodGuard.checkRecentLogin();
         SysUser user = requireUser(StpUtil.getLoginIdAsLong());
         if (user.getPasswordHash() == null) {
             throw AuthException.passwordNotSet();
@@ -344,7 +345,7 @@ public class AccountServiceImpl implements IAccountService {
 
         // 2. 先写再检查，若最后一种方式被移除，密码和注销安排一起回滚。
         savePassword(user, null);
-        loginMethods.checkRemainingMethods(user.getUserId());
+        loginMethodGuard.checkRemainingMethods(user.getUserId());
     }
 
     /**

@@ -11,7 +11,7 @@
     </sql>
 
     <!-- 保留账号 ID，供服务按账号合并多个启用角色的管理权限。 -->
-    <select id="listRecoveryGrants" resultType="com.xuan.security.model.GrantRow">
+    <select id="listRecoveryGrants" resultType="com.xuan.model.system.GrantRow">
         SELECT DISTINCT
             u.user_id,
             p.permission_code

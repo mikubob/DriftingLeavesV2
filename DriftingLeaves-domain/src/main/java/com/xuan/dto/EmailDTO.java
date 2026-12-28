@@ -1,6 +1,6 @@
 package com.xuan.dto;
 
-import com.xuan.dto.auth.EmailCodeDTO;
+import com.xuan.utils.EmailUtil;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
@@ -26,6 +26,6 @@ public class EmailDTO {
      * @param email 原始邮箱
      */
     public void setEmail(String email) {
-        this.email = EmailCodeDTO.normalize(email);
+        this.email = EmailUtil.normalize(email);
     }
 }

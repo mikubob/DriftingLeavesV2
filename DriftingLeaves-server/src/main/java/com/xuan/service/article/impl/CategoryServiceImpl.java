@@ -1,9 +1,11 @@
 package com.xuan.service.article.impl;
 
+import cn.hutool.core.bean.BeanUtil;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
+import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
-import com.xuan.config.RedisConfig;
+import com.xuan.constant.CacheNames;
 import com.xuan.dto.article.CategoryAddDTO;
 import com.xuan.dto.article.CategoryDTO;
 import com.xuan.dto.article.CategoryPageQueryDTO;
@@ -14,6 +16,7 @@ import com.xuan.mapper.article.CategoryMapper;
 import com.xuan.service.article.ICategoryService;
 import com.xuan.utils.LikeUtil;
 import com.xuan.vo.article.CategorySortVO;
+import com.xuan.vo.article.CategoryVO;
 import lombok.RequiredArgsConstructor;
 import org.springframework.cache.annotation.CacheConfig;
 import org.springframework.cache.annotation.CacheEvict;
@@ -33,10 +36,10 @@ import java.util.HashSet;
 import java.util.List;
 
 /**
- * 分类服务实现类。
+ * 分类服务实现类。分页和详情缓存键以 vo: 开头，避免读取旧版本缓存中的实体。
  */
 @Service
-@CacheConfig(cacheNames = RedisConfig.ARTICLE_CATEGORIES)
+@CacheConfig(cacheNames = CacheNames.ARTICLE_CATEGORIES)
 @RequiredArgsConstructor
 public class CategoryServiceImpl implements ICategoryService {
 
@@ -50,10 +53,10 @@ public class CategoryServiceImpl implements ICategoryService {
      * @return 分类分页结果
      */
     @Override
-    @Cacheable(key = "'page:' + #categoryPageQueryDTO.page + ':' + #categoryPageQueryDTO.pageSize + ':'"
+    @Cacheable(key = "'vo:page:' + #categoryPageQueryDTO.page + ':' + #categoryPageQueryDTO.pageSize + ':'"
             + " + (#categoryPageQueryDTO.keyword == null ? '' : #categoryPageQueryDTO.keyword) + ':'"
             + " + (#categoryPageQueryDTO.status == null ? '' : #categoryPageQueryDTO.status)")
-    public Page<BlogCategory> pageCategories(CategoryPageQueryDTO categoryPageQueryDTO) {
+    public IPage<CategoryVO> pageCategories(CategoryPageQueryDTO categoryPageQueryDTO) {
         // 1. 按分类名称做字面包含匹配，% 和 _ 均按普通字符处理。
         String keyword = LikeUtil.escape(categoryPageQueryDTO.getKeyword());
 
@@ -62,7 +65,8 @@ public class CategoryServiceImpl implements ICategoryService {
         return categoryMapper.selectPage(page, new LambdaQueryWrapper<BlogCategory>()
                 .like(keyword != null, BlogCategory::getCategoryName, keyword)
                 .eq(categoryPageQueryDTO.getStatus() != null, BlogCategory::getStatus, categoryPageQueryDTO.getStatus())
-                .orderByAsc(BlogCategory::getSortOrder, BlogCategory::getCategoryId));
+                .orderByAsc(BlogCategory::getSortOrder, BlogCategory::getCategoryId))
+                .convert(this::toCategoryVO);
     }
 
     /**
@@ -72,13 +76,13 @@ public class CategoryServiceImpl implements ICategoryService {
      * @return 分类详情
      */
     @Override
-    @Cacheable(key = "'detail:' + #categoryId")
-    public BlogCategory getCategoryById(Long categoryId) {
+    @Cacheable(key = "'vo:detail:' + #categoryId")
+    public CategoryVO getCategoryById(Long categoryId) {
         BlogCategory category = categoryMapper.selectById(categoryId);
         if (category == null) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "分类不存在");
         }
-        return category;
+        return toCategoryVO(category);
     }
 
     /**
@@ -89,7 +93,7 @@ public class CategoryServiceImpl implements ICategoryService {
      */
     @Override
     @EvictCategoryCaches
-    public BlogCategory addCategory(CategoryAddDTO categoryAddDTO) {
+    public CategoryVO addCategory(CategoryAddDTO categoryAddDTO) {
         BlogCategory category = BlogCategory.builder()
                 .categoryName(categoryAddDTO.getCategoryName())
                 .slug(categoryAddDTO.getSlug())
@@ -99,7 +103,7 @@ public class CategoryServiceImpl implements ICategoryService {
                 .build();
 
         categoryMapper.insert(category);
-        return category;
+        return toCategoryVO(category);
     }
 
     /**
@@ -112,7 +116,7 @@ public class CategoryServiceImpl implements ICategoryService {
     @Override
     @Transactional
     @EvictCategoryCaches
-    public BlogCategory updateCategory(Long categoryId, CategoryDTO categoryDTO) {
+    public CategoryVO updateCategory(Long categoryId, CategoryDTO categoryDTO) {
         // 1. 显式设置 description，允许传 null 清空介绍，保留展示状态和文章关联。
         categoryMapper.update(new LambdaUpdateWrapper<BlogCategory>()
                 .eq(BlogCategory::getCategoryId, categoryId)
@@ -220,6 +224,16 @@ public class CategoryServiceImpl implements ICategoryService {
     }
 
     /**
+     * 分页、详情和写入响应共用分类字段映射。
+     *
+     * @param category 已读取或插入的分类
+     * @return 对外展示的分类资料
+     */
+    private CategoryVO toCategoryVO(BlogCategory category) {
+        return BeanUtil.copyProperties(category, CategoryVO.class);
+    }
+
+    /**
      * 核对所选分类。
      *
      * @param categoryIds 分类 ID 列表
@@ -239,7 +253,7 @@ public class CategoryServiceImpl implements ICategoryService {
      */
     @Target(ElementType.METHOD)
     @Retention(RetentionPolicy.RUNTIME)
-    @CacheEvict(cacheNames = {RedisConfig.ARTICLE_CATEGORIES, RedisConfig.ARTICLE_LIST, RedisConfig.BLOG_REPORT},
+    @CacheEvict(cacheNames = {CacheNames.ARTICLE_CATEGORIES, CacheNames.ARTICLE_LIST, CacheNames.BLOG_REPORT},
             allEntries = true)
     private @interface EvictCategoryCaches {
     }

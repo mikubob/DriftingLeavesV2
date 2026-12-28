@@ -1,15 +1,15 @@
 package com.xuan.controller.admin;
 
 import cn.dev33.satoken.annotation.SaCheckPermission;
-import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.xuan.annotation.OperationLog;
 import com.xuan.dto.BatchIdsDTO;
 import com.xuan.dto.article.TagDTO;
 import com.xuan.dto.article.TagPageQueryDTO;
-import com.xuan.entity.article.BlogTag;
 import com.xuan.enumeration.OperationType;
 import com.xuan.result.Result;
 import com.xuan.service.article.ITagService;
+import com.xuan.vo.article.TagVO;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -41,7 +41,7 @@ public class AdminTagController {
      */
     @GetMapping
     @SaCheckPermission("blog:tag:query")
-    public Result<Page<BlogTag>> pageTags(@Valid @ModelAttribute TagPageQueryDTO tagPageQueryDTO) {
+    public Result<IPage<TagVO>> pageTags(@Valid @ModelAttribute TagPageQueryDTO tagPageQueryDTO) {
         log.debug("分页查询后台标签，页码={}，每页条数={}", tagPageQueryDTO.getPage(), tagPageQueryDTO.getPageSize());
         return Result.ok(tagService.pageTags(tagPageQueryDTO));
     }
@@ -54,7 +54,7 @@ public class AdminTagController {
      */
     @GetMapping("/detail/{tagId}")
     @SaCheckPermission("blog:tag:query")
-    public Result<BlogTag> getTagById(
+    public Result<TagVO> getTagById(
             @PathVariable Long tagId) {
         log.debug("查询标签详情，标签 ID={}", tagId);
         return Result.ok(tagService.getTagById(tagId));
@@ -70,8 +70,8 @@ public class AdminTagController {
     @SaCheckPermission("blog:tag:create")
     @OperationLog(value = OperationType.CREATE, target = "blog:tag", targetId = "#result.data.tagId",
             fieldsKey = "tagDTO", fields = {"tagName", "slug"})
-    public Result<BlogTag> addTag(@Valid @RequestBody TagDTO tagDTO) {
-        BlogTag tag = tagService.addTag(tagDTO);
+    public Result<TagVO> addTag(@Valid @RequestBody TagDTO tagDTO) {
+        TagVO tag = tagService.addTag(tagDTO);
         log.info("新增标签成功，标签 ID={}", tag.getTagId());
         return Result.ok(tag);
     }
@@ -87,10 +87,10 @@ public class AdminTagController {
     @SaCheckPermission("blog:tag:update")
     @OperationLog(value = OperationType.UPDATE, target = "blog:tag", targetId = "#tagId",
             fieldsKey = "tagDTO", fields = {"tagName", "slug"})
-    public Result<BlogTag> updateTag(
+    public Result<TagVO> updateTag(
             @PathVariable Long tagId,
             @Valid @RequestBody TagDTO tagDTO) {
-        BlogTag tag = tagService.updateTag(tagId, tagDTO);
+        TagVO tag = tagService.updateTag(tagId, tagDTO);
         log.info("修改标签成功，标签 ID={}", tagId);
         return Result.ok(tag);
     }

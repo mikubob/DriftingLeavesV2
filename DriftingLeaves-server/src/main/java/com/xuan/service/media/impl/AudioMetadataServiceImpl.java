@@ -8,14 +8,15 @@ import com.xuan.integration.audio.AudioTagReader.Tags;
 import com.xuan.integration.audio.AudioTagReader;
 import com.xuan.mapper.media.AudioMetadataMapper;
 import com.xuan.mapper.media.FileMapper;
+import com.xuan.model.media.AudioAttachment;
+import com.xuan.model.media.ParsedAudio;
+import com.xuan.processor.media.AudioAttachmentProcessor;
 import com.xuan.security.SecurityConst;
 import com.xuan.security.authorization.SaTokenAuthorization;
 import com.xuan.security.cache.SaTokenGrantCache;
 import com.xuan.security.model.DataScope;
 import com.xuan.service.media.IAudioMetadataService;
 import com.xuan.service.media.IFileStorageService;
-import com.xuan.validator.media.FileUploadValidator.Attachment;
-import com.xuan.validator.media.FileUploadValidator;
 import com.xuan.vo.media.AudioMetadataVO;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -45,7 +46,7 @@ public class AudioMetadataServiceImpl implements IAudioMetadataService {
 
     private final AudioMetadataMapper audioMetadataMapper;
     private final AudioTagReader audioTagReader;
-    private final FileUploadValidator fileUploadValidator;
+    private final AudioAttachmentProcessor audioAttachmentProcessor;
     private final FileMapper fileMapper;
     private final IFileStorageService fileStorageService;
     private final SaTokenAuthorization saTokenAuthorization;
@@ -156,7 +157,7 @@ public class AudioMetadataServiceImpl implements IAudioMetadataService {
         // 1. 封面写入失败时保留音频标签，继续处理歌词。
         if (tags.getCover() != null) {
             try {
-                attachments.add(storeAudioAttachment(source, fileUploadValidator.cover(tags.getCover()), true));
+                attachments.add(storeAudioAttachment(source, audioAttachmentProcessor.cover(tags.getCover()), true));
             } catch (IOException | RuntimeException ex) {
                 row.setParseStatus("PARTIAL");
                 row.setErrorCode("COVER_FAILED");
@@ -166,7 +167,7 @@ public class AudioMetadataServiceImpl implements IAudioMetadataService {
         // 2. 歌词保存成功后才登记格式，失败时保留已保存的封面。
         if (tags.getLyric() != null) {
             try {
-                Attachment lyric = fileUploadValidator.lyric(tags.getLyric());
+                AudioAttachment lyric = audioAttachmentProcessor.lyric(tags.getLyric());
                 attachments.add(storeAudioAttachment(source, lyric, false));
                 row.setLyricType(lyric.getExtension());
             } catch (IOException | RuntimeException ex) {
@@ -186,7 +187,8 @@ public class AudioMetadataServiceImpl implements IAudioMetadataService {
      * @return 新写入的对象信息
      * @throws IOException 附件写入失败
      */
-    private BlogFile storeAudioAttachment(BlogFile source, Attachment attachment, boolean cover) throws IOException {
+    private BlogFile storeAudioAttachment(BlogFile source, AudioAttachment attachment, boolean cover)
+            throws IOException {
         // 1. 派生文件沿用原音频的上传者，按用途分开保存。
         String suffix = "." + attachment.getExtension();
         String key = (cover ? "private/images/" : "private/lyrics/") + UUID.randomUUID() + suffix;

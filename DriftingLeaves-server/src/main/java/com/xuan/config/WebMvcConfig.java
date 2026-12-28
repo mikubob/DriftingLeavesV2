@@ -4,6 +4,7 @@ import com.xuan.interceptor.AccessBlockInterceptor;
 import com.xuan.interceptor.NotFoundInterceptor;
 import com.xuan.properties.SiteProperties;
 import com.xuan.result.Result;
+import com.xuan.time.ApiTimeFormats;
 import com.xuan.utils.UrlUtil;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.NullMarked;
@@ -45,7 +46,7 @@ public class WebMvcConfig implements WebMvcConfigurer {
     private final SiteProperties siteProperties;
     private final AccessBlockInterceptor accessBlockInterceptor;
     private final NotFoundInterceptor notFoundInterceptor;
-    private final TimeConfig.Formats apiTimeFormats;
+    private final ApiTimeFormats apiTimeFormats;
 
     /**
      * 查询参数和 JSON 共用严格的日历校验。

@@ -15,6 +15,7 @@ import com.xuan.entity.article.BlogTag;
 import com.xuan.entity.interaction.BlogComment;
 import com.xuan.entity.stats.BlogPageView;
 import com.xuan.entity.system.SysUser;
+import com.xuan.event.article.ArticleChangedEvent;
 import com.xuan.mapper.article.ArticleContentMapper;
 import com.xuan.mapper.article.ArticleLikeMapper;
 import com.xuan.mapper.article.ArticleMapper;
@@ -27,14 +28,15 @@ import com.xuan.mapper.system.UserMapper;
 import com.xuan.security.SecurityConst;
 import com.xuan.security.authorization.SaTokenAuthorization;
 import com.xuan.security.model.DataScope;
-import com.xuan.service.article.ArticleRefresh;
 import com.xuan.service.article.IArticleService;
 import com.xuan.service.media.IFileService;
 import com.xuan.utils.LikeUtil;
 import com.xuan.utils.UrlUtil;
 import com.xuan.vo.article.ArticleDetailVO;
 import com.xuan.vo.article.ArticleRowVO;
+import com.xuan.vo.article.TagVO;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
@@ -68,7 +70,7 @@ public class ArticleServiceImpl implements IArticleService {
     private final CommentMapper commentMapper;
     private final PageViewMapper pageViewMapper;
     private final IFileService fileService;
-    private final ArticleRefresh articleRefresh;
+    private final ApplicationEventPublisher eventPublisher;
     private final Clock databaseClock;
 
     /**
@@ -123,7 +125,7 @@ public class ArticleServiceImpl implements IArticleService {
         if (articleDetail.getCategory() != null) {
             articleDetail.setCategoryId(articleDetail.getCategory().getCategoryId());
         }
-        articleDetail.setTagIds(articleDetail.getTags().stream().map(BlogTag::getTagId).toList());
+        articleDetail.setTagIds(articleDetail.getTags().stream().map(TagVO::getTagId).toList());
         BlogArticleContent articleContent = articleContentMapper.selectById(articleId);
         articleDetail.setMarkdownContent(articleContent == null ? "" : articleContent.getMarkdownContent());
         return articleDetail;
@@ -226,7 +228,8 @@ public class ArticleServiceImpl implements IArticleService {
         articleMapper.insert(article);
         saveArticleContentAndTags(article.getArticleId(), articleFormDTO, true);
         boolean notifySubscribers = status == 1 && article.getVisibility() == 1;
-        articleRefresh.scheduleArticleRefresh(notifySubscribers ? List.of(article.getArticleId()) : List.of());
+        eventPublisher.publishEvent(new ArticleChangedEvent(
+                notifySubscribers ? List.of(article.getArticleId()) : List.of()));
         return getArticleDetail(article.getArticleId(), article.getAuthorId());
     }
 
@@ -281,7 +284,8 @@ public class ArticleServiceImpl implements IArticleService {
 
         // 3. 主表写入成功才替换正文和关联。任何一步失败都不发送通知。
         saveArticleContentAndTags(articleId, articleFormDTO, false);
-        articleRefresh.scheduleArticleRefresh(firstPublish && article.getVisibility() == 1 ? List.of(articleId) : List.of());
+        eventPublisher.publishEvent(new ArticleChangedEvent(
+                firstPublish && article.getVisibility() == 1 ? List.of(articleId) : List.of()));
         return getArticleDetail(articleId, originalArticle.getAuthorId());
     }
 
@@ -367,7 +371,7 @@ public class ArticleServiceImpl implements IArticleService {
                 .anyMatch(article -> !status.equals(article.getStatus()))) {
             throw articleStatusConflict();
         }
-        articleRefresh.scheduleArticleRefresh(firstPublishedArticleIds);
+        eventPublisher.publishEvent(new ArticleChangedEvent(firstPublishedArticleIds));
     }
 
     /**
@@ -530,7 +534,7 @@ public class ArticleServiceImpl implements IArticleService {
             }
             throw articleStatusConflict();
         }
-        articleRefresh.scheduleArticleRefresh(List.of());
+        eventPublisher.publishEvent(new ArticleChangedEvent(List.of()));
     }
 
     /**
@@ -552,7 +556,7 @@ public class ArticleServiceImpl implements IArticleService {
         }
 
         // 2. 整批成功后才登记缓存刷新，回收和恢复都不发邮件。
-        articleRefresh.scheduleArticleRefresh(List.of());
+        eventPublisher.publishEvent(new ArticleChangedEvent(List.of()));
     }
 
     /**

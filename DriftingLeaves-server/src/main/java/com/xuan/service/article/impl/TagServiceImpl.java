@@ -1,8 +1,10 @@
 package com.xuan.service.article.impl;
 
+import cn.hutool.core.bean.BeanUtil;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
-import com.xuan.config.RedisConfig;
+import com.xuan.constant.CacheNames;
 import com.xuan.dto.article.TagDTO;
 import com.xuan.dto.article.TagPageQueryDTO;
 import com.xuan.entity.article.BlogArticleTag;
@@ -11,6 +13,7 @@ import com.xuan.mapper.article.ArticleTagMapper;
 import com.xuan.mapper.article.TagMapper;
 import com.xuan.service.article.ITagService;
 import com.xuan.utils.LikeUtil;
+import com.xuan.vo.article.TagVO;
 import lombok.RequiredArgsConstructor;
 import org.springframework.cache.annotation.CacheConfig;
 import org.springframework.cache.annotation.CacheEvict;
@@ -27,10 +30,10 @@ import java.lang.annotation.Target;
 import java.util.List;
 
 /**
- * 标签服务实现类。
+ * 标签服务实现类。分页和详情缓存键以 vo: 开头，避免读取旧版本缓存中的实体。
  */
 @Service
-@CacheConfig(cacheNames = RedisConfig.ARTICLE_TAGS)
+@CacheConfig(cacheNames = CacheNames.ARTICLE_TAGS)
 @RequiredArgsConstructor
 public class TagServiceImpl implements ITagService {
 
@@ -44,9 +47,9 @@ public class TagServiceImpl implements ITagService {
      * @return 标签分页结果
      */
     @Override
-    @Cacheable(key = "'page:' + #tagPageQueryDTO.page + ':' + #tagPageQueryDTO.pageSize + ':'"
+    @Cacheable(key = "'vo:page:' + #tagPageQueryDTO.page + ':' + #tagPageQueryDTO.pageSize + ':'"
             + " + (#tagPageQueryDTO.keyword == null ? '' : #tagPageQueryDTO.keyword)")
-    public Page<BlogTag> pageTags(TagPageQueryDTO tagPageQueryDTO) {
+    public IPage<TagVO> pageTags(TagPageQueryDTO tagPageQueryDTO) {
         // 1. 按标签名称做字面包含匹配，% 和 _ 均按普通字符处理。
         String keyword = LikeUtil.escape(tagPageQueryDTO.getKeyword());
 
@@ -54,7 +57,8 @@ public class TagServiceImpl implements ITagService {
         Page<BlogTag> page = new Page<>(tagPageQueryDTO.getPage(), tagPageQueryDTO.getPageSize());
         return tagMapper.selectPage(page, new LambdaQueryWrapper<BlogTag>()
                 .like(keyword != null, BlogTag::getTagName, keyword)
-                .orderByAsc(BlogTag::getTagId));
+                .orderByAsc(BlogTag::getTagId))
+                .convert(this::toTagVO);
     }
 
     /**
@@ -64,13 +68,13 @@ public class TagServiceImpl implements ITagService {
      * @return 标签详情
      */
     @Override
-    @Cacheable(key = "'detail:' + #tagId")
-    public BlogTag getTagById(Long tagId) {
+    @Cacheable(key = "'vo:detail:' + #tagId")
+    public TagVO getTagById(Long tagId) {
         BlogTag tag = tagMapper.selectById(tagId);
         if (tag == null) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "标签不存在");
         }
-        return tag;
+        return toTagVO(tag);
     }
 
     /**
@@ -81,14 +85,14 @@ public class TagServiceImpl implements ITagService {
      */
     @Override
     @EvictTagCaches
-    public BlogTag addTag(TagDTO tagDTO) {
+    public TagVO addTag(TagDTO tagDTO) {
         BlogTag tag = BlogTag.builder()
                 .tagName(tagDTO.getTagName())
                 .slug(tagDTO.getSlug())
                 .build();
 
         tagMapper.insert(tag);
-        return tag;
+        return toTagVO(tag);
     }
 
     /**
@@ -101,7 +105,7 @@ public class TagServiceImpl implements ITagService {
     @Override
     @Transactional
     @EvictTagCaches
-    public BlogTag updateTag(Long tagId, TagDTO tagDTO) {
+    public TagVO updateTag(Long tagId, TagDTO tagDTO) {
         // 1. 仅更新标签资料，保留创建时间和文章关联。
         tagMapper.updateById(BlogTag.builder()
                 .tagId(tagId)
@@ -136,6 +140,16 @@ public class TagServiceImpl implements ITagService {
     }
 
     /**
+     * 分页、详情和写入响应共用标签字段映射。
+     *
+     * @param tag 已读取或插入的标签
+     * @return 对外展示的标签资料
+     */
+    private TagVO toTagVO(BlogTag tag) {
+        return BeanUtil.copyProperties(tag, TagVO.class);
+    }
+
+    /**
      * 核对所选标签。
      *
      * @param tagIds 标签 ID 列表
@@ -155,7 +169,7 @@ public class TagServiceImpl implements ITagService {
      */
     @Target(ElementType.METHOD)
     @Retention(RetentionPolicy.RUNTIME)
-    @CacheEvict(cacheNames = {RedisConfig.ARTICLE_TAGS, RedisConfig.BLOG_REPORT}, allEntries = true)
+    @CacheEvict(cacheNames = {CacheNames.ARTICLE_TAGS, CacheNames.BLOG_REPORT}, allEntries = true)
     private @interface EvictTagCaches {
     }
 }

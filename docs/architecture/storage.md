@@ -96,11 +96,11 @@ flowchart TB
 
 分类、标签、社交链接、简历经历、技能和友链按 ID 统计匹配数量，缺少目标时整批拒绝。批量删除还要核对主表实际删除数，缺项时连同本次关联变更一起回滚。完整排序查询包含隐藏项的全部 ID，分类相对顺序未变也要消除并列和空档。排序值由 [CategoryMapper.xml](../../DriftingLeaves-server/src/main/resources/mapper/CategoryMapper.xml) 等通过一条 `CASE` 语句按下标从 0 写入。
 
-路径与查询主键由 [DecimalIdBinder](../../DriftingLeaves-server/src/main/java/com/xuan/config/DecimalIdBinder.java) 在 MVC 绑定时校验并转换。Lambda 条件和 XML 直接使用 `Long` 参数，避免字符串参与数字比较时混淆相邻的大整数。JSON 中保留字符串类型的主键用 `@DecimalId` 校验。
+路径与查询主键由 [DecimalIdBinder](../../DriftingLeaves-server/src/main/java/com/xuan/binder/DecimalIdBinder.java) 在 MVC 绑定时校验并转换。Lambda 条件和 XML 直接使用 `Long` 参数，避免字符串参与数字比较时混淆相邻的大整数。JSON 中保留字符串类型的主键用 `@DecimalId` 校验。
 
 分页只需逐条映射时，使用 `IPage.convert` 保留页码、每页条数和总记录数。账号角色和友链申请人按整页批量加载，避免在转换函数里逐条访问数据库。
 
-[RedisConfig](../../DriftingLeaves-server/src/main/java/com/xuan/config/RedisConfig.java) 统一定义缓存名和有效期。分类、标签、文章归档沿用默认的 30 分钟，列表、详情、报表分别为 10、15、5 分钟。分类写入清理分类、文章列表和报表，标签写入清理标签和报表。文章及评论数变更由 `ArticleRefresh` 在事务提交后清理列表、详情、归档和报表。
+[RedisConfig](../../DriftingLeaves-server/src/main/java/com/xuan/config/RedisConfig.java) 按 `CacheNames` 中的名称配置有效期。分类和标签的分页、详情分别以 `vo:page:`、`vo:detail:` 为键前缀，避免读取旧实体缓存。排序键保持原值。分类、标签、文章归档沿用默认的 30 分钟，列表、详情、报表分别为 10、15、5 分钟。分类写入清理分类、文章列表和报表，标签写入清理标签和报表。文章及评论数变更由 `ArticleChangedListener` 在事务提交后清理列表、详情、归档和报表。
 
 登录授权和注册候选查询保留 `flushCache="true"`，避免同一事务显式重查时复用 MyBatis 本地缓存。联表投影、批量排序和关联写入也保留在对应的 Mapper XML。访客采集由 [VisitorMapper.xml](../../DriftingLeaves-server/src/main/resources/mapper/VisitorMapper.xml) 按唯一指纹合并访问，再在同一事务内用 Lambda 查询访客 ID。
 
@@ -119,7 +119,7 @@ F 组审核不增加业务表。[CommentMapper.xml](../../DriftingLeaves-server/
 
 | 场景 | 放置 | 边界 |
 | --- | --- | --- |
-| 后台账号 | [UserMapper.xml](../../DriftingLeaves-server/src/main/resources/mapper/UserMapper.xml) → `UserMapper.Profile`、`UserRowVO.Role` → `UserRowVO` | 账号分页、当前页角色批量查询，密码只投影是否存在。修改时核对账号和所选角色。B05 在 `UserMapper.xml` 按账号检查文章、文件、评论和留言，不过滤状态或回复层级。新增归属记录时核对账号，检查后发生的并发删除仍可能留下悬空关联 |
+| 后台账号 | [UserMapper.xml](../../DriftingLeaves-server/src/main/resources/mapper/UserMapper.xml) → `UserRowVO`，批量补充 `UserRowVO.Role` | 账号分页、当前页角色批量查询，密码只投影是否存在。修改时核对账号和所选角色。B05 在 `UserMapper.xml` 按账号检查文章、文件、评论和留言，不过滤状态或回复层级。新增归属记录时核对账号，检查后发生的并发删除仍可能留下悬空关联 |
 | 登录授权 | [UserMapper.xml](../../DriftingLeaves-server/src/main/resources/mapper/UserMapper.xml) → `GrantRow` → `SaTokenGrantCache` → `Grants` | 保留启用账号 ID 和无权限的角色。仅同一权限码合并范围，ALL 覆盖 SELF。菜单树另走 `MenuMapper`。请求内复用，B06 撤销会话检查目标范围，B07 清理日志要求 ALL。提交后注销指定手机或全部终端，回滚保留会话 |
 | 后台报表 | [StatisticsMapper.xml](../../DriftingLeaves-server/src/main/resources/mapper/StatisticsMapper.xml) 和 `StatsRange` | 只读访问、访客、文章、评论和留言，按 `StatisticsCalendar` 换算好的区间聚合，各周期分别去重。无单独统计表 |
 | 工作台 | `IDashboardService` 调用 `CommentMapper`、`MessageMapper` 和 `StatisticsMapper` 的受限查询 | 预览不加载全部正文，审核写回原业务。无需单独的工作台表 |

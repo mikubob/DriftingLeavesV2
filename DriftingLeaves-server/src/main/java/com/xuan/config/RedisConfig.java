@@ -2,6 +2,7 @@ package com.xuan.config;
 
 import com.fasterxml.jackson.annotation.JsonAutoDetect;
 import com.fasterxml.jackson.annotation.PropertyAccessor;
+import com.xuan.constant.CacheNames;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.cache.CacheManager;
 import org.springframework.context.annotation.Bean;
@@ -24,13 +25,6 @@ import java.util.Map;
  */
 @Configuration(proxyBeanMethods = false)
 public class RedisConfig {
-
-    public static final String ARTICLE_CATEGORIES = "articleCategories";
-    public static final String ARTICLE_TAGS = "articleTags";
-    public static final String ARTICLE_ARCHIVE = "articleArchive";
-    public static final String ARTICLE_LIST = "articleList";
-    public static final String ARTICLE_DETAIL = "articleDetail";
-    public static final String BLOG_REPORT = "blogReport";
 
     /**
      * 创建支持多态类型和集合反序列化的 Redis JSON 序列化器。
@@ -92,12 +86,12 @@ public class RedisConfig {
 
         // 2. 分类、标签和归档共用默认策略，更新更频繁的列表、详情和报表单独缩短有效期。
         Map<String, RedisCacheConfiguration> cacheConfigurations = Map.of(
-                ARTICLE_CATEGORIES, defaultConfig,
-                ARTICLE_TAGS, defaultConfig,
-                ARTICLE_ARCHIVE, defaultConfig,
-                ARTICLE_LIST, defaultConfig.entryTtl(Duration.ofMinutes(10)),
-                ARTICLE_DETAIL, defaultConfig.entryTtl(Duration.ofMinutes(15)),
-                BLOG_REPORT, defaultConfig.entryTtl(Duration.ofMinutes(5)));
+                CacheNames.ARTICLE_CATEGORIES, defaultConfig,
+                CacheNames.ARTICLE_TAGS, defaultConfig,
+                CacheNames.ARTICLE_ARCHIVE, defaultConfig,
+                CacheNames.ARTICLE_LIST, defaultConfig.entryTtl(Duration.ofMinutes(10)),
+                CacheNames.ARTICLE_DETAIL, defaultConfig.entryTtl(Duration.ofMinutes(15)),
+                CacheNames.BLOG_REPORT, defaultConfig.entryTtl(Duration.ofMinutes(5)));
 
         return RedisCacheManager.builder(redisConnectionFactory)
                 .cacheDefaults(defaultConfig)

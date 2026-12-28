@@ -3,6 +3,7 @@ package com.xuan.dto.system;
 import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.xuan.dto.IdListDTO;
+import com.xuan.utils.IdUtil;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 
@@ -25,6 +26,6 @@ public class MenuOrderDTO extends IdListDTO {
      */
     @JsonCreator
     public MenuOrderDTO(@JsonProperty(value = "parentId", required = true) String parentId) {
-        this.parentId = parentId == null ? null : IdListDTO.parseId(parentId);
+        this.parentId = parentId == null ? null : IdUtil.parseId(parentId);
     }
 }

@@ -2,8 +2,8 @@ package com.xuan.dto.system;
 
 import com.fasterxml.jackson.annotation.JsonSetter;
 import com.fasterxml.jackson.annotation.Nulls;
-import com.xuan.dto.IdListDTO;
 import com.xuan.dto.auth.ProfileFieldsDTO;
+import com.xuan.utils.IdUtil;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Size;
@@ -39,6 +39,6 @@ public class UserFormDTO extends ProfileFieldsDTO {
      * @param roleIds 不重复的角色 ID 字符串列表
      */
     public void setRoleIds(List<String> roleIds) {
-        this.roleIds = IdListDTO.parseIds(roleIds);
+        this.roleIds = IdUtil.parseIds(roleIds);
     }
 }

@@ -4,13 +4,15 @@
 
 ## 1. 代码放在哪里
 
-- `DriftingLeaves-common` 放各模块共用的异常、枚举和工具。只在一个业务中使用的方法就近放在对应类中。
-- `DriftingLeaves-domain` 已有数据库实体。先查 `com.xuan.entity.<业务包>`，公共时间字段沿用 `entity.base.BaseEntity`，请求参数用 DTO，响应数据用 VO。不要为同一张表重复建实体，也不要把密码哈希等内部字段带进响应。
+- `DriftingLeaves-common` 放各模块共用的异常、枚举和工具。只在一个业务中使用的方法就近放在对应类中。domain 可调用 common，二者都不依赖 server。
+- `DriftingLeaves-domain` 已有数据库实体。先查 `com.xuan.entity.<业务包>`，公共时间字段沿用 `entity.base.BaseEntity`，请求参数用 DTO，响应数据用 VO。Controller 返回类型和 VO 字段不得包含表实体。DTO 保留自身校验，跨表单的 ID 解析、邮箱归一化复用 IdUtil、EmailUtil。不要为同一张表重复建实体，也不要把密码哈希等内部字段带进响应。
 - `DriftingLeaves-server` 的 Controller 负责接收请求、校验参数和返回结果。调用 Service 的业务方法，避免直接访问 Mapper 或调用通用增删改查绕过权限检查。
-- Service 接口放在 `service.<业务包>`，实现类放在同包的 `impl` 下。业务判断、数据范围、事务、缓存和审计配合由实现类负责。其他类通过构造器注入服务接口。
+- `service.<业务>` 只放 `IXxxService`，`service.<业务>.impl` 只放 `XxxServiceImpl`。接口只声明业务方法，实现类负责权限范围、业务判断、事务、缓存和审计。其他类通过构造器注入服务接口。
+- Service 和 Mapper 接口不声明内部数据类。跨类复用的内部模型放在 domain 的 `model.<业务>`，依赖 Web 框架的模型留在 server。单个实现私有的逻辑优先用私有方法，专属数据可保留为内部类。
+- 配置类负责装配。复用现有的授权、校验、响应组装和 JSON 处理组件。文章与留言的提交后处理使用事务事件，保留回滚不触发、失败隔离和先失效缓存再通知的顺序。
 - Controller 按访问入口放置。`admin` 管后台操作，`auth` 管登录与认证，`me` 管当前账号自己的资源，`blog` 管博客内容及公开文件，`site` 管站点与简历展示，`analytics` 管访问采集与在线统计。
 - `security` 提供凭证识别、密码校验、权限判定和授权缓存。`service.auth` 编排登录、验证码、本人账号和会话业务。后台修改他人账号由 `service.system` 负责。
-- Mapper 放在与主实体同名的业务包，例如 `entity.article` 对应 `mapper.article`。需要手写 SQL 时，在 `src/main/resources/mapper` 下创建同名 XML，`namespace` 填接口全名。
+- `mapper.<业务>` 只放 Mapper 接口，按主实体的业务包划分，例如 `entity.article` 对应 `mapper.article`。需要手写 SQL 时，在 `src/main/resources/mapper` 下创建同名 XML，`namespace` 填接口全名。
 
 ## 2. 先用 MyBatis-Plus，复杂查询再写 XML
 
@@ -56,9 +58,9 @@ public class CategoryServiceImpl implements ICategoryService {
 ### 复用统一配置
 
 - 业务取时注入 `TimeConfig` 提供的 `Clock`，数据库时区只在 `app.database-zone` 配置。工作台和报表共用 `StatisticsCalendar` 将 UTC 统计日换算为数据库查询区间，日期对象和 Mapper 不接收额外时区参数。
-- 接口日期、时间和日期时间使用对应的 Java 时间类型。MVC 与 Jackson 共用 `spring.mvc.format`，动态 JSON 需要解析时复用 `TimeConfig.Formats`。数据库固定格式和第三方协议在读写边界转换。不要在 DTO、VO 或业务方法重复声明格式和默认时区。
+- 接口日期、时间和日期时间使用对应的 Java 时间类型。MVC 与 Jackson 共用 `spring.mvc.format`，动态 JSON 需要解析时复用 `ApiTimeFormats`。数据库固定格式和第三方协议在读写边界转换。不要在 DTO、VO 或业务方法重复声明格式和默认时区。
 - 正整数 ID 字符串共用 `@DecimalId`，必填和集合大小由各接口约束。响应中的 ID、计数和字节数由 `JacksonConfig` 统一输出十进制字符串，避免重复添加 `@JsonFormat`。调整规则时核对分页、音频时长、审计和缓存的实际类型。
-- 缓存名和有效期统一维护在 `RedisConfig`。共用默认有效期的缓存直接复用默认配置。重复的缓存清理范围可按业务合并，保留事务提交、回滚和再次读取的行为。
+- 缓存名由 `CacheNames` 统一维护，有效期在 `RedisConfig` 中配置。共用默认有效期的缓存直接复用默认配置。重复的缓存清理范围可按业务合并，保留事务提交、回滚和再次读取的行为。
 - 新增配置前先检查 `application.yml` 和对应配置类。修改公共规则时，至少用一组非默认配置验证调用方，保留接口对缺省、显式空值和敏感字段的不同要求。
 
 ### 业务代码
@@ -110,6 +112,9 @@ public void batchUpdateUserStatus(List<Long> userIds, Integer status) {
 ```
 
 ## 5. 业务保护与验收
+
+- 改动包名、类型或方法后，联查 XML 映射、序列化、缓存兼容性、审计表达式和测试，同步 `docs/architecture/` 分册与离线索引。
+- `LayerStructureTest` 检查包结构和响应类型，`InfrastructureTest` 验证服务注入。运行 `mvn verify` 时只将 `TEST_REDIS_PORT` 指向独立测试实例。
 
 - 后台入口、操作权限和数据归属分别检查。菜单只控制入口展示，不能授予操作权限。角色名称和固定 ID 不授予特权。
 - 按[业务写入与并发处理指南](docs/write-concurrency.md)开发。沿用 Sa-Token 请求鉴权，业务读写使用普通查询、条件更新和唯一约束。需要一起成功的多步操作放在同一事务内。业务查询不加 `FOR UPDATE`，不让普通写入等待管理权限记录，也不改用其他互斥手段串行化业务。

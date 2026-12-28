@@ -248,10 +248,13 @@ class AdminContentApiTest extends AdminFileApiSupport {
         JsonNode page = get(session, ARTICLES + "?tagId=6&categoryId=3&keyword=正文&status=0&visibility=1");
         JsonNode articleRow = page.at("/records/0");
         assertThat(articleRow.has("markdownContent")).isFalse();
+        assertThat(articleRow.at("/category/categoryId").stringValue()).isEqualTo("3");
         assertThat(articleRow.at("/category/status").intValue()).isZero();
         assertThat(articleRow.at("/author/userId").stringValue()).isEqualTo(session.getAccountId());
         assertThat(articleRow.path("likeCount").stringValue()).isEqualTo("2");
         assertThat(articleRow.path("tags").size()).isEqualTo(2);
+        assertThat(articleRow.at("/tags/0/tagId").stringValue()).isEqualTo("5");
+        assertThat(articleRow.at("/tags/1/tagId").stringValue()).isEqualTo("6");
         assertThat(page.path("total").stringValue()).isEqualTo("1");
         String path = ARTICLES + "/" + articleId;
         assertThat(get(session, path).at("/tagIds/0").stringValue()).isEqualTo("5");

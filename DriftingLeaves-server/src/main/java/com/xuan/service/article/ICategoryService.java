@@ -1,11 +1,11 @@
 package com.xuan.service.article;
 
-import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.xuan.dto.article.CategoryAddDTO;
 import com.xuan.dto.article.CategoryDTO;
 import com.xuan.dto.article.CategoryPageQueryDTO;
-import com.xuan.entity.article.BlogCategory;
 import com.xuan.vo.article.CategorySortVO;
+import com.xuan.vo.article.CategoryVO;
 
 import java.util.List;
 
@@ -20,7 +20,7 @@ public interface ICategoryService {
      * @param categoryPageQueryDTO 分类分页查询参数
      * @return 分类分页结果
      */
-    Page<BlogCategory> pageCategories(CategoryPageQueryDTO categoryPageQueryDTO);
+    IPage<CategoryVO> pageCategories(CategoryPageQueryDTO categoryPageQueryDTO);
 
     /**
      * 查询分类详情。
@@ -28,7 +28,7 @@ public interface ICategoryService {
      * @param categoryId 分类 ID
      * @return 分类详情
      */
-    BlogCategory getCategoryById(Long categoryId);
+    CategoryVO getCategoryById(Long categoryId);
 
     /**
      * 新增分类。
@@ -36,7 +36,7 @@ public interface ICategoryService {
      * @param categoryAddDTO 新增分类参数
      * @return 新增的分类
      */
-    BlogCategory addCategory(CategoryAddDTO categoryAddDTO);
+    CategoryVO addCategory(CategoryAddDTO categoryAddDTO);
 
     /**
      * 修改分类资料，介绍传 null 时清空，原展示状态不变。
@@ -45,7 +45,7 @@ public interface ICategoryService {
      * @param categoryDTO 分类资料
      * @return 修改后的分类
      */
-    BlogCategory updateCategory(Long categoryId, CategoryDTO categoryDTO);
+    CategoryVO updateCategory(Long categoryId, CategoryDTO categoryDTO);
 
     /**
      * 批量删除分类并解除文章关联，保留文章。任一分类缺失时整批回滚。

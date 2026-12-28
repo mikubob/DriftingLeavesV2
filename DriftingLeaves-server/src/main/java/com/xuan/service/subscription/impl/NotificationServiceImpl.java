@@ -7,9 +7,9 @@ import com.xuan.integration.mail.MailSender;
 import com.xuan.mapper.article.ArticleMapper;
 import com.xuan.mapper.interaction.MessageMapper;
 import com.xuan.mapper.subscription.SubscriptionMapper;
+import com.xuan.model.discussion.DiscussionTree;
 import com.xuan.properties.SiteProperties;
-import com.xuan.service.discussion.DiscussionTree;
-import com.xuan.service.discussion.MessageThreads;
+import com.xuan.service.discussion.IMessageThreadService;
 import com.xuan.service.subscription.INotificationService;
 import com.xuan.utils.UrlUtil;
 import lombok.RequiredArgsConstructor;
@@ -31,7 +31,7 @@ public class NotificationServiceImpl implements INotificationService {
 
     private final ArticleMapper articleMapper;
     private final MessageMapper messageMapper;
-    private final MessageThreads messageThreads;
+    private final IMessageThreadService messageThreadService;
     private final SubscriptionMapper subscriptionMapper;
     private final SiteProperties siteProperties;
     private final MailSender mailSender;
@@ -90,10 +90,14 @@ public class NotificationServiceImpl implements INotificationService {
         }
 
         // 2. 分支失效或某封投递失败时继续处理其余回复。
-        DiscussionTree<BlogMessage> tree = messageThreads.loadThreads(replies);
+        DiscussionTree<BlogMessage> tree = messageThreadService.loadThreads(replies);
         for (BlogMessage reply : replies) {
             try {
-                List<BlogMessage> branch = tree.getBranch(reply.getMessageId(), reply.getRootId());
+                List<BlogMessage> branch = tree.findBranch(reply.getMessageId(), reply.getRootId());
+                if (branch.size() < 2) {
+                    log.warn("留言通知未投递，回复 ID={}", reply.getMessageId());
+                    continue;
+                }
                 BlogMessage parent = branch.get(1);
                 Long userId = parent.getUserId();
                 if (parent.getNotifyReply() != 1 || userId.equals(branch.getFirst().getUserId())

@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.xuan.entity.site.BlogSiteConfig;
 import com.xuan.entity.site.HomeSocialLink;
 import com.xuan.entity.site.SiteOwnerProfile;
+import com.xuan.json.site.SiteConfigCodec;
 import com.xuan.mapper.site.ConfigMapper;
 import com.xuan.mapper.site.OwnerProfileMapper;
 import com.xuan.mapper.site.SocialMapper;
@@ -27,7 +28,7 @@ public class SiteServiceImpl implements ISiteService {
     private final ConfigMapper configMapper;
     private final OwnerProfileMapper ownerProfileMapper;
     private final SocialMapper socialMapper;
-    private final SiteConfigJson siteConfigJson;
+    private final SiteConfigCodec siteConfigCodec;
 
     /**
      * 查询当前站点可展示的公共资料。
@@ -45,7 +46,7 @@ public class SiteServiceImpl implements ISiteService {
                     .eq(BlogSiteConfig::getConfigKey, "site")
                     .eq(BlogSiteConfig::getIsPublic, 1));
             if (config != null) {
-                site = siteConfigJson.readSettings(config.getConfigValue());
+                site = siteConfigCodec.readSettings(config.getConfigValue());
             }
         }
 

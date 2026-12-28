@@ -6,7 +6,7 @@
     <!-- 以文章 ID 合并多行标签，同一个标签可分别出现在多篇文章中。 -->
     <resultMap id="articleTags" type="com.xuan.vo.article.ArticleRowVO" autoMapping="false">
         <id column="article_id" property="articleId"/>
-        <collection property="tags" ofType="com.xuan.entity.article.BlogTag">
+        <collection property="tags" ofType="com.xuan.vo.article.TagVO">
             <id column="tag_id" property="tagId"/>
             <result column="tag_name" property="tagName"/>
             <result column="slug" property="slug"/>

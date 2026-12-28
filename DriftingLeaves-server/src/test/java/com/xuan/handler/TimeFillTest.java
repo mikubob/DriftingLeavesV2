@@ -3,10 +3,10 @@ package com.xuan.handler;
 import com.xuan.dto.site.ExperienceDTO;
 import com.xuan.dto.stats.VisitorBlockDTO;
 import com.xuan.entity.article.BlogTag;
+import com.xuan.json.site.SiteConfigCodec;
 import com.xuan.mapper.article.TagMapper;
-import com.xuan.mapper.stats.StatsRange;
-import com.xuan.service.site.impl.SiteConfigJson;
-import com.xuan.service.stats.impl.StatisticsCalendar;
+import com.xuan.model.stats.StatsRange;
+import com.xuan.time.stats.StatisticsCalendar;
 import com.xuan.vo.auth.MobileSessionVO;
 import com.xuan.vo.stats.TrendVO;
 import com.xuan.vo.system.LogVO;
@@ -118,17 +118,17 @@ class TimeFillTest {
     /**
      * 调整接口日期格式后，已保存的 ISO 建站日期仍能在前后台展示并再次保存。
      *
-     * @param siteConfigJson 站点配置的读写组件
+     * @param siteConfigCodec 站点配置的读写组件
      */
     @Test
-    void separatesStoredAndDisplayedDates(@Autowired SiteConfigJson siteConfigJson) {
+    void separatesStoredAndDisplayedDates(@Autowired SiteConfigCodec siteConfigCodec) {
         String stored = "{\"startDate\":\"2024-02-29\"}";
-        Map<String, Object> form = siteConfigJson.read(stored);
+        Map<String, Object> form = siteConfigCodec.read(stored);
         assertThat(form.get("startDate")).isEqualTo("29/02/2024");
-        assertThat(siteConfigJson.readSettings(stored).getStartDate()).isEqualTo("29/02/2024");
-        assertThat(siteConfigJson.write(form)).isEqualTo(stored);
+        assertThat(siteConfigCodec.readSettings(stored).getStartDate()).isEqualTo("29/02/2024");
+        assertThat(siteConfigCodec.write(form)).isEqualTo(stored);
         assertThat(form.get("startDate")).isEqualTo("29/02/2024");
-        assertThatThrownBy(() -> siteConfigJson.write(Map.of("startDate", "29/02/2025")))
+        assertThatThrownBy(() -> siteConfigCodec.write(Map.of("startDate", "29/02/2025")))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 

@@ -1,7 +1,10 @@
 package com.xuan.service.stats.impl;
 
 import cn.hutool.crypto.digest.DigestUtil;
+import com.xuan.constant.OnlineConstants;
 import com.xuan.dto.stats.OnlineTicketDTO;
+import com.xuan.model.stats.OnlineConnection;
+import com.xuan.model.stats.OnlineCounts;
 import com.xuan.properties.SiteProperties;
 import com.xuan.resolver.SiteOriginResolver;
 import com.xuan.security.session.SessionCredentials;
@@ -118,7 +121,7 @@ public class OnlineServiceImpl implements IOnlineService {
      * @return 本次连接的在线身份
      */
     @Override
-    public Connection join(String ticket, String origin, String token) {
+    public OnlineConnection join(String ticket, String origin, String token) {
         // 1. 先读取票据，核对连接身份前不消耗入场机会。
         if (ticket == null || !ticket.matches("[0-9a-f-]{36}")) {
             throw new IllegalArgumentException("票据格式错误");
@@ -144,7 +147,7 @@ public class OnlineServiceImpl implements IOnlineService {
         if (!value.equals(stringRedisTemplate.opsForValue().getAndDelete(key))) {
             throw new IllegalArgumentException("票据已过期或已使用");
         }
-        Connection connection = new Connection(UUID.randomUUID(), binding.getBrowser(), binding.getUserId());
+        OnlineConnection connection = new OnlineConnection(UUID.randomUUID(), binding.getBrowser(), binding.getUserId());
         renewConnection(connection);
         return connection;
     }
@@ -156,7 +159,7 @@ public class OnlineServiceImpl implements IOnlineService {
      * @param token 握手时的博客会话令牌，匿名连接无需校验
      */
     @Override
-    public void ping(Connection connection, String token) {
+    public void ping(OnlineConnection connection, String token) {
         if (connection.getUserId() != null && !connection.getUserId().equals(sessionCredentials.userId(token))) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "会话已变更");
         }
@@ -169,7 +172,7 @@ public class OnlineServiceImpl implements IOnlineService {
      * @param connection 已加入的连接
      */
     @Override
-    public void leave(Connection connection) {
+    public void leave(OnlineConnection connection) {
         stringRedisTemplate.opsForZSet().remove(CONNECTIONS, jsonMapper.writeValueAsString(connection));
     }
 
@@ -179,7 +182,7 @@ public class OnlineServiceImpl implements IOnlineService {
      * @return 登录与匿名人数
      */
     @Override
-    public Counts counts() {
+    public OnlineCounts counts() {
         // 1. 先清理过期连接，避免异常断开的客户端继续计入人数。
         stringRedisTemplate.opsForZSet().removeRangeByScore(CONNECTIONS, 0, databaseClock.millis());
 
@@ -188,7 +191,7 @@ public class OnlineServiceImpl implements IOnlineService {
         Set<String> guestBrowsers = new HashSet<>();
         Set<String> loggedInBrowsers = new HashSet<>();
         for (String value : stringRedisTemplate.opsForZSet().range(CONNECTIONS, 0, -1)) {
-            Connection connection = jsonMapper.readValue(value, Connection.class);
+            OnlineConnection connection = jsonMapper.readValue(value, OnlineConnection.class);
             if (connection.getUserId() == null) {
                 guestBrowsers.add(connection.getBrowser());
             } else {
@@ -199,7 +202,7 @@ public class OnlineServiceImpl implements IOnlineService {
 
         // 3. 登录连接退出后，仍在线的匿名标签页自动恢复计数。
         guestBrowsers.removeAll(loggedInBrowsers);
-        return new Counts(onlineUserIds.size(), guestBrowsers.size());
+        return new OnlineCounts(onlineUserIds.size(), guestBrowsers.size());
     }
 
     /**
@@ -207,10 +210,10 @@ public class OnlineServiceImpl implements IOnlineService {
      *
      * @param connection 刚入场或通过心跳校验的连接
      */
-    private void renewConnection(Connection connection) {
+    private void renewConnection(OnlineConnection connection) {
         stringRedisTemplate.opsForZSet().add(CONNECTIONS, jsonMapper.writeValueAsString(connection),
-                databaseClock.millis() + HEARTBEAT_TIMEOUT);
-        stringRedisTemplate.expire(CONNECTIONS, Duration.ofMillis(HEARTBEAT_TIMEOUT));
+                databaseClock.millis() + OnlineConstants.HEARTBEAT_TIMEOUT);
+        stringRedisTemplate.expire(CONNECTIONS, Duration.ofMillis(OnlineConstants.HEARTBEAT_TIMEOUT));
     }
 
     /**

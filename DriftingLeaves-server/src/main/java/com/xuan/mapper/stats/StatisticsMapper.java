@@ -1,5 +1,6 @@
 package com.xuan.mapper.stats;
 
+import com.xuan.model.stats.StatsRange;
 import com.xuan.vo.stats.ArticleMetricVO;
 import com.xuan.vo.stats.OverviewVO;
 import com.xuan.vo.stats.ProvinceVO;

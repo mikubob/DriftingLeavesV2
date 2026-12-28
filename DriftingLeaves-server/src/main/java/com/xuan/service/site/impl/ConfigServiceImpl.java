@@ -3,7 +3,10 @@ package com.xuan.service.site.impl;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.xuan.dto.site.ConfigDTO;
 import com.xuan.entity.site.BlogSiteConfig;
+import com.xuan.json.site.SiteConfigCodec;
 import com.xuan.mapper.site.ConfigMapper;
+import com.xuan.security.SecurityConst;
+import com.xuan.security.authorization.SaTokenAuthorization;
 import com.xuan.service.site.IConfigService;
 import com.xuan.vo.site.ConfigVO;
 import lombok.RequiredArgsConstructor;
@@ -29,8 +32,8 @@ public class ConfigServiceImpl implements IConfigService {
     private static final int MAX_CONFIG_BYTES = 16 * 1024;
 
     private final ConfigMapper configMapper;
-    private final SiteAccess siteAccess;
-    private final SiteConfigJson siteConfigJson;
+    private final SaTokenAuthorization saTokenAuthorization;
+    private final SiteConfigCodec siteConfigCodec;
 
     /**
      * 只读取约定的配置键，避免把其他内部配置带进后台列表。
@@ -63,13 +66,13 @@ public class ConfigServiceImpl implements IConfigService {
     public ConfigVO updateSiteConfig(String configKey, ConfigDTO configDTO) {
         // 1. 先核对字段范围，再按实际写入的 JSON 计算字节数。
         checkConfigValue(configKey, configDTO);
-        String json = siteConfigJson.write(configDTO.getConfigValue());
+        String json = siteConfigCodec.write(configDTO.getConfigValue());
         if (json.getBytes(StandardCharsets.UTF_8).length > MAX_CONFIG_BYTES) {
             throw new IllegalArgumentException("配置内容不能超过 16 KiB");
         }
 
         // 2. 显式更新说明，传 null 时清空。首次保存也只允许预定义的键。
-        siteAccess.check("blog:config:update");
+        saTokenAuthorization.dataScope(SecurityConst.ADMIN_ACCESS, "blog:config:update");
         configMapper.insertOrUpdate(BlogSiteConfig.builder()
                 .configKey(configKey)
                 .configValue(json)
@@ -131,7 +134,7 @@ public class ConfigServiceImpl implements IConfigService {
     private ConfigVO toConfig(BlogSiteConfig config) {
         ConfigVO result = new ConfigVO();
         result.setConfigKey(config.getConfigKey());
-        result.setConfigValue(siteConfigJson.read(config.getConfigValue()));
+        result.setConfigValue(siteConfigCodec.read(config.getConfigValue()));
         result.setDescription(config.getDescription());
         result.setIsPublic(config.getIsPublic());
         result.setUpdateTime(config.getUpdateTime());

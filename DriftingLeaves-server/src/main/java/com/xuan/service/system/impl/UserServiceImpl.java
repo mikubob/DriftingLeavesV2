@@ -83,14 +83,13 @@ public class UserServiceImpl implements IUserService {
         Long roleId = userQueryDTO.getRoleId();
 
         // 2. 先按账号分页，避免一个人有多个角色时占用多行。
-        Page<UserMapper.Profile> page = userMapper.pageUsers(
+        Page<UserRowVO> page = userMapper.pageUsers(
                 new Page<>(userQueryDTO.getPage(), userQueryDTO.getPageSize()),
                 userId, userQueryDTO.getKeyword(), roleId, userQueryDTO.getStatus());
 
         // 3. 再查这一页账号的所有角色，包括筛选条件以外的角色。
-        Page<UserRowVO> result = new Page<>(page.getCurrent(), page.getSize(), page.getTotal());
-        result.setRecords(buildUserRows(page.getRecords()));
-        return result;
+        fillUserRoles(page.getRecords());
+        return page;
     }
 
     /**
@@ -376,49 +375,34 @@ public class UserServiceImpl implements IUserService {
      * @return 保存后的账号
      */
     private UserRowVO getUserById(Long userId) {
-        Page<UserMapper.Profile> page = userMapper.pageUsers(
+        Page<UserRowVO> page = userMapper.pageUsers(
                 new Page<>(1, 1, false), userId, null, null, null);
         if (page.getRecords().isEmpty()) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "账号不存在");
         }
-        return buildUserRows(page.getRecords()).getFirst();
+        fillUserRoles(page.getRecords());
+        return page.getRecords().getFirst();
     }
 
     /**
      * 一次查出当前页账号的全部角色，按账号组装列表。
      *
-     * @param profiles 当前页账号资料
-     * @return 与查询顺序一致的账号列表
+     * @param users 已按原始查询顺序读取的账号资料
      */
-    private List<UserRowVO> buildUserRows(List<UserMapper.Profile> profiles) {
-        if (profiles.isEmpty()) {
-            return List.of();
+    private void fillUserRoles(List<UserRowVO> users) {
+        if (users.isEmpty()) {
+            return;
         }
 
-        // 1. 一次查出整页账号的角色，按用户 ID 分组，避免每个账号单独查一次。
-        List<Long> userIds = profiles.stream().map(UserMapper.Profile::getUserId).toList();
+        // 1. 批量查询整页账号的角色，避免逐个查询。
+        List<Long> userIds = users.stream().map(UserRowVO::getUserId).toList();
         Map<Long, List<UserRowVO.Role>> rolesByUserId = userMapper.listUserRoles(userIds).stream()
                 .collect(Collectors.groupingBy(UserRowVO.Role::getUserId));
 
-        // 2. 按原来的分页顺序填回角色。没有角色的账号也保留，角色列表返回空数组。
-        return profiles.stream().map(user -> {
-            UserRowVO row = new UserRowVO();
-            row.setUserId(user.getUserId());
-            row.setUsername(user.getUsername());
-            row.setNickname(user.getNickname());
-            row.setEmail(user.getEmail());
-            row.setAvatar(user.getAvatar());
-            row.setIntro(user.getIntro());
-            row.setStatus(user.getStatus());
-            row.setHasPassword(user.isHasPassword());
-            row.setLastLoginIp(user.getLastLoginIp());
-            row.setLastLoginLocation(user.getLastLoginLocation());
-            row.setLastLoginTime(user.getLastLoginTime());
-            row.setCreateTime(user.getCreateTime());
-            row.setUpdateTime(user.getUpdateTime());
-            row.setRoles(rolesByUserId.getOrDefault(user.getUserId(), List.of()));
+        // 2. 直接补全查询结果，无角色的账号返回空数组。
+        for (UserRowVO row : users) {
+            row.setRoles(rolesByUserId.getOrDefault(row.getUserId(), List.of()));
             row.setRoleIds(row.getRoles().stream().map(UserRowVO.Role::getRoleId).toList());
-            return row;
-        }).toList();
+        }
     }
 }

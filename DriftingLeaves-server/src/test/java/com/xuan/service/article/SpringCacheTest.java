@@ -1,5 +1,6 @@
 package com.xuan.service.article;
 
+import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.xuan.dto.article.CategoryAddDTO;
 import com.xuan.dto.article.CategoryDTO;
@@ -11,6 +12,8 @@ import com.xuan.entity.article.BlogTag;
 import com.xuan.mapper.article.CategoryMapper;
 import com.xuan.mapper.article.TagMapper;
 import com.xuan.vo.article.CategorySortVO;
+import com.xuan.vo.article.CategoryVO;
+import com.xuan.vo.article.TagVO;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -23,8 +26,6 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.time.LocalDateTime;
-import java.util.ArrayList;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -135,9 +136,9 @@ class SpringCacheTest {
         addDTO.setSlug("rust");
         addDTO.setSortOrder(3);
         addDTO.setStatus(1);
-        BlogCategory created = categoryService.addCategory(addDTO);
+        CategoryVO created = categoryService.addCategory(addDTO);
 
-        assertThat(cacheManager.getCache("articleCategories").get("detail:1")).isNull();
+        assertThat(cacheManager.getCache("articleCategories").get("vo:detail:1")).isNull();
         assertThat(cacheManager.getCache("articleCategories").get("sortOrder")).isNull();
         assertThat(cacheManager.getCache("articleList").get("page:1:10")).isNull();
         assertThat(cacheManager.getCache("blogReport").get("summary")).isNull();
@@ -149,7 +150,7 @@ class SpringCacheTest {
         updateDTO.setSlug("rust-lang");
         updateDTO.setSortOrder(4);
         categoryService.updateCategory(created.getCategoryId(), updateDTO);
-        assertThat(cacheManager.getCache("articleCategories").get("detail:" + created.getCategoryId())).isNull();
+        assertThat(cacheManager.getCache("articleCategories").get("vo:detail:" + created.getCategoryId())).isNull();
 
         categoryService.listCategorySortOrder();
         categoryService.batchUpdateCategoryStatus(List.of(created.getCategoryId()), 0);
@@ -161,7 +162,7 @@ class SpringCacheTest {
 
         categoryService.getCategoryById(created.getCategoryId());
         categoryService.batchDeleteCategories(List.of(created.getCategoryId()));
-        assertThat(cacheManager.getCache("articleCategories").get("detail:" + created.getCategoryId())).isNull();
+        assertThat(cacheManager.getCache("articleCategories").get("vo:detail:" + created.getCategoryId())).isNull();
     }
 
     /**
@@ -190,9 +191,9 @@ class SpringCacheTest {
         TagDTO addDTO = new TagDTO();
         addDTO.setTagName("Redis");
         addDTO.setSlug("redis");
-        BlogTag created = tagService.addTag(addDTO);
+        TagVO created = tagService.addTag(addDTO);
 
-        assertThat(cacheManager.getCache("articleTags").get("detail:1")).isNull();
+        assertThat(cacheManager.getCache("articleTags").get("vo:detail:1")).isNull();
         assertThat(cacheManager.getCache("blogReport").get("summary")).isNull();
 
         tagService.getTagById(created.getTagId());
@@ -200,55 +201,56 @@ class SpringCacheTest {
         updateDTO.setTagName("Redis Cache");
         updateDTO.setSlug("redis-cache");
         tagService.updateTag(created.getTagId(), updateDTO);
-        assertThat(cacheManager.getCache("articleTags").get("detail:" + created.getTagId())).isNull();
+        assertThat(cacheManager.getCache("articleTags").get("vo:detail:" + created.getTagId())).isNull();
 
         tagService.getTagById(created.getTagId());
         tagService.batchDeleteTags(List.of(created.getTagId()));
-        assertThat(cacheManager.getCache("articleTags").get("detail:" + created.getTagId())).isNull();
+        assertThat(cacheManager.getCache("articleTags").get("vo:detail:" + created.getTagId())).isNull();
     }
 
     /**
-     * 缓存模型写入后应能还原原始类型和字段值。
+     * 旧版本的缓存保留实体类型，新版本详情和分页应分别加载 VO，并能通过 Redis 正确还原。
+     *
+     * @param jdbc 当前用例的内存库访问对象
      */
     @Test
-    void serializesAndDeserializesCachedModels() {
-        LocalDateTime now = LocalDateTime.of(2026, 12, 24, 2, 30, 0);
+    void ignoresLegacyEntityEntriesAndRestoresCachedViews(@Autowired JdbcTemplate jdbc) {
+        jdbc.execute("""
+                INSERT INTO blog_category(category_id, category_name, slug, description, sort_order, status)
+                VALUES (10, 'Java', 'java', '后端', 1, 1);
+                INSERT INTO blog_tag(tag_id, tag_name, slug) VALUES (20, 'Spring', 'spring');
+                """);
 
-        BlogCategory category = BlogCategory.builder()
-                .categoryId(10L)
-                .categoryName("Java")
-                .slug("java")
-                .description("后端")
-                .sortOrder(1)
-                .status(1)
-                .createTime(now)
-                .updateTime(now)
-                .build();
-        Page<BlogCategory> categoryPage = new Page<>(1, 10, 1);
-        categoryPage.setRecords(new ArrayList<>(List.of(category)));
+        // 1. 模拟仍未过期的实体和旧分页，避免新服务读取时发生类型转换错误。
+        Cache categories = cacheManager.getCache("articleCategories");
+        Cache tags = cacheManager.getCache("articleTags");
+        categories.put("detail:10", new BlogCategory());
+        categories.put("page:1:10::", new Page<BlogCategory>());
+        tags.put("detail:20", new BlogTag());
+        tags.put("page:1:10:", new Page<BlogTag>());
 
-        byte[] categoryPageBytes = redisJsonSerializer.serialize(categoryPage);
-        Object restoredCategoryPage = redisJsonSerializer.deserialize(categoryPageBytes);
-        assertThat(restoredCategoryPage).isInstanceOf(Page.class);
-        Page<?> pageResult = (Page<?>) restoredCategoryPage;
-        assertThat(pageResult.getTotal()).isEqualTo(1L);
-        assertThat(pageResult.getRecords()).hasSize(1);
-        assertThat(pageResult.getRecords().getFirst()).isEqualTo(category);
-
-        BlogTag tag = BlogTag.builder()
-                .tagId(20L)
-                .tagName("Spring")
-                .slug("spring")
-                .createTime(now)
-                .updateTime(now)
-                .build();
+        // 2. 分页、详情和排序均使用真实查询结果进行 Redis 序列化往返检查。
+        CategoryVO category = categoryService.getCategoryById(10L);
+        TagVO tag = tagService.getTagById(20L);
+        assertThat(category.getDescription()).isEqualTo("后端");
+        assertThat(tag.getTagName()).isEqualTo("Spring");
+        assertThat(redisJsonSerializer.deserialize(redisJsonSerializer.serialize(category))).isEqualTo(category);
         assertThat(redisJsonSerializer.deserialize(redisJsonSerializer.serialize(tag))).isEqualTo(tag);
 
-        CategorySortVO sortVO = new CategorySortVO();
-        sortVO.setId(10L);
-        sortVO.setLabel("Java");
-        sortVO.setSortOrder(1);
-        List<CategorySortVO> sortList = new ArrayList<>(List.of(sortVO));
+        IPage<CategoryVO> categoryPage = categoryService.pageCategories(
+                CategoryPageQueryDTO.builder().page(1).pageSize(10).build());
+        IPage<TagVO> tagPage = tagService.pageTags(TagPageQueryDTO.builder().page(1).pageSize(10).build());
+        assertThat(categoryPage.getRecords()).containsExactly(category);
+        assertThat(tagPage.getRecords()).containsExactly(tag);
+        for (IPage<?> page : List.of(categoryPage, tagPage)) {
+            Object restored = redisJsonSerializer.deserialize(redisJsonSerializer.serialize(page));
+            assertThat(restored).isInstanceOf(Page.class);
+            Page<?> restoredPage = (Page<?>) restored;
+            assertThat(restoredPage.getTotal()).isEqualTo(1L);
+            assertThat(restoredPage.getRecords()).isEqualTo(page.getRecords());
+        }
+
+        List<CategorySortVO> sortList = categoryService.listCategorySortOrder();
         Object restoredSortList = redisJsonSerializer.deserialize(redisJsonSerializer.serialize(sortList));
         assertThat(restoredSortList).isEqualTo(sortList);
     }

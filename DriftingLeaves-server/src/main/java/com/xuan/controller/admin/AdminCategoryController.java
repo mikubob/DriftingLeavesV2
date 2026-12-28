@@ -1,7 +1,7 @@
 package com.xuan.controller.admin;
 
 import cn.dev33.satoken.annotation.SaCheckPermission;
-import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.xuan.annotation.OperationLog;
 import com.xuan.dto.BatchIdsDTO;
 import com.xuan.dto.BinaryStatusDTO;
@@ -9,11 +9,11 @@ import com.xuan.dto.IdListDTO;
 import com.xuan.dto.article.CategoryAddDTO;
 import com.xuan.dto.article.CategoryDTO;
 import com.xuan.dto.article.CategoryPageQueryDTO;
-import com.xuan.entity.article.BlogCategory;
 import com.xuan.enumeration.OperationType;
 import com.xuan.result.Result;
 import com.xuan.service.article.ICategoryService;
 import com.xuan.vo.article.CategorySortVO;
+import com.xuan.vo.article.CategoryVO;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -47,7 +47,7 @@ public class AdminCategoryController {
      */
     @GetMapping
     @SaCheckPermission("blog:category:query")
-    public Result<Page<BlogCategory>> pageCategories(@Valid @ModelAttribute CategoryPageQueryDTO categoryPageQueryDTO) {
+    public Result<IPage<CategoryVO>> pageCategories(@Valid @ModelAttribute CategoryPageQueryDTO categoryPageQueryDTO) {
         log.debug("分页查询后台分类，页码={}，每页条数={}", categoryPageQueryDTO.getPage(), categoryPageQueryDTO.getPageSize());
         return Result.ok(categoryService.pageCategories(categoryPageQueryDTO));
     }
@@ -60,7 +60,7 @@ public class AdminCategoryController {
      */
     @GetMapping("/detail/{categoryId}")
     @SaCheckPermission("blog:category:query")
-    public Result<BlogCategory> getCategoryById(
+    public Result<CategoryVO> getCategoryById(
             @PathVariable Long categoryId) {
         log.debug("查询分类详情，分类 ID={}", categoryId);
         return Result.ok(categoryService.getCategoryById(categoryId));
@@ -76,8 +76,8 @@ public class AdminCategoryController {
     @SaCheckPermission("blog:category:create")
     @OperationLog(value = OperationType.CREATE, target = "blog:category", targetId = "#result.data.categoryId",
             fieldsKey = "categoryAddDTO", fields = {"categoryName", "slug", "description", "sortOrder", "status"})
-    public Result<BlogCategory> addCategory(@Valid @RequestBody CategoryAddDTO categoryAddDTO) {
-        BlogCategory category = categoryService.addCategory(categoryAddDTO);
+    public Result<CategoryVO> addCategory(@Valid @RequestBody CategoryAddDTO categoryAddDTO) {
+        CategoryVO category = categoryService.addCategory(categoryAddDTO);
         log.info("新增分类成功，分类 ID={}", category.getCategoryId());
         return Result.ok(category);
     }
@@ -93,10 +93,10 @@ public class AdminCategoryController {
     @SaCheckPermission("blog:category:update")
     @OperationLog(value = OperationType.UPDATE, target = "blog:category", targetId = "#categoryId",
             fieldsKey = "categoryDTO", fields = {"categoryName", "slug", "description", "sortOrder"})
-    public Result<BlogCategory> updateCategory(
+    public Result<CategoryVO> updateCategory(
             @PathVariable Long categoryId,
             @Valid @RequestBody CategoryDTO categoryDTO) {
-        BlogCategory category = categoryService.updateCategory(categoryId, categoryDTO);
+        CategoryVO category = categoryService.updateCategory(categoryId, categoryDTO);
         log.info("修改分类成功，分类 ID={}", categoryId);
         return Result.ok(category);
     }
