@@ -185,6 +185,20 @@ HTTP 和 WebSocket 共用 `/api` 前缀。前端 HTTP 客户端使用 `baseURL: 
 - 记录不存在或已被删除时，该项返回 404。对象已不存在但记录仍在时，继续清除记录。
 - 存储删除失败返回 503，保留记录。数据库失败返回 500，实际文件可能已删除。两种情况都可按原 ID 重新发起删除，仍须通过权限检查。
 
+### 站点、简历与友链后台
+
+[D01～D06](docs/api/API_SITE.md) 共 30 个后台操作。管理网页用 Cookie，Android 用 Bearer，写入携带当前账号的 `X-Expected-User-Id`。所有操作都检查 `admin:access` 和相应业务权限。
+
+| 入口 | 用途 | 权限组 |
+| --- | --- | --- |
+| `/api/admin/configs` | 读取或保存 `site`、`comment`、`message`。互动策略固定私有 | `blog:config` |
+| `/api/admin/profile` | 维护唯一站长名片，公开邮箱与登录邮箱独立 | `site:ownerProfile`，要求 ALL |
+| `/api/admin/socials`、`/api/admin/skills` | 管理显隐，未筛选列表提供完整顺序 | `home:social`、`cv:skill`，要求 ALL |
+| `/api/admin/experiences` | 后台保留 Markdown，CV 只返回过滤后的 HTML | `cv:experience`，要求 ALL |
+| `/api/admin/links` | 分页、审核、排序及账号绑定。公开友链和本人申请待接入 | `blog:link` |
+
+经历与友链用 `GET …/order` 取完整顺序。四类列表排序都须提交全部 ID，包含隐藏、待审和下架项。图标键由 `app.icon-keys` 指定，部署时与前端注册表核对。展示图使用文件库的 `url` 或合规外链。删除使用中的文件后原地址会失效。
+
 ### Home、CV 与三站公共接口
 
 公共接口需要 MySQL 和 Redis，默认前端基址可通过环境变量覆盖。
@@ -236,7 +250,7 @@ mvn test "-Dtest=CvControllerTest,HomeApiTest,OnlineWebSocketHandlerTest" "-Dsur
 
 `TimeConfig` 按 `app.database-zone` 提供共享的 `Clock`，按 `spring.mvc.format.date-time` 创建日期时间格式化器。`WebMvcConfig` 与 `JacksonConfig` 共用该格式化器，避免无效日期被自动调整。例如 `2026-02-29 00:00` 会被拒绝。
 
-单表读写优先使用 MyBatis-Plus 和 Lambda 条件，联表、批量排序和有序锁定见[数据访问说明](docs/architecture/storage.md)。[校验器按业务分包](docs/architecture/packages.md)，文件上传与音频格式放在 `validator.media`，菜单编辑和角色授权共用 `validator.system.MenuValidator`。简单字段约束写在 DTO 上，权限、数据范围和事务由服务负责。
+单表读写优先使用 MyBatis-Plus 和 Lambda 条件。站点配置和站长名片按固定主键调用 `saveOrUpdate`，完整表单中的可选字段传 `null` 时清空。批量锁定、排序和联表查询见[数据访问说明](docs/architecture/storage.md)。[校验器按业务分包](docs/architecture/packages.md)，文件上传与音频格式放在 `validator.media`，菜单编辑和角色授权共用 `validator.system.MenuValidator`。简单字段约束写在 DTO 上，权限、数据范围和事务由服务负责。
 
 MyBatis-Plus 插入实体时自动补齐空的 `createTime` 和 `updateTime`。调用 `updateById(entity)` 或 `update(entity, wrapper)` 时，数据库中的创建时间保持不变，更新时间自动刷新。时间精确到毫秒。
 

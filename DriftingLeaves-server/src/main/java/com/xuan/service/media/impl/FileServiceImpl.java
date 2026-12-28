@@ -194,19 +194,19 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, BlogFile> implement
     }
 
     /**
-     * 核对站内头像是否公开且可用，外链只校验地址，不发起网络请求。
+     * 核对站内展示图是否公开且可用，外链只校验地址，不发起网络请求。
      *
-     * @param avatar 新头像地址，清空头像时为 null
+     * @param url 新展示图地址，清空展示图时为 null
      */
     @Override
-    public void checkAvatar(String avatar) {
-        if (avatar == null) {
+    public void checkPublicImage(String url) {
+        if (url == null) {
             return;
         }
-        URI uri = URI.create(avatar);
+        URI uri = URI.create(url);
         // 1. 先检查网址，拒绝包含 ../ 等会改变实际访问路径的地址。
         if (!UrlUtil.isWebUrl(uri) || !uri.normalize().equals(uri)) {
-            throw new IllegalArgumentException("头像地址不合法");
+            throw new IllegalArgumentException("展示图地址不合法");
         }
         String path = uri.getPath();
         AliOssProperties aliOssProperties = aliOssPropertiesProvider.getIfAvailable();
@@ -225,12 +225,14 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, BlogFile> implement
                     .eq(BlogFile::getObjectKey, path.substring(1));
         } else if (path.startsWith(DISPLAY_PATH)) {
             String id = path.substring(DISPLAY_PATH.length());
-            if (!id.matches("[1-9][0-9]{0,18}")) {
-                throw new IllegalArgumentException("展示图 ID 不合法");
+            if (!UrlUtil.origin(uri).equals(UrlUtil.origin(siteProperties.getBlogBaseUrl()))
+                    || !path.equals(uri.getRawPath()) || uri.getQuery() != null || uri.getFragment() != null
+                    || !id.matches("[1-9][0-9]{0,18}")) {
+                throw new IllegalArgumentException("请使用本站展示图地址");
             }
             query.eq(BlogFile::getFileId, Long.valueOf(id));
         } else if (path.startsWith("/api/admin/") || path.startsWith("/api/blog/") || path.startsWith("/api/me/")) {
-            throw new IllegalArgumentException("接口地址不能用作公开头像");
+            throw new IllegalArgumentException("接口地址不能用作公开展示图");
         } else {
             // 普通外链不查站内文件，也不由服务器下载图片。
             return;

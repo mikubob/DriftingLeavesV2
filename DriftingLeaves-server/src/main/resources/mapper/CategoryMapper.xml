@@ -3,26 +3,6 @@
         "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.xuan.mapper.article.CategoryMapper">
 
-    <!-- 批量删除或修改状态前锁定所选分类，供服务核对是否有缺失的 ID。 -->
-    <select id="selectIdsForUpdate" resultType="java.lang.Long">
-        SELECT category_id
-        FROM blog_category
-        WHERE category_id IN
-        <foreach collection="ids" item="id" open="(" separator="," close=")">
-            #{id}
-        </foreach>
-        ORDER BY category_id ASC
-        FOR UPDATE
-    </select>
-
-    <!-- 拖动排序前锁定全部分类，包含隐藏项，确保校验和重排使用同一批记录。 -->
-    <select id="selectOrderedIdsForUpdate" resultType="java.lang.Long">
-        SELECT category_id
-        FROM blog_category
-        ORDER BY sort_order ASC, category_id ASC
-        FOR UPDATE
-    </select>
-
     <!-- 用提交列表从 0 开始的下标作为排序值，一条语句更新所有已校验的分类。 -->
     <update id="updateOrder">
         UPDATE blog_category

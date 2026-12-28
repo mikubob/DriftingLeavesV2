@@ -183,8 +183,7 @@ public class AccountServiceImpl extends ServiceImpl<UserMapper, SysUser> impleme
      */
     private void replaceEmail(Long userId, String previous, String email) {
         // 1. 先保存新邮箱。首次绑定没有旧邮箱，也就没有旧订阅要处理。
-        baseMapper.update(SysUser.builder().email(email).build(),
-                new LambdaUpdateWrapper<SysUser>().eq(SysUser::getUserId, userId));
+        updateById(SysUser.builder().userId(userId).email(email).build());
         if (previous != null) {
             // 2. 只退订这个账号旧邮箱的待确认和有效订阅。以后重新申请要再次验证。
             subscriptionMapper.update(new BlogRssSubscription(), new LambdaUpdateWrapper<BlogRssSubscription>()

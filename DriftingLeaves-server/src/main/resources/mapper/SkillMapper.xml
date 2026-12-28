@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.xuan.mapper.site.SkillMapper">
+
+    <!-- 下标从 0 开始，同序或有空档的旧排序也要重新编号。 -->
+    <update id="updateOrder">
+        UPDATE cv_skill
+        SET sort_order = CASE skill_id
+            <foreach collection="ids" item="id" index="position">
+                WHEN #{id} THEN #{position}
+            </foreach>
+        END
+        WHERE skill_id IN
+        <foreach collection="ids" item="id" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </update>
+
+</mapper>

@@ -137,6 +137,10 @@ DriftingLeavesBackend/
 | 登录认证 | `service.auth` | [IAuthService](../../DriftingLeaves-server/src/main/java/com/xuan/service/auth/IAuthService.java) | [AuthServiceImpl](../../DriftingLeaves-server/src/main/java/com/xuan/service/auth/impl/AuthServiceImpl.java) |
 | 验证码 | `service.auth` | [ICaptchaService](../../DriftingLeaves-server/src/main/java/com/xuan/service/auth/ICaptchaService.java) | [CaptchaServiceImpl](../../DriftingLeaves-server/src/main/java/com/xuan/service/auth/impl/CaptchaServiceImpl.java) |
 | 登录、手机会话与强制退出 | `service.auth` | [ISessionService](../../DriftingLeaves-server/src/main/java/com/xuan/service/auth/ISessionService.java) | [SessionServiceImpl](../../DriftingLeaves-server/src/main/java/com/xuan/service/auth/impl/SessionServiceImpl.java) |
+| 站点与互动配置 | `service.site` | [IConfigService](../../DriftingLeaves-server/src/main/java/com/xuan/service/site/IConfigService.java) | [ConfigServiceImpl](../../DriftingLeaves-server/src/main/java/com/xuan/service/site/impl/ConfigServiceImpl.java) |
+| 站长名片 | `service.site` | [IOwnerProfileService](../../DriftingLeaves-server/src/main/java/com/xuan/service/site/IOwnerProfileService.java) | [OwnerProfileServiceImpl](../../DriftingLeaves-server/src/main/java/com/xuan/service/site/impl/OwnerProfileServiceImpl.java) |
+| 社交链接 | `service.site` | [ISocialService](../../DriftingLeaves-server/src/main/java/com/xuan/service/site/ISocialService.java) | [SocialServiceImpl](../../DriftingLeaves-server/src/main/java/com/xuan/service/site/impl/SocialServiceImpl.java) |
+| 后台友链与审核 | `service.site` | [IFriendLinkService](../../DriftingLeaves-server/src/main/java/com/xuan/service/site/IFriendLinkService.java) | [FriendLinkServiceImpl](../../DriftingLeaves-server/src/main/java/com/xuan/service/site/impl/FriendLinkServiceImpl.java) |
 | 简历经历 | `service.site` | [IExperienceService](../../DriftingLeaves-server/src/main/java/com/xuan/service/site/IExperienceService.java) | [ExperienceServiceImpl](../../DriftingLeaves-server/src/main/java/com/xuan/service/site/impl/ExperienceServiceImpl.java) |
 | 三站公共资料 | `service.site` | [ISiteService](../../DriftingLeaves-server/src/main/java/com/xuan/service/site/ISiteService.java) | [SiteServiceImpl](../../DriftingLeaves-server/src/main/java/com/xuan/service/site/impl/SiteServiceImpl.java) |
 | 简历技能 | `service.site` | [ISkillService](../../DriftingLeaves-server/src/main/java/com/xuan/service/site/ISkillService.java) | [SkillServiceImpl](../../DriftingLeaves-server/src/main/java/com/xuan/service/site/impl/SkillServiceImpl.java) |
@@ -154,6 +158,8 @@ DriftingLeavesBackend/
 | 后台操作日志 | `service.system` | [IOperationLogService](../../DriftingLeaves-server/src/main/java/com/xuan/service/system/IOperationLogService.java) | [OperationLogServiceImpl](../../DriftingLeaves-server/src/main/java/com/xuan/service/system/impl/OperationLogServiceImpl.java) |
 | 请求限流 | `service.system` | [IRateLimitService](../../DriftingLeaves-server/src/main/java/com/xuan/service/system/IRateLimitService.java) | [RateLimitServiceImpl](../../DriftingLeaves-server/src/main/java/com/xuan/service/system/impl/RateLimitServiceImpl.java) |
 
+站点管理服务在同包 `impl` 下共用 [SiteAccess](../../DriftingLeaves-server/src/main/java/com/xuan/service/site/impl/SiteAccess.java) 复核操作权限和范围。社交和技能由 [SiteIconValidator](../../DriftingLeaves-server/src/main/java/com/xuan/service/site/impl/SiteIconValidator.java) 核对图标键或展示图。友链仅实现后台维护，公开读取与本人申请待接入。
+
 ### 规划中的服务和协作类
 
 业务分册用接口名定位服务。尚未开发的功能仅列目标类型，后续实现放入对应业务包的 `impl` 子包。已存在服务的规划方法仍以实际接入进度为准。
@@ -164,7 +170,6 @@ DriftingLeavesBackend/
 | `service.auth` | `IOAuthService` | — |
 | `service.discussion` | `ICommentService`、`IMessageService` | `DiscussionTree` |
 | `service.media` | `IMusicService` | — |
-| `service.site` | `IConfigService`、`IFriendLinkService`、`IOwnerProfileService`、`ISocialService` | — |
 | `service.stats` | `IDashboardService`、`IPageViewService`、`IStatisticsService`、`IVisitorService` | — |
 | `service.subscription` | `IFeedService`、`INotificationService`、`ISubscriptionService` | — |
 
@@ -219,7 +224,7 @@ DriftingLeavesBackend/
 | `dto.discussion` | `AdminCommentQueryDTO`、`AdminMessageQueryDTO`、`CommentCreateDTO`、`ConversationQueryDTO`、`DiscussionQueryDTO`、`MessageCreateDTO`、`MessageReplyDTO`、`MyCommentQueryDTO`、`MyMessageQueryDTO`、`ReviewStatusDTO` |
 | `dto.media` | `FileQueryDTO`、`FileUploadDTO`、`MusicFormDTO`、`MusicQueryDTO` |
 | `dto.page` | `PageQueryDTO`、`KeywordPageQueryDTO` |
-| `dto.site` | `AdminLinkDTO`、`ConfigDTO`、`ExperienceDTO`、`ExperienceQueryDTO`、`LinkApplicationDTO`、`LinkQueryDTO`、`LinkStatusDTO`、`OwnerProfileDTO`、`PublicExperienceQueryDTO`、`SkillDTO`、`SocialDTO` |
+| `dto.site` | `AdminLinkDTO`、`ConfigDTO`、`ExperienceDTO`、`ExperienceQueryDTO`、`LinkApplicationDTO`、`LinkQueryDTO`、`LinkStatusDTO`、`OwnerProfileDTO`、`PublicExperienceQueryDTO`、`SiteFormDTO`、`SkillDTO`、`SocialDTO` |
 | `dto.stats` | `ArticleRankingQueryDTO`、`OnlineTicketDTO`、`PageViewCreateDTO`、`PageViewQueryDTO`、`RefererRankingQueryDTO`、`ReviewQueueQueryDTO`、`StatsQueryDTO`、`VisitorBlockDTO`、`VisitorQueryDTO` |
 | `dto.subscription` | `SubscriptionQueryDTO`、`SubscriptionRequestDTO`、`SubscriptionStatusDTO` |
 | `dto.system` | `LogQueryDTO`、`MenuCreateDTO`、`MenuOrderDTO`、`MenuUpdateDTO`、`PermissionCreateDTO`、`PermissionQueryDTO`、`PermissionUpdateDTO`、`RoleCreateDTO`、`RolePatchDTO`、`RoleQueryDTO`、`UserCreateDTO`、`UserFormDTO`、`UserPatchDTO`、`UserQueryDTO` |

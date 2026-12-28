@@ -83,6 +83,7 @@ flowchart LR
 | `controller/HealthControllerTest` | 应用存活检查 |
 | `resolver/SiteOriginResolverTest` | 公开站点与会话来源隔离、重复 Origin 拒绝及 GET 来源页回退 |
 | `controller/auth/AuthApiTest` | 图形和邮件码、三端登录、菜单与权限范围、后台写入、换号和退出 |
+| [`controller/admin/AdminSiteApiTest`](../../DriftingLeaves-server/src/test/java/com/xuan/controller/admin/AdminSiteApiTest.java) | D01～D06 双端权限、配置与名片、图标和展示图、完整排序、审核与绑定冲突、撤权和回滚、异步审计及三站连续读取 |
 | `controller/site/CvControllerTest` | 公开经历和技能的分页、类型筛选、展示字段和 Markdown 安全过滤 |
 | `controller/analytics/HomeApiTest`、`handler/OnlineWebSocketHandlerTest` | 真实 HTTP 和 WebSocket 地址、跨域、权限、采集、在途浏览与删号并发、票据、心跳和人数去重 |
 
@@ -95,7 +96,7 @@ flowchart LR
 | `service/discussion/DiscussionTreeTest.java` | 目标页、父链、后代、删除重叠分支 |
 | `controller/admin/AdminFileApiTest.java`、`AdminOssFileApiTest.java`、`validator/media/FileUploadValidatorTest.java`、`service/media/impl/FileStorageServiceImplTest.java` | 文件查询范围、真实上传、格式和体积、头像校验、撤权、存储先删、数据库回滚、缺失对象重试和失败清理 |
 | `service/media/FileServiceTest.java`、`MusicServiceTest.java` | 已使用文件删除、对象删除失败、重解析 |
-| `service/site/FriendLinkServiceTest.java` | 每用户唯一绑定、配额跨日 |
+| `service/site/FriendLinkServiceTest.java` | 后续本人申请的上海自然日限额、撤回与跨日 |
 | `service/subscription/SubscriptionServiceTest.java` | 换邮、重发、重复退订与邮件受理失败 |
 | `service/stats/StatisticsServiceTest.java` | 去重和统计区间 |
 

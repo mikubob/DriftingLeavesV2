@@ -43,11 +43,11 @@ public interface IFileService extends IService<BlogFile> {
     FileVO uploadFile(MultipartFile file, FileUploadDTO uploadDTO);
 
     /**
-     * 检查头像地址，站内图片必须公开且在允许的查询范围内。
+     * 检查展示图地址，站内图片必须公开且在允许的查询范围内。
      *
-     * @param avatar 头像地址，清空头像时为 null
+     * @param url 展示图地址，清空展示图时为 null
      */
-    void checkAvatar(String avatar);
+    void checkPublicImage(String url);
 
     /**
      * 整批核对权限，逐项删除存储文件及其记录，失败时可用原 ID 重试。

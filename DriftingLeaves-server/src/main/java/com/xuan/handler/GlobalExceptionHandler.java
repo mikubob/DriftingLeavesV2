@@ -214,6 +214,8 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
                     field = "username";
                 } else if (detail.contains("uk_user_email")) {
                     field = "email";
+                } else if (detail.contains("uk_friend_link_applicant")) {
+                    field = "applicantId";
                 } else if (detail.contains("uk_role_code")) {
                     field = "roleCode";
                 } else if (detail.contains("uk_permission_code")) {
@@ -236,6 +238,7 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
                         case "username" -> "用户名已被使用";
                         case "email" -> "邮箱已被使用";
                         case "roleCode" -> "角色码已被使用";
+                        case "applicantId" -> "该账号已绑定友链";
                         case "permissionCode" -> "权限码已被使用";
                         case "menuCode" -> "菜单编码已被使用";
                         case "routeName" -> "路由名已被使用";

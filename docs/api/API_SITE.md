@@ -2,6 +2,10 @@
 
 [总览](API.md) · [公开页面](#public) · [设置](#site) · [社交链接](#socials) · [经历](#experiences) · [技能](#skills) · [友链](#links) · [歌单](API_MEDIA.md#music)
 
+**已接入**　三站公开资料、两项简历查询和 D01～D06 的 30 个后台操作。各表路径统一加 `/api` 前缀。公开友链与本人申请共 4 项仍在规划中。
+
+管理网页携带管理站来源和 Cookie，Android 携带 Bearer。写入均传 `X-Expected-User-Id`，缺少返回 400，账号不符返回 409。先查 `admin:access` 和[操作权限](API.md#ownership)，标注 `ALL` 的操作要求入口和对应权限均为 `ALL`。保存使用完整表单，显式传 `null` 清空可空字段。单条保存时，未声明的表单字段返回 400。
+
 <a id="public"></a>
 
 ## 主页、博客和简历
@@ -32,8 +36,8 @@
 | 查看名片 | `GET /admin/profile` | — | `AdminProfile` 或 `null` |
 | 保存名片 | `PUT /admin/profile` | `Profile` | `AdminProfile` |
 
-- `blog:config` 管理配置，`Config` 在提交字段上增加 `configKey, updateTime`。`configValue` 为最多 16 KiB 的 JSON 对象，不存机密。只允许下表三种键。策略变化不追改历史审核结果。
-- `site:ownerProfile` 要求 `ALL`。`Profile` 为 `nickname, tagline, description, avatar, website, publicEmail, githubUrl, location`，昵称 1～64 字，标语和所在地最多 100 字，简介最多 500 字。除昵称和标语外均可空。`AdminProfile` 增加 `profileId` 和维护时间。公开邮箱与登录邮箱互不修改。
+- `blog:config` 管理配置，`Config` 在提交字段上增加 `configKey, updateTime`。`configValue` 为最多 16 KiB 的 JSON 对象，不存机密。只允许下表三种键。策略变化不追改历史审核结果。按配置键升序返回已保存项，指定未知键返回 400。保存时必须提交表中完整字段，`description` 外层说明可为 `null`，最多 255 字。按序列化后的 UTF-8 字节数计算大小。互动策略只接受 `isPublic=0`，开启公开标记返回 400。
+- `site:ownerProfile` 要求 `ALL`。`Profile` 为 `nickname, tagline, description, avatar, website, publicEmail, githubUrl, location`，昵称 1～64 字，标语和所在地最多 100 字，简介最多 500 字。除昵称和标语外均可空。`AdminProfile` 增加 `profileId` 和维护时间。公开邮箱与登录邮箱互不修改。标语可传空字符串，邮箱最多 254 字。网址采用 HTTP(S) 绝对地址。
 
 | 键 | `configValue` | 限制 |
 | --- | --- | --- |
@@ -41,11 +45,31 @@
 | `comment` | `enabled, reviewRequired`，均为布尔值 | 固定私有，控制文章评论 |
 | `message` | `enabled, reviewRequired`，均为布尔值 | 固定私有，控制留言板 |
 
+例如 `PUT /api/admin/configs/site` 可提交以下内容。
+
+```json
+{
+  "configValue": {
+    "title": "DriftingLeaves",
+    "description": "记录与分享",
+    "icp": "",
+    "publicSecurityRecord": "",
+    "startDate": null
+  },
+  "description": "公开站点资料",
+  "isPublic": 1
+}
+```
+
 <a id="catalogs"></a>
 
 ## 展示列表
 
 以下表单都含 `sortOrder, status`。单条保存含显示状态和排序值。批量显隐和拖动排序按[批量与排序规则](API.md#forms)提交。后台记录在表单上增加各自的 ID 和维护时间。社交、经历和技能的后台操作需要各自的 `ALL` 权限。
+
+- **筛选和排序**　四类列表的 `keyword` 去除首尾空白后为 1～100 字，按名称或经历标题字面包含匹配。筛选条件取交集，按排序值、ID 升序。经历和友链用专用顺序读取，同时检查查询和编辑权限。社交和技能使用未筛选列表。保存顺序提交所有状态的完整 ID 字符串数组，成功从 0 编号，缺失、重复、多余或列表过期返回 400。普通批量操作限 1～100 个不同 ID，缺少目标返回 404，整批不写入。
+- **图片**　名片与友链头像、经历标志、技能和社交图标沿用[文件库展示图规则](API_MEDIA.md#files)。本人可使用自己上传的公开图，使用他人上传的图片要求 `blog:file:query` 的 `ALL` 授权。后台预览路径不可用。删除使用中的图片会保留原地址，重新保存时须清空或换图。
+- **图标键**　社交和技能共用 [`app.icon-keys`](../../DriftingLeaves-server/src/main/resources/application.yml)，按大小写精确匹配，部署时与前端已注册的键同步。默认值为 `github,gitee,gitlab,mail,email,qq,wechat,weibo,bilibili,zhihu,telegram,linkedin,twitter,website,rss,java,spring,springboot,mysql,redis,sql,git,docker,linux,html,css,javascript,typescript,vue,react,python,kotlin,android`。
 
 <a id="socials"></a>
 
@@ -60,7 +84,7 @@
 | 拖动排序 | `PUT /admin/socials/order` | `ids` | `null` |
 | 删除社交链接 | `DELETE /admin/socials` | `ids` | `null` |
 
-`home:social`。`SocialForm` 另含 `name, icon, url`。名称 1～64 字，图标用已注册键、公开图片或 `null`。链接另允许仅含一个邮箱的 `mailto:`。记录 ID 为 `socialId`。
+`home:social`。`SocialForm` 另含 `name, icon, url`。名称 1～64 字，图标用已注册键、公开图片或 `null`。链接另允许仅含一个邮箱的 `mailto:`，例如 `mailto:hello@example.com`，不附加主题、抄送或其他参数。记录 ID 为 `socialId`。
 
 <a id="experiences"></a>
 
@@ -97,6 +121,8 @@
 
 ## 友链和本人申请
 
+`/admin/links` 系列已接入。表中前四项为后续规划，现阶段不提供公开列表、本人申请及撤回入口。
+
 | 操作 | 方法与路径 | 参数 | 返回内容 |
 | --- | --- | --- | --- |
 | 公开友链 | `GET /blog/links` | 分页 | `Page<PublicLink>` |
@@ -111,6 +137,6 @@
 | 拖动排序 | `PUT /admin/links/order` | `ids` | `null` |
 | 删除友链 | `DELETE /admin/links` | `ids` | `null` |
 
-- `blog:link` 管理友链。`AdminLinkForm` 在申请字段和展示列表公共字段上增加 `applicantId?`，编辑省略保留原绑定，传 `null` 解绑。新绑定须选启用账号。名称 1～100 字，说明最多 255 字，头像与说明可空。状态 0 待审、1 展示、2 驳回或下架。友链允许批量改回待审。
+- `blog:link` 管理友链。`AdminLinkForm` 在申请字段和展示列表公共字段上增加 `applicantId?`，编辑省略保留原绑定，传 `null` 解绑。新绑定须选启用账号，不存在或已停用返回 400。已有绑定的账号停用后可以保留或解绑。后台新增固定为 `ADMIN`，表单不得传 `source`。绑定冲突返回 `409 UNIQUE_CONFLICT`，指向 `applicantId`。下架保留绑定，解绑或删除释放绑定名额，不改变当日申请次数。名称 1～100 字，说明最多 255 字，头像与说明可空。状态 0 待审、1 展示、2 驳回或下架。友链允许批量改回待审。
 - `Link` 为申请字段加 `linkId, status, sortOrder` 和维护时间。`AdminLink` 增加 `source, applicant`。`source` 只取 `APPLICATION`（博客申请）或 `ADMIN`（后台创建），可按这两种来源筛选。换绑或删除申请人账号不改变来源。`applicant` 为 `{userId,nickname}` 或 `null`。`PublicLink` 只含已展示记录的申请字段、ID 和排序值。
-- 博客申请人由会话确定，初始待审。每个账号限一条绑定记录（含后台绑定），已存在时返回 409。撤回、删除或解绑释放名额。按上海自然日每账号最多成功申请 3 次，超限返回 429 和距次日零点的 `Retry-After`。删除不返还次数，后台绑定不计。
+- **申请流程规划**　博客申请人由会话确定，初始待审。每个账号限一条绑定记录（含后台绑定），已存在时返回 409。撤回、删除或解绑释放名额。按上海自然日每账号最多成功申请 3 次，超限返回 429 和距次日零点的 `Retry-After`。删除不返还次数，后台绑定不计。

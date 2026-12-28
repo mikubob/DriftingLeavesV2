@@ -74,11 +74,11 @@ flowchart TB
 | `blog_audio_metadata`<br>`audio_file_id` | `BlogAudioMetadata` | `AudioMetadataMapper` | `IFileService` / `IAudioMetadataService`。C01 详情按音频 ID 读取最近结果。C03 提取封面和歌词并保存附件 ID，重解析不改曲目。 |
 | `blog_site_config`<br>`config_key` | `BlogSiteConfig` | `ConfigMapper` | `IConfigService`。按 config_key 更新三个已知键。评论和留言策略仅内部读取。 |
 | `site_owner_profile`<br>`profile_id` | `SiteOwnerProfile` | `OwnerProfileMapper` | `IOwnerProfileService`。站长名片独立，public_email 不同步到 sys_user.email。 |
-| `home_social_link`<br>`social_id` | `HomeSocialLink` | `SocialMapper` | `ISocialService`。社交链接与图标引用，按 sort_order 排序。 |
-| `cv_experience`<br>`experience_id` | `CvExperience` | `ExperienceMapper` | `IExperienceService`。按展示状态和可选类型分页，只渲染当前页的 Markdown 并过滤 HTML。 |
+| `home_social_link`<br>`social_id` | `HomeSocialLink` | `SocialMapper` | `ISocialService`。社交链接与图标地址按 sort_order、social_id 排序，未筛选列表含隐藏项。 |
+| `cv_experience`<br>`experience_id` | `CvExperience` | `ExperienceMapper` | `IExperienceService`。后台保留 Markdown 原文，完整顺序独立读取。CV 按展示状态和类型分页，只渲染当前页并过滤 HTML。 |
 | `cv_skill`<br>`skill_id` | `CvSkill` | `SkillMapper` | `ISkillService`。公开查询按展示状态分页，只读取 ID、名称、说明、图标和排序值。 |
-| `blog_friend_link`<br>`link_id` | `BlogFriendLink` | `FriendLinkMapper` | `IFriendLinkService`。来源为 APPLICATION（博客申请）或 ADMIN（后台创建）。删号时 FriendLinkMapper 清空 applicant_id，保留来源、审核状态及友链。 |
-| `blog_friend_link_quota`<br>`user_id` | `BlogFriendLinkQuota` | `FriendLinkQuotaMapper` | `IFriendLinkService`。每用户一行，按上海自然日切换 submission_date 和次数。撤回不返还名额，物理删号时由 FriendLinkQuotaMapper 清除。 |
+| `blog_friend_link`<br>`link_id` | `BlogFriendLink` | `FriendLinkMapper` | `IFriendLinkService`。后台新增固定 ADMIN。按申请人唯一索引防止重复绑定。换绑与删号保留来源，删号只清空 applicant_id。 |
+| `blog_friend_link_quota`<br>`user_id` | `BlogFriendLinkQuota` | `FriendLinkQuotaMapper` | `IFriendLinkService`。后台绑定、解绑和删除友链不改动次数。B05 删号时清除该账号记录。本人申请的上海自然日计数待接入。 |
 | `blog_visitor`<br>`visitor_id` | `BlogVisitor` | `VisitorMapper` | `IVisitorService` / `IBlockService`。采集按指纹维护访问时间，封禁和到期归 IBlockService。删访客时将明细的 visitor_id 置空。 |
 | `blog_page_view`<br>`view_id` | `BlogPageView` | `PageViewMapper` | `IPageViewService`。IAnalyticsService 在采集事务内锁定登录账号。B05 删号只清空 user_id，保留 visitor_id 和浏览历史。删除文章或访客时按需解除相应关联。 |
 
@@ -86,7 +86,13 @@ flowchart TB
 
 单表读写用 MyBatis-Plus 的 Service、`BaseMapper` 和 Lambda 条件。账号修改、会话撤销和上传在事务中按需读取账号字段。日志与浏览记录共用 [UserMapper.lockHistoryUser](../../DriftingLeaves-server/src/main/java/com/xuan/mapper/system/UserMapper.java)，只读账号 ID。删除菜单或权限时仅查一条匹配的菜单 ID，隐藏和停用节点也参与判断。锁定读取使用固定的 `FOR UPDATE` 后缀，条件值由框架绑定。
 
-联表投影、按顺序锁定整批记录、批量排序和关联写入保留在对应的 Mapper XML。访客采集由 [VisitorMapper.xml](../../DriftingLeaves-server/src/main/resources/mapper/VisitorMapper.xml) 按唯一指纹合并访问，再在同一事务内用 Lambda 查询访客 ID。
+标签资料和账号邮箱用 `updateById` 按主键修改。站点配置、站长名片在写锁内按固定主键调用 `saveOrUpdate`。这两种表单必须完整提交，可选字段使用 `FieldStrategy.ALWAYS`，传 `null` 可清空旧值。按需更新的字段仍用 Lambda 区分省略和清空。
+
+分类、标签、社交链接、简历经历、技能和友链使用 `BaseMapper.selectObjs` 只查主键。批量操作按主键升序锁定所选行，缺少目标时整批拒绝。保存完整排序时包含所有状态，分类按原展示顺序加锁并判断顺序是否改变，其余四项按主键顺序加锁。排序值由 [CategoryMapper.xml](../../DriftingLeaves-server/src/main/resources/mapper/CategoryMapper.xml) 等通过一条 `CASE` 语句按下标从 0 写入。
+
+授权相关的有序加锁查询在 XML 中指定 `flushCache="true"`，避免同一事务重复读取时复用旧结果。联表投影、批量排序和关联写入也保留在对应的 Mapper XML。访客采集由 [VisitorMapper.xml](../../DriftingLeaves-server/src/main/resources/mapper/VisitorMapper.xml) 按唯一指纹合并访问，再在同一事务内用 Lambda 查询访客 ID。
+
+站点后台的 [SocialMapper.xml](../../DriftingLeaves-server/src/main/resources/mapper/SocialMapper.xml)、[ExperienceMapper.xml](../../DriftingLeaves-server/src/main/resources/mapper/ExperienceMapper.xml)、[SkillMapper.xml](../../DriftingLeaves-server/src/main/resources/mapper/SkillMapper.xml)、[FriendLinkMapper.xml](../../DriftingLeaves-server/src/main/resources/mapper/FriendLinkMapper.xml) 只保留批量排序语句。D 组写入和 B05 共用恢复权限锁，等锁后重查授权。友链新增或换绑通过 `UserMapper.lockUsers` 锁定新申请人，`uk_friend_link_applicant` 冲突映射到 409。
 
 ## 哪些查询不新建实体
 

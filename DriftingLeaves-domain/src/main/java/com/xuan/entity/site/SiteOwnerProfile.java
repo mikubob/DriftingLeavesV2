@@ -1,5 +1,6 @@
 package com.xuan.entity.site;
 
+import com.baomidou.mybatisplus.annotation.FieldStrategy;
 import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
@@ -16,6 +17,7 @@ import lombok.experimental.SuperBuilder;
  * <p>
  * 站长资料实体类 - 保存首页、博客侧栏和简历共用的公开资料。
  * 对应数据库表 {@code site_owner_profile}。
+ * 整份表单保存，可选字段传 null 时清空原值。
  * </p>
  */
 @Data
@@ -50,36 +52,36 @@ public class SiteOwnerProfile extends BaseEntity {
     /**
      * 公开个人简介
      */
-    @TableField("description")
+    @TableField(value = "description", updateStrategy = FieldStrategy.ALWAYS)
     private String description;
 
     /**
      * 公开头像URL
      */
-    @TableField("avatar")
+    @TableField(value = "avatar", updateStrategy = FieldStrategy.ALWAYS)
     private String avatar;
 
     /**
      * 个人网站URL
      */
-    @TableField("website")
+    @TableField(value = "website", updateStrategy = FieldStrategy.ALWAYS)
     private String website;
 
     /**
      * 自愿公开的联系邮箱，不作为登录邮箱
      */
-    @TableField("public_email")
+    @TableField(value = "public_email", updateStrategy = FieldStrategy.ALWAYS)
     private String publicEmail;
 
     /**
      * GitHub主页URL
      */
-    @TableField("github_url")
+    @TableField(value = "github_url", updateStrategy = FieldStrategy.ALWAYS)
     private String githubUrl;
 
     /**
      * 公开所在地
      */
-    @TableField("location")
+    @TableField(value = "location", updateStrategy = FieldStrategy.ALWAYS)
     private String location;
 }

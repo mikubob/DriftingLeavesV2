@@ -110,7 +110,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
         String hash = passwordHasher.hash(createDTO.getPassword());
         Set<String> required = adminGuard.lockRecoveryPermissions();
         List<Long> ids = checkRoles(createDTO.getRoleIds());
-        fileService.checkAvatar(createDTO.getAvatar());
+        fileService.checkPublicImage(createDTO.getAvatar());
 
         // 3. 后台创建账号只分配这次选中的角色，不套用注册默认角色。
         SysUser user = SysUser.builder()
@@ -158,7 +158,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
         // 3. 没传 roleIds 就保留原角色，传空数组则清空。只校验新提交且有变化的头像。
         boolean rolesChanged = patchDTO.getRoleIds() != null && replaceRoles(userId, patchDTO.getRoleIds());
         if (patchDTO.hasAvatar() && !Objects.equals(original.getAvatar(), patchDTO.getAvatar())) {
-            fileService.checkAvatar(patchDTO.getAvatar());
+            fileService.checkPublicImage(patchDTO.getAvatar());
         }
 
         // 4. 头像和简介要区分“没传”和“传了 null”。前者保留，后者清空。

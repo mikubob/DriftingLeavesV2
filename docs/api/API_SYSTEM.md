@@ -134,4 +134,5 @@ X-Expected-User-Id: 1
 - **时间和分页**　`begin`、`end` 可单独传，与 `operationTime` 使用同一时区和格式，例如 `?begin=2026-12-27%2000:00&end=2026-12-27%2000:01`。含起点、不含终点，两者都传时起点须早于终点。按操作时间、日志 ID 依次倒序，分页沿用[通用约定](API.md#forms)。
 - **列表**　`Log` 含 `logId, userId, operationType, operationTarget, targetId, permissionCode, selectedCount, result, errorMessage, ipAddress, operationTime`。账号删除后 `userId=null`，原目标和结果保留。多目标时 `targetId=null`。选中数量由快照中有效的字符串 `ids` 数组计算，返回十进制字符串。缺失或无效时为 `null`。列表不返回操作参数。
 - **详情**　不存在返回 404。去掉顶层 `selectedCount`，增加 `operationData` 对象，例如 `{"ids":["9","7"],"count":"2"}`。仅在 `ids` 数组有效时返回 `ids` 和据此计算的 `count`。自删账号保留快照中的字符串 `operatorId`。只展示允许的业务字段，排除密码、凭据、验证码、密钥、文件内容和未识别的参数。无可展示字段或快照格式错误时返回 `{}`。列表和详情的 `errorMessage` 只展示已知错误码，其他情况返回 `null`。
+- **站点审计**　配置更新以 `blog:config` 为目标，`targetId=null`，详情用 `operationData.configKey` 标识配置键，仅展示 `form.isPublic`。名片只记固定 ID。展示列表保存时记录状态和排序值。友链表单还区分 `form.applicantId` 的省略、字符串 ID 和显式 `null`，不记录网址、邮箱或正文。
 - **清理**　携带操作者的 `X-Expected-User-Id`，查询串用 `?ids=7` 或 `?ids=7,12`，每批 1～100 个不同的正整数 ID。仅清理指定日志，任一目标缺失返回 404 并保留整批。成功返回 200、`data=null`。清理操作本身以 `sys:log` 为目标，单条记为 `delete`、多条记为 `batch-delete`，异步写入失败不改变业务结果。

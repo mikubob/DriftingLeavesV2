@@ -285,6 +285,15 @@ public class OperationLogServiceImpl extends ServiceImpl<OperationLogMapper, Sys
                             "sortOrder", "isVisible", "keepAlive", "status");
                 }
             }
+            case "blog:config" -> {
+                String key = data.path("configKey").asString("");
+                if (Set.of("site", "comment", "message").contains(key)) {
+                    result.put("configKey", key);
+                }
+                copyForm(data, result, "form", "isPublic");
+            }
+            case "home:social", "cv:experience", "cv:skill" -> copyForm(data, result, "form", "status", "sortOrder");
+            case "blog:link" -> copyForm(data, result, "form", "status", "sortOrder", "applicantId");
             case "blog:category" -> {
                 copyForm(data, result, "categoryAddDTO", "categoryName", "slug", "sortOrder", "status");
                 copyForm(data, result, "categoryDTO", "categoryName", "slug", "sortOrder");
@@ -321,15 +330,15 @@ public class OperationLogServiceImpl extends ServiceImpl<OperationLogMapper, Sys
                         values.put(field, ids);
                     }
                 }
-                case "parentId", "permissionId" -> {
-                    // 菜单表单直接记录 Long 字段。根节点和未绑定权限的节点允许为空。
+                case "parentId", "permissionId", "applicantId" -> {
+                    // 菜单关联和友链申请人允许显式清空，非空 ID 统一返回字符串。
                     if (value.isNull()) {
                         values.put(field, null);
                     } else if (value.isIntegralNumber() && value.canConvertToLong() && value.longValue() > 0) {
                         values.put(field, Long.toString(value.longValue()));
                     }
                 }
-                case "status", "isVisible", "keepAlive", "sortOrder" -> {
+                case "status", "isPublic", "isVisible", "keepAlive", "sortOrder" -> {
                     if (value.isIntegralNumber() && value.canConvertToInt()) {
                         values.put(field, value.intValue());
                     }

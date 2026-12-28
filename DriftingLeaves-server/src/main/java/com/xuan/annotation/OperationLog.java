@@ -31,7 +31,7 @@ public @interface OperationLog {
     String target();
 
     /**
-     * 从方法参数或返回值提取单个 ID 或 ID 列表的 SpEL 表达式。
+     * 从方法参数或返回值提取单个 ID、ID 列表或配置键的 SpEL 表达式。
      *
      * @return 目标 ID 表达式
      */

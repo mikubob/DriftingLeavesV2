@@ -2,7 +2,7 @@
 
 [架构导航](README.md) · [接口契约](../api/API_SITE.md) · [完整包树](packages.md) · [表和 SQL](storage.md) · [变更检查](changes.md)
 
-37 个 HTTP 操作。
+37 个 HTTP 操作，已接入三项公开查询和 D01～D06 的 30 个后台操作。公开友链与本人申请的四项操作仍在规划中。
 
 [三站公共资料](#sitecontroller) · [公开简历](#cvcontroller) · [设置](#adminconfigcontroller) · [站长名片](#adminprofilecontroller) · [社交链接](#adminsocialcontroller) · [经历](#adminexperiencecontroller) · [技能](#adminskillcontroller) · [友链展示](#linkcontroller) · [本人申请](#linkapplicationcontroller) · [维护与审核友链](#adminlinkcontroller)
 
@@ -26,20 +26,23 @@ flowchart LR
 
 ```mermaid
 flowchart TD
-    U["本人申请"] --> G{"IFriendLinkService<br/>用户绑定与当日限额"}
+    U["本人申请（规划）"] --> G{"IFriendLinkService<br/>用户绑定与当日限额"}
     G -->|可提交| W["同事务新增待审记录及更新配额"]
     G -->|已有绑定| C["409"]
     G -->|达到上限| R["429"]
     A["后台新增或换绑"] --> B["校验启用账号及唯一绑定"]
     B --> M["FriendLinkMapper"]
     W --> M
-    M --> P["仅展示状态 1 的友链"]
+    M --> P["公开展示状态 1 的友链（规划）"]
 ```
 
 - `GET /site` 只组合允许公开的字段，简历站不返回 site 设置。后台单项写入调用各自的服务。公开邮箱与账号绑定邮箱独立。
 - 简历列表由 `SiteOriginResolver.checkSource` 核验简历站来源，复用公开接口的封禁和限流。`UrlUtil.publicImageUrl` 过滤无效的技能图标和经历图片。两个 Mapper 按排序值、主键升序分页。`IExperienceService` 仅渲染当前页的 Markdown，使用 jsoup 白名单过滤后写入 `htmlContent`。
 - 为了避免排序覆盖分页以外的记录，经历和友链的排序读取只返回 `OrderItemVO`。技能与社交链接复用未过滤的完整列表。排序时检查完整 ID 集合。
-- **验证**　后台绑定不消耗申请名额。撤回不返还次数。省略申请人保留原值，显式 `null` 解绑定。更改名片不影响登录或订阅。
+- **后台授权**　所有写入由 `SiteAccess.lockForWrite` 在事务中先锁恢复权限，再清除请求授权副本并复核入口和操作。名片、社交、经历、技能均要求入口和相应操作为 `ALL`。配置和友链按操作码授权。专用顺序读取需要查询和编辑两项权限。
+- **读取和存储**　三站公开资料和简历分页直接查库，响应为 `no-store`。配置只允许三种键。后台保存名片、标志图和头像时调用 `IFileService.checkPublicImage`，社交和技能的图标先经过 `SiteIconValidator`。C04 删除文件保留展示资料中的地址。
+- **友链**　`IFriendLinkService` 按当前页批量查询申请人的 ID 和昵称。新绑定先锁启用账号，唯一索引防止重复。下架不解绑，编辑省略申请人保留原值，显式 `null` 解绑。换绑和删号保留来源。后台操作不占用或返还申请次数。
+- **回归**　[AdminSiteApiTest](../../DriftingLeaves-server/src/test/java/com/xuan/controller/admin/AdminSiteApiTest.java) 通过双端真实 HTTP 验证 30 项操作、撤权等待、并发换绑、整批回滚、审计与三站连续读取。
 
 ## 接口逐项定位
 
@@ -111,7 +114,7 @@ flowchart TD
 | `PUT /admin/socials/{socialId}`<br>编辑社交链接 | `update`<br>`SocialDTO` | `ISocialService.update`<br>Social · File | `SocialVO` | home:social:update ALL |
 | `PUT /admin/socials/status`<br>批量显隐 | `changeStatus`<br>`BinaryStatusDTO` | `ISocialService.changeStatus`<br>Social | `Void` | home:social:update ALL |
 | `PUT /admin/socials/order`<br>拖动排序 | `reorder`<br>`IdListDTO` | `ISocialService.reorder`<br>Social | `Void` | home:social:update ALL |
-| `DELETE /admin/socials`<br>删除社交链接 | `delete`<br>`BatchIdsDTO` | `ISocialService.delete`<br>Social | `Void` | home:social:delete ALL |
+| `DELETE /admin/socials`<br>删除社交链接 | `delete`<br>查询串 `ids` | `ISocialService.delete`<br>Social | `Void` | home:social:delete ALL |
 
 <a id="adminexperiencecontroller"></a>
 
@@ -129,7 +132,7 @@ flowchart TD
 | `PUT /admin/experiences/status`<br>批量显隐 | `changeStatus`<br>`BinaryStatusDTO` | `IExperienceService.changeStatus`<br>Experience | `Void` | cv:experience:update ALL |
 | `GET /admin/experiences/order`<br>读取完整顺序 | `order`<br>— | `IExperienceService.order`<br>Experience | `OrderItemVO[]` | cv:experience:query + update ALL |
 | `PUT /admin/experiences/order`<br>拖动排序 | `reorder`<br>`IdListDTO` | `IExperienceService.reorder`<br>Experience | `Void` | cv:experience:update ALL |
-| `DELETE /admin/experiences`<br>删除经历 | `delete`<br>`BatchIdsDTO` | `IExperienceService.delete`<br>Experience | `Void` | cv:experience:delete ALL |
+| `DELETE /admin/experiences`<br>删除经历 | `delete`<br>查询串 `ids` | `IExperienceService.delete`<br>Experience | `Void` | cv:experience:delete ALL |
 
 <a id="adminskillcontroller"></a>
 
@@ -146,11 +149,11 @@ flowchart TD
 | `PUT /admin/skills/{skillId}`<br>编辑技能 | `update`<br>`SkillDTO` | `ISkillService.update`<br>Skill · File | `SkillVO` | cv:skill:update ALL |
 | `PUT /admin/skills/status`<br>批量显隐 | `changeStatus`<br>`BinaryStatusDTO` | `ISkillService.changeStatus`<br>Skill | `Void` | cv:skill:update ALL |
 | `PUT /admin/skills/order`<br>拖动排序 | `reorder`<br>`IdListDTO` | `ISkillService.reorder`<br>Skill | `Void` | cv:skill:update ALL |
-| `DELETE /admin/skills`<br>删除技能 | `delete`<br>`BatchIdsDTO` | `ISkillService.delete`<br>Skill | `Void` | cv:skill:delete ALL |
+| `DELETE /admin/skills`<br>删除技能 | `delete`<br>查询串 `ids` | `ISkillService.delete`<br>Skill | `Void` | cv:skill:delete ALL |
 
 <a id="linkcontroller"></a>
 
-### 友链展示
+### 友链展示（规划）
 
 `com.xuan.controller.blog.LinkController` · [接口字段](../api/API_SITE.md#links)
 
@@ -162,7 +165,7 @@ flowchart TD
 
 <a id="linkapplicationcontroller"></a>
 
-### 本人申请
+### 本人申请（规划）
 
 `com.xuan.controller.me.LinkApplicationController` · [接口字段](../api/API_SITE.md#links)
 
@@ -184,10 +187,10 @@ flowchart TD
 
 | 接口与用途 | 入口方法与输入 | 服务调用与数据源 | 输出 | 权限与限制 |
 | --- | --- | --- | --- | --- |
-| `GET /admin/links`<br>友链列表 | `list`<br>`LinkQueryDTO` | `IFriendLinkService.list`<br>FriendLink | `Page<AdminLinkVO>` | blog:link:query |
+| `GET /admin/links`<br>友链列表 | `list`<br>`LinkQueryDTO` | `IFriendLinkService.list`<br>FriendLink · User | `Page<AdminLinkVO>` | blog:link:query |
 | `POST /admin/links`<br>新增友链 | `create`<br>`AdminLinkDTO` | `IFriendLinkService.create`<br>FriendLink · User · File | `AdminLinkVO` | blog:link:create |
 | `PUT /admin/links/{linkId}`<br>编辑友链 | `update`<br>`AdminLinkDTO` | `IFriendLinkService.update`<br>FriendLink · User · File | `AdminLinkVO` | blog:link:update |
 | `PUT /admin/links/status`<br>批量审核或下架 | `changeStatus`<br>`LinkStatusDTO` | `IFriendLinkService.changeStatus`<br>FriendLink | `Void` | blog:link:update，可回待审 |
 | `GET /admin/links/order`<br>读取完整顺序 | `order`<br>— | `IFriendLinkService.order`<br>FriendLink | `OrderItemVO[]` | blog:link:query + update |
 | `PUT /admin/links/order`<br>拖动排序 | `reorder`<br>`IdListDTO` | `IFriendLinkService.reorder`<br>FriendLink | `Void` | blog:link:update |
-| `DELETE /admin/links`<br>删除友链 | `delete`<br>`BatchIdsDTO` | `IFriendLinkService.delete`<br>FriendLink | `Void` | blog:link:delete |
+| `DELETE /admin/links`<br>删除友链 | `delete`<br>查询串 `ids` | `IFriendLinkService.delete`<br>FriendLink | `Void` | blog:link:delete |

@@ -1,8 +1,8 @@
 # DriftingLeaves · Admin 开发进度手册
 
-**已完成 14 / 38 项（36.8%）**　·　24 项未开始　·　0 项进行中　·　更新于 2026-12-28
+**已完成 20 / 38 项（52.6%）**　·　18 项未开始　·　0 项进行中　·　更新于 2026-12-28
 
-**下一项为 [D01 站点与互动配置](#group-d)**。A、B、C 组已完成。客户端接入前请核对 [A03 分类与标签](#a03-integration)、[B01 权限字典](#b01-integration)、[B02 菜单树与同级排序](#b02-integration)、[B03 角色与权限分配](#b03-integration)、[B04 账号资料、换邮箱与分配角色](#b04-integration)、[B05 批量启停与删除账号](#b05-integration)、[B06 手机设备与强制退出](#b06-integration)、[B07 操作日志查询与清理](#b07-integration)、[C01 文件库与上传](#c01-integration)、[C02 原文件与展示图](#c02-integration)、[C03 音频解析](#c03-integration)和 [C04 文件删除](#c04-integration)的对接记录。
+**下一项为 [E01 邮件订阅管理](#group-e)**。A、B、C、D 组已完成。客户端接入前请核对 [A03 分类与标签](#a03-integration)、[B01 权限字典](#b01-integration)、[B02 菜单树与同级排序](#b02-integration)、[B03 角色与权限分配](#b03-integration)、[B04 账号资料、换邮箱与分配角色](#b04-integration)、[B05 批量启停与删除账号](#b05-integration)、[B06 手机设备与强制退出](#b06-integration)、[B07 操作日志查询与清理](#b07-integration)、[C01 文件库与上传](#c01-integration)、[C02 原文件与展示图](#c02-integration)、[C03 音频解析](#c03-integration)、[C04 文件删除](#c04-integration)和 [D01～D06 站点、简历与友链](#d-integration)的对接记录。
 
 [进度维护](#maintenance) · [开发约定](#rules) · [验收记录](#evidence) · [MySQL 授权调整](#mysql-authorization) · [API 总览](api/API.md) · [架构导航](architecture/README.md)
 
@@ -29,13 +29,13 @@
 | [A　登录与接入](#group-a) | A01–A03 | 3 / 3 | 验证码、会话、分类标签回归 |
 | [B　用户与系统](#group-b) | B01–B07 | 7 / 7 | 权限、菜单、角色、账号、设备、日志 |
 | [C　文件与图片](#group-c) | C01–C04 | 4 / 4 | 上传、预览、展示图、音频解析、存储清理 |
-| [D　站点、简历与友链](#group-d) | D01–D06 | 0 / 6 | 配置、名片、社交、经历、技能、友链 |
+| [D　站点、简历与友链](#group-d) | D01–D06 | 6 / 6 | 配置、名片、社交、经历、技能、友链 |
 | [E　内容与订阅](#group-e) | E01–E06 | 0 / 6 | 订阅、文章、回收站、曲库 |
 | [F　审核与工作台](#group-f) | F01–F03 | 0 / 3 | 评论、私密留言、待审队列、移动提醒 |
 | [G　访客与统计](#group-g) | G01–G05 | 0 / 5 | 封禁、浏览明细、趋势报表、未知路由 |
 | [H　个人中心与第三方账号](#group-h) | H01–H04 | 0 / 4 | 资料、邮箱、密码、OAuth 登录与绑定 |
 
-**接口统计**　规划中的 `/admin` 操作有 116 个。分类、标签占其中 10 个规划操作，联调以现有 13 个接口为准，统一归入 A03 回归。其余 106 个后台操作、16 个共享操作和 1 个公开展示图读取操作合计 123 个开发操作。A01、A02 覆盖其中 5 个共享操作，B01～B07 分别覆盖 5 个、6 个、6 个、4 个、2 个、3 个和 4 个后台操作，C01～C04 覆盖 6 个后台操作和 1 个公开展示图操作，累计完成 42 个开发操作，剩余 81 个。A03 只计回归任务。
+**接口统计**　规划中的 `/admin` 操作有 116 个。分类、标签占其中 10 个规划操作，联调以现有 13 个接口为准，统一归入 A03 回归。其余 106 个后台操作、16 个共享操作和 1 个公开展示图读取操作合计 123 个开发操作。A01、A02 覆盖其中 5 个共享操作，B01～B07 分别覆盖 5 个、6 个、6 个、4 个、2 个、3 个和 4 个后台操作，C01～C04 覆盖 6 个后台操作和 1 个公开展示图操作，D01～D06 分别覆盖 2、2、6、7、6、7 个后台操作，累计完成 72 个开发操作，剩余 51 个。A03 只计回归任务。
 
 各模块末尾可展开查看 HTTP 方法、路径和用途。路径统一省略 `/api`。每项的契约链接列出请求参数、返回字段和权限细节。
 
@@ -90,6 +90,41 @@
 | 2026-12-28 | 开发期兼容逻辑与本地库复核 | 清除审计旧格式读取分支，核对 30 张表与唯一初始化总脚本。专项 244 项、全量 323 项通过。见[复核记录](#development-schema-review)。任务与操作计数不变。 |
 | 2026-12-28 | 单表查询、命名与校验复核 | 5 条单表查询改用 MyBatis-Plus，菜单维护与角色授权共用校验规则。专项 294 项、全量 326 项通过。见[复核记录](#mapper-style-review)。任务和操作计数不变。 |
 | 2026-12-28 | 业务分包与资源迁移 | [30 个实体和 26 个 Mapper](architecture/packages.md#mapper-index) 按业务归类，IP 解析和两份地址库移入 server。[API 文档](api/API.md)与[初始化脚本](../db/init/drifting_leaves_v2.sql)移出运行资源。专项 162 项、全量 `mvn -o -B verify` 326 项全部通过，失败、错误、跳过均为 0。使用 H2、回环临时 Redis 和邮件替身，实例均已停止。已核对运行包、10 份 XML、3 份 Lua、2 份 XDB 和离线导航的 173 个入口。接口与任务计数不变。 |
+| 2026-12-28 | D01 | [AdminConfigController](../DriftingLeaves-server/src/main/java/com/xuan/controller/admin/AdminConfigController.java) 与 [ConfigServiceImpl](../DriftingLeaves-server/src/main/java/com/xuan/service/site/impl/ConfigServiceImpl.java)。`configVisibility`、`invalidConfigs` 核对三键白名单、JSON 类型与容量、严格日期、策略私有、历史审核结果和三站来源。见[双端验收](#d-integration)。 |
+| 2026-12-28 | D02 | [AdminProfileController](../DriftingLeaves-server/src/main/java/com/xuan/controller/admin/AdminProfileController.java) 与 [OwnerProfileServiceImpl](../DriftingLeaves-server/src/main/java/com/xuan/service/site/impl/OwnerProfileServiceImpl.java)。`ownerProfile`、`invalidProfile`、`displayImage` 验证首次保存与清空、公开邮箱独立、网址、图片授权和三站连续读取。见[双端验收](#d-integration)。 |
+| 2026-12-28 | D03 | [AdminSocialController](../DriftingLeaves-server/src/main/java/com/xuan/controller/admin/AdminSocialController.java) 与 [SocialServiceImpl](../DriftingLeaves-server/src/main/java/com/xuan/service/site/impl/SocialServiceImpl.java)。`socialVisibility`、`invalidSocial`、`catalogOperations` 验证单收件人邮箱、图标键、隐藏项参与排序和公开资料过滤。见[双端验收](#d-integration)。 |
+| 2026-12-28 | D04 | [AdminExperienceController](../DriftingLeaves-server/src/main/java/com/xuan/controller/admin/AdminExperienceController.java) 与 [ExperienceServiceImpl](../DriftingLeaves-server/src/main/java/com/xuan/service/site/impl/ExperienceServiceImpl.java)。`experienceVisibility`、`experienceLimits`、`batchLimits` 验证三种类型、日期、65535 字节边界、原文和过滤后的 HTML、分页总数及单独排序。见[双端验收](#d-integration)。 |
+| 2026-12-28 | D05 | [AdminSkillController](../DriftingLeaves-server/src/main/java/com/xuan/controller/admin/AdminSkillController.java) 与 [SkillServiceImpl](../DriftingLeaves-server/src/main/java/com/xuan/service/site/impl/SkillServiceImpl.java)。`skillVisibility`、`staleOrderAfterInsert`、`batchRollback` 验证公开分页和同序项、图片、隐藏项、等锁过期排序及外键阻断整批回滚。见[双端验收](#d-integration)。 |
+| 2026-12-28 | D06 | [AdminLinkController](../DriftingLeaves-server/src/main/java/com/xuan/controller/admin/AdminLinkController.java) 与 [FriendLinkServiceImpl](../DriftingLeaves-server/src/main/java/com/xuan/service/site/impl/FriendLinkServiceImpl.java)。`linkBinding`、`linkAccountDeletion`、`concurrentApplicant` 验证三状态、双来源、筛选、换绑与解绑、并发唯一冲突、删号保留来源和后台操作不改申请次数。见[双端验收](#d-integration)。 |
+| 2026-12-28 | 单表读写复核 | 核对 26 个 Mapper、20 个实体服务，7 条单表加锁查询改用 Lambda，4 处写入改用主键方法。专项 277 项、全量 376 项通过。见[复核记录](#mp-crud-review)。任务与操作计数不变。 |
+
+<a id="mp-crud-review"></a>
+
+**单表读写复核**　2026-12-28，三个模块共 260 份生产 Java 源文件。26 个 Mapper 均继承 `BaseMapper`，20 个实体服务的接口与实现使用 `IService` 和 `ServiceImpl`。分类、标签、社交链接、简历经历、技能和友链只查主键并按原有顺序加锁。标签资料和账号邮箱使用 `updateById`，站点配置与站长名片按固定主键使用 `saveOrUpdate`。保留授权查询的缓存刷新、联表、批量排序与写入、访客合并，见[数据访问说明](architecture/storage.md)。
+
+```powershell
+mvn -o -B '-Dtest=AdminSiteApiTest,AdminTaxonomyApiTest,AdminTaxonomyListTest,AdminUserApiTest,AdminLogApiTest,AdminRoleApiTest,AdminMenuApiTest,AdminPermissionApiTest,AuthApiTest,HomeApiTest,CvControllerTest,SaTokenAuthorizationTest,SpringCacheTest,TimeFillTest' '-Dsurefire.failIfNoSpecifiedTests=false' test
+mvn -o -B verify
+```
+
+- **结果**　专项 14 个测试类共 277 项，全量 28 个测试类共 376 项，两轮均为 0 失败、0 错误、0 跳过。新增 [clearOptionalFieldsOnUpdate](../DriftingLeaves-server/src/test/java/com/xuan/controller/admin/AdminSiteApiTest.java) 验证配置说明和名片可选字段清空，复查创建时间与公开读取。复验双端权限、邮箱换绑、批量回滚、排序、并发撤权和缓存再次读取。报告在 `DriftingLeaves-server/target/surefire-reports/`。
+- **边界**　每轮使用隔离 H2、`TEST_REDIS_PORT` 指向仅绑定 `127.0.0.1` 随机端口的临时 Redis 和邮件替身，结束后只清理本轮实例。已核对运行包与离线导航中的 13 份 Mapper XML，共 27 条映射语句。未在 MySQL 实例上验证锁行为，未访问业务库、已有 Redis 或真实外部服务。接口契约及双端接入方式不变。
+
+<a id="d-integration"></a>
+
+**D01～D06 后台验收与双端接入**　2026-12-28，使用隔离 H2、仅监听 `127.0.0.1` 随机端口且关闭持久化的临时 Redis、`JavaMailSender` 替身、临时本地存储与 OSS SDK 替身。每轮将 `TEST_REDIS_PORT` 指向新实例，在仓库根目录执行，结束后仅停止该实例。
+
+```powershell
+mvn -o -B '-Dtest=AdminSiteApiTest' '-Dsurefire.failIfNoSpecifiedTests=false' test
+mvn -o -B '-Dtest=AdminSiteApiTest,HomeApiTest,CvControllerTest,AdminUserApiTest,AdminFileApiTest,AdminOssFileApiTest,AdminLogApiTest,SaTokenAuthorizationTest,SpringCacheTest' '-Dsurefire.failIfNoSpecifiedTests=false' test
+mvn -o -B verify
+```
+
+- **结果**　[AdminSiteApiTest](../DriftingLeaves-server/src/test/java/com/xuan/controller/admin/AdminSiteApiTest.java) 分阶段独立通过 6、17、33、46 项，再补充审计详情、排序等待和非法表单后共 49 项。最终关联专项通过 219 项，全量 28 个测试类通过 375 项并打包，均为 0 失败、0 错误、0 跳过。以上有重复覆盖，不累加。逐项结果见 `DriftingLeaves-server/target/surefire-reports/`。
+- **两端**　管理网页带管理站来源和 Cookie，Android 带 Bearer。30 项共用 `/api/admin` 路径，写请求用当前登录账号 ID 填写 `X-Expected-User-Id`，遗漏 400、换号 409。核验入口、逐项权限、适用的 `ALL` 范围、博客凭据拒绝、等锁后撤权提交与回滚、成功及失败审计。配置日志只展示键和公开标记，友链审核不采集完整表单。
+- **读写联动**　配置和名片、社交、经历、技能通过现有公开接口连续读取。公开结果直接查库，响应使用 `no-store`。图片校验沿用文件授权，使用他人图片要求 `blog:file:query` 全部范围。C04 允许删掉使用中的文件，原地址保留，重新保存须换图或清空。图标键按 [`app.icon-keys`](api/API_SITE.md#catalogs) 校验，部署时与客户端注册表核对。
+- **批量与并发**　社交、技能取未筛选列表，经历、友链凭查询和编辑权限取 `GET …/order`。四类各验 101 条完整排序、100 条状态与删除、缺项、重复、过期、多余 ID 和同序重排。友链新增及编辑的并发绑定各有一方成功、另一方返回 409。申请人省略保留、显式 `null` 解绑。B05 删号只解除绑定并清除该账号的配额记录。
+- **核验边界**　已核对 [API 分册](api/API_SITE.md)、[架构](architecture/site.md)及[离线导航](architecture/index.html)的 172 个 HTTP 操作与 1 个 WebSocket 入口，对照源码检查 JAR 中 6 个后台控制器、14 份 Mapper XML、3 份 Lua 和 2 份 XDB，未打入 API 文档和初始化 SQL。未运行 MySQL 实例、浏览器或 Android 真机，未访问业务库、已有 Redis 或真实外部服务。未修改客户端。公开友链、本人申请和跨日额度执行留待相应入口开发。
 
 **A03 复核**　使用 H2、仅绑定回环随机端口的独立 Redis 和 `JavaMailSender` 测试替身，未实发邮件。设置 `TEST_REDIS_PORT` 指向该测试实例后，在仓库根目录执行以下命令。针对性回归通过 59 项，含新增 12 项、[AdminTaxonomyListTest](../DriftingLeaves-server/src/test/java/com/xuan/controller/admin/AdminTaxonomyListTest.java) 20 项、认证 12 项、授权 12 项和缓存 3 项。全量回归通过 109 项，包含上述 59 项。两次均为 0 失败、0 错误、0 跳过。报告位于 `DriftingLeaves-server/target/surefire-reports/`。
 
@@ -503,27 +538,27 @@ mvn -o -B verify
 
 ## D　站点、简历与友链
 
-- [ ] **D01　站点与互动配置** · 未开始 · 2 个操作 · [接口契约](api/API_SITE.md#site)
+- [x] **D01　站点与互动配置** · 已完成 · 2 个操作 · [接口契约](api/API_SITE.md#site)
   - 依赖 A02。
-  - 仅允许 `site`、`comment`、`message` 三种配置。互动策略固定私有，Home 只读公开配置，CV 的 `site` 始终为空。
+  - 仅允许 `site`、`comment`、`message` 三种配置。互动策略固定私有，Home 和博客只读公开站点配置，CV 的 `site` 始终为空。
 
-- [ ] **D02　站长名片** · 未开始 · 2 个操作 · [接口契约](api/API_SITE.md#site)
+- [x] **D02　站长名片** · 已完成 · 2 个操作 · [接口契约](api/API_SITE.md#site)
   - 依赖 A02、C02。
   - 站长名片要求 `ALL` 范围，公开邮箱独立于账号邮箱。修改后 Home 与 CV 经 `/site` 读取新名片，头像更新校验图片地址。
 
-- [ ] **D03　社交链接** · 未开始 · 6 个操作 · [接口契约](api/API_SITE.md#socials)
+- [x] **D03　社交链接** · 已完成 · 6 个操作 · [接口契约](api/API_SITE.md#socials)
   - 依赖 A02、C02。
   - 支持邮箱链接、图标键和展示图。全量排序包含隐藏项，缺项或重复时整批拒绝。Home 与 CV 只展示启用项。
 
-- [ ] **D04　简历经历** · 未开始 · 7 个操作 · [接口契约](api/API_SITE.md#experiences)
+- [x] **D04　简历经历** · 已完成 · 7 个操作 · [接口契约](api/API_SITE.md#experiences)
   - 依赖 A02、C02。
   - 管理端保留 Markdown，校验起止日期和三种类型。完整排序独立于分页。CV 仅返回清理后的 HTML，隐藏记录不计入总数。
 
-- [ ] **D05　简历技能** · 未开始 · 6 个操作 · [接口契约](api/API_SITE.md#skills)
+- [x] **D05　简历技能** · 已完成 · 6 个操作 · [接口契约](api/API_SITE.md#skills)
   - 依赖 A02、C02。
   - 管理端用未筛选列表取全量顺序，支持图标键与公开图片。显隐和排序后复查 CV 的分页总数与同序项。
 
-- [ ] **D06　友链维护、审核与排序** · 未开始 · 7 个操作 · [接口契约](api/API_SITE.md#links)
+- [x] **D06　友链维护、审核与排序** · 已完成 · 7 个操作 · [接口契约](api/API_SITE.md#links)
   - 依赖 A02、C02。
   - 区分后台创建和用户申请，换绑不改变来源。每个账号至多绑定一条。下架保留绑定，删除或解绑释放名额，排序覆盖所有状态。
 

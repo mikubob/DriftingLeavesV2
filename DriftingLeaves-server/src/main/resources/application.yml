@@ -25,6 +25,8 @@ app:
     blog-base-url: ${BLOG_BASE_URL:http://127.0.0.1:5174}
     cv-base-url: ${CV_BASE_URL:http://127.0.0.1:5175}
     admin-base-url: ${ADMIN_BASE_URL:http://127.0.0.1:5176}
+  # 与前端注册的社交和技能图标键保持一致，图片地址另走展示图校验。
+  icon-keys: github,gitee,gitlab,mail,email,qq,wechat,weibo,bilibili,zhihu,telegram,linkedin,twitter,website,rss,java,spring,springboot,mysql,redis,sql,git,docker,linux,html,css,javascript,typescript,vue,react,python,kotlin,android
   mail-from: ${MAIL_FROM:${spring.mail.username}}
 
 spring:

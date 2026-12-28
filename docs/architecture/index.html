@@ -136,31 +136,31 @@
 ["SITE","PUT /admin/socials/{socialId}","编辑社交链接","controller.admin.AdminSocialController","update","dto.site.SocialDTO","service.site.ISocialService","update","Social File","vo.site.SocialVO","home:social:update ALL","Social","SocialForm","socials"],
 ["SITE","PUT /admin/socials/status","批量显隐","controller.admin.AdminSocialController","changeStatus","dto.BinaryStatusDTO","service.site.ISocialService","changeStatus","Social","-","home:social:update ALL","null","ids, status","socials"],
 ["SITE","PUT /admin/socials/order","拖动排序","controller.admin.AdminSocialController","reorder","dto.IdListDTO","service.site.ISocialService","reorder","Social","-","home:social:update ALL","null","ids","socials"],
-["SITE","DELETE /admin/socials","删除社交链接","controller.admin.AdminSocialController","delete","dto.BatchIdsDTO","service.site.ISocialService","delete","Social","-","home:social:delete ALL","null","ids","socials"],
+["SITE","DELETE /admin/socials","删除社交链接","controller.admin.AdminSocialController","delete","查询串 ids","service.site.ISocialService","delete","Social","-","home:social:delete ALL","null","ids","socials"],
 ["SITE","GET /admin/experiences","经历列表","controller.admin.AdminExperienceController","list","dto.site.ExperienceQueryDTO","service.site.IExperienceService","list","Experience","vo.site.ExperienceVO","cv:experience:query ALL","Page\u003cExperience>","分页，id?, keyword?, status?, experienceType?","experiences"],
 ["SITE","POST /admin/experiences","新增经历","controller.admin.AdminExperienceController","create","dto.site.ExperienceDTO","service.site.IExperienceService","create","Experience File","vo.site.ExperienceVO","cv:experience:create ALL","201 · Experience","ExperienceForm","experiences"],
 ["SITE","PUT /admin/experiences/{experienceId}","编辑经历","controller.admin.AdminExperienceController","update","dto.site.ExperienceDTO","service.site.IExperienceService","update","Experience File","vo.site.ExperienceVO","cv:experience:update ALL","Experience","ExperienceForm","experiences"],
 ["SITE","PUT /admin/experiences/status","批量显隐","controller.admin.AdminExperienceController","changeStatus","dto.BinaryStatusDTO","service.site.IExperienceService","changeStatus","Experience","-","cv:experience:update ALL","null","ids, status","experiences"],
 ["SITE","GET /admin/experiences/order","读取完整顺序","controller.admin.AdminExperienceController","order","-","service.site.IExperienceService","order","Experience","vo.OrderItemVO","cv:experience:query + update ALL","OrderItem[]","—","experiences"],
 ["SITE","PUT /admin/experiences/order","拖动排序","controller.admin.AdminExperienceController","reorder","dto.IdListDTO","service.site.IExperienceService","reorder","Experience","-","cv:experience:update ALL","null","ids","experiences"],
-["SITE","DELETE /admin/experiences","删除经历","controller.admin.AdminExperienceController","delete","dto.BatchIdsDTO","service.site.IExperienceService","delete","Experience","-","cv:experience:delete ALL","null","ids","experiences"],
+["SITE","DELETE /admin/experiences","删除经历","controller.admin.AdminExperienceController","delete","查询串 ids","service.site.IExperienceService","delete","Experience","-","cv:experience:delete ALL","null","ids","experiences"],
 ["SITE","GET /admin/skills","技能列表与当前顺序","controller.admin.AdminSkillController","list","dto.CatalogQueryDTO","service.site.ISkillService","list","Skill","vo.site.SkillVO","cv:skill:query ALL","Skill[]","id?, keyword?, status?","skills"],
 ["SITE","POST /admin/skills","新增技能","controller.admin.AdminSkillController","create","dto.site.SkillDTO","service.site.ISkillService","create","Skill File","vo.site.SkillVO","cv:skill:create ALL","201 · Skill","SkillForm","skills"],
 ["SITE","PUT /admin/skills/{skillId}","编辑技能","controller.admin.AdminSkillController","update","dto.site.SkillDTO","service.site.ISkillService","update","Skill File","vo.site.SkillVO","cv:skill:update ALL","Skill","SkillForm","skills"],
 ["SITE","PUT /admin/skills/status","批量显隐","controller.admin.AdminSkillController","changeStatus","dto.BinaryStatusDTO","service.site.ISkillService","changeStatus","Skill","-","cv:skill:update ALL","null","ids, status","skills"],
 ["SITE","PUT /admin/skills/order","拖动排序","controller.admin.AdminSkillController","reorder","dto.IdListDTO","service.site.ISkillService","reorder","Skill","-","cv:skill:update ALL","null","ids","skills"],
-["SITE","DELETE /admin/skills","删除技能","controller.admin.AdminSkillController","delete","dto.BatchIdsDTO","service.site.ISkillService","delete","Skill","-","cv:skill:delete ALL","null","ids","skills"],
+["SITE","DELETE /admin/skills","删除技能","controller.admin.AdminSkillController","delete","查询串 ids","service.site.ISkillService","delete","Skill","-","cv:skill:delete ALL","null","ids","skills"],
 ["SITE","GET /blog/links","公开友链","controller.blog.LinkController","list","dto.page.PageQueryDTO","service.site.IFriendLinkService","publicList","FriendLink","vo.site.PublicLinkVO","仅展示项","Page\u003cPublicLink>","分页","links"],
 ["SITE","GET /me/link-application","本人当前申请","controller.me.LinkApplicationController","current","-","service.site.IFriendLinkService","currentApplication","FriendLink","vo.site.LinkVO","博客登录，按申请人","Link 或 null","—","links"],
 ["SITE","POST /me/link-application","提交申请","controller.me.LinkApplicationController","apply","dto.site.LinkApplicationDTO","service.site.IFriendLinkService","apply","FriendLink File","vo.site.LinkVO","博客登录，按上海自然日限额","201 · Link","linkName, url, avatar?, description?","links"],
 ["SITE","DELETE /me/link-application/{linkId}","撤回本人申请","controller.me.LinkApplicationController","withdraw","-","service.site.IFriendLinkService","withdraw","FriendLink","-","博客登录，本人绑定","null","—","links"],
-["SITE","GET /admin/links","友链列表","controller.admin.AdminLinkController","list","dto.site.LinkQueryDTO","service.site.IFriendLinkService","list","FriendLink","vo.site.AdminLinkVO","blog:link:query","Page\u003cAdminLink>","分页，id?, keyword?, status?, source?, applicantId?","links"],
+["SITE","GET /admin/links","友链列表","controller.admin.AdminLinkController","list","dto.site.LinkQueryDTO","service.site.IFriendLinkService","list","FriendLink User","vo.site.AdminLinkVO","blog:link:query","Page\u003cAdminLink>","分页，id?, keyword?, status?, source?, applicantId?","links"],
 ["SITE","POST /admin/links","新增友链","controller.admin.AdminLinkController","create","dto.site.AdminLinkDTO","service.site.IFriendLinkService","create","FriendLink User File","vo.site.AdminLinkVO","blog:link:create","201 · AdminLink","AdminLinkForm","links"],
 ["SITE","PUT /admin/links/{linkId}","编辑友链","controller.admin.AdminLinkController","update","dto.site.AdminLinkDTO","service.site.IFriendLinkService","update","FriendLink User File","vo.site.AdminLinkVO","blog:link:update","AdminLink","AdminLinkForm","links"],
 ["SITE","PUT /admin/links/status","批量审核或下架","controller.admin.AdminLinkController","changeStatus","dto.site.LinkStatusDTO","service.site.IFriendLinkService","changeStatus","FriendLink","-","blog:link:update，可回待审","null","ids, status","links"],
 ["SITE","GET /admin/links/order","读取完整顺序","controller.admin.AdminLinkController","order","-","service.site.IFriendLinkService","order","FriendLink","vo.OrderItemVO","blog:link:query + update","OrderItem[]","—","links"],
 ["SITE","PUT /admin/links/order","拖动排序","controller.admin.AdminLinkController","reorder","dto.IdListDTO","service.site.IFriendLinkService","reorder","FriendLink","-","blog:link:update","null","ids","links"],
-["SITE","DELETE /admin/links","删除友链","controller.admin.AdminLinkController","delete","dto.BatchIdsDTO","service.site.IFriendLinkService","delete","FriendLink","-","blog:link:delete","null","ids","links"],
+["SITE","DELETE /admin/links","删除友链","controller.admin.AdminLinkController","delete","查询串 ids","service.site.IFriendLinkService","delete","FriendLink","-","blog:link:delete","null","ids","links"],
 ["STATS","GET /admin/dashboard","工作台摘要","controller.admin.AdminDashboardController","summary","-","service.stats.IDashboardService","summary","Comment Message Statistics","vo.stats.DashboardVO","逐项按权限裁剪","Dashboard","—","dashboard"],
 ["STATS","GET /admin/review-queue","待审预览","controller.admin.AdminDashboardController","queue","dto.stats.ReviewQueueQueryDTO","service.stats.IDashboardService","queue","Comment Message","vo.stats.ReviewQueueVO","队列查询范围与审核范围分别计算","scope, canReview, items","分页，kind 为 comment 或 message","dashboard"],
 ["STATS","GET /blog/statistics","博客汇总","controller.blog.StatisticsController","summary","-","service.stats.IStatisticsService","publicSummary","Statistics","vo.stats.PublicStatsVO","仅博客与公开内容","PublicStats","—","reports"],
@@ -230,22 +230,22 @@
 ["controller.admin.AdminArticleController","server",""],
 ["controller.admin.AdminCategoryController","server","controller.admin.AdminCategoryController"],
 ["controller.admin.AdminCommentController","server",""],
-["controller.admin.AdminConfigController","server",""],
+["controller.admin.AdminConfigController","server","controller.admin.AdminConfigController"],
 ["controller.admin.AdminDashboardController","server",""],
-["controller.admin.AdminExperienceController","server",""],
+["controller.admin.AdminExperienceController","server","controller.admin.AdminExperienceController"],
 ["controller.admin.AdminFileContentController","server","controller.admin.AdminFileContentController"],
 ["controller.admin.AdminFileController","server","controller.admin.AdminFileController"],
-["controller.admin.AdminLinkController","server",""],
+["controller.admin.AdminLinkController","server","controller.admin.AdminLinkController"],
 ["controller.admin.AdminLogController","server","controller.admin.AdminLogController"],
 ["controller.admin.AdminMenuController","server","controller.admin.AdminMenuController"],
 ["controller.admin.AdminMessageController","server",""],
 ["controller.admin.AdminMusicController","server",""],
 ["controller.admin.AdminPageViewController","server",""],
 ["controller.admin.AdminPermissionController","server","controller.admin.AdminPermissionController"],
-["controller.admin.AdminProfileController","server",""],
+["controller.admin.AdminProfileController","server","controller.admin.AdminProfileController"],
 ["controller.admin.AdminRoleController","server","controller.admin.AdminRoleController"],
-["controller.admin.AdminSkillController","server",""],
-["controller.admin.AdminSocialController","server",""],
+["controller.admin.AdminSkillController","server","controller.admin.AdminSkillController"],
+["controller.admin.AdminSocialController","server","controller.admin.AdminSocialController"],
 ["controller.admin.AdminStatisticsController","server",""],
 ["controller.admin.AdminSubscriptionController","server",""],
 ["controller.admin.AdminTagController","server","controller.admin.AdminTagController"],
@@ -273,7 +273,7 @@
 ["controller.site.SiteController","server","controller.site.SiteController"],
 ["dto.BatchIdsDTO","domain","dto.BatchIdsDTO"],
 ["dto.BinaryStatusDTO","domain","dto.BinaryStatusDTO"],
-["dto.CatalogQueryDTO","domain",""],
+["dto.CatalogQueryDTO","domain","dto.CatalogQueryDTO"],
 ["dto.EmailDTO","domain","dto.EmailDTO"],
 ["dto.IdListDTO","domain","dto.IdListDTO"],
 ["dto.TicketDTO","domain",""],
@@ -314,17 +314,17 @@
 ["dto.media.MusicFormDTO","domain",""],
 ["dto.media.MusicQueryDTO","domain",""],
 ["dto.page.PageQueryDTO","domain","dto.page.PageQueryDTO"],
-["dto.site.AdminLinkDTO","domain",""],
-["dto.site.ConfigDTO","domain",""],
-["dto.site.ExperienceDTO","domain",""],
-["dto.site.ExperienceQueryDTO","domain",""],
+["dto.site.AdminLinkDTO","domain","dto.site.AdminLinkDTO"],
+["dto.site.ConfigDTO","domain","dto.site.ConfigDTO"],
+["dto.site.ExperienceDTO","domain","dto.site.ExperienceDTO"],
+["dto.site.ExperienceQueryDTO","domain","dto.site.ExperienceQueryDTO"],
 ["dto.site.LinkApplicationDTO","domain",""],
-["dto.site.LinkQueryDTO","domain",""],
-["dto.site.LinkStatusDTO","domain",""],
-["dto.site.OwnerProfileDTO","domain",""],
+["dto.site.LinkQueryDTO","domain","dto.site.LinkQueryDTO"],
+["dto.site.LinkStatusDTO","domain","dto.site.LinkStatusDTO"],
+["dto.site.OwnerProfileDTO","domain","dto.site.OwnerProfileDTO"],
 ["dto.site.PublicExperienceQueryDTO","domain","dto.site.PublicExperienceQueryDTO"],
-["dto.site.SkillDTO","domain",""],
-["dto.site.SocialDTO","domain",""],
+["dto.site.SkillDTO","domain","dto.site.SkillDTO"],
+["dto.site.SocialDTO","domain","dto.site.SocialDTO"],
 ["dto.stats.ArticleRankingQueryDTO","domain",""],
 ["dto.stats.OnlineTicketDTO","domain","dto.stats.OnlineTicketDTO"],
 ["dto.stats.PageViewCreateDTO","domain","dto.stats.PageViewCreateDTO"],
@@ -458,13 +458,13 @@
 ["service.media.impl.FileStorageServiceImpl","server","service.media.impl.FileStorageServiceImpl"],
 ["service.media.IMusicService","server",""],
 ["validator.media.FileUploadValidator","server","validator.media.FileUploadValidator"],
-["service.site.IConfigService","server",""],
+["service.site.IConfigService","server","service.site.IConfigService"],
 ["service.site.IExperienceService","server","service.site.IExperienceService"],
-["service.site.IFriendLinkService","server",""],
-["service.site.IOwnerProfileService","server",""],
+["service.site.IFriendLinkService","server","service.site.IFriendLinkService"],
+["service.site.IOwnerProfileService","server","service.site.IOwnerProfileService"],
 ["service.site.ISiteService","server","service.site.ISiteService"],
 ["service.site.ISkillService","server","service.site.ISkillService"],
-["service.site.ISocialService","server",""],
+["service.site.ISocialService","server","service.site.ISocialService"],
 ["service.stats.IAnalyticsService","server","service.stats.IAnalyticsService"],
 ["service.stats.IBlockService","server","service.stats.IBlockService"],
 ["service.stats.IDashboardService","server",""],
@@ -485,7 +485,7 @@
 ["security.model.GrantRow","server","security.model.GrantRow"],
 ["integration.geo.IpRegionResolver","server","integration.geo.IpRegionResolver"],
 ["utils.LikeUtils","common","utils.LikeUtils"],
-["vo.OrderItemVO","domain",""],
+["vo.OrderItemVO","domain","vo.OrderItemVO"],
 ["vo.PublicUserVO","domain",""],
 ["vo.article.ArchiveVO","domain",""],
 ["vo.article.ArticleDetailVO","domain",""],
@@ -524,10 +524,10 @@
 ["vo.media.FileDetailVO","domain","vo.media.FileDetailVO"],
 ["vo.media.FileVO","domain","vo.media.FileVO"],
 ["vo.media.TrackVO","domain",""],
-["vo.site.AdminLinkVO","domain",""],
-["vo.site.AdminProfileVO","domain",""],
-["vo.site.ConfigVO","domain",""],
-["vo.site.ExperienceVO","domain",""],
+["vo.site.AdminLinkVO","domain","vo.site.AdminLinkVO"],
+["vo.site.AdminProfileVO","domain","vo.site.AdminProfileVO"],
+["vo.site.ConfigVO","domain","vo.site.ConfigVO"],
+["vo.site.ExperienceVO","domain","vo.site.ExperienceVO"],
 ["vo.site.LinkVO","domain",""],
 ["vo.site.ProfileVO","domain","vo.site.ProfileVO"],
 ["vo.site.PublicExperienceVO","domain","vo.site.PublicExperienceVO"],
@@ -535,8 +535,8 @@
 ["vo.site.PublicSkillVO","domain","vo.site.PublicSkillVO"],
 ["vo.site.PublicSocialVO","domain","vo.site.PublicSocialVO"],
 ["vo.site.SiteVO","domain","vo.site.SiteVO"],
-["vo.site.SkillVO","domain",""],
-["vo.site.SocialVO","domain",""],
+["vo.site.SkillVO","domain","vo.site.SkillVO"],
+["vo.site.SocialVO","domain","vo.site.SocialVO"],
 ["vo.stats.ArticleMetricVO","domain",""],
 ["vo.stats.DashboardVO","domain",""],
 ["vo.stats.OnlineTicketVO","domain","vo.stats.OnlineTicketVO"],
@@ -584,13 +584,13 @@
 ["service.media.impl.FileReadServiceImpl","server","service.media.impl.FileReadServiceImpl"],
 ["service.media.impl.FileServiceImpl","server","service.media.impl.FileServiceImpl"],
 ["service.media.impl.MusicServiceImpl","server",""],
-["service.site.impl.ConfigServiceImpl","server",""],
+["service.site.impl.ConfigServiceImpl","server","service.site.impl.ConfigServiceImpl"],
 ["service.site.impl.ExperienceServiceImpl","server","service.site.impl.ExperienceServiceImpl"],
-["service.site.impl.FriendLinkServiceImpl","server",""],
-["service.site.impl.OwnerProfileServiceImpl","server",""],
+["service.site.impl.FriendLinkServiceImpl","server","service.site.impl.FriendLinkServiceImpl"],
+["service.site.impl.OwnerProfileServiceImpl","server","service.site.impl.OwnerProfileServiceImpl"],
 ["service.site.impl.SiteServiceImpl","server","service.site.impl.SiteServiceImpl"],
 ["service.site.impl.SkillServiceImpl","server","service.site.impl.SkillServiceImpl"],
-["service.site.impl.SocialServiceImpl","server",""],
+["service.site.impl.SocialServiceImpl","server","service.site.impl.SocialServiceImpl"],
 ["service.stats.impl.AnalyticsServiceImpl","server","service.stats.impl.AnalyticsServiceImpl"],
 ["service.stats.impl.BlockServiceImpl","server","service.stats.impl.BlockServiceImpl"],
 ["service.stats.impl.DashboardServiceImpl","server",""],
@@ -607,7 +607,10 @@
 ["service.system.impl.RoleServiceImpl","server","service.system.impl.RoleServiceImpl"],
 ["service.system.impl.UserServiceImpl","server","service.system.impl.UserServiceImpl"],
 ["validator.media.AudioFormatValidator","server","validator.media.AudioFormatValidator"],
-["validator.system.MenuValidator","server","validator.system.MenuValidator"]
+["validator.system.MenuValidator","server","validator.system.MenuValidator"],
+["dto.site.SiteFormDTO","domain","dto.site.SiteFormDTO"],
+["service.site.impl.SiteAccess","server","service.site.impl.SiteAccess"],
+["service.site.impl.SiteIconValidator","server","service.site.impl.SiteIconValidator"]
 ],
 "tables":{
  "BlogArticle": [
@@ -671,14 +674,14 @@
   "link_id",
   "FriendLink",
   "IFriendLinkService",
-  "来源为 APPLICATION（博客申请）或 ADMIN（后台创建）。删号时 FriendLinkMapper 清空 applicant_id，保留来源、审核状态及友链。"
+  "后台新增固定 ADMIN。按申请人唯一索引防止重复绑定。换绑与删号保留来源，删号只清空 applicant_id。"
  ],
  "BlogFriendLinkQuota": [
   "blog_friend_link_quota",
   "user_id",
   "FriendLinkQuota",
   "IFriendLinkService",
-  "每用户一行，按上海自然日切换 submission_date 和次数。撤回不返还名额，物理删号时由 FriendLinkQuotaMapper 清除。"
+  "后台绑定、解绑和删除友链不改动次数。B05 删号时清除该账号记录。本人申请的上海自然日计数待接入。"
  ],
  "BlogMessage": [
   "blog_message",
@@ -734,7 +737,7 @@
   "experience_id",
   "Experience",
   "IExperienceService",
-  "按展示状态和可选类型分页，只渲染当前页的 Markdown 并过滤 HTML。"
+  "后台保留 Markdown 原文，完整顺序独立读取。CV 按展示状态和类型分页，只渲染当前页并过滤 HTML。"
  ],
  "CvSkill": [
   "cv_skill",
@@ -748,7 +751,7 @@
   "social_id",
   "Social",
   "ISocialService",
-  "社交链接与图标引用，按 sort_order 排序。"
+  "社交链接与图标地址按 sort_order、social_id 排序，未筛选列表含隐藏项。"
  ],
  "SiteOwnerProfile": [
   "site_owner_profile",
@@ -903,6 +906,10 @@
   "DiscussionTree",
   "纯父链、根定位、子树收集和目标分页。私密性与审核条件仍由调用者提供。"
  ],
+ "service.site.impl": [
+  "SiteAccess SiteIconValidator",
+  "站点后台写入在授权锁后重查权限，社交和技能共用图标键与展示图校验。"
+ ],
  "service.media": [
   "IFileService IFileStorageService IAudioMetadataService IFileReadService",
   "文件读取先验权再处理 Range。重解析更新默认值和附件 ID。先删除实际文件，再逐项提交数据库变更。失败可按原 ID 重试。"
@@ -1016,7 +1023,7 @@ const nested={
  MessageVO:'PublicUserVO ReplyTargetVO',OwnMessageVO:'PublicUserVO ReplyTargetVO',
  ReviewQueueVO:'PreviewVO',SiteVO:'ProfileVO PublicSocialVO',AdminProfileVO:'ProfileVO',
  FileDetailVO:'FileVO AudioMetadataVO',AdminTrackVO:'TrackVO',
- SubscriptionResultVO:'SubscriptionVO',SubscriptionRowVO:'SubscriptionVO',AdminLinkVO:'LinkVO'
+ SubscriptionResultVO:'SubscriptionVO',SubscriptionRowVO:'SubscriptionVO',SocialVO:'PublicSocialVO',SkillVO:'PublicSkillVO'
 }
 function componentTypes(types){
  const visited=new Set(types.map(short))
@@ -1032,6 +1039,15 @@ function infrastructure(method,url,k,db,args,ret){
  }
  if(url.startsWith('/admin/')||url.startsWith('/me')||k==='ACCESS'||url.endsWith('/like')){
   add('SaTokenAuthorization SaTokenGrantCache SessionInterceptor SessionCredentials SessionClient SiteOriginResolver SiteProperties UrlUtil AuthException Grants DataScope UserMapper GrantRow')
+ }
+ if(k==='SITE'&&url.startsWith('/admin/')){
+  if(method!=='GET'||!['/admin/configs','/admin/links','/admin/links/order'].includes(url))add('SiteAccess')
+  if(method!=='GET')add('AdminGuard RoleMapper')
+  if(db.includes('File'))add('FileUploadValidator AliOssProperties')
+  if(db.includes('File')||method==='PUT'&&url.startsWith('/admin/configs/'))add('SiteFormDTO')
+  if(db.includes('File')&&(db.includes('Skill')||db.includes('Social')))add('SiteIconValidator')
+  if(method==='GET'&&['/admin/experiences','/admin/links'].includes(url))add('PageQueryDTO')
+  if(url.endsWith('/status'))add('BatchIdsDTO IdListDTO')
  }
  if(url==='/auth/register')add('IRoleService RoleServiceImpl AdminGuard RoleMapper')
  if(method!=='GET'&&url.startsWith('/admin/menus'))add('RoleMapper')
@@ -1066,7 +1082,7 @@ function infrastructure(method,url,k,db,args,ret){
  if(url==='/site'||url.startsWith('/cv/')||url.startsWith('/analytics/'))add('AccessBlockInterceptor')
  if(url.startsWith('/cv/'))add('PageQueryDTO')
  if(url==='/site'||url.startsWith('/cv/')||/captcha|email-code|email-change-code|login$|register$|\/analytics\/|\/ws\/|\/like$|\/subscription$/.test(url)||
-   method==='POST'&&/\/comments$|\/messages$|\/replies$|\/link-application$/.test(url)||args.includes('keyword')&&url!=='/admin/files')add('RateLimit RateLimitAspect RateLimitException IRateLimitService')
+   method==='POST'&&/\/comments$|\/messages$|\/replies$|\/link-application$/.test(url)||args.includes('keyword')&&url!=='/admin/files'&&k!=='SITE')add('RateLimit RateLimitAspect RateLimitException IRateLimitService')
  if(method==='POST'&&/\/comments$|\/messages$|\/replies$|\/page-views$|\/login$/.test(url))add('IpRegionResolver Ip2RegionConfig')
  if(k==='MEDIA'&&db.includes('File'))add('OssConfig AliOssProperties')
  if(k==='MEDIA'&&db.includes('File')&&!(method==='GET'&&(url==='/admin/files'||url==='/admin/files/{fileId}')))add('AliOssClient')
@@ -1103,6 +1119,8 @@ function route(r){
  let input=r.dto==='-'?'路径或会话参数':r.dto==='FRAME'?'join / ping':r.dto
  return '<div class="heading"><div><div class="crumb">'+D.names[r.k]+'　/　'+r.method+'</div><h2>'+esc(r.title)+'</h2></div><span class="badge">'+(r.method==='WS'?'实时连接':r.ret.startsWith('201')?'201 · 创建记录':'接口契约')+'</span></div>'+
  (r.k==='ADMIN'&&r.anchor==='taxonomy'?'<div class="guard"><b>规划接口</b>当前分类和标签共 13 个操作，联调请看<a href="../../README.md#taxonomy">已实现的路径和方法</a>。</div>':'')+
+ (r.k==='SITE'&&r.anchor==='links'&&!r.url.startsWith('/admin/')?'<div class="guard"><b>规划接口</b>友链目前仅开放后台维护与审核。</div>':'')+
+ (r.k==='SITE'&&r.url.startsWith('/admin/')?'<div class="guard"><b>D 组已接入</b>管理网页 Cookie 和 Android Bearer 共用。检查 admin:access，写入还要 X-Expected-User-Id。</div>':'')+
  '<div class="mainPath">'+method(r.method)+'<span>/api'+esc(r.url)+'</span></div><div class="guard"><b>访问条件</b>'+esc(r.rule)+'</div>'+
  '<div class="grid">'+card('请求参数',r.args)+card('响应内容',r.ret)+'</div>'+
  '<h3>从入口到返回值</h3><div class="flow">'+stage('输入',node(input))+stage('接入',node(r.ctrl,'.'+r.fn+'()'))+stage('服务接口与实现',service)+stage('数据源',r.ms.map(x=>node(D.owners[x]?x+'Mapper':x)).join(''))+stage('输出',resp)+'</div>'+
@@ -1112,7 +1130,7 @@ function route(r){
  putLinks([[r.k.toLowerCase()+'.md#'+short(r.ctrl).toLowerCase(),'业务图与方法表'],['../api/API_'+r.k+'.md#'+r.anchor,'接口字段与约束']])
 }
 function mapperSql(name){
- const custom=["CategoryMapper", "MenuMapper", "PermissionMapper", "RoleMapper", "RoleMenuMapper", "RolePermissionMapper", "TagMapper", "UserMapper", "UserRoleMapper", "VisitorMapper"]
+ const custom=["CategoryMapper", "ExperienceMapper", "FriendLinkMapper", "SkillMapper", "SocialMapper", "MenuMapper", "PermissionMapper", "RoleMapper", "RoleMenuMapper", "RolePermissionMapper", "UserMapper", "UserRoleMapper", "VisitorMapper"]
  if(!custom.includes(name))return '<div class="path">'+(C.some(c=>c.base===name&&c.state==='已有源码')?'使用 MyBatis-Plus 单表操作，无自定义 XML。':'规划中，尚无对应 SQL 文件。')+'</div>'
  return '<div class="path">自定义 SQL　DriftingLeaves-server/src/main/resources/mapper/'+name+'.xml</div>'
 }

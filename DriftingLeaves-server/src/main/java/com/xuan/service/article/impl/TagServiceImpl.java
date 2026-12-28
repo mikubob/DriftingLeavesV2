@@ -1,7 +1,6 @@
 package com.xuan.service.article.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
-import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.xuan.dto.article.TagDTO;
@@ -106,12 +105,13 @@ public class TagServiceImpl extends ServiceImpl<TagMapper, BlogTag> implements I
     })
     public BlogTag updateTag(Long tagId, TagDTO tagDTO) {
         // 1. 仅更新标签资料，保留创建时间和文章关联。
-        baseMapper.update(new LambdaUpdateWrapper<BlogTag>()
-                .eq(BlogTag::getTagId, tagId)
-                .set(BlogTag::getTagName, tagDTO.getTagName())
-                .set(BlogTag::getSlug, tagDTO.getSlug()));
+        updateById(BlogTag.builder()
+                .tagId(tagId)
+                .tagName(tagDTO.getTagName())
+                .slug(tagDTO.getSlug())
+                .build());
 
-        // 2. 查询修改后的标签，返回数据库维护的更新时间。
+        // 2. 查询修改后的标签，返回自动填充的更新时间。
         return getTagById(tagId);
     }
 
@@ -143,7 +143,15 @@ public class TagServiceImpl extends ServiceImpl<TagMapper, BlogTag> implements I
      * @param ids 标签 ID 列表
      */
     private void checkTagIds(List<Long> ids) {
-        if (baseMapper.selectIdsForUpdate(ids).size() != ids.size()) {
+        if (ids.isEmpty()) {
+            throw new IllegalArgumentException("请选择要操作的记录");
+        }
+        List<Long> lockedIds = baseMapper.selectObjs(new LambdaQueryWrapper<BlogTag>()
+                .select(BlogTag::getTagId)
+                .in(BlogTag::getTagId, ids)
+                .orderByAsc(BlogTag::getTagId)
+                .last("FOR UPDATE"));
+        if (lockedIds.size() != ids.size()) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "标签不存在");
         }
     }

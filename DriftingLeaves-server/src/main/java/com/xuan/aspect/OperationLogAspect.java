@@ -4,6 +4,7 @@ import cn.dev33.satoken.annotation.SaCheckPermission;
 import cn.dev33.satoken.exception.NotPermissionException;
 import cn.dev33.satoken.stp.StpUtil;
 import com.xuan.annotation.OperationLog;
+import com.xuan.dto.site.AdminLinkDTO;
 import com.xuan.dto.system.RolePatchDTO;
 import com.xuan.dto.system.UserCreateDTO;
 import com.xuan.dto.system.UserFormDTO;
@@ -138,6 +139,9 @@ public class OperationLogAspect {
                 } else {
                     record.setOperationType("batch-" + config.value().getCode());
                 }
+            } else if ("blog:config".equals(config.target())) {
+                // 配置的主键是固定字符串，只记键名，不记录配置内容。
+                data.put("configKey", target);
             } else if (target != null) {
                 record.setTargetId(Long.valueOf(target.toString()));
             }
@@ -200,6 +204,9 @@ public class OperationLogAspect {
                 Map<String, Object> values = new LinkedHashMap<>();
                 for (String field : fields) {
                     Object value = bean.getPropertyValue(field);
+                    if (args[i] instanceof AdminLinkDTO link && "applicantId".equals(field) && !link.hasApplicantId()) {
+                        continue;
+                    }
                     if (args[i] instanceof RolePatchDTO || args[i] instanceof UserFormDTO) {
                         // 没提交的字段不用记。角色说明传 null 表示主动清空，要保留这个区别。
                         boolean clear = args[i] instanceof RolePatchDTO patch
