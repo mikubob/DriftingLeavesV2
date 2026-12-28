@@ -2,7 +2,6 @@ package com.xuan.service.media.impl;
 
 import cn.dev33.satoken.stp.StpUtil;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
-import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.xuan.entity.media.BlogAudioMetadata;
 import com.xuan.entity.media.BlogFile;
 import com.xuan.integration.audio.AudioTagReader.Tags;
@@ -42,9 +41,9 @@ import java.util.UUID;
  */
 @Service
 @RequiredArgsConstructor
-public class AudioMetadataServiceImpl extends ServiceImpl<AudioMetadataMapper, BlogAudioMetadata>
-        implements IAudioMetadataService {
+public class AudioMetadataServiceImpl implements IAudioMetadataService {
 
+    private final AudioMetadataMapper audioMetadataMapper;
     private final AudioTagReader audioTagReader;
     private final FileUploadValidator fileUploadValidator;
     private final FileMapper fileMapper;
@@ -62,14 +61,14 @@ public class AudioMetadataServiceImpl extends ServiceImpl<AudioMetadataMapper, B
      * @return 待登记的标签和附件
      */
     @Override
-    public ParsedAudio parseUpload(BlogFile source, MultipartFile upload) {
+    public ParsedAudio parseUploadedAudio(BlogFile source, MultipartFile upload) {
         Tags tags;
         try (InputStream input = upload.getInputStream()) {
             tags = readTags(source, input);
         } catch (IOException | RuntimeException ex) {
             tags = audioTagReader.failure("FAILED", "TAG_READ_FAILED");
         }
-        return prepare(source, tags);
+        return prepareAudioAttachments(source, tags);
     }
 
     /**
@@ -81,7 +80,7 @@ public class AudioMetadataServiceImpl extends ServiceImpl<AudioMetadataMapper, B
     @Override
     public AudioMetadataVO reparseAudio(Long fileId) {
         // 1. 越权时不读存储，也不暴露文件类型。
-        BlogFile source = findAudio(fileId);
+        BlogFile source = findAudioFile(fileId);
         Tags tags;
         try (InputStream input = fileStorageService.openFile(source, 0,
                 source.getSizeBytes().longValueExact() - 1, false)) {
@@ -91,11 +90,11 @@ public class AudioMetadataServiceImpl extends ServiceImpl<AudioMetadataMapper, B
         }
 
         // 2. 在写入事务外准备新附件，缩短事务时间。
-        ParsedAudio audio = prepare(source, tags);
+        ParsedAudio audio = prepareAudioAttachments(source, tags);
         try {
             return transactionTemplate.execute(status -> {
                 saTokenGrantCache.clearRequestGrants(StpUtil.getLoginIdAsLong());
-                BlogFile current = findAudio(fileId);
+                BlogFile current = findAudioFile(fileId);
                 if (!source.getUploaderId().equals(current.getUploaderId())
                         || !source.getObjectKey().equals(current.getObjectKey())) {
                     throw new ResponseStatusException(HttpStatus.CONFLICT, "音频已变更");
@@ -105,7 +104,7 @@ public class AudioMetadataServiceImpl extends ServiceImpl<AudioMetadataMapper, B
             });
         } catch (RuntimeException ex) {
             // 3. 回滚时保留上次解析结果和附件，只回收本次新写入的对象。
-            audio.getAttachments().forEach(fileStorageService::discard);
+            audio.getAttachments().forEach(fileStorageService::discardFile);
             throw ex;
         }
     }
@@ -116,10 +115,11 @@ public class AudioMetadataServiceImpl extends ServiceImpl<AudioMetadataMapper, B
      * @param fileId 原音频 ID
      * @return 有权重新解析的音频
      */
-    private BlogFile findAudio(Long fileId) {
+    private BlogFile findAudioFile(Long fileId) {
         DataScope scope = saTokenAuthorization.dataScope(
                 SecurityConst.ADMIN_ACCESS, "blog:file:query", "blog:file:upload");
-        BlogFile file = fileMapper.selectOne(new LambdaQueryWrapper<BlogFile>().eq(BlogFile::getFileId, fileId)
+        BlogFile file = fileMapper.selectOne(new LambdaQueryWrapper<BlogFile>()
+                .eq(BlogFile::getFileId, fileId)
                 .eq(scope == DataScope.SELF, BlogFile::getUploaderId, StpUtil.getLoginIdAsLong()));
         if (file == null) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "文件不存在");
@@ -150,21 +150,24 @@ public class AudioMetadataServiceImpl extends ServiceImpl<AudioMetadataMapper, B
      * @param tags 读取到的标签
      * @return 待入库的解析结果
      */
-    private ParsedAudio prepare(BlogFile source, Tags tags) {
+    private ParsedAudio prepareAudioAttachments(BlogFile source, Tags tags) {
         BlogAudioMetadata row = tags.getMetadata();
         List<BlogFile> attachments = new ArrayList<>(2);
+        // 1. 封面写入失败时保留音频标签，继续处理歌词。
         if (tags.getCover() != null) {
             try {
-                attachments.add(store(source, fileUploadValidator.cover(tags.getCover()), true));
+                attachments.add(storeAudioAttachment(source, fileUploadValidator.cover(tags.getCover()), true));
             } catch (IOException | RuntimeException ex) {
                 row.setParseStatus("PARTIAL");
                 row.setErrorCode("COVER_FAILED");
             }
         }
+
+        // 2. 歌词保存成功后才登记格式，失败时保留已保存的封面。
         if (tags.getLyric() != null) {
             try {
                 Attachment lyric = fileUploadValidator.lyric(tags.getLyric());
-                attachments.add(store(source, lyric, false));
+                attachments.add(storeAudioAttachment(source, lyric, false));
                 row.setLyricType(lyric.getExtension());
             } catch (IOException | RuntimeException ex) {
                 row.setParseStatus("PARTIAL");
@@ -183,17 +186,25 @@ public class AudioMetadataServiceImpl extends ServiceImpl<AudioMetadataMapper, B
      * @return 新写入的对象信息
      * @throws IOException 附件写入失败
      */
-    private BlogFile store(BlogFile source, Attachment attachment, boolean cover) throws IOException {
+    private BlogFile storeAudioAttachment(BlogFile source, Attachment attachment, boolean cover) throws IOException {
+        // 1. 派生文件沿用原音频的上传者，按用途分开保存。
         String suffix = "." + attachment.getExtension();
         String key = (cover ? "private/images/" : "private/lyrics/") + UUID.randomUUID() + suffix;
-        BlogFile file = BlogFile.builder().uploaderId(source.getUploaderId()).objectKey(key)
-                .originalName((cover ? "cover" : "lyrics") + suffix).uploadUsage(cover ? "MUSIC_COVER" : "LYRIC")
-                .mimeType(attachment.getMimeType()).sizeBytes(BigInteger.valueOf(attachment.getBytes().length)).build();
+        BlogFile file = BlogFile.builder()
+                .uploaderId(source.getUploaderId())
+                .objectKey(key)
+                .originalName((cover ? "cover" : "lyrics") + suffix)
+                .uploadUsage(cover ? "MUSIC_COVER" : "LYRIC")
+                .mimeType(attachment.getMimeType())
+                .sizeBytes(BigInteger.valueOf(attachment.getBytes().length))
+                .build();
+
+        // 2. OSS 写入异常时尝试清理本次生成的对象，不影响原音频。
         try (InputStream input = new ByteArrayInputStream(attachment.getBytes())) {
             fileStorageService.storeFile(file, input);
         } catch (IOException | RuntimeException ex) {
             if ("oss".equals(file.getStorageType())) {
-                fileStorageService.discard(file);
+                fileStorageService.discardFile(file);
             }
             throw ex;
         }
@@ -226,8 +237,8 @@ public class AudioMetadataServiceImpl extends ServiceImpl<AudioMetadataMapper, B
         row.setAudioFileId(fileId);
         row.setParserVersion("jaudiotagger-3.0.1-v1");
         row.setParsedAt(LocalDateTime.now(databaseClock));
-        removeById(fileId);
-        if (!save(row)) {
+        audioMetadataMapper.deleteById(fileId);
+        if (audioMetadataMapper.insert(row) == 0) {
             throw new IllegalStateException("解析结果登记失败");
         }
     }
@@ -241,7 +252,7 @@ public class AudioMetadataServiceImpl extends ServiceImpl<AudioMetadataMapper, B
      */
     @Override
     public AudioMetadataVO getAudioMetadata(Long fileId, boolean self) {
-        BlogAudioMetadata row = getById(fileId);
+        BlogAudioMetadata row = audioMetadataMapper.selectById(fileId);
         return row == null ? null : buildAudioMetadata(row, self);
     }
 
@@ -289,7 +300,8 @@ public class AudioMetadataServiceImpl extends ServiceImpl<AudioMetadataMapper, B
      * @return 附件存在且可见时返回 true
      */
     private boolean isFileVisible(Long fileId, boolean self) {
-        return fileId != null && fileMapper.exists(new LambdaQueryWrapper<BlogFile>().eq(BlogFile::getFileId, fileId)
+        return fileId != null && fileMapper.exists(new LambdaQueryWrapper<BlogFile>()
+                .eq(BlogFile::getFileId, fileId)
                 .eq(self, BlogFile::getUploaderId, StpUtil.getLoginIdAsLong()));
     }
 }

@@ -11,6 +11,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.cache.CacheManager;
+import org.springframework.data.redis.cache.RedisCacheConfiguration;
+import org.springframework.data.redis.cache.RedisCacheManager;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mail.javamail.JavaMailSender;
@@ -23,6 +25,7 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -166,6 +169,25 @@ class AdminTaxonomyApiTest {
     }
 
     /**
+     * 分类、标签和归档采用默认有效期，列表、详情和报表仍按各自的刷新频率过期。
+     *
+     * @param cacheManager 当前应用的 Redis 缓存管理器
+     */
+    @Test
+    void keepsArticleCacheLifetimes(@Autowired RedisCacheManager cacheManager) {
+        Map<String, RedisCacheConfiguration> configurations = cacheManager.getCacheConfigurations();
+        Map<String, Integer> expectedMinutes = Map.of(
+                "articleCategories", 30, "articleTags", 30, "articleArchive", 30,
+                "articleList", 10, "articleDetail", 15, "blogReport", 5);
+        expectedMinutes.forEach((name, minutes) -> {
+            RedisCacheConfiguration configuration = configurations.get(name);
+            assertThat(configuration).as(name).isNotNull();
+            assertThat(configuration.getTtlFunction().getTimeToLive("sample", "value"))
+                    .as(name).isEqualTo(Duration.ofMinutes(minutes));
+        });
+    }
+
+    /**
      * 验证新增、详情、编辑、显隐和拖动排序，检查写入前后缓存及日志中的实际账号。
      *
      * @param client 登录终端
@@ -173,7 +195,7 @@ class AdminTaxonomyApiTest {
     @ParameterizedTest
     @ValueSource(strings = {ADMIN, PHONE})
     void managesCategoriesAndTags(String client) throws Exception {
-        Session session = login(client);
+        AdminTestSession session = login(client);
         // 1. 先缓存列表，新增后应能从管理列表和详情读到新记录。
         for (String path : List.of(CATEGORIES, TAGS)) {
             assertThat(get(session, path).path("total").asString()).isEqualTo("2");
@@ -239,8 +261,8 @@ class AdminTaxonomyApiTest {
                 INSERT INTO blog_category(category_id,category_name,slug,sort_order,status)
                     SELECT X, CONCAT('Code',X), CONCAT('c-',X), X, 0 FROM SYSTEM_RANGE(3,101);
                 """);
-        Session web = login(ADMIN);
-        Session phone = login(PHONE);
+        AdminTestSession web = login(ADMIN);
+        AdminTestSession phone = login(PHONE);
         JsonNode order = get(web, ORDER);
         List<String> ids = new ArrayList<>();
         for (JsonNode row : order) {
@@ -270,6 +292,65 @@ class AdminTaxonomyApiTest {
     }
 
     /**
+     * 隐藏分类也参与重排。按原顺序保存后，两个终端都应读到从 0 开始的连续序号。
+     */
+    @Test
+    void normalizesUnchangedCategoryOrder() throws Exception {
+        AdminTestSession web = login(ADMIN);
+        AdminTestSession phone = login(PHONE);
+
+        // 1. 先让网页读取带空档的排序，确保保存时还会清理旧缓存。
+        jdbc.update("UPDATE blog_category SET sort_order=10 WHERE category_id=1");
+        jdbc.update("UPDATE blog_category SET sort_order=20, status=0 WHERE category_id=2");
+        JsonNode original = get(web, ORDER);
+        assertThat(original.at("/0/sortOrder").intValue()).isEqualTo(10);
+        assertThat(original.at("/1/sortOrder").intValue()).isEqualTo(20);
+
+        // 2. 手机按原顺序提交，网页重新查询后，手机再次读取也得到同一列表。
+        assertThat(write(phone, "PUT", SORT, IDS).isNull()).isTrue();
+        JsonNode sorted = get(web, ORDER);
+        assertThat(sorted.at("/0/id").stringValue()).isEqualTo("1");
+        assertThat(sorted.at("/0/sortOrder").intValue()).isZero();
+        assertThat(sorted.at("/1/id").stringValue()).isEqualTo("2");
+        assertThat(sorted.at("/1/sortOrder").intValue()).isOne();
+        assertThat(get(phone, ORDER)).isEqualTo(sorted);
+    }
+
+    /**
+     * 核对后有一项被其他事务删除，本次删除应回滚并恢复文章关联，保留原缓存。
+     *
+     * @param path 分类或标签接口路径
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {CATEGORIES, TAGS})
+    void rollsBackConcurrentTaxonomyDeletion(String path) throws Exception {
+        AdminTestSession session = login(ADMIN);
+        boolean category = CATEGORIES.equals(path);
+        String table = category ? "blog_category" : "blog_tag";
+        String idColumn = category ? "category_id" : "tag_id";
+        String cacheName = category ? "articleCategories" : "articleTags";
+
+        // 1. 竞争事务仅删除没有文章引用的 802，当前请求还会尝试删除已有引用的 1。
+        jdbc.update("INSERT INTO " + table + "(" + idColumn + ") VALUES(802)");
+        get(session, path + "/detail/1");
+        jdbc.execute("CREATE TRIGGER delete_taxonomy BEFORE DELETE ON " + table
+                + " CALL \"" + ConcurrentDeleteTrigger.class.getName() + "\"");
+        try {
+            check(request(session, "POST", path + DELETE, "{\"ids\":[\"1\",\"802\"]}"), 404, "NOT_FOUND");
+
+            // 2. 竞争事务已经提交，当前事务的删除和关联变更都应撤销。
+            assertThat(jdbc.queryForList("SELECT " + idColumn + " FROM " + table + " ORDER BY " + idColumn, Long.class))
+                    .containsExactly(1L, 2L);
+            String associationTable = category ? "blog_article" : "blog_article_tag";
+            assertThat(jdbc.queryForObject("SELECT " + idColumn + " FROM " + associationTable + " WHERE article_id=10",
+                    Long.class)).isEqualTo(1L);
+            assertThat(caches.getCache(cacheName).get("detail:1")).isNotNull();
+        } finally {
+            jdbc.execute("DROP TRIGGER delete_taxonomy");
+        }
+    }
+
+    /**
      * 先让删除语句失败，核对同一事务内的文章关联已恢复，再检查成功删除只解除所选关联。
      *
      * @param client 登录终端
@@ -277,7 +358,7 @@ class AdminTaxonomyApiTest {
     @ParameterizedTest
     @ValueSource(strings = {ADMIN, PHONE})
     void rollsBackAndRetriesBatchDeletion(String client) throws Exception {
-        Session session = login(client);
+        AdminTestSession session = login(client);
         jdbc.execute("""
                 INSERT INTO blog_category(category_id,category_name,slug,sort_order,status) VALUES(3,'C','c',3,1);
                 INSERT INTO blog_tag(tag_id,tag_name,slug) VALUES(3,'C','c');
@@ -337,7 +418,7 @@ class AdminTaxonomyApiTest {
                 UPDATE blog_article SET category_id=9007199254741093 WHERE article_id=10;
                 INSERT INTO blog_article_tag VALUES(10,9007199254741093);
                 """);
-        Session session = login(client);
+        AdminTestSession session = login(client);
         // 1. 管理列表先筛选后分页，编辑器则不传状态或关键词。
         JsonNode hidden = get(session, CATEGORIES + "?keyword=Code&status=0&page=1&pageSize=20");
         assertThat(hidden.path("total").stringValue()).isEqualTo("1");
@@ -359,8 +440,8 @@ class AdminTaxonomyApiTest {
 
         // 3. 作者可查询字典，但不能进入手动排序或执行写操作。
         check(request(session, "GET", ORDER, null), 403);
-        for (Operation operation : WRITES) {
-            check(request(session, operation.method(), operation.path(), operation.body()), 403);
+        for (AdminTestOperation operation : WRITES) {
+            check(request(session, operation.getMethod(), operation.getPath(), operation.getBody()), 403);
         }
     }
 
@@ -373,7 +454,7 @@ class AdminTaxonomyApiTest {
      * @param name 名称字段
      * @return 按 ID 索引的选项名称
      */
-    private Map<String, String> options(Session session, String path, String id, String name) throws Exception {
+    private Map<String, String> options(AdminTestSession session, String path, String id, String name) throws Exception {
         Map<String, String> options = new LinkedHashMap<>();
         int pages = 1;
         for (int page = 1; page <= pages; page++) {
@@ -394,26 +475,15 @@ class AdminTaxonomyApiTest {
         return options;
     }
 
-    /**
-     * 记录需要逐项核对权限的后台请求。
-     *
-     * @param method HTTP 方法
-     * @param path 接口路径
-     * @param body 请求体
-     * @param permission 操作所需的权限码
-     */
-    private record Operation(String method, String path, String body, String permission) {
-    }
-
-    private static final List<Operation> WRITES = List.of(
-            new Operation("POST", CATEGORIES + "/add", CATEGORY, "blog:category:create"),
-            new Operation("PUT", CATEGORIES + "/update/1", EDIT_CATEGORY, "blog:category:update"),
-            new Operation("PUT", STATUS, HIDE, "blog:category:update"),
-            new Operation("PUT", SORT, IDS, "blog:category:update"),
-            new Operation("POST", CATEGORIES + DELETE, IDS, "blog:category:delete"),
-            new Operation("POST", TAGS + "/add", TAG, "blog:tag:create"),
-            new Operation("PUT", TAGS + "/update/1", EDIT_TAG, "blog:tag:update"),
-            new Operation("POST", TAGS + DELETE, IDS, "blog:tag:delete"));
+    private static final List<AdminTestOperation> WRITES = List.of(
+            new AdminTestOperation("POST", CATEGORIES + "/add", CATEGORY, "blog:category:create"),
+            new AdminTestOperation("PUT", CATEGORIES + "/update/1", EDIT_CATEGORY, "blog:category:update"),
+            new AdminTestOperation("PUT", STATUS, HIDE, "blog:category:update"),
+            new AdminTestOperation("PUT", SORT, IDS, "blog:category:update"),
+            new AdminTestOperation("POST", CATEGORIES + DELETE, IDS, "blog:category:delete"),
+            new AdminTestOperation("POST", TAGS + "/add", TAG, "blog:tag:create"),
+            new AdminTestOperation("PUT", TAGS + "/update/1", EDIT_TAG, "blog:tag:update"),
+            new AdminTestOperation("POST", TAGS + DELETE, IDS, "blog:tag:delete"));
 
     /**
      * 保留其余授权，每次只撤掉待测权限。排序列表同时要求分类查询和编辑权限。
@@ -423,28 +493,28 @@ class AdminTaxonomyApiTest {
     @ParameterizedTest
     @ValueSource(strings = {ADMIN, PHONE})
     void checksEachPermissionAndExpectedAccount(String client) throws Exception {
-        Session session = login(client);
-        for (Operation op : WRITES) {
-            HttpRequest.Builder request = request(session, op.method(), op.path(), op.body());
+        AdminTestSession session = login(client);
+        for (AdminTestOperation op : WRITES) {
+            HttpRequest.Builder request = request(session, op.getMethod(), op.getPath(), op.getBody());
             check(request.setHeader(EXPECTED, "1"), 409, "SESSION_ACCOUNT_CHANGED");
-            check(authenticated(session, op.method(), op.path(), op.body()), 400);
+            check(authenticated(session, op.getMethod(), op.getPath(), op.getBody()), 400);
         }
-        List<Operation> operations = new ArrayList<>(WRITES);
-        operations.add(new Operation("GET", CATEGORIES, null, "blog:category:query"));
-        operations.add(new Operation("GET", CATEGORIES + "/detail/1", null, "blog:category:query"));
-        operations.add(new Operation("GET", ORDER, null, "blog:category:query"));
-        operations.add(new Operation("GET", ORDER, null, "blog:category:update"));
-        operations.add(new Operation("GET", TAGS, null, "blog:tag:query"));
-        operations.add(new Operation("GET", TAGS + "/detail/1", null, "blog:tag:query"));
-        for (Operation op : operations) {
-            jdbc.update("UPDATE sys_permission SET status=CASE WHEN permission_code=? THEN 0 ELSE 1 END", op.permission());
-            check(request(session, op.method(), op.path(), op.body()), 403);
+        List<AdminTestOperation> operations = new ArrayList<>(WRITES);
+        operations.add(new AdminTestOperation("GET", CATEGORIES, null, "blog:category:query"));
+        operations.add(new AdminTestOperation("GET", CATEGORIES + "/detail/1", null, "blog:category:query"));
+        operations.add(new AdminTestOperation("GET", ORDER, null, "blog:category:query"));
+        operations.add(new AdminTestOperation("GET", ORDER, null, "blog:category:update"));
+        operations.add(new AdminTestOperation("GET", TAGS, null, "blog:tag:query"));
+        operations.add(new AdminTestOperation("GET", TAGS + "/detail/1", null, "blog:tag:query"));
+        for (AdminTestOperation op : operations) {
+            jdbc.update("UPDATE sys_permission SET status=CASE WHEN permission_code=? THEN 0 ELSE 1 END", op.getPermission());
+            check(request(session, op.getMethod(), op.getPath(), op.getBody()), 403);
         }
 
         // 后台入口被撤销时，即使所有分类和标签操作仍有授权，也不得继续访问。
         jdbc.update("UPDATE sys_permission SET status=CASE WHEN permission_code='admin:access' THEN 0 ELSE 1 END");
-        for (Operation op : operations) {
-            check(request(session, op.method(), op.path(), op.body()), 403);
+        for (AdminTestOperation op : operations) {
+            check(request(session, op.getMethod(), op.getPath(), op.getBody()), 403);
         }
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM sys_operation_log WHERE user_id=?", Integer.class, userId))
                 .isZero();
@@ -455,20 +525,20 @@ class AdminTaxonomyApiTest {
      */
     @Test
     void rejectsMissingPermissionsAndMixedCredentials() throws Exception {
-        Session web = login(ADMIN);
-        Session phone = login(PHONE);
-        Session blog = login(BLOG);
+        AdminTestSession web = login(ADMIN);
+        AdminTestSession phone = login(PHONE);
+        AdminTestSession blog = login(BLOG);
         for (String path : List.of(CATEGORIES, TAGS)) {
             check(builder(path), 401, "UNAUTHORIZED");
-            check(builder(path).header("Authorization", phone.token()), 401);
-            check(builder(path).header("Authorization", "Bearer " + web.token()), 401);
-            check(builder(path).header("Origin", ADMIN).header("Cookie", COOKIE + phone.token()), 401);
-            check(builder(path).header("Origin", ADMIN).header("Cookie", COOKIE + blog.token()), 401);
+            check(builder(path).header("Authorization", phone.getToken()), 401);
+            check(builder(path).header("Authorization", "Bearer " + web.getToken()), 401);
+            check(builder(path).header("Origin", ADMIN).header("Cookie", COOKIE + phone.getToken()), 401);
+            check(builder(path).header("Origin", ADMIN).header("Cookie", COOKIE + blog.getToken()), 401);
             check(request(blog, "GET", path, null), 403);
-            check(request(phone, "GET", path, null).header("Cookie", COOKIE + web.token()), 403);
+            check(request(phone, "GET", path, null).header("Cookie", COOKIE + web.getToken()), 403);
         }
         jdbc.update("UPDATE sys_user_role SET role_id=3 WHERE user_id=?", userId);
-        for (Session session : List.of(web, phone)) {
+        for (AdminTestSession session : List.of(web, phone)) {
             check(request(session, "GET", CATEGORIES, null), 403);
             check(request(session, "GET", TAGS, null), 403);
         }
@@ -482,7 +552,7 @@ class AdminTaxonomyApiTest {
     @ParameterizedTest
     @ValueSource(strings = {ADMIN, PHONE})
     void reportsUniqueConflicts(String client) throws Exception {
-        Session session = login(client);
+        AdminTestSession session = login(client);
         for (String path : List.of(CATEGORIES, TAGS)) {
             String name = path.equals(CATEGORIES) ? "categoryName" : "tagName";
             String add = path.equals(CATEGORIES) ? CATEGORY.replace("后端", "Go") : TAG.replace("缓存", "Go");
@@ -500,22 +570,12 @@ class AdminTaxonomyApiTest {
     }
 
     /**
-     * 保存本次测试登录取得的终端凭据和账号信息。
-     *
-     * @param client 站点来源或移动端标记
-     * @param token 当前终端的登录凭据
-     * @param accountId 当前账号 ID
-     */
-    private record Session(String client, String token, String accountId) {
-    }
-
-    /**
      * 从独立 Redis 读取图形码答案，通过登录接口取得当前终端凭据。
      *
      * @param client 站点来源或移动端标记
      * @return 登录响应中的账号 ID 和会话凭据
      */
-    private Session login(String client) throws Exception {
+    private AdminTestSession login(String client) throws Exception {
         String header = PHONE.equals(client) ? "X-Client" : "Origin";
         String id = check(builder("/auth/captcha?type=image").header(header, client), 200, "OK")
                 .at("/data/captchaId").asString();
@@ -531,13 +591,13 @@ class AdminTaxonomyApiTest {
         assertThat(accountId).isEqualTo(String.valueOf(userId));
         if (PHONE.equals(client)) {
             assertThat(response.headers().firstValue("Set-Cookie")).isEmpty();
-            return new Session(client, data.path("token").stringValue(), accountId);
+            return new AdminTestSession(client, data.path("token").stringValue(), accountId);
         }
         String cookie = response.headers().firstValue("Set-Cookie").orElseThrow();
         String prefix = ADMIN.equals(client) ? COOKIE : BLOG_COOKIE;
         assertThat(cookie).startsWith(prefix);
         assertThat(data.has("token")).isFalse();
-        return new Session(client, cookie.substring(prefix.length(), cookie.indexOf(';')), accountId);
+        return new AdminTestSession(client, cookie.substring(prefix.length(), cookie.indexOf(';')), accountId);
     }
 
     /**
@@ -559,13 +619,13 @@ class AdminTaxonomyApiTest {
      * @param body 请求体，无请求体时为空
      * @return 携带对应终端凭据的请求
      */
-    private HttpRequest.Builder authenticated(Session session, String method, String path, String body) {
+    private HttpRequest.Builder authenticated(AdminTestSession session, String method, String path, String body) {
         HttpRequest.Builder request = builder(path);
-        if (PHONE.equals(session.client())) {
-            request.header("Authorization", "Bearer " + session.token());
+        if (PHONE.equals(session.getClient())) {
+            request.header("Authorization", "Bearer " + session.getToken());
         } else {
-            String prefix = ADMIN.equals(session.client()) ? COOKIE : BLOG_COOKIE;
-            request.header("Origin", session.client()).header("Cookie", prefix + session.token());
+            String prefix = ADMIN.equals(session.getClient()) ? COOKIE : BLOG_COOKIE;
+            request.header("Origin", session.getClient()).header("Cookie", prefix + session.getToken());
         }
         if (body != null) {
             request.header("Content-Type", "application/json").method(method, HttpRequest.BodyPublishers.ofString(body));
@@ -582,9 +642,9 @@ class AdminTaxonomyApiTest {
      * @param body 请求体，无请求体时为空
      * @return 按读写要求设置请求头的请求
      */
-    private HttpRequest.Builder request(Session session, String method, String path, String body) {
+    private HttpRequest.Builder request(AdminTestSession session, String method, String path, String body) {
         HttpRequest.Builder request = authenticated(session, method, path, body);
-        return body == null ? request : request.header(EXPECTED, session.accountId());
+        return body == null ? request : request.header(EXPECTED, session.getAccountId());
     }
 
     /**
@@ -594,7 +654,7 @@ class AdminTaxonomyApiTest {
      * @param path 接口路径
      * @return 响应中的业务数据
      */
-    private JsonNode get(Session session, String path) throws Exception {
+    private JsonNode get(AdminTestSession session, String path) throws Exception {
         return check(request(session, "GET", path, null), 200, "OK").path("data");
     }
 
@@ -607,7 +667,7 @@ class AdminTaxonomyApiTest {
      * @param body 请求体，无请求体时为空
      * @return 响应中的业务数据
      */
-    private JsonNode write(Session session, String method, String path, String body) throws Exception {
+    private JsonNode write(AdminTestSession session, String method, String path, String body) throws Exception {
         return check(request(session, method, path, body), 200, "OK").path("data");
     }
 

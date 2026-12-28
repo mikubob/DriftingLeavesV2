@@ -1,6 +1,7 @@
 package com.xuan.dto.system;
 
-import com.fasterxml.jackson.annotation.JsonAnySetter;
+import com.fasterxml.jackson.annotation.JsonSetter;
+import com.fasterxml.jackson.annotation.Nulls;
 import com.xuan.dto.IdListDTO;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -8,13 +9,12 @@ import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import lombok.AccessLevel;
 import lombok.Getter;
+import lombok.Setter;
 
 import java.util.List;
 
 /**
- * <p>
- * 角色更新参数类 - 按提交的字段修改角色资料和授权，未提交的字段保留原值。
- * </p>
+ * 角色更新参数类，按提交的字段修改角色资料和授权，未提交的字段保留原值。
  */
 @Getter
 public class RolePatchDTO {
@@ -28,6 +28,7 @@ public class RolePatchDTO {
      * 角色显示名称
      */
     @Size(min = 1, max = 64)
+    @JsonSetter(nulls = Nulls.FAIL)
     private String roleName;
 
     /**
@@ -40,17 +41,21 @@ public class RolePatchDTO {
      * 数据范围，SELF 本人、ALL 全部
      */
     @Pattern(regexp = "SELF|ALL")
+    @JsonSetter(nulls = Nulls.FAIL)
+    @Setter
     private String dataScope;
 
     /**
-     * 角色状态，0停用、1启用
+     * 角色状态，0 停用、1 启用
      */
     @Min(0)
     @Max(1)
+    @JsonSetter(nulls = Nulls.FAIL)
+    @Setter
     private Integer status;
 
     /**
-     * 是否提交角色说明，未提交时保留原说明，显式传入null时清空
+     * 是否提交角色说明，未提交时保留原说明，显式传入 null时清空
      */
     @Getter(AccessLevel.NONE)
     private boolean descriptionSubmitted;
@@ -99,7 +104,7 @@ public class RolePatchDTO {
      *
      * @param permissionIds 权限 ID 字符串列表
      */
-    public void setPermissionIds(List<?> permissionIds) {
+    public void setPermissionIds(List<String> permissionIds) {
         this.permissionIds = IdListDTO.parseIds(permissionIds);
     }
 
@@ -108,7 +113,7 @@ public class RolePatchDTO {
      *
      * @param menuIds 菜单 ID 字符串列表
      */
-    public void setMenuIds(List<?> menuIds) {
+    public void setMenuIds(List<String> menuIds) {
         this.menuIds = IdListDTO.parseIds(menuIds);
     }
 
@@ -117,11 +122,8 @@ public class RolePatchDTO {
      *
      * @param roleName 角色名称
      */
-    public void setRoleName(Object roleName) {
-        if (!(roleName instanceof String name)) {
-            throw new IllegalArgumentException("角色名称必须为文本");
-        }
-        this.roleName = name.strip();
+    public void setRoleName(String roleName) {
+        this.roleName = roleName.strip();
     }
 
     /**
@@ -129,46 +131,8 @@ public class RolePatchDTO {
      *
      * @param description 角色说明，可为空
      */
-    public void setDescription(Object description) {
-        if (description != null && !(description instanceof String)) {
-            throw new IllegalArgumentException("角色说明必须为文本");
-        }
+    public void setDescription(String description) {
         descriptionSubmitted = true;
-        this.description = description instanceof String text && !text.isBlank() ? text.strip() : null;
-    }
-
-    /**
-     * 设置角色数据范围。
-     *
-     * @param dataScope 数据范围
-     */
-    public void setDataScope(Object dataScope) {
-        if (!(dataScope instanceof String scope)) {
-            throw new IllegalArgumentException("数据范围必须为文本");
-        }
-        this.dataScope = scope;
-    }
-
-    /**
-     * 设置角色状态。
-     *
-     * @param status 角色状态，0 停用、1 启用
-     */
-    public void setStatus(Object status) {
-        if (!(status instanceof Integer value)) {
-            throw new IllegalArgumentException("角色状态必须为整数");
-        }
-        this.status = value;
-    }
-
-    /**
-     * 拒绝请求体中未声明的字段。
-     *
-     * @param field 字段名
-     * @param value 字段值
-     */
-    @JsonAnySetter
-    public void rejectUnknownField(String field, Object value) {
-        throw new IllegalArgumentException("不支持该字段");
+        this.description = description != null && !description.isBlank() ? description.strip() : null;
     }
 }

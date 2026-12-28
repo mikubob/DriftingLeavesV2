@@ -18,11 +18,13 @@ public interface ISessionService {
      *
      * @param userId 已通过凭据校验的用户 ID
      * @param client 登录终端
+     * @param bindingId 本次认证使用的绑定 ID，密码或邮箱登录时为空
      * @param request 当前请求
      * @param response 当前响应
      * @return 登录结果
      */
-    SessionVO login(long userId, SessionClient client, HttpServletRequest request, HttpServletResponse response);
+    SessionVO login(long userId, SessionClient client, Long bindingId,
+                    HttpServletRequest request, HttpServletResponse response);
 
     /**
      * 退出当前终端，不影响同一账号的其他会话。
@@ -37,7 +39,7 @@ public interface ISessionService {
      * @param userId 目标账号 ID
      * @return 按登录时间倒序排列的摘要，没有有效手机会话时返回空列表
      */
-    List<MobileSessionVO> mobileSessions(Long userId);
+    List<MobileSessionVO> listMobileSessions(Long userId);
 
     /**
      * 只撤销目标账号下与摘要匹配的手机会话，已失效或不属于该账号时返回 404。
@@ -45,12 +47,12 @@ public interface ISessionService {
      * @param userId 目标账号 ID
      * @param sessionId 手机会话列表返回的摘要
      */
-    void revokeMobile(Long userId, String sessionId);
+    void revokeMobileSession(Long userId, String sessionId);
 
     /**
      * 撤销目标账号在管理网页、博客网页和 Android 上的全部会话，允许操作本人。
      *
      * @param userId 目标账号 ID
      */
-    void revokeAll(Long userId);
+    void revokeAllSessions(Long userId);
 }

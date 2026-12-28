@@ -20,6 +20,24 @@ public class NotFoundInterceptor implements HandlerInterceptor {
     private final IBlockService blockService;
 
     /**
+     * 先拒绝自动封禁中的请求，防止反复命中未知路由继续计数。
+     *
+     * @param request 当前请求
+     * @param response 当前响应
+     * @param handler 匹配的处理器
+     * @return 预检或不在自动封禁期时放行
+     */
+    @Override
+    @NullMarked
+    public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) {
+        response.setHeader("Cache-Control", "no-store");
+        if (!"OPTIONS".equals(request.getMethod())) {
+            blockService.checkAutomaticBlock(request);
+        }
+        return true;
+    }
+
+    /**
      * 仅统计由静态资源处理器返回的 404，排除业务接口主动返回的 404。
      *
      * @param request 当前请求
@@ -32,7 +50,7 @@ public class NotFoundInterceptor implements HandlerInterceptor {
     public void afterCompletion(HttpServletRequest request, HttpServletResponse response,
                                 Object handler, @Nullable Exception ex) {
         if (handler instanceof ResourceHttpRequestHandler && response.getStatus() == 404) {
-            blockService.notFound(request);
+            blockService.recordMissingPath(request);
         }
     }
 }

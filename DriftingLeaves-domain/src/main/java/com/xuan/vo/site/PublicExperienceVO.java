@@ -1,24 +1,20 @@
 package com.xuan.vo.site;
 
-import com.fasterxml.jackson.annotation.JsonFormat;
 import lombok.Builder;
 import lombok.Data;
 
 import java.time.LocalDate;
 
 /**
- * <p>
- * 公开经历视图类 - 展示简历经历的起止日期、图标和正文。
- * </p>
+ * 展示简历经历的起止日期、图标和正文。
  */
 @Data
 @Builder
 public class PublicExperienceVO {
 
     /**
-     * 经历ID
+     * 经历 ID
      */
-    @JsonFormat(shape = JsonFormat.Shape.STRING)
     private Long experienceId;
 
     /**

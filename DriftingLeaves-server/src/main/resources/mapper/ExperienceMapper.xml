@@ -3,18 +3,17 @@
         "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.xuan.mapper.site.ExperienceMapper">
 
-    <!-- 下标从 0 开始，同序或有空档的旧排序也要重新编号。 -->
-    <update id="updateOrder">
+    <!-- 按提交的完整经历列表从 0 开始编号，消除原有的并列值和空档。 -->
+    <update id="updateExperienceOrder">
         UPDATE cv_experience
         SET sort_order = CASE experience_id
-            <foreach collection="ids" item="id" index="position">
-                WHEN #{id} THEN #{position}
+            <foreach collection="experienceIds" item="experienceId" index="position">
+                WHEN #{experienceId} THEN #{position}
             </foreach>
         END
         WHERE experience_id IN
-        <foreach collection="ids" item="id" open="(" separator="," close=")">
-            #{id}
+        <foreach collection="experienceIds" item="experienceId" open="(" separator="," close=")">
+            #{experienceId}
         </foreach>
     </update>
-
 </mapper>

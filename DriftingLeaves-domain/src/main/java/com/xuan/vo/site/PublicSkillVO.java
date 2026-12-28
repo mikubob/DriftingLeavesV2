@@ -1,20 +1,16 @@
 package com.xuan.vo.site;
 
-import com.fasterxml.jackson.annotation.JsonFormat;
 import lombok.Data;
 
 /**
- * <p>
- * 公开技能视图类 - 展示简历中的技能名称、说明、图标和排序值。
- * </p>
+ * 展示简历中的技能名称、说明、图标和排序值。
  */
 @Data
 public class PublicSkillVO {
 
     /**
-     * 技能ID
+     * 技能 ID
      */
-    @JsonFormat(shape = JsonFormat.Shape.STRING)
     private Long skillId;
 
     /**

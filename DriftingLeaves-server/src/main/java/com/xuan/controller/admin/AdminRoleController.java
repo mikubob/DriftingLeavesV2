@@ -3,6 +3,7 @@ package com.xuan.controller.admin;
 import cn.dev33.satoken.annotation.SaCheckPermission;
 import cn.dev33.satoken.annotation.SaMode;
 import com.xuan.annotation.OperationLog;
+import com.xuan.dto.BatchIdsDTO;
 import com.xuan.dto.BinaryStatusDTO;
 import com.xuan.dto.system.RoleCreateDTO;
 import com.xuan.dto.system.RolePatchDTO;
@@ -13,12 +14,9 @@ import com.xuan.service.system.IRoleService;
 import com.xuan.vo.system.RoleSummaryVO;
 import com.xuan.vo.system.RoleVO;
 import jakarta.validation.Valid;
-import jakarta.validation.constraints.Max;
-import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.hibernate.validator.constraints.UniqueElements;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -49,14 +47,14 @@ public class AdminRoleController {
     /**
      * 查询后台角色
      *
-     * @param queryDTO 角色筛选参数
+     * @param roleQueryDTO 角色筛选参数
      * @return 角色列表
      */
     @GetMapping
     @SaCheckPermission("sys:role:query")
-    public Result<List<RoleSummaryVO>> listRoles(@Valid @ModelAttribute RoleQueryDTO queryDTO) {
-        log.debug("查询后台角色，状态={}", queryDTO.getStatus());
-        return Result.ok(roleService.listRoles(queryDTO));
+    public Result<List<RoleSummaryVO>> listRoles(@Valid @ModelAttribute RoleQueryDTO roleQueryDTO) {
+        log.debug("查询后台角色，状态={}", roleQueryDTO.getStatus());
+        return Result.ok(roleService.listRoles(roleQueryDTO));
     }
 
     /**
@@ -68,24 +66,25 @@ public class AdminRoleController {
     @GetMapping("/{roleId}")
     @SaCheckPermission("sys:role:query")
     public Result<RoleVO> getRoleById(
-            @PathVariable @Pattern(regexp = "[1-9][0-9]{0,18}") @Max(Long.MAX_VALUE) String roleId) {
+            @PathVariable Long roleId) {
         log.debug("查询角色详情，角色 ID={}", roleId);
-        return Result.ok(roleService.getRoleById(Long.valueOf(roleId)));
+        return Result.ok(roleService.getRoleById(roleId));
     }
 
     /**
      * 新增角色
      *
-     * @param createDTO 新增角色参数
+     * @param roleCreateDTO 新增角色参数
      * @return 新增的角色
      */
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     @SaCheckPermission("sys:role:create")
     @OperationLog(value = OperationType.CREATE, target = "sys:role", targetId = "#result.data.roleId",
+            fieldsKey = "createDTO",
             fields = {"roleCode", "roleName", "description", "dataScope", "status"})
-    public Result<RoleVO> addRole(@Valid @RequestBody RoleCreateDTO createDTO) {
-        RoleVO role = roleService.addRole(createDTO);
+    public Result<RoleVO> addRole(@Valid @RequestBody RoleCreateDTO roleCreateDTO) {
+        RoleVO role = roleService.addRole(roleCreateDTO);
         log.info("新增角色成功，角色 ID={}", role.getRoleId());
         return Result.ok(role);
     }
@@ -94,17 +93,18 @@ public class AdminRoleController {
      * 修改角色资料或授权，同时提交时检查两项权限
      *
      * @param roleId 角色 ID
-     * @param patchDTO 本次提交的资料和授权
+     * @param rolePatchDTO 本次提交的资料和授权
      * @return 修改后的角色
      */
     @PatchMapping("/{roleId}")
     @SaCheckPermission(value = {"sys:role:update", "sys:role:grant"}, mode = SaMode.OR)
     @OperationLog(value = OperationType.UPDATE, target = "sys:role", targetId = "#roleId",
+            fieldsKey = "patchDTO",
             fields = {"roleName", "description", "dataScope", "status", "permissionIds", "menuIds"})
     public Result<RoleVO> updateRole(
-            @PathVariable @Pattern(regexp = "[1-9][0-9]{0,18}") @Max(Long.MAX_VALUE) String roleId,
-            @Valid @RequestBody RolePatchDTO patchDTO) {
-        RoleVO role = roleService.updateRole(Long.valueOf(roleId), patchDTO);
+            @PathVariable Long roleId,
+            @Valid @RequestBody RolePatchDTO rolePatchDTO) {
+        RoleVO role = roleService.updateRole(roleId, rolePatchDTO);
         log.info("修改角色成功，角色 ID={}", roleId);
         return Result.ok(role);
     }
@@ -112,33 +112,32 @@ public class AdminRoleController {
     /**
      * 批量启停角色
      *
-     * @param statusDTO 角色 ID 列表及目标状态
+     * @param roleStatusDTO 角色 ID 列表及目标状态
      * @return 操作结果
      */
     @PutMapping("/status")
     @SaCheckPermission("sys:role:update")
-    @OperationLog(value = OperationType.STATUS, target = "sys:role", targetId = "#statusDTO.ids",
-            fields = {"status"})
-    public Result<Void> batchUpdateStatus(@Valid @RequestBody BinaryStatusDTO statusDTO) {
-        roleService.batchUpdateStatus(statusDTO.getIds(), statusDTO.getStatus());
-        log.info("批量修改角色状态成功，数量={}，状态={}", statusDTO.getIds().size(), statusDTO.getStatus());
+    @OperationLog(value = OperationType.STATUS, target = "sys:role", targetId = "#roleStatusDTO.ids",
+            fieldsKey = "statusDTO", fields = {"status"})
+    public Result<Void> batchUpdateRoleStatus(@Valid @RequestBody BinaryStatusDTO roleStatusDTO) {
+        roleService.batchUpdateRoleStatus(roleStatusDTO.getIds(), roleStatusDTO.getStatus());
+        log.info("批量修改角色状态成功，数量={}，状态={}", roleStatusDTO.getIds().size(), roleStatusDTO.getStatus());
         return Result.ok(null);
     }
 
     /**
      * 删除一个或多个角色
      *
-     * @param ids 以逗号分隔的角色 ID 列表
+     * @param roleIds 以逗号分隔的角色 ID 列表
      * @return 操作结果
      */
     @DeleteMapping
     @SaCheckPermission("sys:role:delete")
-    @OperationLog(value = OperationType.DELETE, target = "sys:role", targetId = "#ids")
+    @OperationLog(value = OperationType.DELETE, target = "sys:role", targetId = "#roleIds")
     public Result<Void> batchDeleteRoles(
-            @RequestParam @Size(min = 1, max = 100) @UniqueElements
-            List<@Pattern(regexp = "[1-9][0-9]{0,18}") @Max(Long.MAX_VALUE) String> ids) {
-        roleService.batchDeleteRoles(ids.stream().map(Long::valueOf).toList());
-        log.info("删除角色成功，数量={}", ids.size());
+            @RequestParam("ids") @Size(min = 1, max = BatchIdsDTO.MAX_IDS) List<Long> roleIds) {
+        roleService.batchDeleteRoles(roleIds);
+        log.info("删除角色成功，数量={}", roleIds.size());
         return Result.ok(null);
     }
 }

@@ -1,22 +1,18 @@
 package com.xuan.vo.system;
 
-import com.fasterxml.jackson.annotation.JsonFormat;
 import lombok.Data;
 
 import java.time.LocalDateTime;
 
 /**
- * <p>
- * 角色摘要视图类 - 返回角色基本资料和数据范围，不包含授权列表。
- * </p>
+ * 返回角色基本资料和数据范围，不包含授权列表。
  */
 @Data
 public class RoleSummaryVO {
 
     /**
-     * 角色ID
+     * 角色 ID
      */
-    @JsonFormat(shape = JsonFormat.Shape.STRING)
     private Long roleId;
 
     /**

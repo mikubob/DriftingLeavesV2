@@ -1,8 +1,8 @@
 package com.xuan.dto.system;
 
-import com.fasterxml.jackson.annotation.JsonAnySetter;
 import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonProperty;
+import com.xuan.dto.IdListDTO;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
@@ -12,9 +12,7 @@ import jakarta.validation.constraints.Size;
 import lombok.Data;
 
 /**
- * <p>
- * 菜单编辑参数类 - 接收完整的菜单资料，编辑时不允许更改菜单编码。
- * </p>
+ * 菜单编辑参数类，接收完整的菜单资料，编辑时不允许更改菜单编码。
  */
 @Data
 public class MenuUpdateDTO {
@@ -72,7 +70,7 @@ public class MenuUpdateDTO {
     private Integer sortOrder;
 
     /**
-     * 是否在导航中显示
+     * 导航展示状态，0 隐藏，1 显示，隐藏不影响授权
      */
     @NotNull
     @Min(0)
@@ -88,7 +86,7 @@ public class MenuUpdateDTO {
     private Integer keepAlive;
 
     /**
-     * 菜单状态，0停用、1启用
+     * 菜单状态，0 停用、1 启用
      */
     @NotNull
     @Min(0)
@@ -107,60 +105,18 @@ public class MenuUpdateDTO {
      */
     @JsonCreator
     public MenuUpdateDTO(
-            @JsonProperty(value = "parentId", required = true) Object parentId,
-            @JsonProperty(value = "routeName", required = true) Object routeName,
-            @JsonProperty(value = "path", required = true) Object path,
-            @JsonProperty(value = "component", required = true) Object component,
-            @JsonProperty(value = "icon", required = true) Object icon,
-            @JsonProperty(value = "permissionId", required = true) Object permissionId) {
-        this.parentId = parseId(parentId);
-        this.routeName = text(routeName);
-        this.path = text(path);
-        this.component = text(component);
-        this.icon = text(icon);
-        this.permissionId = parseId(permissionId);
-    }
-
-    /**
-     * 校验菜单表单和排序使用的可空 ID。
-     *
-     * @param id 正整数字符串或 null
-     * @return 数据库主键，未指定时为空
-     */
-    static Long parseId(Object id) {
-        if (id == null) {
-            return null;
-        }
-        if (!(id instanceof String value) || !value.matches("[1-9][0-9]{0,18}")) {
-            throw new IllegalArgumentException("请提交正整数 ID 字符串");
-        }
-        return Long.valueOf(value);
-    }
-
-    /**
-     * 文本字段不接受数字或布尔值。
-     *
-     * @param value 可空的文本字段
-     * @return 原始文本或 null
-     */
-    static String text(Object value) {
-        if (value != null && !(value instanceof String)) {
-            throw new IllegalArgumentException("请提交文本");
-        }
-        return (String) value;
-    }
-
-    /**
-     * 排序值和开关必须为整数，避免小数被截断。
-     *
-     * @param value 排序值或开关
-     * @return 校验后的整数
-     */
-    private Integer integer(Object value) {
-        if (!(value instanceof Integer number)) {
-            throw new IllegalArgumentException("请提交整数");
-        }
-        return number;
+            @JsonProperty(value = "parentId", required = true) String parentId,
+            @JsonProperty(value = "routeName", required = true) String routeName,
+            @JsonProperty(value = "path", required = true) String path,
+            @JsonProperty(value = "component", required = true) String component,
+            @JsonProperty(value = "icon", required = true) String icon,
+            @JsonProperty(value = "permissionId", required = true) String permissionId) {
+        this.parentId = parentId == null ? null : IdListDTO.parseId(parentId);
+        this.routeName = routeName;
+        this.path = path;
+        this.component = component;
+        this.icon = icon;
+        this.permissionId = permissionId == null ? null : IdListDTO.parseId(permissionId);
     }
 
     /**
@@ -168,54 +124,7 @@ public class MenuUpdateDTO {
      *
      * @param menuName 菜单名称
      */
-    public void setMenuName(Object menuName) {
-        this.menuName = menuName == null ? null : text(menuName).strip();
-    }
-
-    /**
-     * 设置同级排序值。
-     *
-     * @param sortOrder 同级排序值
-     */
-    public void setSortOrder(Object sortOrder) {
-        this.sortOrder = integer(sortOrder);
-    }
-
-    /**
-     * 设置导航显示开关。
-     *
-     * @param isVisible 导航显示开关
-     */
-    public void setIsVisible(Object isVisible) {
-        this.isVisible = integer(isVisible);
-    }
-
-    /**
-     * 设置页面缓存开关。
-     *
-     * @param keepAlive 页面缓存开关
-     */
-    public void setKeepAlive(Object keepAlive) {
-        this.keepAlive = integer(keepAlive);
-    }
-
-    /**
-     * 设置菜单状态。
-     *
-     * @param status 菜单状态，0 停用、1 启用
-     */
-    public void setStatus(Object status) {
-        this.status = integer(status);
-    }
-
-    /**
-     * 拒绝提交菜单编码等未声明的字段。
-     *
-     * @param field 字段名
-     * @param value 字段值
-     */
-    @JsonAnySetter
-    public void rejectUnknownField(String field, Object value) {
-        throw new IllegalArgumentException("菜单表单不支持该字段");
+    public void setMenuName(String menuName) {
+        this.menuName = menuName == null ? null : menuName.strip();
     }
 }

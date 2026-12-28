@@ -13,10 +13,7 @@ import lombok.NoArgsConstructor;
 import lombok.experimental.SuperBuilder;
 
 /**
- * <p>
- * 简历技能实体类 - 保存技能名称、描述和展示顺序。
- * 对应数据库表 {@code cv_skill}。
- * </p>
+ * 保存技能名称、描述和展示顺序。
  */
 @Data
 @SuperBuilder
@@ -30,7 +27,7 @@ public class CvSkill extends BaseEntity {
     private static final long serialVersionUID = 1L;
 
     /**
-     * 主键，技能ID
+     * 主键，技能 ID
      */
     @TableId(value = "skill_id", type = IdType.AUTO)
     private Long skillId;

@@ -1,7 +1,6 @@
 package com.xuan.dto.system;
 
 import com.xuan.dto.page.PageQueryDTO;
-import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Pattern;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
@@ -9,27 +8,21 @@ import lombok.EqualsAndHashCode;
 import java.time.LocalDateTime;
 
 /**
- * <p>
- * 操作日志查询参数类 - 按操作人、操作目标、执行结果和时间范围分页筛选日志。
- * </p>
+ * 按操作人、操作目标、执行结果和时间范围分页筛选日志。
  */
 @Data
 @EqualsAndHashCode(callSuper = true)
 public class LogQueryDTO extends PageQueryDTO {
 
     /**
-     * 操作人账号ID
+     * 操作人账号 ID
      */
-    @Pattern(regexp = "[1-9][0-9]{0,18}")
-    @Max(Long.MAX_VALUE)
-    private String userId;
+    private Long userId;
 
     /**
-     * 单个操作目标的ID
+     * 单个操作目标的 ID
      */
-    @Pattern(regexp = "[1-9][0-9]{0,18}")
-    @Max(Long.MAX_VALUE)
-    private String targetId;
+    private Long targetId;
 
     /**
      * 操作类型，允许查询历史类型码

@@ -48,11 +48,11 @@ public class AuthController {
      */
     @GetMapping("/captcha")
     @RateLimit(tokens = 30, burstCapacity = 30, timeWindow = 60)
-    public Result<CaptchaVO> captcha(@RequestParam @Pattern(regexp = "image|math") String type,
+    public Result<CaptchaVO> createCaptcha(@RequestParam @Pattern(regexp = "image|math") String type,
                                      HttpServletRequest request) {
         SessionClient client = sessionCredentials.loginClient(request);
         log.debug("获取验证码，终端={}，类型={}", client, type);
-        return Result.ok(captchaService.captcha(type, client));
+        return Result.ok(captchaService.createCaptcha(type, client));
     }
 
     /**
@@ -64,9 +64,11 @@ public class AuthController {
      */
     @PostMapping("/email-codes")
     @RateLimit(tokens = 6, burstCapacity = 6, timeWindow = 60)
-    public Result<Void> sendCode(@Valid @RequestBody EmailCodeDTO emailCodeDTO, HttpServletRequest request) {
+    public Result<Void> sendEmailCode(
+            @Valid @RequestBody EmailCodeDTO emailCodeDTO,
+            HttpServletRequest request) {
         SessionClient client = sessionCredentials.loginClient(request);
-        captchaService.sendCode(emailCodeDTO, client, request);
+        captchaService.sendEmailCode(emailCodeDTO, client, request);
         log.info("发送邮件验证码成功，终端={}，用途={}", client, emailCodeDTO.getPurpose());
         return Result.ok(null);
     }
@@ -81,7 +83,9 @@ public class AuthController {
      */
     @PostMapping("/login")
     @RateLimit(tokens = 15, burstCapacity = 15, timeWindow = 60)
-    public Result<SessionVO> login(@Valid @RequestBody LoginDTO loginDTO, HttpServletRequest request,
+    public Result<SessionVO> login(
+            @Valid @RequestBody LoginDTO loginDTO,
+            HttpServletRequest request,
                                    HttpServletResponse response) {
         SessionClient client = sessionCredentials.loginClient(request);
         SessionVO session = authService.login(loginDTO, client, request, response);

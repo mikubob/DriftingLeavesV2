@@ -2,6 +2,7 @@ package com.xuan.controller.admin;
 
 import cn.dev33.satoken.annotation.SaCheckPermission;
 import com.xuan.annotation.OperationLog;
+import com.xuan.dto.BatchIdsDTO;
 import com.xuan.dto.BinaryStatusDTO;
 import com.xuan.dto.CatalogQueryDTO;
 import com.xuan.dto.IdListDTO;
@@ -11,12 +12,9 @@ import com.xuan.result.Result;
 import com.xuan.service.site.ISocialService;
 import com.xuan.vo.site.SocialVO;
 import jakarta.validation.Valid;
-import jakarta.validation.constraints.Max;
-import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.hibernate.validator.constraints.UniqueElements;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -46,28 +44,29 @@ public class AdminSocialController {
     /**
      * 查询后台社交链接。
      *
-     * @param queryDTO 社交链接筛选条件
+     * @param socialLinkQueryDTO 社交链接筛选条件
      * @return 未筛选时包含隐藏项的完整列表
      */
     @GetMapping
     @SaCheckPermission("home:social:query")
-    public Result<List<SocialVO>> list(@Valid @ModelAttribute CatalogQueryDTO queryDTO) {
-        return Result.ok(socialService.list(queryDTO));
+    public Result<List<SocialVO>> listSocialLinks(@Valid @ModelAttribute CatalogQueryDTO socialLinkQueryDTO) {
+        log.debug("查询后台社交链接");
+        return Result.ok(socialService.listSocialLinks(socialLinkQueryDTO));
     }
 
     /**
      * 新增社交链接。
      *
-     * @param form 社交链接表单
+     * @param socialDTO 社交链接表单
      * @return 含新 ID 的社交链接
      */
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     @SaCheckPermission("home:social:create")
     @OperationLog(value = OperationType.CREATE, target = "home:social", targetId = "#result.data.socialId",
-            fields = {"status", "sortOrder"})
-    public Result<SocialVO> create(@Valid @RequestBody SocialDTO form) {
-        SocialVO result = socialService.create(form);
+            fieldsKey = "form", fields = {"status", "sortOrder"})
+    public Result<SocialVO> addSocialLink(@Valid @RequestBody SocialDTO socialDTO) {
+        SocialVO result = socialService.addSocialLink(socialDTO);
         log.info("新增社交链接成功，社交链接 ID={}", result.getSocialId());
         return Result.ok(result);
     }
@@ -76,17 +75,17 @@ public class AdminSocialController {
      * 编辑社交链接。
      *
      * @param socialId 社交链接 ID
-     * @param form 社交链接表单
+     * @param socialDTO 社交链接表单
      * @return 编辑后的社交链接
      */
     @PutMapping("/{socialId}")
     @SaCheckPermission("home:social:update")
     @OperationLog(value = OperationType.UPDATE, target = "home:social", targetId = "#socialId",
-            fields = {"status", "sortOrder"})
-    public Result<SocialVO> update(
-            @PathVariable @Pattern(regexp = "[1-9][0-9]{0,18}") @Max(Long.MAX_VALUE) String socialId,
-            @Valid @RequestBody SocialDTO form) {
-        SocialVO result = socialService.update(Long.valueOf(socialId), form);
+            fieldsKey = "form", fields = {"status", "sortOrder"})
+    public Result<SocialVO> updateSocialLink(
+            @PathVariable Long socialId,
+            @Valid @RequestBody SocialDTO socialDTO) {
+        SocialVO result = socialService.updateSocialLink(socialId, socialDTO);
         log.info("编辑社交链接成功，社交链接 ID={}", socialId);
         return Result.ok(result);
     }
@@ -94,48 +93,47 @@ public class AdminSocialController {
     /**
      * 批量修改社交链接状态。
      *
-     * @param statusDTO 所选记录和目标状态
+     * @param socialLinkStatusDTO 所选记录和目标状态
      * @return 操作结果
      */
     @PutMapping("/status")
     @SaCheckPermission("home:social:update")
-    @OperationLog(value = OperationType.STATUS, target = "home:social", targetId = "#statusDTO.ids",
-            fields = {"status"})
-    public Result<Void> changeStatus(@Valid @RequestBody BinaryStatusDTO statusDTO) {
-        socialService.changeStatus(statusDTO.getIds(), statusDTO.getStatus());
-        log.info("批量修改社交链接状态成功，数量={}，状态={}", statusDTO.getIds().size(), statusDTO.getStatus());
+    @OperationLog(value = OperationType.STATUS, target = "home:social", targetId = "#socialLinkStatusDTO.ids",
+            fieldsKey = "statusDTO", fields = {"status"})
+    public Result<Void> batchUpdateSocialLinkStatus(@Valid @RequestBody BinaryStatusDTO socialLinkStatusDTO) {
+        socialService.batchUpdateSocialLinkStatus(socialLinkStatusDTO.getIds(), socialLinkStatusDTO.getStatus());
+        log.info("批量修改社交链接状态成功，数量={}，状态={}", socialLinkStatusDTO.getIds().size(), socialLinkStatusDTO.getStatus());
         return Result.ok(null);
     }
 
     /**
      * 保存社交链接完整顺序。
      *
-     * @param orderDTO 全部记录的目标顺序
+     * @param socialLinkOrderDTO 全部记录的目标顺序
      * @return 操作结果
      */
     @PutMapping("/order")
     @SaCheckPermission("home:social:update")
-    @OperationLog(value = OperationType.SORT_ORDER, target = "home:social", targetId = "#orderDTO.ids")
-    public Result<Void> reorder(@Valid @RequestBody IdListDTO orderDTO) {
-        socialService.reorder(orderDTO.getIds());
-        log.info("保存社交链接排序成功，数量={}", orderDTO.getIds().size());
+    @OperationLog(value = OperationType.SORT_ORDER, target = "home:social", targetId = "#socialLinkOrderDTO.ids")
+    public Result<Void> updateSocialLinkOrder(@Valid @RequestBody IdListDTO socialLinkOrderDTO) {
+        socialService.updateSocialLinkOrder(socialLinkOrderDTO.getIds());
+        log.info("保存社交链接排序成功，数量={}", socialLinkOrderDTO.getIds().size());
         return Result.ok(null);
     }
 
     /**
      * 批量删除社交链接。
      *
-     * @param ids 所选社交链接 ID 列表
+     * @param socialIds 所选社交链接 ID 列表
      * @return 操作结果
      */
     @DeleteMapping
     @SaCheckPermission("home:social:delete")
-    @OperationLog(value = OperationType.DELETE, target = "home:social", targetId = "#ids")
-    public Result<Void> delete(
-            @RequestParam @Size(min = 1, max = 100) @UniqueElements
-            List<@Pattern(regexp = "[1-9][0-9]{0,18}") @Max(Long.MAX_VALUE) String> ids) {
-        socialService.delete(ids.stream().map(Long::valueOf).toList());
-        log.info("批量删除社交链接成功，数量={}", ids.size());
+    @OperationLog(value = OperationType.DELETE, target = "home:social", targetId = "#socialIds")
+    public Result<Void> batchDeleteSocialLinks(
+            @RequestParam("ids") @Size(min = 1, max = BatchIdsDTO.MAX_IDS) List<Long> socialIds) {
+        socialService.batchDeleteSocialLinks(socialIds);
+        log.info("批量删除社交链接成功，数量={}", socialIds.size());
         return Result.ok(null);
     }
 }

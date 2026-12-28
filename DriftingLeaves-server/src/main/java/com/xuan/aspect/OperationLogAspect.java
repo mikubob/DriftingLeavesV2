@@ -5,6 +5,7 @@ import cn.dev33.satoken.exception.NotPermissionException;
 import cn.dev33.satoken.stp.StpUtil;
 import com.xuan.annotation.OperationLog;
 import com.xuan.dto.site.AdminLinkDTO;
+import com.xuan.dto.stats.VisitorBlockDTO;
 import com.xuan.dto.system.RolePatchDTO;
 import com.xuan.dto.system.UserCreateDTO;
 import com.xuan.dto.system.UserFormDTO;
@@ -118,32 +119,33 @@ public class OperationLogAspect {
                 .errorMessage(errorCode(error))
                 .build();
 
-        Map<String, Object> data = readFields(method, point.getArgs(), config.fields(), record);
+        Map<String, Object> data = readFields(method, point.getArgs(), config, record);
 
         // 2. 新增成功后才有新 ID，其他操作从请求里取目标 ID。
         if (config.value() != OperationType.CREATE || error == null) {
             MethodBasedEvaluationContext context = new MethodBasedEvaluationContext(
                     point.getTarget(), method, point.getArgs(), parameterNames);
             context.setVariable("result", result);
+            context.setVariable("operatorId", userId);
             Object target = parser.parseExpression(config.targetId()).getValue(context);
             if (target instanceof List<?> ids) {
-                data.put("ids", ids.stream().map(Object::toString).toList());
+                data.put("ids", snapshotIds(ids));
                 data.put("count", ids.size());
                 // 如果操作者把自己也删了，仍要能从这批 ID 中认出是谁发起的。
                 if (config.value() == OperationType.DELETE && "sys:user".equals(config.target())
-                        && ids.contains(Long.toString(userId))) {
+                        && ids.contains(userId)) {
                     data.put("operatorId", Long.toString(userId));
                 }
                 if (ids.size() == 1) {
-                    record.setTargetId(Long.valueOf(ids.getFirst().toString()));
+                    record.setTargetId((Long) ids.getFirst());
                 } else {
                     record.setOperationType("batch-" + config.value().getCode());
                 }
             } else if ("blog:config".equals(config.target())) {
                 // 配置的主键是固定字符串，只记键名，不记录配置内容。
                 data.put("configKey", target);
-            } else if (target != null) {
-                record.setTargetId(Long.valueOf(target.toString()));
+            } else if (target instanceof Number targetId) {
+                record.setTargetId(targetId.longValue());
             }
         }
 
@@ -162,68 +164,92 @@ public class OperationLogAspect {
     }
 
     /**
-     * 仅提取注解指定的请求体字段，按方法参数名保存。
+     * 只提取注解指定的请求体字段，按固定审计分组保存。
      *
      * @param method 控制器方法
      * @param args 实际调用参数
-     * @param fields 允许记录的请求体字段
+     * @param config 操作日志注解，指定可记录的字段和分组名
      * @param record 本次操作的日志，按实际提交字段确定授权操作
-     * @return 按参数名组织的业务数据
+     * @return 按审计键组织的业务数据
      */
-    private Map<String, Object> readFields(Method method, Object[] args, String[] fields,
+    private Map<String, Object> readFields(Method method, Object[] args, OperationLog config,
                                            SysOperationLog record) {
         Map<String, Object> data = new LinkedHashMap<>();
+        if (config.fields().length == 0) {
+            return data;
+        }
+        if (config.fieldsKey().isBlank()) {
+            // 漏配分组时仍记录操作结果和目标，避免把 Java 参数名写成新的审计键。
+            log.warn("审计表单缺少固定分组，目标={}，方法={}", config.target(), method.getName());
+            return data;
+        }
         Parameter[] parameters = method.getParameters();
-        for (int i = 0; i < parameters.length && fields.length > 0; i++) {
+        for (int i = 0; i < parameters.length; i++) {
             if (parameters[i].isAnnotationPresent(RequestBody.class)) {
                 // 1. 修改角色时，只要提交了授权就记为 grant。一起改了资料就记下两项权限。
-                if (args[i] instanceof RolePatchDTO patch && patch.hasGrants()) {
+                if (args[i] instanceof RolePatchDTO rolePatchDTO && rolePatchDTO.hasGrants()) {
                     record.setOperationType(OperationType.GRANT.getCode());
                     record.setPermissionCode("sys:role:grant");
-                    if (patch.hasProfile()) {
+                    if (rolePatchDTO.hasProfile()) {
                         data.put("permissionCodes", List.of("sys:role:update", "sys:role:grant"));
                     }
                 }
 
                 // 2. 新建账号时顺便分配角色，仍记为 create，并补上分配角色的权限。
-                if (args[i] instanceof UserCreateDTO create && create.getRoleIds() != null) {
+                if (args[i] instanceof UserCreateDTO userCreateDTO && userCreateDTO.getRoleIds() != null) {
                     data.put("permissionCodes", List.of("sys:user:create", "sys:user:assignRole"));
                 }
 
                 // 3. 编辑已有账号时分配角色，记为 grant。若还改了资料，也记录修改权限。
-                if (args[i] instanceof UserPatchDTO patch && patch.getRoleIds() != null) {
+                if (args[i] instanceof UserPatchDTO userPatchDTO && userPatchDTO.getRoleIds() != null) {
                     record.setOperationType(OperationType.GRANT.getCode());
                     record.setPermissionCode("sys:user:assignRole");
-                    if (patch.hasProfile()) {
+                    if (userPatchDTO.hasProfile()) {
                         data.put("permissionCodes", List.of("sys:user:update", "sys:user:assignRole"));
                     }
                 }
 
-                // 4. 只读取注解中列出的字段，避免把密码、验证码等写进日志。
+                // 4. 封禁和解封共用入口，按实际操作记录权限码。
+                if (args[i] instanceof VisitorBlockDTO visitorBlockDTO) {
+                    record.setPermissionCode(visitorBlockDTO.getIsBlocked() == 1
+                            ? "blog:visitor:block" : "blog:visitor:unblock");
+                }
+
+                // 5. 只读取注解中列出的字段，避免把密码、验证码等写进日志。
                 BeanWrapper bean = PropertyAccessorFactory.forBeanPropertyAccess(args[i]);
                 Map<String, Object> values = new LinkedHashMap<>();
-                for (String field : fields) {
+                for (String field : config.fields()) {
                     Object value = bean.getPropertyValue(field);
                     if (args[i] instanceof AdminLinkDTO link && "applicantId".equals(field) && !link.hasApplicantId()) {
                         continue;
                     }
                     if (args[i] instanceof RolePatchDTO || args[i] instanceof UserFormDTO) {
                         // 没提交的字段不用记。角色说明传 null 表示主动清空，要保留这个区别。
-                        boolean clear = args[i] instanceof RolePatchDTO patch
-                                && "description".equals(field) && patch.hasDescription();
+                        boolean clear = args[i] instanceof RolePatchDTO rolePatchDTO
+                                && "description".equals(field) && rolePatchDTO.hasDescription();
                         if (value == null && !clear) {
                             continue;
                         }
                         if (value instanceof List<?> ids) {
-                            value = ids.stream().map(Object::toString).toList();
+                            value = snapshotIds(ids);
                         }
                     }
                     values.put(field, value);
                 }
-                data.put(parameters[i].getName(), values);
+                data.put(config.fieldsKey(), values);
             }
         }
         return data;
+    }
+
+    /**
+     * 批量目标和角色授权列表在审计快照中都保存为十进制文本，保留原有顺序和空列表。
+     *
+     * @param ids 本次提交的主键列表
+     * @return 审计详情可直接读取的 ID 文本列表
+     */
+    private List<String> snapshotIds(List<?> ids) {
+        return ids.stream().map(Object::toString).toList();
     }
 
     /**

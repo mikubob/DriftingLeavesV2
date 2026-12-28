@@ -1,6 +1,6 @@
 package com.xuan.controller.site;
 
-import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.xuan.annotation.RateLimit;
 import com.xuan.dto.page.PageQueryDTO;
 import com.xuan.dto.site.PublicExperienceQueryDTO;
@@ -35,33 +35,35 @@ public class CvController {
     /**
      * 分页查询公开经历。
      *
-     * @param queryDTO 经历类型和分页参数
+     * @param publicExperienceQueryDTO 经历类型和分页参数
      * @param request 当前请求
      * @return 经历分页结果
      */
     @GetMapping("/experiences")
     @RateLimit
-    public Result<Page<PublicExperienceVO>> experiences(@Valid @ModelAttribute PublicExperienceQueryDTO queryDTO,
-                                                        HttpServletRequest request) {
+    public Result<IPage<PublicExperienceVO>> pagePublicExperiences(
+            @Valid @ModelAttribute PublicExperienceQueryDTO publicExperienceQueryDTO,
+            HttpServletRequest request) {
         siteOriginResolver.checkSource(request, "cv");
         log.debug("分页查询公开经历，类型={}，页码={}，每页条数={}",
-                queryDTO.getExperienceType(), queryDTO.getPage(), queryDTO.getPageSize());
-        return Result.ok(experienceService.publicList(queryDTO));
+                publicExperienceQueryDTO.getExperienceType(), publicExperienceQueryDTO.getPage(),
+                publicExperienceQueryDTO.getPageSize());
+        return Result.ok(experienceService.pagePublicExperiences(publicExperienceQueryDTO));
     }
 
     /**
      * 分页查询公开技能。
      *
-     * @param queryDTO 分页参数
+     * @param skillPageQueryDTO 分页参数
      * @param request 当前请求
      * @return 技能分页结果
      */
     @GetMapping("/skills")
     @RateLimit
-    public Result<Page<PublicSkillVO>> skills(@Valid @ModelAttribute PageQueryDTO queryDTO,
-                                              HttpServletRequest request) {
+    public Result<IPage<PublicSkillVO>> pagePublicSkills(@Valid @ModelAttribute PageQueryDTO skillPageQueryDTO,
+            HttpServletRequest request) {
         siteOriginResolver.checkSource(request, "cv");
-        log.debug("分页查询公开技能，页码={}，每页条数={}", queryDTO.getPage(), queryDTO.getPageSize());
-        return Result.ok(skillService.publicList(queryDTO));
+        log.debug("分页查询公开技能，页码={}，每页条数={}", skillPageQueryDTO.getPage(), skillPageQueryDTO.getPageSize());
+        return Result.ok(skillService.pagePublicSkills(skillPageQueryDTO));
     }
 }

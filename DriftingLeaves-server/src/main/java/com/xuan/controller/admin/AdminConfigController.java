@@ -40,25 +40,26 @@ public class AdminConfigController {
      */
     @GetMapping
     @SaCheckPermission("blog:config:query")
-    public Result<List<ConfigVO>> list(@RequestParam(required = false) String configKey) {
-        return Result.ok(configService.list(configKey));
+    public Result<List<ConfigVO>> listSiteConfigs(@RequestParam(required = false) String configKey) {
+        log.debug("查询后台站点配置");
+        return Result.ok(configService.listSiteConfigs(configKey));
     }
 
     /**
      * 保存指定配置，不改变已有审核结果。
      *
      * @param configKey 要保存的配置键
-     * @param form 内容、说明和公开标记
+     * @param configDTO 内容、说明和公开标记
      * @return 保存后的配置
      */
     @PutMapping("/{configKey}")
     @SaCheckPermission("blog:config:update")
     @OperationLog(value = OperationType.UPDATE, target = "blog:config", targetId = "#configKey",
-            fields = {"isPublic"})
-    public Result<ConfigVO> update(
+            fieldsKey = "form", fields = {"isPublic"})
+    public Result<ConfigVO> updateSiteConfig(
             @PathVariable @Pattern(regexp = "site|comment|message") String configKey,
-            @Valid @RequestBody ConfigDTO form) {
-        ConfigVO result = configService.update(configKey, form);
+            @Valid @RequestBody ConfigDTO configDTO) {
+        ConfigVO result = configService.updateSiteConfig(configKey, configDTO);
         log.info("保存配置成功，配置键={}", configKey);
         return Result.ok(result);
     }

@@ -152,11 +152,11 @@ class SpringCacheTest {
         assertThat(cacheManager.getCache("articleCategories").get("detail:" + created.getCategoryId())).isNull();
 
         categoryService.listCategorySortOrder();
-        categoryService.batchUpdateStatus(List.of(created.getCategoryId()), 0);
+        categoryService.batchUpdateCategoryStatus(List.of(created.getCategoryId()), 0);
         assertThat(cacheManager.getCache("articleCategories").get("sortOrder")).isNull();
 
         categoryService.listCategorySortOrder();
-        categoryService.batchUpdateSortOrder(List.of(created.getCategoryId(), 2L, 1L));
+        categoryService.updateCategoryOrder(List.of(created.getCategoryId(), 2L, 1L));
         assertThat(cacheManager.getCache("articleCategories").get("sortOrder")).isNull();
 
         categoryService.getCategoryById(created.getCategoryId());

@@ -21,17 +21,17 @@ public interface MenuMapper extends BaseMapper<SysMenu> {
     /**
      * 查询维护用的菜单，保留停用节点和关联的权限码。
      *
-     * @param id 菜单 ID，为空时查询全部
+     * @param menuId 菜单 ID，为空时查询全部
      * @return 按排序值和菜单 ID 升序排列的节点
      */
-    List<MenuNodeVO> listMenus(@Param("id") Long id);
+    List<MenuNodeVO> listMenus(@Param("menuId") Long menuId);
 
     /**
      * 维护菜单和分配角色时，按菜单 ID 查找父节点并核对权限引用。
      *
      * @return 包含隐藏和停用节点的菜单结构
      */
-    default Map<Long, SysMenu> selectStructure() {
+    default Map<Long, SysMenu> selectMenuStructure() {
         return selectList(new LambdaQueryWrapper<SysMenu>()
                 .select(SysMenu::getMenuId, SysMenu::getParentId, SysMenu::getMenuType,
                         SysMenu::getPermissionId, SysMenu::getStatus))
@@ -41,9 +41,9 @@ public interface MenuMapper extends BaseMapper<SysMenu> {
     /**
      * 按提交顺序从 0 开始更新同级菜单排序值。
      *
-     * @param ids 已核对的同级菜单 ID 列表
+     * @param menuIds 已核对的同级菜单 ID 列表
      */
-    void updateOrder(@Param("ids") List<Long> ids);
+    void updateMenuOrder(@Param("menuIds") List<Long> menuIds);
 
     /**
      * 查询账号通过启用角色获得的菜单节点。

@@ -14,10 +14,8 @@ import lombok.NoArgsConstructor;
 import lombok.experimental.SuperBuilder;
 
 /**
- * <p>
- * 文章正文实体类 - 通过文章 ID 关联 Markdown 原文和渲染后的 HTML。
- * 对应数据库表 {@code blog_article_content}。查询文章列表时可跳过正文大字段。
- * </p>
+ * 通过文章 ID 关联 Markdown 原文和渲染后的 HTML。
+ * 查询文章列表时可跳过正文大字段。
  */
 @Data
 @SuperBuilder
@@ -30,7 +28,7 @@ public class BlogArticleContent implements Serializable {
     private static final long serialVersionUID = 1L;
 
     /**
-     * 主键，文章ID，同时作为主键，关联blog_article.article_id
+     * 主键，文章 ID，同时作为主键，关联blog_article.article_id
      */
     @TableId(value = "article_id", type = IdType.INPUT)
     private Long articleId;

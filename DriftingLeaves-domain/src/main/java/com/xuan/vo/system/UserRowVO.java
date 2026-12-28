@@ -1,6 +1,5 @@
 package com.xuan.vo.system;
 
-import com.fasterxml.jackson.annotation.JsonFormat;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.xuan.vo.auth.UserVO;
 import lombok.AllArgsConstructor;
@@ -12,18 +11,16 @@ import lombok.experimental.SuperBuilder;
 import java.util.List;
 
 /**
- * <p>
- * 后台账号视图类 - 在账号资料中补充已分配的角色和最近登录地址。
- * </p>
+ * 在账号资料中补充已分配的角色和最近登录地址。
  */
 @Data
 @EqualsAndHashCode(callSuper = true)
 public class UserRowVO extends UserVO {
 
     /**
-     * 已分配的角色ID，按主键升序排列
+     * 已分配的角色 ID，按主键升序排列
      */
-    private List<String> roleIds;
+    private List<Long> roleIds;
 
     /**
      * 全部已分配角色，包含后来停用的角色
@@ -41,9 +38,7 @@ public class UserRowVO extends UserVO {
     private String lastLoginLocation;
 
     /**
-     * <p>
-     * 账号角色视图类 - 展示账号所属角色，账号ID仅用于批量查询时分组。
-     * </p>
+     * 展示账号所属角色，账号 ID 仅用于批量查询时分组。
      */
     @Data
     @SuperBuilder
@@ -60,7 +55,6 @@ public class UserRowVO extends UserVO {
         /**
          * 角色 ID
          */
-        @JsonFormat(shape = JsonFormat.Shape.STRING)
         private Long roleId;
 
         /**
@@ -74,7 +68,7 @@ public class UserRowVO extends UserVO {
         private String roleName;
 
         /**
-         * 角色状态
+         * 角色状态，0 禁用，1 启用
          */
         private Integer status;
     }

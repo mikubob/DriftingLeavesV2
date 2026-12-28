@@ -12,10 +12,8 @@ import lombok.NoArgsConstructor;
 import lombok.experimental.SuperBuilder;
 
 /**
- * <p>
- * 公共实体类 - 为同时记录创建时间和更新时间的实体提供统一的时间字段。
+ * 为同时记录创建时间和更新时间的实体提供统一的时间字段。
  * 新增时自动补齐时间，更新时只刷新更新时间。
- * </p>
  */
 @Data
 @SuperBuilder

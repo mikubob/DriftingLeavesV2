@@ -24,8 +24,9 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.io.IOException;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
+import java.time.LocalTime;
 import java.util.List;
 
 /**
@@ -37,23 +38,26 @@ import java.util.List;
 public class WebMvcConfig implements WebMvcConfigurer {
 
     private static final String[] PUBLIC_PATHS = {
-            "/blog/display-images/*", "/site", "/analytics/page-views", "/analytics/online-tickets", "/cv/experiences", "/cv/skills"
+            "/blog/display-images/*", "/site", "/analytics/page-views", "/analytics/online-tickets",
+            "/cv/experiences", "/cv/skills"
     };
 
     private final SiteProperties siteProperties;
     private final AccessBlockInterceptor accessBlockInterceptor;
     private final NotFoundInterceptor notFoundInterceptor;
-    private final DateTimeFormatter dateTimeFormatter;
+    private final TimeConfig.Formats apiTimeFormats;
 
     /**
-     * 查询参数与 JSON 使用同一套日期时间校验，避免无效日期改变筛选范围。
+     * 查询参数和 JSON 共用严格的日历校验。
      *
      * @param registry MVC 参数转换器注册表
      */
     @Override
     @NullMarked
     public void addFormatters(FormatterRegistry registry) {
-        registry.addConverter(String.class, LocalDateTime.class, value -> LocalDateTime.parse(value, dateTimeFormatter));
+        registry.addConverter(String.class, LocalDate.class, apiTimeFormats::parseDate);
+        registry.addConverter(String.class, LocalTime.class, apiTimeFormats::parseTime);
+        registry.addConverter(String.class, LocalDateTime.class, apiTimeFormats::parseDateTime);
     }
 
     /**
@@ -85,7 +89,15 @@ public class WebMvcConfig implements WebMvcConfigurer {
         auth.setAllowedOrigins(List.of(UrlUtil.origin(siteProperties.getBlogBaseUrl()), adminOrigin));
         auth.setAllowedHeaders(List.of("Content-Type", "X-Expected-User-Id", "X-Captcha-Id", "X-Captcha-Code"));
         source.registerCorsConfiguration("/auth/**", auth);
-        source.registerCorsConfiguration("/me", auth);
+        CorsConfiguration account = new CorsConfiguration(auth);
+        account.setAllowedMethods(List.of("GET", "POST", "PATCH", "PUT", "DELETE"));
+        source.registerCorsConfiguration("/me/**", account);
+
+        // 未知路由上报只接受博客和管理网页，不开放移动端请求头。
+        CorsConfiguration report = new CorsConfiguration(cors);
+        report.setAllowedOrigins(auth.getAllowedOrigins());
+        report.setAllowedMethods(List.of("POST"));
+        source.registerCorsConfiguration("/security/not-found", report);
 
         // 4. 后台管理接口仅允许管理站跨域访问，通用规则最后注册。
         CorsConfiguration admin = new CorsConfiguration(cors);
@@ -125,7 +137,7 @@ public class WebMvcConfig implements WebMvcConfigurer {
 
         FilterRegistrationBean<CorsFilter> registration = new FilterRegistrationBean<>(filter);
         registration.addUrlPatterns(PUBLIC_PATHS);
-        registration.addUrlPatterns("/auth/*", "/me", "/admin/*");
+        registration.addUrlPatterns("/auth/*", "/me/*", "/admin/*", "/security/not-found");
         return registration;
     }
 
@@ -138,6 +150,9 @@ public class WebMvcConfig implements WebMvcConfigurer {
     @NullMarked
     public void addInterceptors(InterceptorRegistry registry) {
         registry.addInterceptor(accessBlockInterceptor).addPathPatterns(PUBLIC_PATHS);
-        registry.addInterceptor(notFoundInterceptor);
+        // 应用存活检查不依赖 Redis，在线握手由握手拦截器独立检查。
+        registry.addInterceptor(notFoundInterceptor)
+                .excludePathPatterns("/health", "/ws/online")
+                .order(-1);
     }
 }

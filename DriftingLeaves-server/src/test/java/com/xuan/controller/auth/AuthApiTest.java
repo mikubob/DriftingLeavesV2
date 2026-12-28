@@ -2,6 +2,8 @@ package com.xuan.controller.auth;
 
 import cn.dev33.satoken.stp.StpUtil;
 import cn.hutool.crypto.digest.DigestUtil;
+import lombok.Data;
+import lombok.ToString;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -173,14 +175,14 @@ class AuthApiTest {
         assertThat(math.path("question").asString()).contains("+", "?");
         assertThat(math.has("imageBase64")).isFalse();
         String id = math.path("captchaId").asString();
-        json(post("/auth/email-codes", BLOG, SEND, new Image(id, "000000")), 400);
+        json(post("/auth/email-codes", BLOG, SEND, new TestCaptcha(id, "000000")), 400);
         assertThat(redis.hasKey(CAPTCHA + id)).isFalse();
 
-        Image wrong = image(BLOG);
-        json(login(BLOG, PASSWORD, new Image(wrong.id(), "invalid")), 400);
+        TestCaptcha wrong = image(BLOG);
+        json(login(BLOG, PASSWORD, new TestCaptcha(wrong.getId(), "invalid")), 400);
         json(login(BLOG, PASSWORD, wrong), 400);
-        Image expired = image(PHONE);
-        redis.expire(CAPTCHA + expired.id(), Duration.ZERO);
+        TestCaptcha expired = image(PHONE);
+        redis.expire(CAPTCHA + expired.getId(), Duration.ZERO);
         json(login(PHONE, PASSWORD, expired), 400);
         json(login(ADMIN, PASSWORD, image(BLOG)), 400);
         verifyNoInteractions(sender);
@@ -191,7 +193,7 @@ class AuthApiTest {
      */
     @Test
     void consumesImageOnlyOnceUnderConcurrentRequests() throws Exception {
-        Image image = image(PHONE);
+        TestCaptcha image = image(PHONE);
         String wrong = PASSWORD.replace("READER", "unknown");
         try (ExecutorService pool = Executors.newVirtualThreadPerTaskExecutor()) {
             Future<HttpResponse<String>> first = pool.submit(() -> login(PHONE, wrong, image));
@@ -232,7 +234,7 @@ class AuthApiTest {
      */
     @Test
     void separatesPurposesAndConsumesOnlyOneConcurrentLogin() throws Exception {
-        Image used = image(ADMIN);
+        TestCaptcha used = image(ADMIN);
         json(post("/auth/email-codes", ADMIN, SEND, used), 200);
         String code = delivered();
         String key = "drifting-leaves:email-code:ADMIN_LOGIN:" + DigestUtil.sha256Hex(EMAIL);
@@ -241,8 +243,8 @@ class AuthApiTest {
         json(login(BLOG, byEmail(code), image(BLOG)), 401, "AUTH_FAILED");
 
         // 两个终端各自持有新图形码，只有先消费后台邮件码的请求成功。
-        Image phone = image(PHONE);
-        Image web = image(ADMIN);
+        TestCaptcha phone = image(PHONE);
+        TestCaptcha web = image(ADMIN);
         try (ExecutorService pool = Executors.newVirtualThreadPerTaskExecutor()) {
             Future<HttpResponse<String>> first = pool.submit(() -> login(PHONE, byEmail(code), phone));
             Future<HttpResponse<String>> second = pool.submit(() -> login(ADMIN, byEmail(code), web));
@@ -427,12 +429,21 @@ class AuthApiTest {
     }
 
     /**
-     * 保存图形验证码及测试库中的答案。
-     *
-     * @param id 验证码标识
-     * @param code 验证码答案
+     * 测试用图形验证码及从隔离库取得的答案。
      */
-    private record Image(String id, String code) {
+    @Data
+    private static final class TestCaptcha {
+
+        /**
+         * 验证码标识
+         */
+        private final String id;
+
+        /**
+         * 验证码答案
+         */
+        @ToString.Exclude
+        private final String code;
     }
 
     /**
@@ -441,7 +452,7 @@ class AuthApiTest {
      * @param client 站点来源或移动端标记
      * @return 验证码标识和对应的答案
      */
-    private Image image(String client) throws Exception {
+    private TestCaptcha image(String client) throws Exception {
         JsonNode data = json(send("/auth/captcha?type=image", client, null), 200);
         assertThat(data.path("expiresIn").asInt()).isEqualTo(120);
         assertThat(data.has("question")).isFalse();
@@ -449,7 +460,7 @@ class AuthApiTest {
         String id = data.path("captchaId").asString();
         assertThat(redis.getExpire(CAPTCHA + id)).isBetween(117L, 120L);
         String answer = redis.opsForValue().get(CAPTCHA + id);
-        return new Image(id, answer.substring(answer.lastIndexOf(':') + 1));
+        return new TestCaptcha(id, answer.substring(answer.lastIndexOf(':') + 1));
     }
 
     /**
@@ -511,7 +522,7 @@ class AuthApiTest {
      * @param image 图形验证码及答案
      * @return 测试接口的原始响应
      */
-    private HttpResponse<String> login(String client, String body, Image image) throws Exception {
+    private HttpResponse<String> login(String client, String body, TestCaptcha image) throws Exception {
         return post("/auth/login", client, body, image);
     }
 
@@ -524,8 +535,8 @@ class AuthApiTest {
      * @param image 图形验证码及答案
      * @return 测试接口的原始响应
      */
-    private HttpResponse<String> post(String path, String client, String body, Image image) throws Exception {
-        return send(path, client, body, "X-Captcha-Id", image.id(), "X-Captcha-Code", image.code());
+    private HttpResponse<String> post(String path, String client, String body, TestCaptcha image) throws Exception {
+        return send(path, client, body, "X-Captcha-Id", image.getId(), "X-Captcha-Code", image.getCode());
     }
 
     /**

@@ -9,9 +9,7 @@ import lombok.NoArgsConstructor;
 import lombok.experimental.SuperBuilder;
 
 /**
- * <p>
- * 公开经历查询参数类 - 按经历类型分页查询简历中的公开记录。
- * </p>
+ * 按经历类型分页查询简历中的公开记录。
  */
 @Data
 @SuperBuilder

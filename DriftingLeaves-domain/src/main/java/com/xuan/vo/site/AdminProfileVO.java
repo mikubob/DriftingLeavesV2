@@ -1,6 +1,5 @@
 package com.xuan.vo.site;
 
-import com.fasterxml.jackson.annotation.JsonFormat;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 
@@ -16,7 +15,6 @@ public class AdminProfileVO extends ProfileVO {
     /**
      * 站长名片 ID
      */
-    @JsonFormat(shape = JsonFormat.Shape.STRING)
     private Long profileId;
 
     /**

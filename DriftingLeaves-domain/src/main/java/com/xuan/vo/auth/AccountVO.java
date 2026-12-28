@@ -8,9 +8,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * <p>
- * 账号授权视图类 - 登录和恢复身份时返回本人资料及当前入口的有效授权。
- * </p>
+ * 登录和恢复身份时返回本人资料及当前入口的有效授权。
  */
 @Data
 @Builder

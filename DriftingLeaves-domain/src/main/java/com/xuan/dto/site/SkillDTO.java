@@ -13,7 +13,7 @@ import lombok.Getter;
  * 简历技能保存参数。
  */
 @Getter
-public class SkillDTO extends SiteFormDTO {
+public class SkillDTO {
 
     /**
      * 技能名称
@@ -41,7 +41,7 @@ public class SkillDTO extends SiteFormDTO {
     private final Integer sortOrder;
 
     /**
-     * 展示状态
+     * 展示状态，0 隐藏，1 展示
      */
     @NotNull
     @Min(0)
@@ -59,15 +59,15 @@ public class SkillDTO extends SiteFormDTO {
      */
     @JsonCreator
     public SkillDTO(
-            @JsonProperty(value = "name", required = true) Object name,
-            @JsonProperty(value = "description", required = true) Object description,
-            @JsonProperty(value = "icon", required = true) Object icon,
-            @JsonProperty(value = "sortOrder", required = true) Object sortOrder,
-            @JsonProperty(value = "status", required = true) Object status) {
-        this.name = text(name);
-        this.description = text(description);
-        this.icon = text(icon);
-        this.sortOrder = integer(sortOrder);
-        this.status = integer(status);
+            @JsonProperty(value = "name", required = true) String name,
+            @JsonProperty(value = "description", required = true) String description,
+            @JsonProperty(value = "icon", required = true) String icon,
+            @JsonProperty(value = "sortOrder", required = true) Integer sortOrder,
+            @JsonProperty(value = "status", required = true) Integer status) {
+        this.name = name;
+        this.description = description;
+        this.icon = icon;
+        this.sortOrder = sortOrder;
+        this.status = status;
     }
 }

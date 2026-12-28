@@ -13,7 +13,7 @@ import java.time.LocalDateTime;
 public class SocialVO extends PublicSocialVO {
 
     /**
-     * 展示状态
+     * 展示状态，0 隐藏，1 展示
      */
     private Integer status;
 

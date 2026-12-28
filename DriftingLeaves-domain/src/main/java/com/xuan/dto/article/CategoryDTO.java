@@ -1,18 +1,15 @@
 package com.xuan.dto.article;
 
-import com.fasterxml.jackson.annotation.JsonAnySetter;
 import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonProperty;
-import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import lombok.Data;
 
 /**
- * <p>
- * 分类资料参数类 - 接收分类名称、别名、说明和排序值。
- * </p>
+ * 分类资料参数类，接收分类名称、别名、说明和排序值。
  */
 @Data
 public class CategoryDTO {
@@ -79,16 +76,5 @@ public class CategoryDTO {
      */
     public void setSlug(String slug) {
         this.slug = slug == null ? null : slug.strip();
-    }
-
-    /**
-     * 拒绝请求体中未声明的字段。
-     *
-     * @param field 字段名
-     * @param value 字段值
-     */
-    @JsonAnySetter
-    public void rejectUnknownField(String field, Object value) {
-        throw new IllegalArgumentException("不支持该字段");
     }
 }

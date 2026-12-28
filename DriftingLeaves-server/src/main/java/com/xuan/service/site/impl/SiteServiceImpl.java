@@ -2,7 +2,6 @@ package com.xuan.service.site.impl;
 
 import cn.hutool.core.bean.BeanUtil;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
-import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.xuan.entity.site.BlogSiteConfig;
 import com.xuan.entity.site.HomeSocialLink;
 import com.xuan.entity.site.SiteOwnerProfile;
@@ -15,7 +14,6 @@ import com.xuan.vo.site.PublicSocialVO;
 import com.xuan.vo.site.SiteVO;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
-import tools.jackson.databind.json.JsonMapper;
 
 import java.util.List;
 
@@ -24,11 +22,12 @@ import java.util.List;
  */
 @Service
 @RequiredArgsConstructor
-public class SiteServiceImpl extends ServiceImpl<ConfigMapper, BlogSiteConfig> implements ISiteService {
+public class SiteServiceImpl implements ISiteService {
 
+    private final ConfigMapper configMapper;
     private final OwnerProfileMapper ownerProfileMapper;
     private final SocialMapper socialMapper;
-    private final JsonMapper jsonMapper;
+    private final SiteConfigJson siteConfigJson;
 
     /**
      * 查询当前站点可展示的公共资料。
@@ -37,17 +36,16 @@ public class SiteServiceImpl extends ServiceImpl<ConfigMapper, BlogSiteConfig> i
      * @return 公开设置、站长名片和社交链接
      */
     @Override
-    public SiteVO detail(String siteCode) {
+    public SiteVO getSite(String siteCode) {
         // 1. 简历站不读取站点配置，其他站点只映射允许公开的字段。
         SiteVO.Settings site = null;
         if ("home".equals(siteCode) || "blog".equals(siteCode)) {
-            BlogSiteConfig config = lambdaQuery()
+            BlogSiteConfig config = configMapper.selectOne(new LambdaQueryWrapper<BlogSiteConfig>()
                     .select(BlogSiteConfig::getConfigValue)
                     .eq(BlogSiteConfig::getConfigKey, "site")
-                    .eq(BlogSiteConfig::getIsPublic, 1)
-                    .one();
+                    .eq(BlogSiteConfig::getIsPublic, 1));
             if (config != null) {
-                site = jsonMapper.readValue(config.getConfigValue(), SiteVO.Settings.class);
+                site = siteConfigJson.readSettings(config.getConfigValue());
             }
         }
 

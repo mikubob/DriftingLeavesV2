@@ -15,10 +15,10 @@ import java.time.LocalDate;
  * 简历经历保存参数。
  */
 @Getter
-public class ExperienceDTO extends SiteFormDTO {
+public class ExperienceDTO {
 
     /**
-     * 经历类型
+     * 经历类型，0 教育，1 工作或实习，2 项目
      */
     @NotNull
     @Min(0)
@@ -68,7 +68,7 @@ public class ExperienceDTO extends SiteFormDTO {
     private final Integer sortOrder;
 
     /**
-     * 展示状态
+     * 展示状态，0 隐藏，1 展示
      */
     @NotNull
     @Min(0)
@@ -90,23 +90,23 @@ public class ExperienceDTO extends SiteFormDTO {
      */
     @JsonCreator
     public ExperienceDTO(
-            @JsonProperty(value = "experienceType", required = true) Object experienceType,
-            @JsonProperty(value = "title", required = true) Object title,
-            @JsonProperty(value = "subtitle", required = true) Object subtitle,
-            @JsonProperty(value = "logoUrl", required = true) Object logoUrl,
-            @JsonProperty(value = "content", required = true) Object content,
-            @JsonProperty(value = "startDate", required = true) Object startDate,
-            @JsonProperty(value = "endDate", required = true) Object endDate,
-            @JsonProperty(value = "sortOrder", required = true) Object sortOrder,
-            @JsonProperty(value = "status", required = true) Object status) {
-        this.experienceType = integer(experienceType);
-        this.title = text(title);
-        this.subtitle = text(subtitle);
-        this.logoUrl = text(logoUrl);
-        this.content = text(content);
-        this.startDate = date(startDate);
-        this.endDate = date(endDate);
-        this.sortOrder = integer(sortOrder);
-        this.status = integer(status);
+            @JsonProperty(value = "experienceType", required = true) Integer experienceType,
+            @JsonProperty(value = "title", required = true) String title,
+            @JsonProperty(value = "subtitle", required = true) String subtitle,
+            @JsonProperty(value = "logoUrl", required = true) String logoUrl,
+            @JsonProperty(value = "content", required = true) String content,
+            @JsonProperty(value = "startDate", required = true) LocalDate startDate,
+            @JsonProperty(value = "endDate", required = true) LocalDate endDate,
+            @JsonProperty(value = "sortOrder", required = true) Integer sortOrder,
+            @JsonProperty(value = "status", required = true) Integer status) {
+        this.experienceType = experienceType;
+        this.title = title;
+        this.subtitle = subtitle;
+        this.logoUrl = logoUrl;
+        this.content = content;
+        this.startDate = startDate;
+        this.endDate = endDate;
+        this.sortOrder = sortOrder;
+        this.status = status;
     }
 }

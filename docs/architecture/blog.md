@@ -2,7 +2,7 @@
 
 [架构导航](README.md) · [接口契约](../api/API_BLOG.md) · [完整包树](packages.md) · [表和 SQL](storage.md) · [变更检查](changes.md)
 
-25 个 HTTP 操作。
+25 个 HTTP 操作均为规划。已接入的[后台审核、订阅与文章管理](admin.md)独立于本人订阅、邮件票据和公开阅读。
 
 [文章、作者与导航](#articlecontroller) · [当前账号的点赞](#articlelikecontroller) · [文章评论](#commentcontroller) · [留言板及私密回复](#messagecontroller) · [个人发言和删除](#mydiscussioncontroller) · [订阅源和地图](#feedcontroller) · [本人订阅](#mysubscriptioncontroller) · [邮件票据](#subscriptioncontroller)
 
@@ -18,7 +18,7 @@ flowchart TD
     G --> V
     V --> M["ArticleMapper<br/>公开条件"]
     K --> LM["ArticleLikeMapper"]
-    T["AnalyticsController.track"] --> P["IAnalyticsService<br/>单独记 PV"]
+    T["AnalyticsController.recordPageView"] --> P["IAnalyticsService<br/>单独记 PV"]
     P --> V
     P --> Q["PageViewMapper"]
 ```
@@ -36,9 +36,9 @@ flowchart TD
 ```
 
 - `IArticleReadService` 使用批量查询回填分类、标签。`IArticleLikeService` 用文章和用户的联合键保证重试幂等。换号只查 `state`，不重复请求详情。
-- 互动规划中，展示身份与免审按[有效权限和文章归属](../api/API_BLOG.md)计算。署名与文章作者字段保留原意。
+- 后台展示身份和规划中的前台免审按[有效权限和文章归属](../api/API_BLOG.md)计算。署名与文章作者字段保留原意。
 - `DiscussionTree` 的结果不绕过发言模块的权限。根列表和后代页分别排序。`parentId` 保留直接回复对象。`MyDiscussionController` 只路由到评论或留言，删除前核对本人和整个分支。
-- 订阅请求在保存后发送确认信，`SubscriptionResultVO.confirmationSent` 只反映本次投递受理结果。`IFeedService` 不负责发信。GET、POST 确认共用 `ISubscriptionService.confirm`。
+- 已接入的首发通知在文章事务提交后检查有效订阅，后台激活不发送确认信。审核通过或后台回复留言时，提交后复查直接父留言作者、通知选择、整条私密父链和有效订阅。规划中的本人订阅请求在保存后发送确认信，`SubscriptionResultVO.confirmationSent` 只反映本次投递受理结果。`IFeedService` 不负责发信。GET、POST 确认共用 `ISubscriptionService.confirm`。
 - **验证**　换号不增加阅读量。点赞重试无重复记录。驳回祖先后公开回复数和摘要同步变化。私密多层回复不泄露，换邮后旧链接不能激活。
 
 ## 接口逐项定位
@@ -148,7 +148,7 @@ flowchart TD
 
 ### 邮件票据
 
-[B04 后台换绑](system.md#adminusercontroller)已处理旧订阅失效。后续兑换时须核对票据所属的最新申请、账号、当前邮箱与订阅状态。旧地址退订后，即便换回同一地址也必须重新申请，不得复用先前票据。
+[H01 本人换绑](access.md#mecontroller)及 [B04 后台换绑](system.md#adminusercontroller)已处理旧订阅失效。后续兑换时须核对票据所属的最新申请、账号、当前邮箱与订阅状态。旧地址退订后，即便换回同一地址也必须重新申请，不得复用先前票据。
 
 `com.xuan.controller.blog.SubscriptionController` · [接口字段](../api/API_BLOG.md#subscription)
 

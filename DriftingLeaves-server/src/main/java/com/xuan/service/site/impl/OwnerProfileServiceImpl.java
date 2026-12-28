@@ -1,7 +1,6 @@
 package com.xuan.service.site.impl;
 
 import cn.hutool.core.bean.BeanUtil;
-import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.xuan.dto.site.OwnerProfileDTO;
 import com.xuan.entity.site.SiteOwnerProfile;
 import com.xuan.mapper.site.OwnerProfileMapper;
@@ -20,11 +19,11 @@ import java.net.URI;
  */
 @Service
 @RequiredArgsConstructor
-public class OwnerProfileServiceImpl extends ServiceImpl<OwnerProfileMapper, SiteOwnerProfile>
-        implements IOwnerProfileService {
+public class OwnerProfileServiceImpl implements IOwnerProfileService {
 
     private static final long PROFILE_ID = 1L;
 
+    private final OwnerProfileMapper ownerProfileMapper;
     private final SiteAccess siteAccess;
     private final IFileService fileService;
 
@@ -34,33 +33,33 @@ public class OwnerProfileServiceImpl extends ServiceImpl<OwnerProfileMapper, Sit
      * @return 尚未填写时返回 null
      */
     @Override
-    public AdminProfileVO detail() {
+    public AdminProfileVO getOwnerProfile() {
         siteAccess.checkAll("site:ownerProfile:query");
-        SiteOwnerProfile profile = getById(PROFILE_ID);
+        SiteOwnerProfile profile = ownerProfileMapper.selectById(PROFILE_ID);
         return profile == null ? null : BeanUtil.copyProperties(profile, AdminProfileVO.class);
     }
 
     /**
      * 首次填写时创建名片，再次保存时允许清空可选资料。
      *
-     * @param form 站长公开资料
+     * @param ownerProfileDTO 站长公开资料
      * @return 保存后的名片
      */
     @Override
     @Transactional
-    public AdminProfileVO save(OwnerProfileDTO form) {
-        // 1. 等授权变更完成，再按当前文件范围核对头像。
+    public AdminProfileVO saveOwnerProfile(OwnerProfileDTO ownerProfileDTO) {
+        // 1. 核对管理权限，再按当前文件范围检查头像。
         siteAccess.checkAll("site:ownerProfile:update");
-        fileService.checkPublicImage(form.getAvatar());
-        if ((form.getWebsite() != null && !UrlUtil.isWebUrl(URI.create(form.getWebsite())))
-                || (form.getGithubUrl() != null && !UrlUtil.isWebUrl(URI.create(form.getGithubUrl())))) {
+        fileService.checkPublicImage(ownerProfileDTO.getAvatar());
+        if ((ownerProfileDTO.getWebsite() != null && !UrlUtil.isWebUrl(URI.create(ownerProfileDTO.getWebsite())))
+                || (ownerProfileDTO.getGithubUrl() != null && !UrlUtil.isWebUrl(URI.create(ownerProfileDTO.getGithubUrl())))) {
             throw new IllegalArgumentException("请填写有效的个人网站或 GitHub 主页地址");
         }
 
         // 2. 只维护单站记录，公开邮箱不触发账号换绑或会话注销。
-        SiteOwnerProfile profile = BeanUtil.copyProperties(form, SiteOwnerProfile.class);
+        SiteOwnerProfile profile = BeanUtil.copyProperties(ownerProfileDTO, SiteOwnerProfile.class);
         profile.setProfileId(PROFILE_ID);
-        saveOrUpdate(profile);
-        return BeanUtil.copyProperties(getById(PROFILE_ID), AdminProfileVO.class);
+        ownerProfileMapper.insertOrUpdate(profile);
+        return BeanUtil.copyProperties(ownerProfileMapper.selectById(PROFILE_ID), AdminProfileVO.class);
     }
 }

@@ -1,6 +1,7 @@
 package com.xuan.dto.system;
 
-import com.fasterxml.jackson.annotation.JsonAnySetter;
+import com.fasterxml.jackson.annotation.JsonSetter;
+import com.fasterxml.jackson.annotation.Nulls;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
@@ -9,9 +10,7 @@ import jakarta.validation.constraints.Size;
 import lombok.Data;
 
 /**
- * <p>
- * 新增角色参数类 - 创建角色时只接收基本资料，权限和菜单另行分配。
- * </p>
+ * 新增角色参数类，创建角色时只接收基本资料，权限和菜单另行分配。
  */
 @Data
 public class RoleCreateDTO {
@@ -28,6 +27,7 @@ public class RoleCreateDTO {
      */
     @NotBlank
     @Size(min = 1, max = 64)
+    @JsonSetter(nulls = Nulls.FAIL)
     private String roleName;
 
     /**
@@ -40,37 +40,24 @@ public class RoleCreateDTO {
      * 数据范围，SELF 本人、ALL 全部
      */
     @Pattern(regexp = "SELF|ALL")
+    @JsonSetter(nulls = Nulls.FAIL)
     private String dataScope = "SELF";
 
     /**
-     * 角色状态，0停用、1启用
+     * 角色状态，0 停用、1 启用
      */
     @Min(0)
     @Max(1)
+    @JsonSetter(nulls = Nulls.FAIL)
     private Integer status = 1;
-
-    /**
-     * 保留原始角色码，避免非文本值被转换成合法编码。
-     *
-     * @param roleCode 角色码
-     */
-    public void setRoleCode(Object roleCode) {
-        if (!(roleCode instanceof String code)) {
-            throw new IllegalArgumentException("角色码必须为文本");
-        }
-        this.roleCode = code;
-    }
 
     /**
      * 去除角色名称首尾空白。
      *
      * @param roleName 角色名称
      */
-    public void setRoleName(Object roleName) {
-        if (!(roleName instanceof String name)) {
-            throw new IllegalArgumentException("角色名称必须为文本");
-        }
-        this.roleName = name.strip();
+    public void setRoleName(String roleName) {
+        this.roleName = roleName.strip();
     }
 
     /**
@@ -78,45 +65,7 @@ public class RoleCreateDTO {
      *
      * @param description 角色说明，可为空
      */
-    public void setDescription(Object description) {
-        if (description != null && !(description instanceof String)) {
-            throw new IllegalArgumentException("角色说明必须为文本");
-        }
-        this.description = description instanceof String text && !text.isBlank() ? text.strip() : null;
-    }
-
-    /**
-     * 设置角色数据范围。
-     *
-     * @param dataScope 数据范围
-     */
-    public void setDataScope(Object dataScope) {
-        if (!(dataScope instanceof String scope)) {
-            throw new IllegalArgumentException("数据范围必须为文本");
-        }
-        this.dataScope = scope;
-    }
-
-    /**
-     * 设置角色状态。
-     *
-     * @param status 角色状态，0 停用、1 启用
-     */
-    public void setStatus(Object status) {
-        if (!(status instanceof Integer value)) {
-            throw new IllegalArgumentException("角色状态必须为整数");
-        }
-        this.status = value;
-    }
-
-    /**
-     * 拒绝请求体中未声明的字段。
-     *
-     * @param field 字段名
-     * @param value 字段值
-     */
-    @JsonAnySetter
-    public void rejectUnknownField(String field, Object value) {
-        throw new IllegalArgumentException("不支持该字段");
+    public void setDescription(String description) {
+        this.description = description != null && !description.isBlank() ? description.strip() : null;
     }
 }

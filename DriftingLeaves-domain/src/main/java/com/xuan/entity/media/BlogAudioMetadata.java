@@ -14,10 +14,7 @@ import lombok.NoArgsConstructor;
 import lombok.experimental.SuperBuilder;
 
 /**
- * <p>
- * 音频元数据实体类 - 保存音频文件最近一次解析得到的曲名、歌手和专辑等信息。
- * 对应数据库表 {@code blog_audio_metadata}。
- * </p>
+ * 保存音频文件最近一次解析得到的曲名、歌手和专辑等信息。
  */
 @Data
 @SuperBuilder
@@ -30,7 +27,7 @@ public class BlogAudioMetadata implements Serializable {
     private static final long serialVersionUID = 1L;
 
     /**
-     * 主键，原始音频文件ID，关联blog_file.file_id
+     * 主键，原始音频文件 ID，关联blog_file.file_id
      */
     @TableId(value = "audio_file_id", type = IdType.INPUT)
     private Long audioFileId;
@@ -60,13 +57,13 @@ public class BlogAudioMetadata implements Serializable {
     private BigInteger durationMs;
 
     /**
-     * 自动提取的内嵌封面文件ID，关联blog_file.file_id
+     * 自动提取的内嵌封面文件 ID，关联blog_file.file_id
      */
     @TableField("cover_file_id")
     private Long coverFileId;
 
     /**
-     * 自动提取的内嵌歌词文件ID，关联blog_file.file_id
+     * 自动提取的内嵌歌词文件 ID，关联blog_file.file_id
      */
     @TableField("lyric_file_id")
     private Long lyricFileId;

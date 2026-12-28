@@ -6,9 +6,7 @@ import lombok.NoArgsConstructor;
 import lombok.experimental.SuperBuilder;
 
 /**
- * <p>
- * 操作类型视图类 - 返回日志筛选所需的类型码和中文名称。
- * </p>
+ * 返回日志筛选所需的类型码和中文名称。
  */
 @Data
 @SuperBuilder

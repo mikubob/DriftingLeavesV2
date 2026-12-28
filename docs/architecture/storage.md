@@ -45,30 +45,30 @@ flowchart TB
 ## 逐表定位
 
 - Mapper 接口使用 `DriftingLeaves-server/src/main/java/com/xuan/mapper/<业务包>/<名称>.java`。有自定义 SQL 时放 `DriftingLeaves-server/src/main/resources/mapper/<名称>.xml`，`namespace` 为 `com.xuan.mapper.<业务包>.<名称>`，语句 ID 对应接口方法。简单 BaseMapper 操作不需要空 XML。
-- 管理实体的服务接口继承 `IService<T>`，实现类继承 `ServiceImpl<M, T>`，Mapper 继承 `BaseMapper<T>`。用 domain 中的同一实体作为 `T`。实现类直接调用 `getById`、`save`、`page` 等方法，主表的自定义查询用 `baseMapper`，其他表的 Mapper 通过构造器注入。Controller 只调用业务方法，避免绕过权限、事务和缓存检查。
+- 服务接口只声明业务方法。实现类按表注入具体 Mapper，例如 `private final ArticleTagMapper articleTagMapper;`。Mapper 继承 `BaseMapper<T>`，泛型对应 domain 实体。Controller 通过业务接口执行权限、事务与缓存规则。
 - 单表筛选、分页和按条件删除用 Lambda 条件。联表、批量排序和一次写入多条关联保留 XML。例如 `UserRoleMapper` 负责账号与角色的关联，按账号或角色删除时用条件构造器，整批新增时用一条 `INSERT`。
 - 复合主键须带完整键或明确的批量作用域。`blog_article_like`、`blog_article_tag` 和三个 RBAC 关联表不能套用单 ID 的 `selectById/updateById/deleteById`。
 
 | 表名与主键 | 实体 | 主要 Mapper | 写入归属和关系处理 |
 | --- | --- | --- | --- |
-| `sys_user`<br>`user_id` | `SysUser` | `UserMapper` | `IAccountService` / `IUserService`。B04 由 IUserService 编排资料、角色与头像，IAccountService 在同一事务更新邮箱和旧订阅。B05 先核齐账号，启停只改变化项，更新行数不足时复查整批。删除前检查全部内容归属。B06 核对账号和状态，设备会话仅保存在 Redis。注册与本人编辑仍在规划中。 |
+| `sys_user`<br>`user_id` | `SysUser` | `UserMapper` | `IAccountService` / `IUserService`。B04 由 IUserService 编排资料、角色与头像，IAccountService 在同一事务更新邮箱和旧订阅。B05 先核齐账号，启停只改变化项，更新行数不足时复查整批。删除前检查全部内容归属。B06 核对账号和状态，设备会话仅保存在 Redis。H01、H02 已接入本人资料、换绑和密码管理。创建账号的注册入口仍在规划中。 |
 | `sys_user_role`<br>`user_id, role_id` | `SysUserRole` | `UserRoleMapper` | `IUserService`。注册规划在同一事务重验配置指定的角色并写入关联。后台整体替换角色，删用户或角色时清理。 |
 | `sys_role`<br>`role_id` | `SysRole` | `RoleMapper` | `IRoleService`。按主键核对角色，变更后检查最后管理员。角色可替换。 |
 | `sys_role_permission`<br>`role_id, permission_id` | `SysRolePermission` | `RolePermissionMapper` | B01 通过 [RoleMapper.xml](../../DriftingLeaves-server/src/main/resources/mapper/RoleMapper.xml) 查询受影响账号和按账号合并的管理能力。启停保留关系，删字典项时按权限 ID 清理。B03 仅接受启用权限，按角色 ID 全量替换。 |
 | `sys_role_menu`<br>`role_id, menu_id` | `SysRoleMenu` | `RoleMenuMapper` | B02 删除叶子菜单时清除所有角色的对应菜单关联，保留 `sys_role_permission`。B03 补齐祖先后按角色 ID 全量替换，删除角色时清理。 |
 | `sys_menu`<br>`menu_id` | `SysMenu` | `MenuMapper` | B02 的 [MenuMapper.xml](../../DriftingLeaves-server/src/main/resources/mapper/MenuMapper.xml) 分开读取维护树与授权树。保存时校验父链和权限引用，排序时核对完整同级集合，从 0 重排。 |
 | `sys_permission`<br>`permission_id` | `SysPermission` | `PermissionMapper` | `IPermissionService`。核对所选权限及原状态。按内置权限码防删，删除前用 `MenuMapper` 检查全部菜单引用。 |
-| `sys_user_oauth`<br>`oauth_id` | `SysUserOAuth` | `OAuthMapper` | `IOAuthService`。同身份唯一。B05 通过 OAuthMapper 按账号清除所有第三方绑定。 |
+| `sys_user_oauth`<br>`oauth_id` | `SysUserOAuth` | `OAuthMapper` | `IOAuthService`。平台与稳定身份唯一，账号与平台也唯一。B05 通过 OAuthMapper 按账号清除所有第三方绑定。 |
 | `sys_operation_log`<br>`log_id` | `SysOperationLog` | `OperationLogMapper` | `IOperationLogService` 通过 `save` 异步写入脱敏参数，保留请求时采集的操作时间。B05 删号只清空 user_id，保留目标及快照。异步保存前核对账号，查不到则存空关联。B07 分页和详情按 ALL 范围读取，选中数量取有效字符串 ID 数组的长度。清理只按所选主键删除并核对影响行数。 |
-| `blog_article`<br>`article_id` | `BlogArticle` | `ArticleMapper` | `IArticleService`。作者、发布、置顶、可见性和回收站。view_count 由详情累计，comment_count 由评论变更维护。表内没有 like_count。 |
-| `blog_article_content`<br>`article_id` | `BlogArticleContent` | `ArticleMapper` | `IArticleService`。与文章同 ID，一次提交 Markdown、转换后的 HTML 和关联，列表不加载正文。 |
+| `blog_article`<br>`article_id` | `BlogArticle` | `ArticleMapper` | `IArticleService`。按作者限制后台查询，按原状态和首发时间条件更新。后台不增加阅读量，点赞数按关系聚合。 |
+| `blog_article_content`<br>`article_id` | `BlogArticleContent` | `ArticleContentMapper` | `IArticleService`。与文章同 ID，同一事务保存原文和关联。编辑清空旧 HTML 缓存，列表不返回正文。 |
 | `blog_article_tag`<br>`article_id, tag_id` | `BlogArticleTag` | `ArticleTagMapper` | `IArticleService`。按文章完整替换标签，用两列定位。标签删除时清理对应关系。 |
-| `blog_article_like`<br>`article_id, user_id` | `BlogArticleLike` | `ArticleLikeMapper` | `IArticleLikeService`。按账户与文章唯一，计数按关系聚合。B05 通过 ArticleLikeMapper 只清除被删账号的点赞。 |
+| `blog_article_like`<br>`article_id, user_id` | `BlogArticleLike` | `ArticleLikeMapper` | `IArticleService` 永久删除时按文章清理。前台 `IArticleLikeService` 待开发。按账户与文章唯一，计数按关系聚合。B05 通过 ArticleLikeMapper 只清除被删账号的点赞。 |
 | `blog_category`<br>`category_id` | `BlogCategory` | `CategoryMapper` | `ICategoryService`。隐藏时保留文章归属。删除时先核对所有目标，再通过 `ArticleMapper.update` 批量清空文章的 category_id，最后删除分类。 |
 | `blog_tag`<br>`tag_id` | `BlogTag` | `TagMapper` | `ITagService`。删除只解除文章标签关系，不删除文章。 |
-| `blog_comment`<br>`comment_id` | `BlogComment` | `CommentMapper` | `ICommentService`。parent_id 为直接父级，root_id 用于定位。删除分支或审核后按公开链重算文章评论数。 |
+| `blog_comment`<br>`comment_id` | `BlogComment` | `CommentMapper` | `IArticleService` 永久删除时按文章清理全部层级。`ICommentService` 以文章作者限定范围，状态和删除后重算整条父链可见的评论数。 |
 | `blog_message`<br>`message_id` | `BlogMessage` | `MessageMapper` | `IMessageService`。留言和回复发布后不能改写正文。保留私密范围和 notify_reply，审核不影响文章评论计数。 |
-| `blog_rss_subscription`<br>`subscription_id` | `BlogRssSubscription` | `SubscriptionMapper` | `IAccountService` / `ISubscriptionService`。一人一条。B04 换绑将旧地址的待验证和有效订阅转为退订，清除验证时间并记录退订时间。B05 删除账号时清除所有状态的订阅。 |
+| `blog_rss_subscription`<br>`subscription_id` | `BlogRssSubscription` | `SubscriptionMapper` | `IAccountService` / `ISubscriptionService`。一人一条。B04 和 H01 换绑将旧地址的待验证和有效订阅转为退订，清除验证时间并记录退订时间。B05 删除账号时清除所有状态的订阅。 |
 | `blog_file`<br>`file_id` | `BlogFile` | `FileMapper` | `IFileService`。C01 登记前复核上传权限和上传者状态，记录实际上传者、分区键和写入字节数。仅 public/images/ 下的合规图片标记为公开。C04 先删除实际对象，再按文件 ID 删除记录，原音频与解析结果同事务删除。 |
 | `blog_music`<br>`music_id` | `BlogMusic` | `MusicMapper` | `IMusicService`。保存生效值、override_fields 和 audio_file_id，外链音频 ID 可空。 |
 | `blog_audio_metadata`<br>`audio_file_id` | `BlogAudioMetadata` | `AudioMetadataMapper` | `IFileService` / `IAudioMetadataService`。C01 详情按音频 ID 读取最近结果。C03 提取封面和歌词并保存附件 ID，重解析不改曲目。 |
@@ -79,20 +79,41 @@ flowchart TB
 | `cv_skill`<br>`skill_id` | `CvSkill` | `SkillMapper` | `ISkillService`。公开查询按展示状态分页，只读取 ID、名称、说明、图标和排序值。编辑或批量显隐时若更新行数不足，复查目标是否已删除，缺项则回滚。 |
 | `blog_friend_link`<br>`link_id` | `BlogFriendLink` | `FriendLinkMapper` | `IFriendLinkService`。后台新增固定 ADMIN。按申请人唯一索引防止重复绑定。换绑与删号保留来源，删号只清空 applicant_id。 |
 | `blog_friend_link_quota`<br>`user_id` | `BlogFriendLinkQuota` | `FriendLinkQuotaMapper` | `IFriendLinkService`。后台绑定、解绑和删除友链不改动次数。B05 删号时清除该账号记录。本人申请的上海自然日计数待接入。 |
-| `blog_visitor`<br>`visitor_id` | `BlogVisitor` | `VisitorMapper` | `IVisitorService` / `IBlockService`。采集按指纹合并访问，在读已提交的事务中回读访客 ID。封禁和到期归 IBlockService。删访客时将明细的 visitor_id 置空。 |
-| `blog_page_view`<br>`view_id` | `BlogPageView` | `PageViewMapper` | `IPageViewService`。IAnalyticsService 在采集事务内核对登录账号，查不到则按匿名写入。B05 删号只清空 user_id，保留 visitor_id 和浏览历史。删除文章或访客时按需解除相应关联。 |
+| `blog_visitor`<br>`visitor_id` | `BlogVisitor` | `VisitorMapper` | `IVisitorService` / `IBlockService`。采集按指纹合并访问，在读已提交的事务中回读访客 ID。有效期内沿用固定 IP，手动解封只清该访客的限制。先按非有效封禁条件删访客，再将已有明细的 visitor_id 置空，任一目标缺失或仍受限整批回滚。 |
+| `blog_page_view`<br>`view_id` | `BlogPageView` | `PageViewMapper` | `IPageViewService`。IAnalyticsService 在采集事务内核对登录账号，查不到则按匿名写入。B05 删号只清空 user_id，保留 visitor_id 和浏览历史。E04 永久删除文章时只解除 article_id，保留访客及历史统计。 |
 
 ## 单表操作和复杂 SQL
 
-单表读写用 MyBatis-Plus 的 Service、`BaseMapper` 和 Lambda 条件。账号修改、会话撤销和上传在事务中按需读取账号字段。日志与浏览记录共用 [UserMapper.findHistoryUserId](../../DriftingLeaves-server/src/main/java/com/xuan/mapper/system/UserMapper.java)，按主键检查存在性。删除菜单或权限时仅查一条匹配的菜单 ID，隐藏和停用节点也参与判断。查询条件值由框架绑定。
+<a id="account-credentials"></a>
 
-标签资料和账号邮箱用 `updateById` 按主键修改。站点配置、站长名片按固定主键调用 `saveOrUpdate`。这两种表单必须完整提交，可选字段使用 `FieldStrategy.ALWAYS`，传 `null` 可清空旧值。按需更新的字段仍用 Lambda 区分省略和清空。
+[个人中心](access.md#mecontroller)沿用 `sys_user`、`sys_user_oauth` 和 `blog_rss_subscription`。绑定只存平台、稳定 ID、账号和时间。凭据不入审计。两项唯一约束冲突后按平台身份回读，属于本人就返回原记录。登录票据携带原绑定主键，兑换与签发时都要复查。B05 删除关联后旧票据不能登录后来绑定该身份的人。
 
-分类、标签、社交链接、简历经历、技能和友链按 ID 统计匹配数量，缺少目标时整批拒绝。完整排序查询包含隐藏项的全部 ID，分类按原展示顺序判断是否需要重排。排序值由 [CategoryMapper.xml](../../DriftingLeaves-server/src/main/resources/mapper/CategoryMapper.xml) 等通过一条 `CASE` 语句按下标从 0 写入。
+清密按原哈希写入，解绑按原绑定主键删除。实际增删绑定同步维护账号 `update_time`，重复绑定原身份保留原时间。清密和解绑均在账号写入后按读已提交检查剩余方式。先提交的清密会使在途解绑看不到密码，先提交的解绑会使清密查不到原绑定。若剩余方式不足则回滚，只有提交成功才注销会话。邮箱和配置关闭的平台均不计入。部署时单独核对关闭平台对现有账号的影响。
+
+单表读写使用具体 Mapper 的通用方法和 Lambda 条件。账号修改、会话撤销和上传在事务中按需读取账号字段。日志与浏览记录共用 [UserMapper.findHistoryUserId](../../DriftingLeaves-server/src/main/java/com/xuan/mapper/system/UserMapper.java)，按主键检查存在性。删除菜单或权限时用 `menuMapper.exists(...)` 检查引用，隐藏和停用节点也参与判断。查询条件值由框架绑定。
+
+标签资料用 `updateById` 按主键修改。账号邮箱按账号 ID 和原邮箱条件更新，首次补绑要求原值为空。站点配置、站长名片按固定主键调用 `insertOrUpdate`。这两种表单必须完整提交，可选字段使用 `FieldStrategy.ALWAYS`，传 `null` 可清空旧值。按需更新的字段仍用 Lambda 区分省略和清空。
+
+分类、标签、社交链接、简历经历、技能和友链按 ID 统计匹配数量，缺少目标时整批拒绝。批量删除还要核对主表实际删除数，缺项时连同本次关联变更一起回滚。完整排序查询包含隐藏项的全部 ID，分类相对顺序未变也要消除并列和空档。排序值由 [CategoryMapper.xml](../../DriftingLeaves-server/src/main/resources/mapper/CategoryMapper.xml) 等通过一条 `CASE` 语句按下标从 0 写入。
+
+路径与查询主键由 [DecimalIdBinder](../../DriftingLeaves-server/src/main/java/com/xuan/config/DecimalIdBinder.java) 在 MVC 绑定时校验并转换。Lambda 条件和 XML 直接使用 `Long` 参数，避免字符串参与数字比较时混淆相邻的大整数。JSON 中保留字符串类型的主键用 `@DecimalId` 校验。
+
+分页只需逐条映射时，使用 `IPage.convert` 保留页码、每页条数和总记录数。账号角色和友链申请人按整页批量加载，避免在转换函数里逐条访问数据库。
+
+[RedisConfig](../../DriftingLeaves-server/src/main/java/com/xuan/config/RedisConfig.java) 统一定义缓存名和有效期。分类、标签、文章归档沿用默认的 30 分钟，列表、详情、报表分别为 10、15、5 分钟。分类写入清理分类、文章列表和报表，标签写入清理标签和报表。文章及评论数变更由 `ArticleRefresh` 在事务提交后清理列表、详情、归档和报表。
 
 登录授权和注册候选查询保留 `flushCache="true"`，避免同一事务显式重查时复用 MyBatis 本地缓存。联表投影、批量排序和关联写入也保留在对应的 Mapper XML。访客采集由 [VisitorMapper.xml](../../DriftingLeaves-server/src/main/resources/mapper/VisitorMapper.xml) 按唯一指纹合并访问，再在同一事务内用 Lambda 查询访客 ID。
 
 站点后台的 [SocialMapper.xml](../../DriftingLeaves-server/src/main/resources/mapper/SocialMapper.xml)、[ExperienceMapper.xml](../../DriftingLeaves-server/src/main/resources/mapper/ExperienceMapper.xml)、[SkillMapper.xml](../../DriftingLeaves-server/src/main/resources/mapper/SkillMapper.xml)、[FriendLinkMapper.xml](../../DriftingLeaves-server/src/main/resources/mapper/FriendLinkMapper.xml) 只保留批量排序语句。D 组写入使用请求内授权。友链新增或换绑通过 `UserMapper.exists` 核对新申请人是否启用，`uk_friend_link_applicant` 冲突映射到 409。
+
+E 组的四份 XML 各自对应真实的跨表或批量操作。
+
+- [ArticleMapper.xml](../../DriftingLeaves-server/src/main/resources/mapper/ArticleMapper.xml) 按作者范围查询文章，联查昵称和隐藏分类，按文章聚合点赞。正文、标签用存在性条件过滤，分页后批量回填标签。
+- [ArticleTagMapper.xml](../../DriftingLeaves-server/src/main/resources/mapper/ArticleTagMapper.xml) 将当前页的文章 ID 与标签联表，按文章分组回显。整篇替换标签时，非空列表一次插入所有关联。永久删除不动分类和标签字典。
+- [SubscriptionMapper.xml](../../DriftingLeaves-server/src/main/resources/mapper/SubscriptionMapper.xml) 按当前账号和邮箱核对激活资格及有效订阅。邮箱占用由 `uk_rss_email` 约束。
+- [MusicMapper.xml](../../DriftingLeaves-server/src/main/resources/mapper/MusicMapper.xml) 在完整集合核对后一次重排曲目。表中保存合并后的字段，重新解析不触碰曲目。
+
+F 组审核不增加业务表。[CommentMapper.xml](../../DriftingLeaves-server/src/main/resources/mapper/CommentMapper.xml) 和 [MessageMapper.xml](../../DriftingLeaves-server/src/main/resources/mapper/MessageMapper.xml) 联查发言人、直接父项和子项存在性。工作台用相同待审条件分页和计数，私密预览在 SQL 中置空。署名权限复用 UserMapper 的启用授权关联。留言通知复用 SubscriptionMapper 的邮箱、账号和验证条件，只查直接父留言作者。
 
 ## 哪些查询不新建实体
 
@@ -100,7 +121,7 @@ flowchart TB
 | --- | --- | --- |
 | 后台账号 | [UserMapper.xml](../../DriftingLeaves-server/src/main/resources/mapper/UserMapper.xml) → `UserMapper.Profile`、`UserRowVO.Role` → `UserRowVO` | 账号分页、当前页角色批量查询，密码只投影是否存在。修改时核对账号和所选角色。B05 在 `UserMapper.xml` 按账号检查文章、文件、评论和留言，不过滤状态或回复层级。新增归属记录时核对账号，检查后发生的并发删除仍可能留下悬空关联 |
 | 登录授权 | [UserMapper.xml](../../DriftingLeaves-server/src/main/resources/mapper/UserMapper.xml) → `GrantRow` → `SaTokenGrantCache` → `Grants` | 保留启用账号 ID 和无权限的角色。仅同一权限码合并范围，ALL 覆盖 SELF。菜单树另走 `MenuMapper`。请求内复用，B06 撤销会话检查目标范围，B07 清理日志要求 ALL。提交后注销指定手机或全部终端，回滚保留会话 |
-| 跨表报表 | `StatisticsMapper.java` 和 `mapper/StatisticsMapper.xml` | 只读访问、访客、文章、分类、标签、评论和留言，周期聚合归 `IStatisticsService`。没有 Statistics 实体 |
+| 后台报表 | [StatisticsMapper.xml](../../DriftingLeaves-server/src/main/resources/mapper/StatisticsMapper.xml) 和 `StatsRange` | 只读访问、访客、文章、评论和留言，按 `StatisticsCalendar` 换算好的区间聚合，各周期分别去重。无单独统计表 |
 | 工作台 | `IDashboardService` 调用 `CommentMapper`、`MessageMapper` 和 `StatisticsMapper` 的受限查询 | 预览不加载全部正文，审核写回原业务。无需单独的工作台表 |
 | 在线与短时凭据 | `IOnlineService`、`ISessionService`、`ICaptchaService`、`IOAuthService` 使用 Redis | 在线人数、票据与验证码不作为 PV，也不新增业务实体 |
 | 序列化 | `JacksonConfig` 及各 VO | 数据库本地时间直接映射为 `LocalDateTime`，由全局配置统一格式化。十进制字符串和嵌套结果属于出站逻辑，不为每个展示字段新增列 |

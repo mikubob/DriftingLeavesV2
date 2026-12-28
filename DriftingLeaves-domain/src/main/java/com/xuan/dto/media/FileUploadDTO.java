@@ -4,10 +4,8 @@ import jakarta.validation.constraints.Pattern;
 import lombok.Data;
 
 /**
- * <p>
- * 文件上传参数类 - 指定单个文件的用途和公开标记。
+ * 指定单个文件的用途和公开标记。
  * 文件内容由控制器从表单的 {@code file} 字段单独接收。
- * </p>
  */
 @Data
 public class FileUploadDTO {

@@ -7,31 +7,17 @@ import lombok.Data;
 import lombok.EqualsAndHashCode;
 
 /**
- * <p>
- * 批量启停参数类 - 为本次选中的全部记录指定统一状态。
- * </p>
+ * 批量启停或显隐参数，所有选中记录使用同一状态。
  */
 @Data
 @EqualsAndHashCode(callSuper = true)
 public class BinaryStatusDTO extends BatchIdsDTO {
 
     /**
-     * 目标状态，0停用、1启用
+     * 目标状态，0 停用或隐藏，1 启用或展示
      */
     @NotNull
     @Min(0)
     @Max(1)
     private Integer status;
-
-    /**
-     * 设置目标状态。
-     *
-     * @param status 目标状态，0 停用、1 启用
-     */
-    public void setStatus(Object status) {
-        if (!(status instanceof Integer value)) {
-            throw new IllegalArgumentException("目标状态必须为整数");
-        }
-        this.status = value;
-    }
 }

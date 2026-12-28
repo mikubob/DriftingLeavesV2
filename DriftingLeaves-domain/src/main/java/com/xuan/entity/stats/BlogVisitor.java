@@ -14,10 +14,8 @@ import lombok.NoArgsConstructor;
 import lombok.experimental.SuperBuilder;
 
 /**
- * <p>
- * 访客实体类 - 记录匿名访客的访问时间和最近一次访问的地区信息。
- * 对应数据库表 {@code blog_visitor}。访问次数按浏览明细聚合。
- * </p>
+ * 记录匿名访客的访问时间和最近一次访问的地区信息。
+ * 访问次数按浏览明细聚合。
  */
 @Data
 @SuperBuilder
@@ -31,7 +29,7 @@ public class BlogVisitor extends BaseEntity {
     private static final long serialVersionUID = 1L;
 
     /**
-     * 主键，统计访客ID，不是本站用户ID
+     * 主键，统计访客 ID，不是本站用户 ID
      */
     @TableId(value = "visitor_id", type = IdType.AUTO)
     private Long visitorId;

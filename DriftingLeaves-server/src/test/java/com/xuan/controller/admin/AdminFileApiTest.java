@@ -48,7 +48,7 @@ class AdminFileApiTest extends AdminFileApiSupport {
     @ParameterizedTest
     @ValueSource(strings = {ADMIN, PHONE})
     void uploadsAndReadsDisplayImage(String client) throws Exception {
-        Session session = login(client);
+        AdminTestSession session = login(client);
         ByteArrayOutputStream image = new ByteArrayOutputStream();
         ImageIO.write(new BufferedImage(4, 3, BufferedImage.TYPE_INT_RGB), "png", image);
         JsonNode file = check(upload(session, "portrait.PNG", image.toByteArray(),
@@ -58,7 +58,7 @@ class AdminFileApiTest extends AdminFileApiSupport {
         assertThat(name).matches("[a-f0-9-]{36}\\.png");
         assertThat(file.size()).isEqualTo(12);
         assertThat(file.path("originalName").stringValue()).isEqualTo("portrait.PNG");
-        assertThat(file.path("uploaderId").stringValue()).isEqualTo(session.accountId());
+        assertThat(file.path("uploaderId").stringValue()).isEqualTo(session.getAccountId());
         assertThat(file.path("mimeType").stringValue()).isEqualTo("image/png");
         assertThat(file.path("usage").stringValue()).isEqualTo("AVATAR");
         assertThat(file.path("publicImage").booleanValue()).isTrue();
@@ -73,7 +73,7 @@ class AdminFileApiTest extends AdminFileApiSupport {
         JsonNode detail = get(session, ROOT + "/" + id);
         assertThat(detail.size()).isEqualTo(13);
         assertThat(detail.path("metadata").isNull()).isTrue();
-        check(authenticated(session, "/admin/users/" + userId).header(EXPECTED, session.accountId())
+        check(authenticated(session, "/admin/users/" + userId).header(EXPECTED, session.getAccountId())
                 .header("Content-Type", "application/json")
                 .method("PATCH", HttpRequest.BodyPublishers.ofString("{\"avatar\":\"" + url + "\"}")), 200);
         // 删除已用作头像的文件，只移除文件本身，账号资料保留原地址。
@@ -90,17 +90,17 @@ class AdminFileApiTest extends AdminFileApiSupport {
      */
     @Test
     void protectsPrivateImageAndUploader() throws Exception {
-        Session session = login(PHONE);
+        AdminTestSession session = login(PHONE);
         ByteArrayOutputStream image = new ByteArrayOutputStream();
         ImageIO.write(new BufferedImage(4, 3, BufferedImage.TYPE_INT_RGB), "png", image);
         JsonNode file = check(upload(session, "private.png", image.toByteArray(), Map.of("usage", "AVATAR")),
                 201, "OK").path("data");
         assertThat(file.path("url").isNull()).isTrue();
         String url = BLOG + "/api/blog/display-images/" + file.path("fileId").stringValue();
-        check(authenticated(session, "/admin/users/" + userId).header(EXPECTED, session.accountId())
+        check(authenticated(session, "/admin/users/" + userId).header(EXPECTED, session.getAccountId())
                 .header("Content-Type", "application/json").method("PATCH",
                         HttpRequest.BodyPublishers.ofString(mapper.writeValueAsString(Map.of("avatar", url)))), 404);
-        check(authenticated(session, "/admin/users?ids=" + userId).header(EXPECTED, session.accountId()).DELETE(),
+        check(authenticated(session, "/admin/users?ids=" + userId).header(EXPECTED, session.getAccountId()).DELETE(),
                 409, "CONFLICT");
         assertThat(get(session, ROOT).at("/records/0")).isEqualTo(file);
         assertThat(jdbc.queryForObject("SELECT avatar FROM sys_user WHERE user_id=?", String.class, userId)).isNull();
@@ -111,7 +111,7 @@ class AdminFileApiTest extends AdminFileApiSupport {
      */
     @Test
     void filtersWithinUploaderScope() throws Exception {
-        Session session = login(PHONE);
+        AdminTestSession session = login(PHONE);
         jdbc.update("""
                 INSERT INTO blog_file VALUES
                 (7,?,'a%_b.txt','local','','private/lyrics/a.txt','text/plain','LYRIC',1,'2026-12-27 10:20:30'),
@@ -138,7 +138,7 @@ class AdminFileApiTest extends AdminFileApiSupport {
      */
     @Test
     void readsExistingMetadata() throws Exception {
-        Session session = login(ADMIN);
+        AdminTestSession session = login(ADMIN);
         String id = "9007199254740993";
         jdbc.update("""
                 INSERT INTO blog_file VALUES
@@ -180,7 +180,7 @@ class AdminFileApiTest extends AdminFileApiSupport {
     @ParameterizedTest
     @ValueSource(strings = {ADMIN, PHONE})
     void separatesPermissions(String client) throws Exception {
-        Session session = login(client);
+        AdminTestSession session = login(client);
         byte[] body = {65};
         check(multipart(authenticated(session, ROOT), "a.txt", body, Map.of()), 400);
         check(upload(session, "a.txt", body, Map.of()).setHeader(EXPECTED, "1"), 409, "SESSION_ACCOUNT_CHANGED");
@@ -200,17 +200,17 @@ class AdminFileApiTest extends AdminFileApiSupport {
      */
     @Test
     void isolatesSessions() throws Exception {
-        Session web = login(ADMIN);
-        Session mobile = login(PHONE);
-        Session blog = login(BLOG);
+        AdminTestSession web = login(ADMIN);
+        AdminTestSession mobile = login(PHONE);
+        AdminTestSession blog = login(BLOG);
         for (String path : List.of(ROOT, ROOT + "/1")) {
             check(builder(path), 401);
             check(authenticated(blog, path), 403);
-            check(authenticated(web, path).header("Authorization", "Bearer " + mobile.token()), 403);
+            check(authenticated(web, path).header("Authorization", "Bearer " + mobile.getToken()), 403);
         }
         check(multipart(builder(ROOT), "a.txt", new byte[]{65}, Map.of()), 401);
         check(upload(blog, "a.txt", new byte[]{65}, Map.of()), 403);
-        check(upload(web, "a.txt", new byte[]{65}, Map.of()).header("Authorization", "Bearer " + mobile.token()), 403);
+        check(upload(web, "a.txt", new byte[]{65}, Map.of()).header("Authorization", "Bearer " + mobile.getToken()), 403);
     }
 
     /**
@@ -218,12 +218,12 @@ class AdminFileApiTest extends AdminFileApiSupport {
      */
     @Test
     void validatesRequest() throws Exception {
-        Session session = login(ADMIN);
+        AdminTestSession session = login(ADMIN);
         for (String suffix : List.of("?page=0", "?pageSize=101", "?uploaderId=01", "?keyword=%20",
                 "?mimeType=bad", "/01", "/0", "/9223372036854775808")) {
             check(authenticated(session, ROOT + suffix), 400);
         }
-        check(authenticated(session, ROOT).header(EXPECTED, session.accountId())
+        check(authenticated(session, ROOT).header(EXPECTED, session.getAccountId())
                 .header("Content-Type", "application/json").POST(HttpRequest.BodyPublishers.ofString("{}")), 415);
         check(upload(session, "a.txt", new byte[0], Map.of()), 400);
         check(upload(session, "a.txt", new byte[]{65}, Map.of("publicImage", "true")), 400);
@@ -239,7 +239,7 @@ class AdminFileApiTest extends AdminFileApiSupport {
      */
     @Test
     void enforcesMultipartLimits() throws Exception {
-        Session session = login(PHONE);
+        AdminTestSession session = login(PHONE);
         Path sample = directory.resolve("boundary.wav");
         int size = 128 * 1024 * 1024;
         try (RandomAccessFile file = new RandomAccessFile(sample.toFile(), "rw")) {
@@ -253,7 +253,7 @@ class AdminFileApiTest extends AdminFileApiSupport {
         String prefix = "--" + BOUNDARY + "\r\nContent-Disposition: form-data; name=\"file\"; filename=\"test.wav\"\r\n\r\n";
         String suffix = "\r\n--" + BOUNDARY + "--\r\n";
         for (int extra : List.of(0, 1024 * 1024)) {
-            HttpRequest.Builder request = authenticated(session, ROOT).header(EXPECTED, session.accountId())
+            HttpRequest.Builder request = authenticated(session, ROOT).header(EXPECTED, session.getAccountId())
                     .header("Content-Type", "multipart/form-data; boundary=" + BOUNDARY)
                     .POST(HttpRequest.BodyPublishers.concat(HttpRequest.BodyPublishers.ofString(prefix),
                             HttpRequest.BodyPublishers.ofFile(sample), HttpRequest.BodyPublishers.ofByteArray(new byte[extra]),
@@ -273,7 +273,7 @@ class AdminFileApiTest extends AdminFileApiSupport {
      */
     @Test
     void auditsUploadWithoutContent() throws Exception {
-        Session session = login(PHONE);
+        AdminTestSession session = login(PHONE);
         byte[] bytes = "[00:01.20]测试行".getBytes(StandardCharsets.UTF_8);
         JsonNode file = check(upload(session, "lines.lrc", bytes, Map.of()), 201, "OK").path("data");
         assertThat(file.path("usage").stringValue()).isEqualTo("LYRIC");
@@ -299,7 +299,7 @@ class AdminFileApiTest extends AdminFileApiSupport {
      */
     @Test
     void cleansUpAfterDatabaseFailure() throws Exception {
-        Session session = login(ADMIN);
+        AdminTestSession session = login(ADMIN);
         check(upload(session, "ok.txt", new byte[]{65}, Map.of()), 201);
         List<Path> before = storedFiles();
         check(upload(session, "reject.txt", new byte[]{65}, Map.of()), 400);
@@ -315,7 +315,7 @@ class AdminFileApiTest extends AdminFileApiSupport {
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void checksGrantsAfterStorage(boolean deleteUser) throws Exception {
-        Session session = login(ADMIN);
+        AdminTestSession session = login(ADMIN);
         List<Path> before = storedFiles();
         // 真实落盘后再提交删号或撤权，确保命中登记失败的补偿路径。
         doAnswer(call -> {
@@ -328,7 +328,7 @@ class AdminFileApiTest extends AdminFileApiSupport {
             return null;
         }).when(storage).storeFile(any(), any());
         check(upload(session, "a.txt", new byte[]{65}, Map.of()), 403, "FORBIDDEN");
-        verify(storage).discard(any());
+        verify(storage).discardFile(any());
         assertThat(storedFiles()).containsExactlyInAnyOrderElementsOf(before);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM blog_file", Integer.class)).isZero();
     }
@@ -341,7 +341,7 @@ class AdminFileApiTest extends AdminFileApiSupport {
     @ParameterizedTest
     @ValueSource(strings = {ADMIN, PHONE})
     void readsOriginalRanges(String client) throws Exception {
-        Session session = login(client);
+        AdminTestSession session = login(client);
         byte[] bytes = "abcdef".getBytes(StandardCharsets.UTF_8);
         JsonNode file = check(upload(session, "test.txt", bytes, Map.of()), 201, "OK").path("data");
         String path = file.path("previewUrl").stringValue().substring(4);
@@ -368,7 +368,7 @@ class AdminFileApiTest extends AdminFileApiSupport {
      */
     @Test
     void checksDisplayImageBeforeRange() throws Exception {
-        Session session = login(ADMIN);
+        AdminTestSession session = login(ADMIN);
         ByteArrayOutputStream image = new ByteArrayOutputStream();
         ImageIO.write(new BufferedImage(2, 3, BufferedImage.TYPE_INT_RGB), "png", image);
         JsonNode file = check(upload(session, "a.png", image.toByteArray(), Map.of("publicImage", "1")),
@@ -391,7 +391,7 @@ class AdminFileApiTest extends AdminFileApiSupport {
      */
     @Test
     void hidesPrivateContentAndSize() throws Exception {
-        Session session = login(PHONE);
+        AdminTestSession session = login(PHONE);
         ByteArrayOutputStream image = new ByteArrayOutputStream();
         ImageIO.write(new BufferedImage(3, 4, BufferedImage.TYPE_INT_RGB), "png", image);
         String id = check(upload(session, "b.png", image.toByteArray(), Map.of()), 201, "OK")
@@ -437,7 +437,7 @@ class AdminFileApiTest extends AdminFileApiSupport {
      */
     @Test
     void hidesMissingLocalPath() throws Exception {
-        Session session = login(ADMIN);
+        AdminTestSession session = login(ADMIN);
         JsonNode file = check(upload(session, "a.txt", new byte[]{65}, Map.of()), 201, "OK").path("data");
         Files.delete(directory.resolve("private/lyrics/" + file.path("storedName").stringValue()));
         JsonNode error = check(authenticated(session, file.path("previewUrl").stringValue().substring(4)),
@@ -453,7 +453,7 @@ class AdminFileApiTest extends AdminFileApiSupport {
     @ParameterizedTest
     @ValueSource(strings = {"mp3", "flac", "wav", "ogg", "m4a", "aac", "opus", "ogg-opus"})
     void recordsSilentAudio(String extension) throws Exception {
-        Session session = login(PHONE);
+        AdminTestSession session = login(PHONE);
         boolean oggOpus = "ogg-opus".equals(extension);
         String name = "silence." + (oggOpus ? "ogg" : extension);
         byte[] sample = new ClassPathResource("media/" + (oggOpus ? "silence.opus" : name)).getContentAsByteArray();
@@ -473,7 +473,7 @@ class AdminFileApiTest extends AdminFileApiSupport {
      */
     @Test
     void extractsOggFlacTags() throws Exception {
-        Session session = login(ADMIN);
+        AdminTestSession session = login(ADMIN);
         byte[] sample = new ClassPathResource("media/silence-flac.ogg").getContentAsByteArray();
         String id = check(upload(session, "test.ogg", sample, Map.of()), 201, "OK").at("/data/fileId").stringValue();
         JsonNode metadata = get(session, ROOT + "/" + id).path("metadata");
@@ -493,7 +493,7 @@ class AdminFileApiTest extends AdminFileApiSupport {
     @ParameterizedTest
     @ValueSource(strings = {ADMIN, PHONE})
     void replacesAudioDefaults(String client) throws Exception {
-        Session session = login(client);
+        AdminTestSession session = login(client);
         byte[] audio = taggedAudio("[00:00.01]测试行");
         String id = check(upload(session, "a.mp3", audio, Map.of()), 201, "OK").at("/data/fileId").stringValue();
         JsonNode metadata = get(session, ROOT + "/" + id).path("metadata");
@@ -508,7 +508,7 @@ class AdminFileApiTest extends AdminFileApiSupport {
         assertThat(get(session, ROOT + "/" + cover).path("usage").stringValue()).isEqualTo("MUSIC_COVER");
         assertThat(readFile(authenticated(session, ROOT + "/" + lyric + "/content"), 200).body())
                 .isEqualTo("[00:00.01]测试行".getBytes(StandardCharsets.UTF_8));
-        jdbc.update("INSERT INTO blog_music VALUES(1,?,'手填','[\"TITLE\"]',0)", id);
+        jdbc.update("INSERT INTO blog_music(music_id,audio_file_id,title,override_fields,status) VALUES(1,?,'手填','[\"TITLE\"]',0)", id);
         jdbc.update("UPDATE blog_audio_metadata SET title='旧值'");
         JsonNode result = check(reparse(session, id), 200, "OK").path("data");
         assertThat(result).isEqualTo(get(session, ROOT + "/" + id).path("metadata"));
@@ -523,7 +523,7 @@ class AdminFileApiTest extends AdminFileApiSupport {
         await().atMost(4, TimeUnit.SECONDS).untilAsserted(() -> assertThat(jdbc.queryForObject("""
                 SELECT operation_data FROM sys_operation_log WHERE user_id=? AND operation_type='update'
                     AND permission_code='blog:file:upload' AND target_id=?
-                """, String.class, userId, id)).doesNotContain("测试行", "静音测试", session.token()));
+                """, String.class, userId, id)).doesNotContain("测试行", "静音测试", session.getToken()));
     }
 
     /**
@@ -531,7 +531,7 @@ class AdminFileApiTest extends AdminFileApiSupport {
      */
     @Test
     void rollsBackDerivedFiles() throws Exception {
-        Session session = login(ADMIN);
+        AdminTestSession session = login(ADMIN);
         String id = check(upload(session, "a.mp3", taggedAudio("[{bad}]"), Map.of()), 201, "OK")
                 .at("/data/fileId").stringValue();
         JsonNode before = get(session, ROOT + "/" + id).path("metadata");
@@ -556,7 +556,7 @@ class AdminFileApiTest extends AdminFileApiSupport {
      */
     @Test
     void checksReparseScope() throws Exception {
-        Session session = login(PHONE);
+        AdminTestSession session = login(PHONE);
         String id = check(upload(session, "a.mp3", taggedAudio("测试"), Map.of()), 201, "OK")
                 .at("/data/fileId").stringValue();
         String path = ROOT + "/" + id + "/reparse";
@@ -585,7 +585,7 @@ class AdminFileApiTest extends AdminFileApiSupport {
      */
     @Test
     void keepsAudioWhenParserFails() throws Exception {
-        Session session = login(ADMIN);
+        AdminTestSession session = login(ADMIN);
         byte[] frame = new byte[417];
         frame[0] = (byte) 0xff;
         frame[1] = (byte) 0xfb;
@@ -602,7 +602,7 @@ class AdminFileApiTest extends AdminFileApiSupport {
      */
     @Test
     void rechecksReparseGrantsAfterStorage() throws Exception {
-        Session session = login(ADMIN);
+        AdminTestSession session = login(ADMIN);
         String id = check(upload(session, "a.mp3", taggedAudio("测试"), Map.of()), 201, "OK")
                 .at("/data/fileId").stringValue();
         List<Path> files = storedFiles();
@@ -614,7 +614,7 @@ class AdminFileApiTest extends AdminFileApiSupport {
             return null;
         }).when(storage).storeFile(any(), any());
         check(reparse(session, id), 403, "FORBIDDEN");
-        verify(storage, times(2)).discard(any());
+        verify(storage, times(2)).discardFile(any());
         assertThat(storedFiles()).containsExactlyInAnyOrderElementsOf(files);
         check(authenticated(session, ROOT + "/" + id), 403, "FORBIDDEN");
         assertThat(jdbc.queryForMap(query, id)).isEqualTo(before);
@@ -629,7 +629,7 @@ class AdminFileApiTest extends AdminFileApiSupport {
     @ValueSource(strings = {ADMIN, PHONE})
     void deletesIndependently(String client) throws Exception {
         grantDelete(2);
-        Session session = login(client);
+        AdminTestSession session = login(client);
         String first = uploadText(session);
         String second = uploadText(session);
         String last = uploadText(session);
@@ -649,7 +649,7 @@ class AdminFileApiTest extends AdminFileApiSupport {
                     SELECT operation_data FROM sys_operation_log WHERE user_id=? AND permission_code='blog:file:delete'
                         AND operation_type='batch-delete' AND result=0 AND error_message='HTTP_404'
                     """, String.class, userId);
-            assertThat(data).contains("[200,404,404,200]").doesNotContain("test.txt", session.token(), "private/");
+            assertThat(data).contains("[200,404,404,200]").doesNotContain("test.txt", session.getToken(), "private/");
         });
     }
 
@@ -658,7 +658,7 @@ class AdminFileApiTest extends AdminFileApiSupport {
      */
     @Test
     void rejectsInvalidBatchBeforeDeleting() throws Exception {
-        Session session = login(ADMIN);
+        AdminTestSession session = login(ADMIN);
         String first = uploadText(session);
         String other = uploadText(session);
         check(deleteFiles(session, first), 403);
@@ -684,7 +684,7 @@ class AdminFileApiTest extends AdminFileApiSupport {
      */
     @Test
     void hidesDeletedAudioAttachments() throws Exception {
-        Session session = login(PHONE);
+        AdminTestSession session = login(PHONE);
         grantDelete(1);
         String id = check(upload(session, "a.mp3", taggedAudio("测试"), Map.of()), 201, "OK")
                 .at("/data/fileId").stringValue();
@@ -711,13 +711,13 @@ class AdminFileApiTest extends AdminFileApiSupport {
     @Test
     void deletesAudioWithoutChangingMusicOrAttachments() throws Exception {
         grantDelete(1);
-        Session session = login(ADMIN);
+        AdminTestSession session = login(ADMIN);
         String id = check(upload(session, "a.mp3", taggedAudio("测试"), Map.of()), 201, "OK")
                 .at("/data/fileId").stringValue();
         JsonNode metadata = get(session, ROOT + "/" + id).path("metadata");
         String cover = metadata.path("coverFileId").stringValue();
         String lyric = metadata.path("lyricFileId").stringValue();
-        jdbc.update("INSERT INTO blog_music VALUES(1,?,'隐藏','[]',0)", id);
+        jdbc.update("INSERT INTO blog_music(music_id,audio_file_id,title,override_fields,status) VALUES(1,?,'隐藏','[]',0)", id);
         assertThat(check(deleteFiles(session, id), 200, "OK").at("/data/results/0/httpStatus").asInt()).isEqualTo(200);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM blog_audio_metadata", Integer.class)).isZero();
         assertThat(jdbc.queryForObject("SELECT audio_file_id FROM blog_music", Long.class)).isEqualTo(Long.valueOf(id));
@@ -731,7 +731,7 @@ class AdminFileApiTest extends AdminFileApiSupport {
     @Test
     void retriesLocalDeletionAfterStorageFailure() throws Exception {
         grantDelete(1);
-        Session session = login(ADMIN);
+        AdminTestSession session = login(ADMIN);
         String id = uploadText(session);
         JsonNode before = get(session, ROOT + "/" + id);
         Path path = directory.resolve("private/lyrics/" + before.path("storedName").stringValue());
@@ -755,7 +755,7 @@ class AdminFileApiTest extends AdminFileApiSupport {
     @Test
     void rollsBackOneDeletion() throws Exception {
         grantDelete(1);
-        Session session = login(PHONE);
+        AdminTestSession session = login(PHONE);
         String id = check(upload(session, "a.mp3", taggedAudio("测试"), Map.of()), 201, "OK")
                 .at("/data/fileId").stringValue();
         String next = uploadText(session);
@@ -782,8 +782,8 @@ class AdminFileApiTest extends AdminFileApiSupport {
      */
     @Test
     void keepsConcurrentAudioResultsIntact() throws Exception {
-        Session admin = login(ADMIN);
-        Session phone = login(PHONE);
+        AdminTestSession admin = login(ADMIN);
+        AdminTestSession phone = login(PHONE);
         String id = check(upload(admin, "a.mp3", taggedAudio("测试"), Map.of()), 201, "OK")
                 .at("/data/fileId").stringValue();
         try (ExecutorService executor = Executors.newFixedThreadPool(2)) {

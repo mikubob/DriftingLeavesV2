@@ -13,10 +13,8 @@ import lombok.NoArgsConstructor;
 import lombok.experimental.SuperBuilder;
 
 /**
- * <p>
- * 角色实体类 - 记录角色标识、启用状态和数据访问范围。
- * 对应数据库表 {@code sys_role}。角色之间不按权重隐式继承权限。
- * </p>
+ * 记录角色标识、启用状态和数据访问范围。
+ * 角色之间不按权重隐式继承权限。
  */
 @Data
 @SuperBuilder
@@ -30,7 +28,7 @@ public class SysRole extends BaseEntity {
     private static final long serialVersionUID = 1L;
 
     /**
-     * 主键，角色ID
+     * 主键，角色 ID
      */
     @TableId(value = "role_id", type = IdType.AUTO)
     private Long roleId;

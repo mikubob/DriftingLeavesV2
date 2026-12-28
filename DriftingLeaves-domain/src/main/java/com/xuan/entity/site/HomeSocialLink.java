@@ -13,10 +13,7 @@ import lombok.NoArgsConstructor;
 import lombok.experimental.SuperBuilder;
 
 /**
- * <p>
- * 社交链接实体类 - 配置站点展示的社交平台入口。
- * 对应数据库表 {@code home_social_link}。
- * </p>
+ * 配置站点展示的社交平台入口。
  */
 @Data
 @SuperBuilder
@@ -30,7 +27,7 @@ public class HomeSocialLink extends BaseEntity {
     private static final long serialVersionUID = 1L;
 
     /**
-     * 主键，社交链接ID
+     * 主键，社交链接 ID
      */
     @TableId(value = "social_id", type = IdType.AUTO)
     private Long socialId;

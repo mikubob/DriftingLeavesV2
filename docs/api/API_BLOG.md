@@ -2,6 +2,10 @@
 
 [总览](API.md) · [阅读](#articles) · [点赞](#likes) · [评论和留言](#discussion) · [个人记录](#mine) · [邮件与 RSS](#subscription) · [友链](API_SITE.md#links) · [音乐](API_MEDIA.md#music) · [统计](API_STATS.md#views)
 
+本分册的公开阅读、互动、本人订阅与邮件票据均为规划。[后台订阅](API_ADMIN.md#subscriptions)、[文章首发通知](API_ADMIN.md#articles)、[后台审核与回复](API_ADMIN.md#review)及留言通知已接入。
+
+[访问采集与未知路由上报](API_STATS.md#views)已接入。博客网页只对前端未匹配的路由上报，文章或文件不存在的业务 404 不上报。公开汇总 `GET /blog/statistics` 仍在规划中。
+
 游客可阅读公开页面。点赞、发言和 `/me` 下的本人操作须登录并具备相应权限。
 
 <a id="articles"></a>
@@ -61,7 +65,7 @@ GET /api/blog/articles/7/comments?parentId=31&page=1 HTTP/1.1
 {"parentId":"56","content":"谢谢补充，这个方法解决了问题。"}
 ```
 
-- `Comment` 含 `commentId, articleId, parentId, author, content, status, replyCount, replyTarget, replyable, siteAuthor, siteAdmin, location, userAgentOs, userAgentBrowser, createTime, updateTime`。`replyTarget` 为直接被回复者昵称和最多 120 字摘要 `{nickname,content}`，根节点为 `null`。`author` 为公开署名。规划中，`siteAuthor` 表示发言人有文章发布权限，`siteAdmin` 表示具有后台入口及对应互动的全站审核权限。标记按有效授权计算，仅供展示。`replyCount` 统计所有可见后代，`replyable` 表示该节点是否可回复。
+- `Comment` 含 `commentId, articleId, parentId, author, content, status, replyCount, replyTarget, replyable, siteAuthor, siteAdmin, location, userAgentOs, userAgentBrowser, createTime, updateTime`。`replyTarget` 为直接被回复者昵称和最多 120 字摘要 `{nickname,content}`，根节点为 `null`。`author` 为公开署名。后台已按有效授权展示两项标记。`siteAuthor` 表示发言人有文章发布权限，`siteAdmin` 表示后台入口及对应互动的审核权限均为全站范围。标记仅供展示。`replyCount` 统计所有可见后代，`replyable` 表示该节点是否可回复。
 - `Message` 使用 `messageId` 代替 `commentId, articleId`，增加 `isOwn, contentFormat, htmlContent, isSecret`。格式 0 纯文本、1 Markdown，HTML 经清理。`isSecret=1` 为悄悄话，`notifyReply=1` 请求回复邮件。公开端不返回他人的通知选择。
 - 正文去首尾空白后 1～2000 字，评论限纯文本。身份由会话确定。两类分别使用 `blog:comment` 与 `blog:message` 权限组，发表均需相应 `create` 权限、数学验证码与站点开关。文章还须允许评论。关闭发表时新增及回复返回 409，历史记录仍按原规则读取和审核。发表后不可改写正文或移动。
 
@@ -111,6 +115,6 @@ RSS 独立展示最近发布的 20 篇公开文章。地图单文件上限 50000
 - 申请和重发查 `blog:rss:subscribe`，本人退订查 `blog:rss:unsubscribe`。每人一条，邮箱须与当前账号一致。0 待验证和 1 已订阅占用邮箱，2 退订释放。同地址已激活不重复发信。
 - 申请保存成功返回 200。`confirmationSent` 是本次确认信是否已由邮件服务受理的布尔值。待验证且为 `false` 时提示“申请已保存，确认信发送失败”，允许重发。已订阅时该值为 `false`，无需操作。
 - 邮件链接无需登录。确认票据 24 小时内单次有效，GET 和 POST 任选其一。退订票据有效 30 天，重复退订结果相同。重发确认以最新申请为准，账号停用、邮箱变更或订阅失效后不能用旧票据重新激活。
-- [后台换绑](API_SYSTEM.md#users)已接入旧地址退订。待验证或有效订阅转为 2，清除验证时间并记录退订时间。后续确认须匹配最新申请、当前账号邮箱和待验证状态，换回原邮箱也须重新申请。
-- 文章仅在首次发布且当时公开时通知有效订阅者。私密改公开、下架重发或恢复后重发均不补发。
-- 留言回复通过后只通知直接父留言的作者。须开启 `notifyReply`、有已确认的有效订阅且能看到整条分支。自己回复自己不发信。邮件只引导登录查看，不附私密原文，投递失败不回滚内容。
+- [本人换绑](API_ACCESS.md#profile)和[后台换绑](API_SYSTEM.md#users)已接入旧地址退订。待验证或有效订阅转为 2，清除验证时间并记录退订时间。后续确认须匹配最新申请、当前账号邮箱和待验证状态，换回原邮箱也须重新申请。
+- 文章仅在首次发布且当时公开时通知有效订阅者。提交后异步复核文章仍公开、账号启用、已验证且当前邮箱一致、订阅仍有效。每个地址单独发送，投递失败不回滚文章。私密改公开、下架重发或恢复后重发均不补发。
+- 后台回复或审核使回复实际变为通过后，提交成功才异步复查并通知直接父留言的作者。父留言须开启 `notifyReply`、有已确认的有效订阅且能看到整条分支。账号须启用且当前邮箱与已验证订阅一致。自己回复自己、重复通过和回滚都不发信。邮件只引导登录查看，不附私密原文，投递失败不回滚内容。

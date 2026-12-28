@@ -18,9 +18,7 @@ public class LinkQueryDTO extends PageQueryDTO {
     /**
      * 精确匹配的记录 ID
      */
-    @Pattern(regexp = "[1-9][0-9]{0,18}")
-    @Max(Long.MAX_VALUE)
-    private String id;
+    private Long id;
 
     /**
      * 按名称或标题查找的关键词
@@ -44,9 +42,7 @@ public class LinkQueryDTO extends PageQueryDTO {
     /**
      * 当前绑定的账号 ID
      */
-    @Pattern(regexp = "[1-9][0-9]{0,18}")
-    @Max(Long.MAX_VALUE)
-    private String applicantId;
+    private Long applicantId;
 
     /**
      * 去掉关键词首尾空白。

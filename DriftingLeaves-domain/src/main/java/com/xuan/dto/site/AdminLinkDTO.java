@@ -2,6 +2,7 @@ package com.xuan.dto.site;
 
 import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonProperty;
+import com.xuan.dto.IdListDTO;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
@@ -14,7 +15,7 @@ import lombok.Getter;
  * 友链保存参数。
  */
 @Getter
-public class AdminLinkDTO extends SiteFormDTO {
+public class AdminLinkDTO {
 
     /**
      * 友链名称
@@ -49,7 +50,7 @@ public class AdminLinkDTO extends SiteFormDTO {
     private final Integer sortOrder;
 
     /**
-     * 展示状态
+     * 友链状态，0 待审核，1 展示，2 驳回或下架
      */
     @NotNull
     @Min(0)
@@ -81,15 +82,9 @@ public class AdminLinkDTO extends SiteFormDTO {
      *
      * @param applicantId 新的账号 ID 字符串或 null
      */
-    public void setApplicantId(Object applicantId) {
+    public void setApplicantId(String applicantId) {
         applicantSpecified = true;
-        if (applicantId == null) {
-            this.applicantId = null;
-        } else if (applicantId instanceof String value && value.matches("[1-9][0-9]{0,18}")) {
-            this.applicantId = Long.valueOf(value);
-        } else {
-            throw new IllegalArgumentException("申请人 ID 不合法");
-        }
+        this.applicantId = applicantId == null ? null : IdListDTO.parseId(applicantId);
     }
 
     /**
@@ -104,17 +99,17 @@ public class AdminLinkDTO extends SiteFormDTO {
      */
     @JsonCreator
     public AdminLinkDTO(
-            @JsonProperty(value = "linkName", required = true) Object linkName,
-            @JsonProperty(value = "url", required = true) Object url,
-            @JsonProperty("avatar") Object avatar,
-            @JsonProperty("description") Object description,
-            @JsonProperty(value = "sortOrder", required = true) Object sortOrder,
-            @JsonProperty(value = "status", required = true) Object status) {
-        this.linkName = text(linkName);
-        this.url = text(url);
-        this.avatar = text(avatar);
-        this.description = text(description);
-        this.sortOrder = integer(sortOrder);
-        this.status = integer(status);
+            @JsonProperty(value = "linkName", required = true) String linkName,
+            @JsonProperty(value = "url", required = true) String url,
+            @JsonProperty("avatar") String avatar,
+            @JsonProperty("description") String description,
+            @JsonProperty(value = "sortOrder", required = true) Integer sortOrder,
+            @JsonProperty(value = "status", required = true) Integer status) {
+        this.linkName = linkName;
+        this.url = url;
+        this.avatar = avatar;
+        this.description = description;
+        this.sortOrder = sortOrder;
+        this.status = status;
     }
 }

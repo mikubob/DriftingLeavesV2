@@ -85,24 +85,24 @@ public class OnlineServiceImpl implements IOnlineService {
     /**
      * 签发 30 秒内有效的一次性票据。
      *
-     * @param dto 票据申请参数
+     * @param onlineTicketDTO 票据申请参数
      * @param request 当前请求
      * @return 票据和有效秒数
      */
     @Override
-    public OnlineTicketVO ticket(OnlineTicketDTO dto, HttpServletRequest request) {
+    public OnlineTicketVO issueOnlineTicket(OnlineTicketDTO onlineTicketDTO, HttpServletRequest request) {
         // 1. 票据绑定实际来源，浏览器未提供共享标识时按站点隔离。
-        String site = dto.getSiteCode();
-        siteOriginResolver.checkPath(request, site, dto.getPagePath());
+        String site = onlineTicketDTO.getSiteCode();
+        siteOriginResolver.checkPath(request, site, onlineTicketDTO.getPagePath());
         String origin = request.getHeader(HttpHeaders.ORIGIN);
-        String browser = DigestUtil.sha256Hex(dto.getBrowserId() == null
-                ? site + "\n" + origin + "\n" + dto.getFingerprint() : dto.getBrowserId());
-        rateLimitService.consumePerMinute("online:browser:" + browser, 30);
+        String browser = DigestUtil.sha256Hex(onlineTicketDTO.getBrowserId() == null
+                ? site + "\n" + origin + "\n" + onlineTicketDTO.getFingerprint() : onlineTicketDTO.getBrowserId());
+        rateLimitService.consumeTokensPerMinute("online:browser:" + browser, 30);
 
         // 2. 绑定当前博客会话。主页和简历不关联账号。
         Long userId = sessionCredentials.trackingUserId(site, request);
         String token = userId == null ? null : sessionCredentials.blogToken(site, request);
-        Binding binding = new Binding(site, origin, browser, userId, hash(token));
+        Binding binding = new Binding(site, origin, browser, userId, hashSessionToken(token));
         String ticket = UUID.randomUUID().toString();
         stringRedisTemplate.opsForValue().set(TICKETS + ticket, jsonMapper.writeValueAsString(binding),
                 Duration.ofSeconds(TICKET_SECONDS));
@@ -135,7 +135,7 @@ public class OnlineServiceImpl implements IOnlineService {
             token = null;
         }
         if (!binding.getOrigin().equals(origin) || !binding.getSite().equals(siteProperties.origins().get(origin))
-                || !Objects.equals(binding.getSessionHash(), hash(token))
+                || !Objects.equals(binding.getSessionHash(), hashSessionToken(token))
                 || !Objects.equals(binding.getUserId(), sessionCredentials.userId(token))) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "票据与当前连接不匹配");
         }
@@ -145,7 +145,7 @@ public class OnlineServiceImpl implements IOnlineService {
             throw new IllegalArgumentException("票据已过期或已使用");
         }
         Connection connection = new Connection(UUID.randomUUID(), binding.getBrowser(), binding.getUserId());
-        renew(connection);
+        renewConnection(connection);
         return connection;
     }
 
@@ -160,7 +160,7 @@ public class OnlineServiceImpl implements IOnlineService {
         if (connection.getUserId() != null && !connection.getUserId().equals(sessionCredentials.userId(token))) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "会话已变更");
         }
-        renew(connection);
+        renewConnection(connection);
     }
 
     /**
@@ -184,22 +184,22 @@ public class OnlineServiceImpl implements IOnlineService {
         stringRedisTemplate.opsForZSet().removeRangeByScore(CONNECTIONS, 0, databaseClock.millis());
 
         // 2. 登录用户按账号去重，匿名访客按浏览器去重。
-        Set<Long> users = new HashSet<>();
-        Set<String> guests = new HashSet<>();
-        Set<String> loggedBrowsers = new HashSet<>();
+        Set<Long> onlineUserIds = new HashSet<>();
+        Set<String> guestBrowsers = new HashSet<>();
+        Set<String> loggedInBrowsers = new HashSet<>();
         for (String value : stringRedisTemplate.opsForZSet().range(CONNECTIONS, 0, -1)) {
             Connection connection = jsonMapper.readValue(value, Connection.class);
             if (connection.getUserId() == null) {
-                guests.add(connection.getBrowser());
+                guestBrowsers.add(connection.getBrowser());
             } else {
-                users.add(connection.getUserId());
-                loggedBrowsers.add(connection.getBrowser());
+                onlineUserIds.add(connection.getUserId());
+                loggedInBrowsers.add(connection.getBrowser());
             }
         }
 
         // 3. 登录连接退出后，仍在线的匿名标签页自动恢复计数。
-        guests.removeAll(loggedBrowsers);
-        return new Counts(users.size(), guests.size());
+        guestBrowsers.removeAll(loggedInBrowsers);
+        return new Counts(onlineUserIds.size(), guestBrowsers.size());
     }
 
     /**
@@ -207,7 +207,7 @@ public class OnlineServiceImpl implements IOnlineService {
      *
      * @param connection 刚入场或通过心跳校验的连接
      */
-    private void renew(Connection connection) {
+    private void renewConnection(Connection connection) {
         stringRedisTemplate.opsForZSet().add(CONNECTIONS, jsonMapper.writeValueAsString(connection),
                 databaseClock.millis() + HEARTBEAT_TIMEOUT);
         stringRedisTemplate.expire(CONNECTIONS, Duration.ofMillis(HEARTBEAT_TIMEOUT));
@@ -219,7 +219,7 @@ public class OnlineServiceImpl implements IOnlineService {
      * @param token 博客会话令牌，匿名连接时为空
      * @return 用于核对票据归属的会话摘要，无令牌时为空
      */
-    private String hash(String token) {
+    private String hashSessionToken(String token) {
         return token == null ? null : DigestUtil.sha256Hex(token);
     }
 }

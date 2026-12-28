@@ -4,17 +4,16 @@
 <mapper namespace="com.xuan.mapper.article.CategoryMapper">
 
     <!-- 用提交列表从 0 开始的下标作为排序值，一条语句更新所有已校验的分类。 -->
-    <update id="updateOrder">
+    <update id="updateCategoryOrder">
         UPDATE blog_category
         SET sort_order = CASE category_id
-            <foreach collection="ids" item="id" index="position">
-                WHEN #{id} THEN #{position}
+            <foreach collection="categoryIds" item="categoryId" index="position">
+                WHEN #{categoryId} THEN #{position}
             </foreach>
         END
         WHERE category_id IN
-        <foreach collection="ids" item="id" open="(" separator="," close=")">
-            #{id}
+        <foreach collection="categoryIds" item="categoryId" open="(" separator="," close=")">
+            #{categoryId}
         </foreach>
     </update>
-
 </mapper>

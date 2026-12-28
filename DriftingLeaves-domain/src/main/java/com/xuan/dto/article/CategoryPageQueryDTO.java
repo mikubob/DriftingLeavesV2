@@ -9,9 +9,7 @@ import lombok.NoArgsConstructor;
 import lombok.experimental.SuperBuilder;
 
 /**
- * <p>
- * 分类查询参数类 - 按关键词和展示状态分页查询后台分类。
- * </p>
+ * 按关键词和展示状态分页查询后台分类。
  */
 @Data
 @SuperBuilder

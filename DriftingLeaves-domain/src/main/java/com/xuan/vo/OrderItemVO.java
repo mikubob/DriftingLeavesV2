@@ -1,6 +1,5 @@
 package com.xuan.vo;
 
-import com.fasterxml.jackson.annotation.JsonFormat;
 import lombok.AllArgsConstructor;
 import lombok.Data;
 
@@ -14,7 +13,6 @@ public class OrderItemVO {
     /**
      * 记录 ID
      */
-    @JsonFormat(shape = JsonFormat.Shape.STRING)
     private Long id;
 
     /**

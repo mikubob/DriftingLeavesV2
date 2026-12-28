@@ -32,8 +32,8 @@ public class RateLimitServiceImpl implements IRateLimitService {
      * @param rateLimit 接口限流配置
      */
     @Override
-    public void consume(String bucket, RateLimit rateLimit) {
-        consume(bucket, rateLimit.timeUnit().toMillis(rateLimit.timeWindow()), rateLimit.burstCapacity(),
+    public void consumeTokens(String bucket, RateLimit rateLimit) {
+        consumeTokens(bucket, rateLimit.timeUnit().toMillis(rateLimit.timeWindow()), rateLimit.burstCapacity(),
                 rateLimit.tokens(), rateLimit.message());
     }
 
@@ -44,9 +44,9 @@ public class RateLimitServiceImpl implements IRateLimitService {
      * @param limit 每分钟补充的令牌数及桶容量
      */
     @Override
-    public void consumePerMinute(String bucket, int limit) {
+    public void consumeTokensPerMinute(String bucket, int limit) {
         try {
-            consume(bucket, 60_000L, limit, limit, "请求过于频繁，请稍后再试");
+            consumeTokens(bucket, 60_000L, limit, limit, "请求过于频繁，请稍后再试");
         } catch (DataAccessException ex) {
             throw RateLimitException.unavailable();
         }
@@ -63,12 +63,14 @@ public class RateLimitServiceImpl implements IRateLimitService {
      * @throws IllegalStateException 令牌桶配置不合法
      * @throws RateLimitException 脚本未返回有效等待时间或当前额度不足
      */
-    private void consume(String bucket, long windowMs, int capacity, double tokens, String message) {
+    private void consumeTokens(String bucket, long windowMs, int capacity, double tokens, String message) {
+        // 1. 执行脚本前排除非法容量和可能溢出的等待时间。
         if (windowMs < 1 || capacity < 1 || !Double.isFinite(tokens) || tokens <= 0
                 || windowMs * (double) capacity / tokens >= Long.MAX_VALUE) {
             throw new IllegalStateException("无效的令牌桶配置");
         }
 
+        // 2. 只有脚本明确返回 0 才放行，等待时间向上取整为秒。
         Long waitMs = stringRedisTemplate.execute(TOKEN_BUCKET_SCRIPT, List.of(KEY_PREFIX + bucket),
                 Integer.toString(capacity), Double.toString(tokens), Long.toString(windowMs));
         if (waitMs == null || waitMs < 0) {

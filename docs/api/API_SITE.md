@@ -20,7 +20,7 @@
 
 两个简历列表只接受简历站来源，按 `Origin` 核验，缺省时使用 `Referer`。只查询启用记录，按 `sortOrder`、ID 升序[分页](API.md#forms)。未传 `experienceType` 时展示全部类型，传入时按 0 教育、1 工作或实习、2 项目筛选后计数。
 
-- `PublicExperience` 含 `experienceId, experienceType, title, subtitle, logoUrl, htmlContent, startDate, endDate, sortOrder`。副标题和图片可空，日期格式为 `yyyy-MM-dd`，`endDate=null` 表示至今。正文由服务端渲染 Markdown 并过滤不安全的 HTML，不返回原文。
+- `PublicExperience` 含 `experienceId, experienceType, title, subtitle, logoUrl, htmlContent, startDate, endDate, sortOrder`。副标题和图片可空，日期使用[全局日期格式](../../README.md#时间处理)，默认 `yyyy-MM-dd`，`endDate=null` 表示至今。正文由服务端渲染 Markdown 并过滤不安全的 HTML，不返回原文。
 - `PublicSkill` 含 `skillId, name, description, icon, sortOrder`。说明与图标可空，图标为前端图标键或公开图片地址。
 
 简历站通过[浏览采集](API_STATS.md#views)和[在线票据](API_STATS.md#online)上报 `siteCode="cv"`，浏览记录的 `articleId` 为 `null`。即使携带博客会话也按匿名访客处理。
@@ -41,9 +41,9 @@
 
 | 键 | `configValue` | 限制 |
 | --- | --- | --- |
-| `site` | `title, description, icp, publicSecurityRecord, startDate` | 标题 1～100 字，描述最多 500 字，两个备案号各最多 100 字，日期可空 |
+| `site` | `title, description, icp, publicSecurityRecord, startDate` | 标题 1～100 字，描述最多 500 字，两个备案号各最多 100 字，建站日期采用全局日期格式，可空 |
 | `comment` | `enabled, reviewRequired`，均为布尔值 | 固定私有，控制文章评论 |
-| `message` | `enabled, reviewRequired`，均为布尔值 | 固定私有，控制留言板 |
+| `message` | `enabled, reviewRequired`，均为布尔值 | 固定私有，控制留言板。关闭后[后台回复](API_ADMIN.md#review)返回 409，已有留言仍可审核 |
 
 例如 `PUT /api/admin/configs/site` 可提交以下内容。
 

@@ -13,10 +13,8 @@ import lombok.NoArgsConstructor;
 import lombok.experimental.SuperBuilder;
 
 /**
- * <p>
- * 操作日志实体类 - 记录管理操作的执行人、目标、执行结果和发生时间。
- * 对应数据库表 {@code sys_operation_log}。通过本站用户 ID 和权限码关联操作记录。
- * </p>
+ * 记录管理操作的执行人、目标、执行结果和发生时间。
+ * 通过本站用户 ID 和权限码关联操作记录。
  */
 @Data
 @SuperBuilder
@@ -29,13 +27,13 @@ public class SysOperationLog implements Serializable {
     private static final long serialVersionUID = 1L;
 
     /**
-     * 主键，操作日志ID
+     * 主键，操作日志 ID
      */
     @TableId(value = "log_id", type = IdType.AUTO)
     private Long logId;
 
     /**
-     * 操作人本站用户ID；账号物理清理后为NULL
+     * 操作人本站用户 ID；账号物理清理后为NULL
      */
     @TableField("user_id")
     private Long userId;
@@ -53,7 +51,7 @@ public class SysOperationLog implements Serializable {
     private String operationTarget;
 
     /**
-     * 目标资源ID；批量或无数字ID的操作可为空
+     * 目标资源 ID；批量或无数字 ID 的操作可为空
      */
     @TableField("target_id")
     private Long targetId;

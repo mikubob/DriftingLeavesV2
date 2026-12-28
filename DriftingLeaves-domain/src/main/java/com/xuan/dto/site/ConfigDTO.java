@@ -14,7 +14,7 @@ import java.util.Map;
  * 站点配置保存参数。
  */
 @Getter
-public class ConfigDTO extends SiteFormDTO {
+public class ConfigDTO {
 
     /**
      * 配置内容
@@ -29,7 +29,7 @@ public class ConfigDTO extends SiteFormDTO {
     private final String description;
 
     /**
-     * 公开标记
+     * 公开标记，0 仅后台可见，1 允许前台读取，互动策略只能为 0
      */
     @NotNull
     @Min(0)
@@ -46,10 +46,10 @@ public class ConfigDTO extends SiteFormDTO {
     @JsonCreator
     public ConfigDTO(
             @JsonProperty(value = "configValue", required = true) Map<String, Object> configValue,
-            @JsonProperty(value = "description", required = true) Object description,
-            @JsonProperty(value = "isPublic", required = true) Object isPublic) {
+            @JsonProperty(value = "description", required = true) String description,
+            @JsonProperty(value = "isPublic", required = true) Integer isPublic) {
         this.configValue = configValue;
-        this.description = text(description);
-        this.isPublic = integer(isPublic);
+        this.description = description;
+        this.isPublic = isPublic;
     }
 }

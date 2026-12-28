@@ -3,6 +3,7 @@ package com.xuan.controller.admin;
 import cn.dev33.satoken.context.mock.SaTokenContextMockUtil;
 import cn.dev33.satoken.stp.StpUtil;
 import cn.hutool.crypto.digest.DigestUtil;
+import com.xuan.config.TimeConfig;
 import com.xuan.entity.system.SysOperationLog;
 import com.xuan.service.auth.ISessionService;
 import com.xuan.service.system.IOperationLogService;
@@ -36,10 +37,8 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.time.Clock;
 import java.time.LocalDateTime;
-import java.time.ZoneId;
-import java.time.format.DateTimeFormatter;
-import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -95,6 +94,8 @@ class AdminUserApiTest {
     @Autowired private IOperationLogService logs;
     @Autowired private TransactionTemplate transaction;
     @Autowired private JsonMapper mapper;
+    @Autowired private Clock databaseClock;
+    @Autowired private TimeConfig.Formats apiTimeFormats;
     @MockitoBean private JavaMailSender sender;
     private final HttpClient http = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).build();
     private final long userId = USER_IDS.addAndGet(3);
@@ -182,17 +183,6 @@ class AdminUserApiTest {
     }
 
     /**
-     * 记录需要逐项核对权限的后台请求。
-     *
-     * @param method HTTP 方法
-     * @param path 接口路径
-     * @param body 请求体
-     * @param permission 操作所需的权限码
-     */
-    private record Operation(String method, String path, String body, String permission) {
-    }
-
-    /**
      * 拥有管理能力的账号也须逐项具有权限。写请求先核对预期账号。
      *
      * @param client 登录终端
@@ -200,31 +190,31 @@ class AdminUserApiTest {
     @ParameterizedTest
     @ValueSource(strings = {ADMIN, PHONE})
     void checksEntryOperationAndExpectedAccount(String client) throws Exception {
-        Session session = login(client, adminId);
-        List<Operation> operations = List.of(
-                new Operation("GET", ROOT, null, "query"),
-                new Operation("POST", ROOT, CREATE, "create"),
-                new Operation("PATCH", path, "{\"status\":1}", "update"),
-                new Operation("PATCH", path, CLEAR, "assignRole"),
-                new Operation("PUT", STATUS, statusBody(0, readerId), "update"),
-                new Operation("DELETE", DELETE + readerId, null, "delete"),
-                new Operation("GET", mobile, null, "update"),
-                new Operation("DELETE", mobile + "/" + "a".repeat(64), null, "update"),
-                new Operation("DELETE", allSessions, null, "update"),
-                new Operation("POST", path + "/email-change-code", EMAIL, "update"));
-        for (Operation op : operations) {
-            if (!"GET".equals(op.method())) {
-                check(authenticated(session, op.method(), op.path(), op.body()), 400);
-                check(request(session, op.method(), op.path(), op.body()).setHeader(EXPECTED, "1"),
+        AdminTestSession session = login(client, adminId);
+        List<AdminTestOperation> operations = List.of(
+                new AdminTestOperation("GET", ROOT, null, "query"),
+                new AdminTestOperation("POST", ROOT, CREATE, "create"),
+                new AdminTestOperation("PATCH", path, "{\"status\":1}", "update"),
+                new AdminTestOperation("PATCH", path, CLEAR, "assignRole"),
+                new AdminTestOperation("PUT", STATUS, statusBody(0, readerId), "update"),
+                new AdminTestOperation("DELETE", DELETE + readerId, null, "delete"),
+                new AdminTestOperation("GET", mobile, null, "update"),
+                new AdminTestOperation("DELETE", mobile + "/" + "a".repeat(64), null, "update"),
+                new AdminTestOperation("DELETE", allSessions, null, "update"),
+                new AdminTestOperation("POST", path + "/email-change-code", EMAIL, "update"));
+        for (AdminTestOperation op : operations) {
+            if (!"GET".equals(op.getMethod())) {
+                check(authenticated(session, op.getMethod(), op.getPath(), op.getBody()), 400);
+                check(request(session, op.getMethod(), op.getPath(), op.getBody()).setHeader(EXPECTED, "1"),
                         409, "SESSION_ACCOUNT_CHANGED");
             }
             jdbc.update("UPDATE sys_permission SET status=CASE WHEN permission_code=? THEN 0 ELSE 1 END",
-                    "sys:user:" + op.permission());
-            check(request(session, op.method(), op.path(), op.body()), 403, "FORBIDDEN");
+                    "sys:user:" + op.getPermission());
+            check(request(session, op.getMethod(), op.getPath(), op.getBody()), 403, "FORBIDDEN");
         }
         jdbc.update("UPDATE sys_permission SET status=CASE WHEN permission_code='admin:access' THEN 0 ELSE 1 END");
-        for (Operation op : operations) {
-            check(request(session, op.method(), op.path(), op.body()), 403);
+        for (AdminTestOperation op : operations) {
+            check(request(session, op.getMethod(), op.getPath(), op.getBody()), 403);
         }
         check(builder(ROOT), 401);
     }
@@ -234,20 +224,20 @@ class AdminUserApiTest {
      */
     @Test
     void isolatesClients() throws Exception {
-        Session web = login(ADMIN);
-        Session phone = login(PHONE);
-        Session blog = login(BLOG);
+        AdminTestSession web = login(ADMIN);
+        AdminTestSession phone = login(PHONE);
+        AdminTestSession blog = login(BLOG);
         check(request(blog, "GET", ROOT, null), 403);
-        check(builder(ROOT).header("Authorization", "Bearer " + web.token()), 401);
-        check(builder(ROOT).header("Origin", ADMIN).header("Cookie", COOKIE + phone.token()), 401);
-        check(builder(ROOT).header("Authorization", phone.token()), 401);
-        check(request(phone, "GET", ROOT, null).header("Cookie", COOKIE + web.token()), 403);
-        for (Session session : List.of(blog, phone)) {
+        check(builder(ROOT).header("Authorization", "Bearer " + web.getToken()), 401);
+        check(builder(ROOT).header("Origin", ADMIN).header("Cookie", COOKIE + phone.getToken()), 401);
+        check(builder(ROOT).header("Authorization", phone.getToken()), 401);
+        check(request(phone, "GET", ROOT, null).header("Cookie", COOKIE + web.getToken()), 403);
+        for (AdminTestSession session : List.of(blog, phone)) {
             HttpRequest.Builder status = request(session, "PUT", STATUS, statusBody(0, readerId));
             HttpRequest.Builder delete = request(session, "DELETE", DELETE + readerId, null);
             if (session == phone) {
-                status.header("Cookie", COOKIE + web.token());
-                delete.header("Cookie", COOKIE + web.token());
+                status.header("Cookie", COOKIE + web.getToken());
+                delete.header("Cookie", COOKIE + web.getToken());
             }
             check(status, 403);
             check(delete, 403);
@@ -265,7 +255,7 @@ class AdminUserApiTest {
     @ValueSource(strings = {ADMIN, PHONE})
     void managesAccounts(String client) throws Exception {
         // 1. 后台新建账号默认启用。即使配置了注册角色，这里也不自动分配。
-        Session session = login(client);
+        AdminTestSession session = login(client);
         JsonNode created = write(session, "POST", ROOT, CREATE);
         String id = created.path("userId").stringValue();
         assertThat(created.size()).isEqualTo(15);
@@ -317,7 +307,7 @@ class AdminUserApiTest {
                     String.class, userId);
             assertThat(logs).hasSize(6);
             assertThat(logs.toString()).contains("sys:user:assignRole", "sys:user:update", "\"roleIds\":[]")
-                    .doesNotContain("password", "emailCode", "example.test", "123456 ", hash, session.token());
+                    .doesNotContain("password", "emailCode", "example.test", "123456 ", hash, session.getToken());
         });
     }
 
@@ -326,7 +316,7 @@ class AdminUserApiTest {
      */
     @Test
     void pagesByUser() throws Exception {
-        Session session = login(ADMIN);
+        AdminTestSession session = login(ADMIN);
         jdbc.update("INSERT INTO sys_user_role VALUES(?,3),(?,42),(?,2)", readerId, readerId, userId);
         jdbc.update("""
                 UPDATE sys_user SET nickname='百分%_号',password_hash=NULL,last_login_ip='127.0.0.1',
@@ -369,7 +359,7 @@ class AdminUserApiTest {
      */
     @Test
     void checksSubmittedPermissions() throws Exception {
-        Session session = login(ADMIN);
+        AdminTestSession session = login(ADMIN);
         String mixed = "{\"nickname\":\"禁止写入\",\"roleIds\":[]}";
         String create = CREATE.replace("}", ",\"roleIds\":[]}");
         String unchanged = "{\"roleIds\":[\"2\"]}";
@@ -399,7 +389,7 @@ class AdminUserApiTest {
      */
     @Test
     void checksCreateFormAndConflicts() throws Exception {
-        Session session = login(PHONE);
+        AdminTestSession session = login(PHONE);
         for (String body : List.of("{}", CREATE.replace("New_01", "ab"), CREATE.replace("New_01", "a-b"),
                 CREATE.replace("\"New_01\"", "123"), CREATE.replace("\" 123456 \"", "12345678"),
                 CREATE.replace(" 123456 ", "1234567"), CREATE.replace(" 123456 ", "a".repeat(65)),
@@ -426,7 +416,7 @@ class AdminUserApiTest {
      */
     @Test
     void checksPatchForm() throws Exception {
-        Session session = login(ADMIN);
+        AdminTestSession session = login(ADMIN);
         for (String field : List.of("username", "password", "userId", "passwordHash", "roleId", "roles",
                 "createTime", "emailSubmitted", "avatarSubmitted", "introSubmitted", "unknown")) {
             check(request(session, "PATCH", path, "{\"status\":1,\"" + field + "\":true}"), 400);
@@ -452,7 +442,7 @@ class AdminUserApiTest {
      */
     @Test
     void checksRoleSets() throws Exception {
-        Session session = login(ADMIN);
+        AdminTestSession session = login(ADMIN);
         for (String ids : List.of("null", "1", "[1]", "[null]", "[\"0\"]", "[\"01\"]", "[\"1\",\"1\"]",
                 "[\"9223372036854775808\"]", "[\"2\",\"3\"]")) {
             check(request(session, "PATCH", path, "{\"status\":0,\"roleIds\":" + ids + "}"), 400);
@@ -475,9 +465,9 @@ class AdminUserApiTest {
      */
     @Test
     void isolatesAndConsumesCodes() throws Exception {
-        Session web = login(ADMIN);
-        Session mobile = login(PHONE);
-        Session other = login(PHONE, adminId);
+        AdminTestSession web = login(ADMIN);
+        AdminTestSession mobile = login(PHONE);
+        AdminTestSession other = login(PHONE, adminId);
 
         // 1. 给同一邮箱准备其他用途的验证码，确认它们都不能用于后台换绑。
         String suffix = ":" + DigestUtil.sha256Hex("next@example.test");
@@ -517,7 +507,7 @@ class AdminUserApiTest {
      */
     @Test
     void preservesPreviousCodeOnMailFailure() throws Exception {
-        Session session = login(ADMIN);
+        AdminTestSession session = login(ADMIN);
         write(session, "POST", path + "/email-change-code", EMAIL);
         doThrow(new MailSendException("private")).when(sender).send(any(SimpleMailMessage.class));
         for (int i = 0; i < 2; i++) {
@@ -536,7 +526,7 @@ class AdminUserApiTest {
     @ParameterizedTest
     @ValueSource(ints = {0, 1, 2})
     void invalidatesOldSubscription(int status) throws Exception {
-        Session session = login(PHONE);
+        AdminTestSession session = login(PHONE);
         subscription(status);
         String same = "{\"email\":\" OLD@Example.Test \"}";
         write(session, "PATCH", path, same);
@@ -559,9 +549,9 @@ class AdminUserApiTest {
      */
     @Test
     void rollsBackEmailAndRoles() throws Exception {
-        Session operator = login(ADMIN);
-        Session web = login(ADMIN, readerId);
-        Session phone = login(PHONE, readerId);
+        AdminTestSession operator = login(ADMIN);
+        AdminTestSession web = login(ADMIN, readerId);
+        AdminTestSession phone = login(PHONE, readerId);
 
         // 1. 让读者保留一条有效订阅，同时提交昵称、角色和邮箱变更。
         subscription(1);
@@ -615,7 +605,7 @@ class AdminUserApiTest {
      */
     @Test
     void validatesAvatarWithoutDeletingImages() throws Exception {
-        Session session = login(ADMIN);
+        AdminTestSession session = login(ADMIN);
         jdbc.update("""
                 INSERT INTO blog_file(file_id,uploader_id,object_key,mime_type) VALUES
                 (1,?,'public/images/a.png','image/png'),(2,?,'private/b.png','image/png'),
@@ -644,19 +634,19 @@ class AdminUserApiTest {
      */
     @Test
     void revokesOnlyAffectedSessions() throws Exception {
-        Session operator = login(ADMIN);
+        AdminTestSession operator = login(ADMIN);
         jdbc.update("INSERT INTO sys_user_role VALUES(?,42)", readerId);
         for (String body : List.of(CLEAR, "{\"status\":0}")) {
             if (body.equals("{\"status\":0}")) {
                 write(operator, "PATCH", path, "{\"roleIds\":[\"2\",\"42\"]}");
             }
-            List<Session> clients = List.of(login(ADMIN, readerId), login(PHONE, readerId), login(BLOG, readerId));
+            List<AdminTestSession> clients = List.of(login(ADMIN, readerId), login(PHONE, readerId), login(BLOG, readerId));
             write(operator, "PATCH", path, "{\"roleIds\":[\"42\",\"2\"],\"status\":1,\"intro\":\"简介\"}");
-            for (Session client : clients) {
+            for (AdminTestSession client : clients) {
                 get(client, "/me");
             }
             write(operator, "PATCH", path, body);
-            for (Session client : clients) {
+            for (AdminTestSession client : clients) {
                 check(request(client, "GET", "/me", null), 401);
             }
             get(operator, "/me");
@@ -668,7 +658,7 @@ class AdminUserApiTest {
      */
     @Test
     void auditsSelfRevocation() throws Exception {
-        Session operator = login(PHONE);
+        AdminTestSession operator = login(PHONE);
         write(operator, "PATCH", ROOT + "/" + userId, CLEAR);
         check(request(operator, "GET", "/me", null), 401);
         await().untilAsserted(() -> assertThat(jdbc.queryForObject("""
@@ -682,8 +672,8 @@ class AdminUserApiTest {
      */
     @Test
     void protectsCombinedLastAdmin() throws Exception {
-        Session operator = login(ADMIN);
-        Session admin = login(PHONE, adminId);
+        AdminTestSession operator = login(ADMIN);
+        AdminTestSession admin = login(PHONE, adminId);
 
         // 1. 把分配用户角色的权限从角色 41 移到角色 2，让同一账号靠两个角色补齐权限。
         jdbc.execute("""
@@ -713,7 +703,7 @@ class AdminUserApiTest {
      */
     @Test
     void rejectsRevocationAfterRoleDisabled() throws Exception {
-        Session session = login(ADMIN);
+        AdminTestSession session = login(ADMIN);
 
         // 1. 给角色 2 配齐管理权限，让读者暂时也能管理系统。
         jdbc.execute("""
@@ -723,7 +713,7 @@ class AdminUserApiTest {
                 """);
 
         // 2. 先停用角色 2，再提交清空原管理员角色的请求。
-        roles.batchUpdateStatus(List.of(2L), 0);
+        roles.batchUpdateRoleStatus(List.of(2L), 0);
         check(request(session, "PATCH", ROOT + "/" + adminId, CLEAR), 409, "LAST_ADMIN");
 
         // 3. 后一个请求必须看到角色 2 已停用，因此不能再撤掉角色 41。
@@ -735,7 +725,7 @@ class AdminUserApiTest {
      */
     @Test
     void keepsOneAdminAfterDisable() throws Exception {
-        Session session = login(ADMIN);
+        AdminTestSession session = login(ADMIN);
 
         // 1. 停用其中一人后，清空另一人的角色会导致无人管理。
         jdbc.update("INSERT INTO sys_user_role VALUES(?,41)", readerId);
@@ -754,7 +744,7 @@ class AdminUserApiTest {
      */
     @Test
     void matchesLargeIdsExactly() throws Exception {
-        Session session = login(ADMIN);
+        AdminTestSession session = login(ADMIN);
         long first = 9007199254740992L;
         for (long id : List.of(first, first + 1)) {
             jdbc.update("INSERT INTO sys_user(user_id,username,nickname,status) VALUES(?,?,?,1)", id, "u" + id, "大主键");
@@ -774,7 +764,7 @@ class AdminUserApiTest {
      */
     @Test
     void limitsVerificationAndKeepsNewCode() throws Exception {
-        Session operator = login(PHONE);
+        AdminTestSession operator = login(PHONE);
         String key = "drifting-leaves:email-code:ADMIN_CHANGE:" + userId + ":" + readerId + ":"
                 + DigestUtil.sha256Hex("next@example.test");
         redis.opsForValue().set(key, "000001");
@@ -793,7 +783,7 @@ class AdminUserApiTest {
      */
     @Test
     void signsInWithCreatedPassword() throws Exception {
-        Session operator = login(ADMIN);
+        AdminTestSession operator = login(ADMIN);
         String id = write(operator, "POST", ROOT, CREATE).path("userId").stringValue();
         for (String client : List.of(BLOG, ADMIN)) {
             String captcha = check(builder("/auth/captcha?type=image").header("Origin", client), 200, "OK")
@@ -832,8 +822,8 @@ class AdminUserApiTest {
     @ParameterizedTest
     @ValueSource(strings = {ADMIN, PHONE})
     void managesBatch(String client) throws Exception {
-        Session operator = login(client);
-        Session reader = login(BLOG, readerId);
+        AdminTestSession operator = login(client);
+        AdminTestSession reader = login(BLOG, readerId);
         jdbc.update("UPDATE sys_user SET update_time='2020-01-01', status=0 WHERE user_id=?", readerId);
         jdbc.update("UPDATE sys_role SET data_scope='ALL' WHERE role_id=1");
         check(request(operator, "PUT", STATUS, statusBody(0, adminId, 900000)), 404, "NOT_FOUND");
@@ -845,7 +835,7 @@ class AdminUserApiTest {
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM sys_user_role", Integer.class)).isEqualTo(3);
         assertThat(write(operator, "PUT", STATUS, statusBody(1, readerId, adminId)).isNull()).isTrue();
         check(request(reader, "GET", "/me", null), 401);
-        Session active = login(PHONE, adminId);
+        AdminTestSession active = login(PHONE, adminId);
         write(operator, "PUT", STATUS, statusBody(1, readerId, adminId));
         get(active, "/me");
         String targets = DELETE + adminId + "," + readerId;
@@ -861,11 +851,35 @@ class AdminUserApiTest {
     }
 
     /**
+     * 核对后另一个事务先删除第二个账号，当前请求返回 404，保留第一项及其关联和会话。
+     */
+    @Test
+    void rollsBackConcurrentUserDeletion() throws Exception {
+        AdminTestSession operator = login(ADMIN);
+        AdminTestSession reader = login(PHONE, readerId);
+        jdbc.update("""
+                INSERT INTO sys_user(user_id,username,nickname,status) VALUES(802,'other','并发删除',1)
+                """);
+        jdbc.execute("CREATE TRIGGER delete_user_before_batch BEFORE DELETE ON sys_user CALL \""
+                + ConcurrentDeleteTrigger.class.getName() + "\"");
+        try {
+            check(request(operator, "DELETE", DELETE + readerId + ",802", null), 404, "NOT_FOUND");
+            assertThat(jdbc.queryForList("SELECT user_id FROM sys_user WHERE user_id IN (?,802)",
+                    Long.class, readerId)).containsExactly(readerId);
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM sys_user_role WHERE user_id=? AND role_id=2",
+                    Integer.class, readerId)).isOne();
+            get(reader, "/me");
+        } finally {
+            jdbc.execute("DROP TRIGGER delete_user_before_batch");
+        }
+    }
+
+    /**
      * 两种入口均限制 1～100 个不重复正整数主键，状态仅接受 JSON 整数。
      */
     @Test
     void checksBatchForm() throws Exception {
-        Session operator = login(ADMIN);
+        AdminTestSession operator = login(ADMIN);
         check(request(operator, "DELETE", ROOT, null), 400);
         for (String bad : List.of("", "0", "-1", "01", "1.2", "9223372036854775808", "x", "1,", "1,,2", "1,1")) {
             check(request(operator, "DELETE", DELETE + bad, null), 400);
@@ -909,8 +923,8 @@ class AdminUserApiTest {
             "INSERT INTO blog_message VALUES(?,10,0,1)"
     })
     void refusesOwnedContent(String insert) throws Exception {
-        Session operator = login(ADMIN);
-        Session reader = login(BLOG, readerId);
+        AdminTestSession operator = login(ADMIN);
+        AdminTestSession reader = login(BLOG, readerId);
         jdbc.update(insert, readerId);
         jdbc.update("INSERT INTO sys_user_oauth VALUES(?,'test')", userId);
         String targets = DELETE + userId + "," + readerId;
@@ -936,7 +950,7 @@ class AdminUserApiTest {
     @Test
     void clearsOnlyUserRelations() throws Exception {
         // 1. 给两个账号准备相似的数据，让它们使用同一张头像，方便检查是否误删。
-        Session operator = login(PHONE);
+        AdminTestSession operator = login(PHONE);
         jdbc.update("INSERT INTO blog_article VALUES(7,?,1,NULL)", userId);
         jdbc.update("INSERT INTO blog_file(file_id,uploader_id) VALUES(8,?)", userId);
         for (long id : List.of(userId, readerId)) {
@@ -995,13 +1009,13 @@ class AdminUserApiTest {
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void auditsSelfOperation(boolean delete) throws Exception {
-        List<Session> clients = List.of(login(ADMIN), login(PHONE), login(BLOG), login(BLOG, readerId));
+        List<AdminTestSession> clients = List.of(login(ADMIN), login(PHONE), login(BLOG), login(BLOG, readerId));
         if (delete) {
             write(clients.getFirst(), "DELETE", DELETE + readerId + "," + userId, null);
         } else {
             write(clients.get(1), "PUT", STATUS, statusBody(0, readerId, userId));
         }
-        for (Session client : clients) {
+        for (AdminTestSession client : clients) {
             check(request(client, "GET", "/me", null), 401);
         }
         String type = delete ? "batch-delete" : "batch-status";
@@ -1014,7 +1028,7 @@ class AdminUserApiTest {
             String snapshot = row.get("operation_data").toString();
             assertThat(snapshot).contains("\"ids\":[\"" + readerId + "\",\"" + userId + "\"]", "\"count\":2",
                     delete ? "\"operatorId\":\"" + userId + "\"" : "\"status\":0")
-                    .doesNotContain("password", "token", "email", "nickname", "cookie", clients.getFirst().token());
+                    .doesNotContain("password", "token", "email", "nickname", "cookie", clients.getFirst().getToken());
         });
     }
 
@@ -1023,8 +1037,8 @@ class AdminUserApiTest {
      */
     @Test
     void protectsRecoveryAcrossBatch() throws Exception {
-        Session operator = login(ADMIN);
-        Session admin = login(PHONE, adminId);
+        AdminTestSession operator = login(ADMIN);
+        AdminTestSession admin = login(PHONE, adminId);
         jdbc.execute("""
                 UPDATE sys_role SET data_scope='ALL' WHERE role_id IN (1,2);
                 DELETE FROM sys_role_permission WHERE role_id IN (1,41) AND permission_id=83;
@@ -1050,11 +1064,11 @@ class AdminUserApiTest {
      */
     @Test
     void rejectsDeletionAfterDisable() throws Exception {
-        Session operator = login(ADMIN);
+        AdminTestSession operator = login(ADMIN);
 
         // 1. 准备两个管理员，停用其中一个后尝试删除另一人。
         jdbc.update("INSERT INTO sys_user_role VALUES(?,41)", readerId);
-        users.batchUpdateStatus(List.of(readerId), 0);
+        users.batchUpdateUserStatus(List.of(readerId), 0);
         check(request(operator, "DELETE", DELETE + adminId, null), 409, "LAST_ADMIN");
 
         // 2. 停用成功后，删除请求应被拒绝，剩下的管理员还在。
@@ -1066,14 +1080,14 @@ class AdminUserApiTest {
      */
     @Test
     void rollsBackAccountCleanup() throws Exception {
-        Session reader = login(PHONE, readerId);
+        AdminTestSession reader = login(PHONE, readerId);
         jdbc.update("INSERT INTO blog_page_view VALUES(1,33,?,'/test')", readerId);
         jdbc.update("INSERT INTO blog_friend_link VALUES(1,?,0)", readerId);
         jdbc.update("UPDATE sys_user SET avatar='https://img.test/avatar.png' WHERE user_id=?", readerId);
 
         // 1. 在同一个事务里停用并删除账号，确认账号已移除，再主动回滚。
         transaction.executeWithoutResult(status -> {
-            users.batchUpdateStatus(List.of(readerId), 0);
+            users.batchUpdateUserStatus(List.of(readerId), 0);
             users.batchDeleteUsers(List.of(readerId));
             assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM sys_user WHERE user_id=?", Integer.class, readerId)).isZero();
             assertThat(jdbc.queryForObject("SELECT user_id FROM blog_page_view", Long.class)).isNull();
@@ -1122,36 +1136,35 @@ class AdminUserApiTest {
                 DELETE FROM sys_role_permission WHERE role_id=1 AND permission_id NOT IN
                 (SELECT permission_id FROM sys_permission WHERE permission_code IN ('admin:access','sys:user:update'))
                 """);
-        Session operator = login(client);
-        Session other = login(PHONE, adminId);
-        Session web = login(ADMIN, readerId);
-        Session blog = login(BLOG, readerId);
+        AdminTestSession operator = login(client);
+        AdminTestSession other = login(PHONE, adminId);
+        AdminTestSession web = login(ADMIN, readerId);
+        AdminTestSession blog = login(BLOG, readerId);
         assertThat(get(operator, mobile).isEmpty()).isTrue();
 
         // 2. 同一账号连续登录两次，时间和摘要各自独立。反复查看不会续期，摘要不能用来登录。
-        ZoneId zone = ZoneId.of("Asia/Shanghai");
-        LocalDateTime beforeLogin = LocalDateTime.now(zone).truncatedTo(ChronoUnit.MINUTES);
-        Session first = login(PHONE, readerId);
+        String loginStart = LocalDateTime.now(databaseClock).format(apiTimeFormats.getDateTime());
+        LocalDateTime beforeLogin = apiTimeFormats.parseDateTime(loginStart);
+        AdminTestSession first = login(PHONE, readerId);
         JsonNode initial = get(operator, mobile).get(0);
         String sessionId = initial.path("sessionId").stringValue();
-        assertThat(sessionId).matches("[a-f0-9]{64}").isNotEqualTo(first.token());
+        assertThat(sessionId).matches("[a-f0-9]{64}").isNotEqualTo(first.getToken());
         check(builder("/me").header("Authorization", "Bearer " + sessionId), 401);
         check(builder("/me").header("Origin", ADMIN).header("Cookie", COOKIE + sessionId), 401);
-        Session second = login(PHONE, readerId);
+        AdminTestSession second = login(PHONE, readerId);
         JsonNode list = get(operator, mobile);
         assertThat(list.isArray()).isTrue();
         assertThat(list.size()).isEqualTo(2);
         assertThat(list.get(1)).isEqualTo(initial);
         assertThat(list.get(0).path("sessionId").stringValue()).isNotEqualTo(sessionId);
-        assertThat(list.toString()).doesNotContain(first.token(), second.token(), web.token(), blog.token(), other.token());
-        DateTimeFormatter format = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm");
+        assertThat(list.toString()).doesNotContain(first.getToken(), second.getToken(), web.getToken(), blog.getToken(), other.getToken());
         for (JsonNode item : list) {
             assertThat(item.size()).isEqualTo(3);
             String login = item.path("authenticatedAt").stringValue();
             String expiry = item.path("expiresAt").stringValue();
-            LocalDateTime authenticatedAt = LocalDateTime.parse(login, format);
-            assertThat(authenticatedAt).isBetween(beforeLogin, LocalDateTime.now(zone));
-            assertThat(LocalDateTime.parse(expiry, format)).isEqualTo(authenticatedAt.plusDays(7));
+            LocalDateTime authenticatedAt = apiTimeFormats.parseDateTime(login);
+            assertThat(authenticatedAt).isBetween(beforeLogin, LocalDateTime.now(databaseClock));
+            assertThat(apiTimeFormats.parseDateTime(expiry)).isEqualTo(authenticatedAt.plusDays(7));
         }
         assertThat(get(operator, mobile)).isEqualTo(list);
 
@@ -1163,14 +1176,14 @@ class AdminUserApiTest {
         JsonNode remaining = get(operator, mobile);
         assertThat(remaining.size()).isOne();
         assertThat(remaining.get(0)).isEqualTo(list.get(0));
-        for (Session session : List.of(second, web, blog, other, operator)) {
+        for (AdminTestSession session : List.of(second, web, blog, other, operator)) {
             get(session, "/me");
         }
 
         // 4. 撤销全部会话覆盖该账号的所有终端，重复操作仍成功。重新登录不受影响。
-        Session third = login(PHONE, readerId);
+        AdminTestSession third = login(PHONE, readerId);
         assertThat(write(operator, "DELETE", allSessions, null).isNull()).isTrue();
-        for (Session session : List.of(second, third, web, blog)) {
+        for (AdminTestSession session : List.of(second, third, web, blog)) {
             check(request(session, "GET", "/me", null), 401);
         }
         assertThat(get(operator, mobile).isEmpty()).isTrue();
@@ -1184,15 +1197,15 @@ class AdminUserApiTest {
      */
     @Test
     void isolatesSessionClients() throws Exception {
-        Session operator = login(ADMIN, adminId);
-        Session blog = login(BLOG, adminId);
-        Session phone = login(PHONE, readerId);
+        AdminTestSession operator = login(ADMIN, adminId);
+        AdminTestSession blog = login(BLOG, adminId);
+        AdminTestSession phone = login(PHONE, readerId);
         String selected = mobile + "/" + get(operator, mobile).get(0).path("sessionId").stringValue();
         for (String url : List.of(mobile, selected, allSessions)) {
             String method = url.equals(mobile) ? "GET" : "DELETE";
             check(builder(url).method(method, HttpRequest.BodyPublishers.noBody()), 401);
             check(request(blog, method, url, null), 403);
-            check(request(operator, method, url, null).header("Authorization", "Bearer " + phone.token()), 403);
+            check(request(operator, method, url, null).header("Authorization", "Bearer " + phone.getToken()), 403);
         }
         get(phone, "/me");
     }
@@ -1202,11 +1215,11 @@ class AdminUserApiTest {
      */
     @Test
     void checksSessionTargets() throws Exception {
-        Session operator = login(ADMIN, adminId);
-        Session web = login(ADMIN, readerId);
-        Session blog = login(BLOG, readerId);
-        Session phone = login(PHONE, readerId);
-        Session other = login(PHONE);
+        AdminTestSession operator = login(ADMIN, adminId);
+        AdminTestSession web = login(ADMIN, readerId);
+        AdminTestSession blog = login(BLOG, readerId);
+        AdminTestSession phone = login(PHONE, readerId);
+        AdminTestSession other = login(PHONE);
         String sessionId = get(operator, mobile).get(0).path("sessionId").stringValue();
         for (String id : List.of("0", "01", "-1", "9223372036854775808", "999999")) {
             int status = id.equals("999999") ? 404 : 400;
@@ -1218,8 +1231,8 @@ class AdminUserApiTest {
         for (String invalid : List.of("a".repeat(63), "a".repeat(65), "A".repeat(64), "g".repeat(64))) {
             check(request(operator, "DELETE", mobile + "/" + invalid, null), 400, "VALIDATION_ERROR");
         }
-        for (Session session : List.of(other, web, blog)) {
-            String digest = DigestUtil.sha256Hex(session.token());
+        for (AdminTestSession session : List.of(other, web, blog)) {
+            String digest = DigestUtil.sha256Hex(session.getToken());
             check(request(operator, "DELETE", mobile + "/" + digest, null), 404, "NOT_FOUND");
             get(session, "/me");
         }
@@ -1231,11 +1244,11 @@ class AdminUserApiTest {
      */
     @Test
     void skipsExpiredAndLoggedOutSessions() throws Exception {
-        Session operator = login(ADMIN, adminId);
-        Session phone = login(PHONE, readerId);
+        AdminTestSession operator = login(ADMIN, adminId);
+        AdminTestSession phone = login(PHONE, readerId);
         String selected = mobile + "/" + get(operator, mobile).get(0).path("sessionId").stringValue();
-        Session second = login(PHONE, readerId);
-        String key = StpUtil.getStpLogic().splicingKeyTokenValue(phone.token());
+        AdminTestSession second = login(PHONE, readerId);
+        String key = StpUtil.getStpLogic().splicingKeyTokenValue(phone.getToken());
         redis.expire(key, 1, TimeUnit.MILLISECONDS);
         await().until(() -> !redis.hasKey(key));
         check(request(phone, "GET", "/me", null), 401);
@@ -1250,8 +1263,8 @@ class AdminUserApiTest {
      */
     @Test
     void clearsDisabledAccountSessions() throws Exception {
-        Session operator = login(PHONE, adminId);
-        Session phone = login(PHONE, readerId);
+        AdminTestSession operator = login(PHONE, adminId);
+        AdminTestSession phone = login(PHONE, readerId);
         String selected = mobile + "/" + get(operator, mobile).get(0).path("sessionId").stringValue();
         jdbc.update("UPDATE sys_user SET status=0 WHERE user_id=?", readerId);
         assertThat(get(operator, mobile).isEmpty()).isTrue();
@@ -1273,8 +1286,8 @@ class AdminUserApiTest {
         jdbc.update("INSERT INTO sys_role_permission SELECT 3, permission_id FROM sys_permission WHERE permission_code=?",
                 permission);
         jdbc.update("INSERT INTO sys_user_role VALUES(?,3)", userId);
-        Session operator = login(PHONE);
-        Session phone = login(PHONE, readerId);
+        AdminTestSession operator = login(PHONE);
+        AdminTestSession phone = login(PHONE, readerId);
         String selected = mobile + "/" + get(login(ADMIN, adminId), mobile).get(0).path("sessionId").stringValue();
         check(request(operator, "GET", mobile, null), 404);
         check(request(operator, "DELETE", selected, null), 404);
@@ -1290,15 +1303,15 @@ class AdminUserApiTest {
     @Test
     @ExtendWith(OutputCaptureExtension.class)
     void auditsSelfLogout(CapturedOutput output) throws Exception {
-        Session web = login(ADMIN);
-        Session phone = login(PHONE);
+        AdminTestSession web = login(ADMIN);
+        AdminTestSession phone = login(PHONE);
         String own = ROOT + "/" + userId;
         String list = own + "/mobile-sessions";
         String sessionId = get(phone, list).get(0).path("sessionId").stringValue();
         String selected = list + "/" + sessionId;
         // 即使误把登录令牌当成摘要提交，校验失败也不能回显令牌或撤销会话。
-        JsonNode invalid = check(request(web, "DELETE", list + "/" + phone.token(), null), 400, "VALIDATION_ERROR");
-        assertThat(invalid.toString()).doesNotContain(phone.token());
+        JsonNode invalid = check(request(web, "DELETE", list + "/" + phone.getToken(), null), 400, "VALIDATION_ERROR");
+        assertThat(invalid.toString()).doesNotContain(phone.getToken());
         assertThat(write(phone, "DELETE", selected, null).isNull()).isTrue();
         check(request(phone, "GET", "/me", null), 401);
         check(request(web, "DELETE", selected, null), 404);
@@ -1310,7 +1323,7 @@ class AdminUserApiTest {
                     AND permission_code='sys:user:update'
                 """, String.class, userId, userId)).containsExactlyInAnyOrder(
                 "revoke-mobile:1::{}", "revoke-mobile:0:HTTP_404:{}", "revoke-all:1::{}"));
-        assertThat(output.getAll()).doesNotContain(web.token(), phone.token(), sessionId);
+        assertThat(output.getAll()).doesNotContain(web.getToken(), phone.getToken(), sessionId);
     }
 
     /**
@@ -1318,16 +1331,16 @@ class AdminUserApiTest {
      */
     @Test
     void rollsBackSessionRevocation() throws Exception {
-        Session operator = login(ADMIN, adminId);
-        Session phone = login(PHONE, readerId);
-        Session web = login(ADMIN, readerId);
+        AdminTestSession operator = login(ADMIN, adminId);
+        AdminTestSession phone = login(PHONE, readerId);
+        AdminTestSession web = login(ADMIN, readerId);
         String sessionId = get(operator, mobile).get(0).path("sessionId").stringValue();
         SaTokenContextMockUtil.setMockContext(() -> {
-            StpUtil.setTokenValueToStorage(operator.token());
+            StpUtil.setTokenValueToStorage(operator.getToken());
             transaction.executeWithoutResult(status -> {
-                sessions.revokeMobile(readerId, sessionId);
-                sessions.revokeAll(readerId);
-                assertThat(StpUtil.getLoginIdByToken(phone.token())).isNotNull();
+                sessions.revokeMobileSession(readerId, sessionId);
+                sessions.revokeAllSessions(readerId);
+                assertThat(StpUtil.getLoginIdByToken(phone.getToken())).isNotNull();
                 status.setRollbackOnly();
             });
         });
@@ -1343,22 +1356,12 @@ class AdminUserApiTest {
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void rechecksSessionPermission(boolean single) throws Exception {
-        Session operator = login(ADMIN, adminId);
-        Session phone = login(PHONE, readerId);
+        AdminTestSession operator = login(ADMIN, adminId);
+        AdminTestSession phone = login(PHONE, readerId);
         String selected = mobile + "/" + get(operator, mobile).get(0).path("sessionId").stringValue();
         jdbc.update("UPDATE sys_permission SET status=0 WHERE permission_code='sys:user:update'");
         check(request(operator, "DELETE", single ? selected : allSessions, null), 403, "FORBIDDEN");
         get(phone, "/me");
-    }
-
-    /**
-     * 保存本次测试登录取得的终端凭据和账号信息。
-     *
-     * @param client 站点来源或移动端标记
-     * @param token 当前终端的登录凭据
-     * @param accountId 当前账号 ID
-     */
-    private record Session(String client, String token, String accountId) {
     }
 
     /**
@@ -1367,7 +1370,7 @@ class AdminUserApiTest {
      * @param client 站点来源或移动端标记
      * @return 登录响应中的账号 ID 和会话凭据
      */
-    private Session login(String client) throws Exception {
+    private AdminTestSession login(String client) throws Exception {
         return login(client, userId);
     }
 
@@ -1378,7 +1381,7 @@ class AdminUserApiTest {
      * @param userId 测试账号 ID
      * @return 登录成功后的终端会话
      */
-    private Session login(String client, long userId) throws Exception {
+    private AdminTestSession login(String client, long userId) throws Exception {
         String header = PHONE.equals(client) ? "X-Client" : "Origin";
         String id = check(builder("/auth/captcha?type=image").header(header, client), 200, "OK")
                 .at("/data/captchaId").asString();
@@ -1394,13 +1397,13 @@ class AdminUserApiTest {
         assertThat(accountId).isEqualTo(String.valueOf(userId));
         if (PHONE.equals(client)) {
             assertThat(response.headers().firstValue("Set-Cookie")).isEmpty();
-            return new Session(client, data.path("token").stringValue(), accountId);
+            return new AdminTestSession(client, data.path("token").stringValue(), accountId);
         }
         String cookie = response.headers().firstValue("Set-Cookie").orElseThrow();
         String prefix = ADMIN.equals(client) ? COOKIE : BLOG_COOKIE;
         assertThat(cookie).startsWith(prefix);
         assertThat(data.has("token")).isFalse();
-        return new Session(client, cookie.substring(prefix.length(), cookie.indexOf(';')), accountId);
+        return new AdminTestSession(client, cookie.substring(prefix.length(), cookie.indexOf(';')), accountId);
     }
 
     /**
@@ -1422,13 +1425,13 @@ class AdminUserApiTest {
      * @param body 请求体，无请求体时为空
      * @return 携带对应终端凭据的请求
      */
-    private HttpRequest.Builder authenticated(Session session, String method, String path, String body) {
+    private HttpRequest.Builder authenticated(AdminTestSession session, String method, String path, String body) {
         HttpRequest.Builder request = builder(path);
-        if (PHONE.equals(session.client())) {
-            request.header("Authorization", "Bearer " + session.token());
+        if (PHONE.equals(session.getClient())) {
+            request.header("Authorization", "Bearer " + session.getToken());
         } else {
-            String prefix = ADMIN.equals(session.client()) ? COOKIE : BLOG_COOKIE;
-            request.header("Origin", session.client()).header("Cookie", prefix + session.token());
+            String prefix = ADMIN.equals(session.getClient()) ? COOKIE : BLOG_COOKIE;
+            request.header("Origin", session.getClient()).header("Cookie", prefix + session.getToken());
         }
         if ("DELETE".equals(method)) {
             request.DELETE();
@@ -1447,9 +1450,9 @@ class AdminUserApiTest {
      * @param body 请求体，无请求体时为空
      * @return 按读写要求设置请求头的请求
      */
-    private HttpRequest.Builder request(Session session, String method, String path, String body) {
+    private HttpRequest.Builder request(AdminTestSession session, String method, String path, String body) {
         HttpRequest.Builder request = authenticated(session, method, path, body);
-        return "GET".equals(method) ? request : request.header(EXPECTED, session.accountId());
+        return "GET".equals(method) ? request : request.header(EXPECTED, session.getAccountId());
     }
 
     /**
@@ -1459,7 +1462,7 @@ class AdminUserApiTest {
      * @param path 接口路径
      * @return 响应中的业务数据
      */
-    private JsonNode get(Session session, String path) throws Exception {
+    private JsonNode get(AdminTestSession session, String path) throws Exception {
         return check(request(session, "GET", path, null), 200, "OK").path("data");
     }
 
@@ -1472,7 +1475,7 @@ class AdminUserApiTest {
      * @param body 请求体，无请求体时为空
      * @return 响应中的业务数据
      */
-    private JsonNode write(Session session, String method, String path, String body) throws Exception {
+    private JsonNode write(AdminTestSession session, String method, String path, String body) throws Exception {
         return check(request(session, method, path, body), "POST".equals(method) && ROOT.equals(path) ? 201 : 200, "OK").path("data");
     }
 

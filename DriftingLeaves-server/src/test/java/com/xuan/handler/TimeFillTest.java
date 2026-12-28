@@ -1,8 +1,14 @@
 package com.xuan.handler;
 
+import com.xuan.dto.site.ExperienceDTO;
+import com.xuan.dto.stats.VisitorBlockDTO;
 import com.xuan.entity.article.BlogTag;
 import com.xuan.mapper.article.TagMapper;
+import com.xuan.mapper.stats.StatsRange;
+import com.xuan.service.site.impl.SiteConfigJson;
+import com.xuan.service.stats.impl.StatisticsCalendar;
 import com.xuan.vo.auth.MobileSessionVO;
+import com.xuan.vo.stats.TrendVO;
 import com.xuan.vo.system.LogVO;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -15,17 +21,23 @@ import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.time.ZoneId;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * 时间填充集成测试 - 使用 H2 内存数据库验证实体时间字段的实际写入结果。
+ * 验证接口时间格式、统计日界和数据库时间填充使用同一套应用配置。
  */
 @SpringBootTest(properties = {
         "app.database-zone=UTC",
+        "spring.mvc.format.date=dd/MM/yyyy",
+        "spring.mvc.format.time=HH.mm.ss",
         "spring.mvc.format.date-time=yyyy/MM/dd HH:mm:ss.SSS",
         "spring.datasource.url=jdbc:h2:mem:timefill;MODE=MySQL",
         "spring.datasource.username=sa",
@@ -43,6 +55,101 @@ class TimeFillTest {
     @Test
     void usesConfiguredDatabaseZone(@Autowired Clock clock) {
         assertThat(clock.getZone()).isEqualTo(ZoneId.of("UTC"));
+    }
+
+    /**
+     * 数据库所在地区切换夏令时后，报表的首尾边界仍各自对应 UTC 零点。
+     *
+     * @param calendar 使用应用配置中 UTC 时钟的统计日历
+     */
+    @Test
+    void convertsEachUtcBoundaryIndependently(@Autowired StatisticsCalendar calendar) {
+        // 1. 数据库也使用 UTC 时，两个边界都是本地零点。
+        LocalDate date = LocalDate.of(2024, 3, 10);
+        StatsRange utc = calendar.range(date, date, null);
+        assertThat(utc.getBegin()).isEqualTo(date.atStartOfDay());
+        assertThat(utc.getEnd()).isEqualTo(date.plusDays(1).atStartOfDay());
+
+        // 2. 纽约当地仍是前一天，次日 UTC 零点对应的本地时间已从 19 点变为 20 点。
+        Clock clock = Clock.fixed(Instant.parse("2024-03-10T00:15:00Z"), ZoneId.of("America/New_York"));
+        StatisticsCalendar newYork = new StatisticsCalendar(clock);
+        assertThat(newYork.today()).isEqualTo(date);
+        StatsRange range = newYork.range(date, date, "blog");
+        assertThat(range.getBegin()).isEqualTo(date.minusDays(1).atTime(19, 0));
+        assertThat(range.getEnd()).isEqualTo(date.atTime(20, 0));
+    }
+
+    /**
+     * 修改日期和时间格式后，查询参数、简历表单和趋势响应仍能相互对应。
+     *
+     * @param mapper 应用共用的 JSON 映射器
+     * @param conversionService MVC 查询参数转换服务
+     */
+    @Test
+    void sharesDateAndTimeFormats(@Autowired JsonMapper mapper,
+                                  @Autowired @Qualifier("mvcConversionService") ConversionService conversionService) {
+        // 1. 闰日应能在不同接口间原样传递。
+        String form = """
+                {"experienceType":1,"title":"开发","subtitle":null,"logoUrl":null,"content":"项目",
+                 "startDate":"29/02/2024","endDate":null,"sortOrder":0,"status":1}
+                """;
+        LocalDate date = LocalDate.of(2024, 2, 29);
+        assertThat(conversionService.convert("29/02/2024", LocalDate.class)).isEqualTo(date);
+        assertThat(mapper.readValue(form, ExperienceDTO.class).getStartDate()).isEqualTo(date);
+        TrendVO trend = new TrendVO();
+        trend.setDate(date);
+        assertThat(mapper.valueToTree(trend).path("date").stringValue()).isEqualTo("29/02/2024");
+
+        // 2. 不存在的日期、越界年份和旧格式在两个入口都要拒绝。
+        for (String invalid : new String[]{"29/02/2025", "01/01/0999", "2024-02-29", ""}) {
+            assertThatThrownBy(() -> conversionService.convert(invalid, LocalDate.class))
+                    .isInstanceOf(ConversionFailedException.class);
+            assertThatThrownBy(() -> mapper.readValue(form.replace("29/02/2024", invalid), ExperienceDTO.class))
+                    .isInstanceOf(JacksonException.class);
+        }
+
+        // 3. 不带日期的时间也使用自己的格式。
+        LocalTime time = LocalTime.of(8, 30, 1);
+        assertThat(conversionService.convert("08.30.01", LocalTime.class)).isEqualTo(time);
+        assertThat(mapper.writeValueAsString(time)).isEqualTo("\"08.30.01\"");
+        assertThat(mapper.readValue("\"08.30.01\"", LocalTime.class)).isEqualTo(time);
+    }
+
+    /**
+     * 调整接口日期格式后，已保存的 ISO 建站日期仍能在前后台展示并再次保存。
+     *
+     * @param siteConfigJson 站点配置的读写组件
+     */
+    @Test
+    void separatesStoredAndDisplayedDates(@Autowired SiteConfigJson siteConfigJson) {
+        String stored = "{\"startDate\":\"2024-02-29\"}";
+        Map<String, Object> form = siteConfigJson.read(stored);
+        assertThat(form.get("startDate")).isEqualTo("29/02/2024");
+        assertThat(siteConfigJson.readSettings(stored).getStartDate()).isEqualTo("29/02/2024");
+        assertThat(siteConfigJson.write(form)).isEqualTo(stored);
+        assertThat(form.get("startDate")).isEqualTo("29/02/2024");
+        assertThatThrownBy(() -> siteConfigJson.write(Map.of("startDate", "29/02/2025")))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    /**
+     * 只有显式的 null 表示永久封禁，错误格式和非文本值都不得转换成空值。
+     *
+     * @param mapper 应用共用的 JSON 映射器
+     */
+    @Test
+    void keepsBlockDeadlinePresence(@Autowired JsonMapper mapper) {
+        String form = "{\"blockedUntil\":%s}";
+        assertThat(mapper.readValue("{}", VisitorBlockDTO.class).hasBlockedUntil()).isFalse();
+        VisitorBlockDTO permanent = mapper.readValue(form.formatted("null"), VisitorBlockDTO.class);
+        assertThat(permanent.hasBlockedUntil()).isTrue();
+        assertThat(permanent.getBlockedUntil()).isNull();
+        VisitorBlockDTO temporary = mapper.readValue(form.formatted("\"2026/12/27 08:30:01.123\""), VisitorBlockDTO.class);
+        assertThat(temporary.getBlockedUntil()).isEqualTo(LocalDateTime.of(2026, 12, 27, 8, 30, 1, 123_000_000));
+        for (String invalid : new String[]{"\"\"", "0", "[2026,12,27,8,30]", "\"2026/02/29 08:30:01.123\""}) {
+            assertThatThrownBy(() -> mapper.readValue(form.formatted(invalid), VisitorBlockDTO.class))
+                    .isInstanceOf(JacksonException.class);
+        }
     }
 
     /**

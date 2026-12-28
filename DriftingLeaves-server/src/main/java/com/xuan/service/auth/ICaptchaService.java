@@ -17,7 +17,7 @@ public interface ICaptchaService {
      * @param client 请求终端
      * @return 验证码标识、有效秒数及图片或题目
      */
-    CaptchaVO captcha(String type, SessionClient client);
+    CaptchaVO createCaptcha(String type, SessionClient client);
 
     /**
      * 校验发码或登录所需的图形码，无论对错都只允许校验一次。
@@ -25,16 +25,16 @@ public interface ICaptchaService {
      * @param request 携带验证码标识和答案的请求
      * @param client 请求终端
      */
-    void checkImage(HttpServletRequest request, SessionClient client);
+    void checkImageCaptcha(HttpServletRequest request, SessionClient client);
 
     /**
      * 按邮箱和用途发送邮件码。管理网页和手机共用后台登录用途。
      *
-     * @param dto 邮箱和发码用途
+     * @param emailCodeDTO 邮箱和发码用途
      * @param client 请求终端
      * @param request 当前请求
      */
-    void sendCode(EmailCodeDTO dto, SessionClient client, HttpServletRequest request);
+    void sendEmailCode(EmailCodeDTO emailCodeDTO, SessionClient client, HttpServletRequest request);
 
     /**
      * 原子核对并删除匹配的邮件码，避免并发登录或误删刚补发的新码。
@@ -46,21 +46,23 @@ public interface ICaptchaService {
     void checkLoginCode(String email, String code, SessionClient client);
 
     /**
-     * 向新邮箱发送后台换绑码。
+     * 向新邮箱发送换绑码。
      *
+     * @param self 是否从个人中心换绑
      * @param operatorId 操作者 ID
      * @param userId 目标账号 ID
      * @param email 归一化的新邮箱
      */
-    void sendAdminChangeCode(long operatorId, long userId, String email);
+    void sendChangeCode(boolean self, long operatorId, long userId, String email);
 
     /**
-     * 原子消费指定操作者为目标账号申请的后台换绑码。
+     * 原子消费指定操作者为目标账号申请的换绑码。
      *
+     * @param self 是否从个人中心换绑
      * @param operatorId 操作者 ID
      * @param userId 目标账号 ID
      * @param email 归一化的新邮箱
      * @param code 换绑验证码
      */
-    void checkAdminChangeCode(long operatorId, long userId, String email, String code);
+    void checkChangeCode(boolean self, long operatorId, long userId, String email, String code);
 }

@@ -17,7 +17,6 @@ import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.SerializationFeature;
 
 import java.time.Duration;
-import java.util.HashMap;
 import java.util.Map;
 
 /**
@@ -25,6 +24,13 @@ import java.util.Map;
  */
 @Configuration(proxyBeanMethods = false)
 public class RedisConfig {
+
+    public static final String ARTICLE_CATEGORIES = "articleCategories";
+    public static final String ARTICLE_TAGS = "articleTags";
+    public static final String ARTICLE_ARCHIVE = "articleArchive";
+    public static final String ARTICLE_LIST = "articleList";
+    public static final String ARTICLE_DETAIL = "articleDetail";
+    public static final String BLOG_REPORT = "blogReport";
 
     /**
      * 创建支持多态类型和集合反序列化的 Redis JSON 序列化器。
@@ -84,19 +90,14 @@ public class RedisConfig {
                 .serializeValuesWith(RedisSerializationContext.SerializationPair.fromSerializer(redisJsonSerializer))
                 .disableCachingNullValues();
 
-        Map<String, RedisCacheConfiguration> cacheConfigurations = new HashMap<>();
-
-        // 2. 分类和标签共用相同的有效期。
-        cacheConfigurations.put("articleCategories", defaultConfig.entryTtl(Duration.ofMinutes(30)));
-        cacheConfigurations.put("articleTags", defaultConfig.entryTtl(Duration.ofMinutes(30)));
-
-        // 3. 分别配置文章列表、详情和归档，供分类和标签变更时联动清理。
-        cacheConfigurations.put("articleList", defaultConfig.entryTtl(Duration.ofMinutes(10)));
-        cacheConfigurations.put("articleDetail", defaultConfig.entryTtl(Duration.ofMinutes(15)));
-        cacheConfigurations.put("articleArchive", defaultConfig.entryTtl(Duration.ofMinutes(30)));
-
-        // 4. 统计数据变化频繁，缩短报表缓存时间。
-        cacheConfigurations.put("blogReport", defaultConfig.entryTtl(Duration.ofMinutes(5)));
+        // 2. 分类、标签和归档共用默认策略，更新更频繁的列表、详情和报表单独缩短有效期。
+        Map<String, RedisCacheConfiguration> cacheConfigurations = Map.of(
+                ARTICLE_CATEGORIES, defaultConfig,
+                ARTICLE_TAGS, defaultConfig,
+                ARTICLE_ARCHIVE, defaultConfig,
+                ARTICLE_LIST, defaultConfig.entryTtl(Duration.ofMinutes(10)),
+                ARTICLE_DETAIL, defaultConfig.entryTtl(Duration.ofMinutes(15)),
+                BLOG_REPORT, defaultConfig.entryTtl(Duration.ofMinutes(5)));
 
         return RedisCacheManager.builder(redisConnectionFactory)
                 .cacheDefaults(defaultConfig)

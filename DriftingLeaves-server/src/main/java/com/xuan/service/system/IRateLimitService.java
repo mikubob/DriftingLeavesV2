@@ -13,7 +13,7 @@ public interface IRateLimitService {
      * @param bucket 限流键
      * @param rateLimit 接口限流配置
      */
-    void consume(String bucket, RateLimit rateLimit);
+    void consumeTokens(String bucket, RateLimit rateLimit);
 
     /**
      * 按指定的限流键设置每分钟的请求额度。
@@ -21,5 +21,5 @@ public interface IRateLimitService {
      * @param bucket 限流键
      * @param limit 每分钟补充的令牌数及桶容量
      */
-    void consumePerMinute(String bucket, int limit);
+    void consumeTokensPerMinute(String bucket, int limit);
 }

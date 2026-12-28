@@ -7,15 +7,13 @@ import lombok.NoArgsConstructor;
 import lombok.experimental.SuperBuilder;
 
 /**
- * <p>
- * 关键词分页参数类 - 在分页条件中增加可选的关键词筛选。
- * </p>
+ * 关键词分页参数类，在分页条件中增加可选的关键词筛选。
  */
 @Data
 @SuperBuilder
 @NoArgsConstructor
 @EqualsAndHashCode(callSuper = true)
-public abstract class KeywordPageQueryDTO extends PageQueryDTO {
+public class KeywordPageQueryDTO extends PageQueryDTO {
 
     /**
      * 查询关键词，去除首尾空白后校验长度

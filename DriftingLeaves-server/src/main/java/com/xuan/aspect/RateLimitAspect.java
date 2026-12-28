@@ -49,7 +49,7 @@ public class RateLimitAspect {
                 case ENDPOINT -> "endpoint:" + endpoint;
                 case GLOBAL -> "global";
             };
-            rateLimitService.consume(bucket, rateLimit);
+            rateLimitService.consumeTokens(bucket, rateLimit);
         } catch (DataAccessException ex) {
             log.error("Redis 限流执行失败，接口为 {}", endpoint, ex);
             throw RateLimitException.unavailable();

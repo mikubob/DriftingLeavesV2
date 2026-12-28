@@ -98,8 +98,10 @@ abstract class AdminFileApiSupport {
                     parse_status VARCHAR, parser_version VARCHAR, error_code VARCHAR, parsed_at TIMESTAMP(3));
                 CREATE TABLE blog_visitor(visitor_id BIGINT, is_blocked INT, blocked_ip_address VARCHAR,
                     blocked_until TIMESTAMP);
-                CREATE TABLE blog_music(music_id BIGINT PRIMARY KEY, audio_file_id BIGINT, title VARCHAR,
-                    override_fields VARCHAR, status INT);
+                CREATE TABLE blog_music(music_id BIGINT AUTO_INCREMENT PRIMARY KEY,audio_file_id BIGINT,
+                    title VARCHAR,artist VARCHAR,album VARCHAR,duration_seconds BIGINT,audio_url VARCHAR,cover_url VARCHAR,
+                    lyric_url VARCHAR,lyric_type VARCHAR,override_fields VARCHAR,status INT,sort_order INT,
+                    create_time TIMESTAMP(3),update_time TIMESTAMP(3));
                 CREATE TABLE blog_article(author_id BIGINT);
                 CREATE TABLE blog_comment(user_id BIGINT);
                 CREATE TABLE blog_message(user_id BIGINT);
@@ -146,8 +148,8 @@ abstract class AdminFileApiSupport {
      * @param fields 用途和公开标记等表单参数
      * @return 已携带预期账号的上传请求
      */
-    HttpRequest.Builder upload(Session session, String name, byte[] bytes, Map<String, String> fields) {
-        return multipart(authenticated(session, ROOT).header(EXPECTED, session.accountId()), name, bytes, fields);
+    HttpRequest.Builder upload(AdminTestSession session, String name, byte[] bytes, Map<String, String> fields) {
+        return multipart(authenticated(session, ROOT).header(EXPECTED, session.getAccountId()), name, bytes, fields);
     }
 
     /**
@@ -173,22 +175,12 @@ abstract class AdminFileApiSupport {
     }
 
     /**
-     * 保存测试终端登录后获得的会话信息。
-     *
-     * @param client 站点来源或移动端标记
-     * @param token 当前终端的登录凭据
-     * @param accountId 登录账号 ID
-     */
-    record Session(String client, String token, String accountId) {
-    }
-
-    /**
      * 从独立 Redis 读取图形码答案，通过登录接口取得当前终端凭据。
      *
      * @param client 站点来源或移动端标记
      * @return 登录响应中的账号 ID 和会话凭据
      */
-    Session login(String client) throws Exception {
+    AdminTestSession login(String client) throws Exception {
         String header = PHONE.equals(client) ? "X-Client" : "Origin";
         String id = check(builder("/auth/captcha?type=image").header(header, client), 200, "OK")
                 .at("/data/captchaId").asString();
@@ -204,13 +196,13 @@ abstract class AdminFileApiSupport {
         assertThat(accountId).isEqualTo(String.valueOf(userId));
         if (PHONE.equals(client)) {
             assertThat(response.headers().firstValue("Set-Cookie")).isEmpty();
-            return new Session(client, data.path("token").stringValue(), accountId);
+            return new AdminTestSession(client, data.path("token").stringValue(), accountId);
         }
         String cookie = response.headers().firstValue("Set-Cookie").orElseThrow();
         String prefix = ADMIN.equals(client) ? COOKIE : BLOG_COOKIE;
         assertThat(cookie).startsWith(prefix);
         assertThat(data.has("token")).isFalse();
-        return new Session(client, cookie.substring(prefix.length(), cookie.indexOf(';')), accountId);
+        return new AdminTestSession(client, cookie.substring(prefix.length(), cookie.indexOf(';')), accountId);
     }
 
     /**
@@ -230,13 +222,13 @@ abstract class AdminFileApiSupport {
      * @param path 不含统一前缀的接口路径
      * @return 携带当前终端凭据的请求
      */
-    HttpRequest.Builder authenticated(Session session, String path) {
+    HttpRequest.Builder authenticated(AdminTestSession session, String path) {
         HttpRequest.Builder request = builder(path);
-        if (PHONE.equals(session.client())) {
-            request.header("Authorization", "Bearer " + session.token());
+        if (PHONE.equals(session.getClient())) {
+            request.header("Authorization", "Bearer " + session.getToken());
         } else {
-            String prefix = ADMIN.equals(session.client()) ? COOKIE : BLOG_COOKIE;
-            request.header("Origin", session.client()).header("Cookie", prefix + session.token());
+            String prefix = ADMIN.equals(session.getClient()) ? COOKIE : BLOG_COOKIE;
+            request.header("Origin", session.getClient()).header("Cookie", prefix + session.getToken());
         }
         return request;
     }
@@ -275,8 +267,8 @@ abstract class AdminFileApiSupport {
      * @param id 原音频 ID
      * @return 重新解析请求
      */
-    HttpRequest.Builder reparse(Session session, String id) {
-        return authenticated(session, ROOT + "/" + id + "/reparse").header(EXPECTED, session.accountId())
+    HttpRequest.Builder reparse(AdminTestSession session, String id) {
+        return authenticated(session, ROOT + "/" + id + "/reparse").header(EXPECTED, session.getAccountId())
                 .POST(HttpRequest.BodyPublishers.noBody());
     }
 
@@ -298,7 +290,7 @@ abstract class AdminFileApiSupport {
      * @param session 上传会话
      * @return 文件 ID 字符串
      */
-    String uploadText(Session session) throws Exception {
+    String uploadText(AdminTestSession session) throws Exception {
         return check(upload(session, "test.txt", new byte[]{65}, Map.of()), 201, "OK").at("/data/fileId").stringValue();
     }
 
@@ -309,8 +301,8 @@ abstract class AdminFileApiSupport {
      * @param ids 文件 ID 列表
      * @return 带预期账号的请求
      */
-    HttpRequest.Builder deleteFiles(Session session, String... ids) {
-        return authenticated(session, ROOT + "?ids=" + String.join(",", ids)).header(EXPECTED, session.accountId()).DELETE();
+    HttpRequest.Builder deleteFiles(AdminTestSession session, String... ids) {
+        return authenticated(session, ROOT + "?ids=" + String.join(",", ids)).header(EXPECTED, session.getAccountId()).DELETE();
     }
 
     /**
@@ -334,7 +326,7 @@ abstract class AdminFileApiSupport {
      * @param path 查询路径和参数
      * @return 响应中的业务数据
      */
-    JsonNode get(Session session, String path) throws Exception {
+    JsonNode get(AdminTestSession session, String path) throws Exception {
         return check(authenticated(session, path), 200, "OK").path("data");
     }
 

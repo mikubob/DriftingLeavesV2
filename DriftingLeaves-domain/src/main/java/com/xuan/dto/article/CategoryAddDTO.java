@@ -7,9 +7,7 @@ import lombok.Data;
 import lombok.EqualsAndHashCode;
 
 /**
- * <p>
- * 新增分类参数类 - 在分类资料中补充初始展示状态。
- * </p>
+ * 在分类资料中补充初始展示状态。
  */
 @Data
 @EqualsAndHashCode(callSuper = true)

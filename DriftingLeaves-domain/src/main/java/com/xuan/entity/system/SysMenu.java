@@ -13,10 +13,8 @@ import lombok.NoArgsConstructor;
 import lombok.experimental.SuperBuilder;
 
 /**
- * <p>
- * 菜单实体类 - 描述后台目录、页面和按钮之间的层级关系。
- * 对应数据库表 {@code sys_menu}。树环和跨层级规则由应用写入时校验。
- * </p>
+ * 描述后台目录、页面和按钮之间的层级关系。
+ * 树环和跨层级规则由应用写入时校验。
  */
 @Data
 @SuperBuilder
@@ -30,7 +28,7 @@ public class SysMenu extends BaseEntity {
     private static final long serialVersionUID = 1L;
 
     /**
-     * 主键，菜单ID
+     * 主键，菜单 ID
      */
     @TableId(value = "menu_id", type = IdType.AUTO)
     private Long menuId;

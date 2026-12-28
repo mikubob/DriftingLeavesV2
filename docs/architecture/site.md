@@ -59,7 +59,7 @@ flowchart TD
 
 | 接口与用途 | 入口方法与输入 | 服务调用与数据源 | 输出 | 权限与限制 |
 | --- | --- | --- | --- | --- |
-| `GET /site`<br>三站公共资料 | `detail`<br>— | `ISiteService.detail`<br>Config · OwnerProfile · Social | `SiteVO` | 站点公开字段白名单 |
+| `GET /site`<br>三站公共资料 | `getSite`<br>— | `ISiteService.getSite`<br>Config · OwnerProfile · Social | `SiteVO` | 站点公开字段白名单 |
 
 <a id="cvcontroller"></a>
 
@@ -71,8 +71,8 @@ flowchart TD
 
 | 接口与用途 | 入口方法与输入 | 服务调用与数据源 | 输出 | 权限与限制 |
 | --- | --- | --- | --- | --- |
-| `GET /cv/experiences`<br>简历经历 | `experiences`<br>`PublicExperienceQueryDTO` | `IExperienceService.publicList`<br>Experience | `Page<PublicExperienceVO>` | 简历站来源，仅展示项与过滤后的 HTML |
-| `GET /cv/skills`<br>技能列表 | `skills`<br>`PageQueryDTO` | `ISkillService.publicList`<br>Skill | `Page<PublicSkillVO>` | 简历站来源，仅展示项 |
+| `GET /cv/experiences`<br>简历经历 | `pagePublicExperiences`<br>`PublicExperienceQueryDTO` | `IExperienceService.pagePublicExperiences`<br>Experience | `Page<PublicExperienceVO>` | 简历站来源，仅展示项与过滤后的 HTML |
+| `GET /cv/skills`<br>技能列表 | `pagePublicSkills`<br>`PageQueryDTO` | `ISkillService.pagePublicSkills`<br>Skill | `Page<PublicSkillVO>` | 简历站来源，仅展示项 |
 
 <a id="adminconfigcontroller"></a>
 
@@ -84,8 +84,8 @@ flowchart TD
 
 | 接口与用途 | 入口方法与输入 | 服务调用与数据源 | 输出 | 权限与限制 |
 | --- | --- | --- | --- | --- |
-| `GET /admin/configs`<br>配置列表或指定键 | `list`<br>`configKey` | `IConfigService.list`<br>Config | `ConfigVO[]` | blog:config:query |
-| `PUT /admin/configs/{configKey}`<br>保存配置 | `update`<br>`ConfigDTO` | `IConfigService.update`<br>Config | `ConfigVO` | blog:config:update |
+| `GET /admin/configs`<br>配置列表或指定键 | `listSiteConfigs`<br>`configKey` | `IConfigService.listSiteConfigs`<br>Config | `ConfigVO[]` | blog:config:query |
+| `PUT /admin/configs/{configKey}`<br>保存配置 | `updateSiteConfig`<br>`ConfigDTO` | `IConfigService.updateSiteConfig`<br>Config | `ConfigVO` | blog:config:update |
 
 <a id="adminprofilecontroller"></a>
 
@@ -97,8 +97,8 @@ flowchart TD
 
 | 接口与用途 | 入口方法与输入 | 服务调用与数据源 | 输出 | 权限与限制 |
 | --- | --- | --- | --- | --- |
-| `GET /admin/profile`<br>查看名片 | `detail`<br>— | `IOwnerProfileService.detail`<br>OwnerProfile | `AdminProfileVO` | site:ownerProfile:query ALL |
-| `PUT /admin/profile`<br>保存名片 | `save`<br>`OwnerProfileDTO` | `IOwnerProfileService.save`<br>OwnerProfile · File | `AdminProfileVO` | site:ownerProfile:update ALL |
+| `GET /admin/profile`<br>查看名片 | `getOwnerProfile`<br>— | `IOwnerProfileService.getOwnerProfile`<br>OwnerProfile | `AdminProfileVO` | site:ownerProfile:query ALL |
+| `PUT /admin/profile`<br>保存名片 | `saveOwnerProfile`<br>`OwnerProfileDTO` | `IOwnerProfileService.saveOwnerProfile`<br>OwnerProfile · File | `AdminProfileVO` | site:ownerProfile:update ALL |
 
 <a id="adminsocialcontroller"></a>
 
@@ -110,12 +110,12 @@ flowchart TD
 
 | 接口与用途 | 入口方法与输入 | 服务调用与数据源 | 输出 | 权限与限制 |
 | --- | --- | --- | --- | --- |
-| `GET /admin/socials`<br>社交链接列表与当前顺序 | `list`<br>`CatalogQueryDTO` | `ISocialService.list`<br>Social | `SocialVO[]` | home:social:query ALL |
-| `POST /admin/socials`<br>新增社交链接 | `create`<br>`SocialDTO` | `ISocialService.create`<br>Social · File | `SocialVO` | home:social:create ALL |
-| `PUT /admin/socials/{socialId}`<br>编辑社交链接 | `update`<br>`SocialDTO` | `ISocialService.update`<br>Social · File | `SocialVO` | home:social:update ALL |
-| `PUT /admin/socials/status`<br>批量显隐 | `changeStatus`<br>`BinaryStatusDTO` | `ISocialService.changeStatus`<br>Social | `Void` | home:social:update ALL |
-| `PUT /admin/socials/order`<br>拖动排序 | `reorder`<br>`IdListDTO` | `ISocialService.reorder`<br>Social | `Void` | home:social:update ALL |
-| `DELETE /admin/socials`<br>删除社交链接 | `delete`<br>查询串 `ids` | `ISocialService.delete`<br>Social | `Void` | home:social:delete ALL |
+| `GET /admin/socials`<br>社交链接列表与当前顺序 | `listSocialLinks`<br>`CatalogQueryDTO` | `ISocialService.listSocialLinks`<br>Social | `SocialVO[]` | home:social:query ALL |
+| `POST /admin/socials`<br>新增社交链接 | `addSocialLink`<br>`SocialDTO` | `ISocialService.addSocialLink`<br>Social · File | `SocialVO` | home:social:create ALL |
+| `PUT /admin/socials/{socialId}`<br>编辑社交链接 | `updateSocialLink`<br>`SocialDTO` | `ISocialService.updateSocialLink`<br>Social · File | `SocialVO` | home:social:update ALL |
+| `PUT /admin/socials/status`<br>批量显隐 | `batchUpdateSocialLinkStatus`<br>`BinaryStatusDTO` | `ISocialService.batchUpdateSocialLinkStatus`<br>Social | `Void` | home:social:update ALL |
+| `PUT /admin/socials/order`<br>拖动排序 | `updateSocialLinkOrder`<br>`IdListDTO` | `ISocialService.updateSocialLinkOrder`<br>Social | `Void` | home:social:update ALL |
+| `DELETE /admin/socials`<br>删除社交链接 | `batchDeleteSocialLinks`<br>查询串 `ids` | `ISocialService.batchDeleteSocialLinks`<br>Social | `Void` | home:social:delete ALL |
 
 <a id="adminexperiencecontroller"></a>
 
@@ -127,13 +127,13 @@ flowchart TD
 
 | 接口与用途 | 入口方法与输入 | 服务调用与数据源 | 输出 | 权限与限制 |
 | --- | --- | --- | --- | --- |
-| `GET /admin/experiences`<br>经历列表 | `list`<br>`ExperienceQueryDTO` | `IExperienceService.list`<br>Experience | `Page<ExperienceVO>` | cv:experience:query ALL |
-| `POST /admin/experiences`<br>新增经历 | `create`<br>`ExperienceDTO` | `IExperienceService.create`<br>Experience · File | `ExperienceVO` | cv:experience:create ALL |
-| `PUT /admin/experiences/{experienceId}`<br>编辑经历 | `update`<br>`ExperienceDTO` | `IExperienceService.update`<br>Experience · File | `ExperienceVO` | cv:experience:update ALL |
-| `PUT /admin/experiences/status`<br>批量显隐 | `changeStatus`<br>`BinaryStatusDTO` | `IExperienceService.changeStatus`<br>Experience | `Void` | cv:experience:update ALL |
-| `GET /admin/experiences/order`<br>读取完整顺序 | `order`<br>— | `IExperienceService.order`<br>Experience | `OrderItemVO[]` | cv:experience:query + update ALL |
-| `PUT /admin/experiences/order`<br>拖动排序 | `reorder`<br>`IdListDTO` | `IExperienceService.reorder`<br>Experience | `Void` | cv:experience:update ALL |
-| `DELETE /admin/experiences`<br>删除经历 | `delete`<br>查询串 `ids` | `IExperienceService.delete`<br>Experience | `Void` | cv:experience:delete ALL |
+| `GET /admin/experiences`<br>经历列表 | `pageExperiences`<br>`ExperienceQueryDTO` | `IExperienceService.pageExperiences`<br>Experience | `Page<ExperienceVO>` | cv:experience:query ALL |
+| `POST /admin/experiences`<br>新增经历 | `addExperience`<br>`ExperienceDTO` | `IExperienceService.addExperience`<br>Experience · File | `ExperienceVO` | cv:experience:create ALL |
+| `PUT /admin/experiences/{experienceId}`<br>编辑经历 | `updateExperience`<br>`ExperienceDTO` | `IExperienceService.updateExperience`<br>Experience · File | `ExperienceVO` | cv:experience:update ALL |
+| `PUT /admin/experiences/status`<br>批量显隐 | `batchUpdateExperienceStatus`<br>`BinaryStatusDTO` | `IExperienceService.batchUpdateExperienceStatus`<br>Experience | `Void` | cv:experience:update ALL |
+| `GET /admin/experiences/order`<br>读取完整顺序 | `getExperienceOrder`<br>— | `IExperienceService.getExperienceOrder`<br>Experience | `OrderItemVO[]` | cv:experience:query + update ALL |
+| `PUT /admin/experiences/order`<br>拖动排序 | `updateExperienceOrder`<br>`IdListDTO` | `IExperienceService.updateExperienceOrder`<br>Experience | `Void` | cv:experience:update ALL |
+| `DELETE /admin/experiences`<br>删除经历 | `batchDeleteExperiences`<br>查询串 `ids` | `IExperienceService.batchDeleteExperiences`<br>Experience | `Void` | cv:experience:delete ALL |
 
 <a id="adminskillcontroller"></a>
 
@@ -145,12 +145,12 @@ flowchart TD
 
 | 接口与用途 | 入口方法与输入 | 服务调用与数据源 | 输出 | 权限与限制 |
 | --- | --- | --- | --- | --- |
-| `GET /admin/skills`<br>技能列表与当前顺序 | `list`<br>`CatalogQueryDTO` | `ISkillService.list`<br>Skill | `SkillVO[]` | cv:skill:query ALL |
-| `POST /admin/skills`<br>新增技能 | `create`<br>`SkillDTO` | `ISkillService.create`<br>Skill · File | `SkillVO` | cv:skill:create ALL |
-| `PUT /admin/skills/{skillId}`<br>编辑技能 | `update`<br>`SkillDTO` | `ISkillService.update`<br>Skill · File | `SkillVO` | cv:skill:update ALL |
-| `PUT /admin/skills/status`<br>批量显隐 | `changeStatus`<br>`BinaryStatusDTO` | `ISkillService.changeStatus`<br>Skill | `Void` | cv:skill:update ALL |
-| `PUT /admin/skills/order`<br>拖动排序 | `reorder`<br>`IdListDTO` | `ISkillService.reorder`<br>Skill | `Void` | cv:skill:update ALL |
-| `DELETE /admin/skills`<br>删除技能 | `delete`<br>查询串 `ids` | `ISkillService.delete`<br>Skill | `Void` | cv:skill:delete ALL |
+| `GET /admin/skills`<br>技能列表与当前顺序 | `listSkills`<br>`CatalogQueryDTO` | `ISkillService.listSkills`<br>Skill | `SkillVO[]` | cv:skill:query ALL |
+| `POST /admin/skills`<br>新增技能 | `addSkill`<br>`SkillDTO` | `ISkillService.addSkill`<br>Skill · File | `SkillVO` | cv:skill:create ALL |
+| `PUT /admin/skills/{skillId}`<br>编辑技能 | `updateSkill`<br>`SkillDTO` | `ISkillService.updateSkill`<br>Skill · File | `SkillVO` | cv:skill:update ALL |
+| `PUT /admin/skills/status`<br>批量显隐 | `batchUpdateSkillStatus`<br>`BinaryStatusDTO` | `ISkillService.batchUpdateSkillStatus`<br>Skill | `Void` | cv:skill:update ALL |
+| `PUT /admin/skills/order`<br>拖动排序 | `updateSkillOrder`<br>`IdListDTO` | `ISkillService.updateSkillOrder`<br>Skill | `Void` | cv:skill:update ALL |
+| `DELETE /admin/skills`<br>删除技能 | `batchDeleteSkills`<br>查询串 `ids` | `ISkillService.batchDeleteSkills`<br>Skill | `Void` | cv:skill:delete ALL |
 
 <a id="linkcontroller"></a>
 
@@ -188,10 +188,10 @@ flowchart TD
 
 | 接口与用途 | 入口方法与输入 | 服务调用与数据源 | 输出 | 权限与限制 |
 | --- | --- | --- | --- | --- |
-| `GET /admin/links`<br>友链列表 | `list`<br>`LinkQueryDTO` | `IFriendLinkService.list`<br>FriendLink · User | `Page<AdminLinkVO>` | blog:link:query |
-| `POST /admin/links`<br>新增友链 | `create`<br>`AdminLinkDTO` | `IFriendLinkService.create`<br>FriendLink · User · File | `AdminLinkVO` | blog:link:create |
-| `PUT /admin/links/{linkId}`<br>编辑友链 | `update`<br>`AdminLinkDTO` | `IFriendLinkService.update`<br>FriendLink · User · File | `AdminLinkVO` | blog:link:update |
-| `PUT /admin/links/status`<br>批量审核或下架 | `changeStatus`<br>`LinkStatusDTO` | `IFriendLinkService.changeStatus`<br>FriendLink | `Void` | blog:link:update，可回待审 |
-| `GET /admin/links/order`<br>读取完整顺序 | `order`<br>— | `IFriendLinkService.order`<br>FriendLink | `OrderItemVO[]` | blog:link:query + update |
-| `PUT /admin/links/order`<br>拖动排序 | `reorder`<br>`IdListDTO` | `IFriendLinkService.reorder`<br>FriendLink | `Void` | blog:link:update |
-| `DELETE /admin/links`<br>删除友链 | `delete`<br>查询串 `ids` | `IFriendLinkService.delete`<br>FriendLink | `Void` | blog:link:delete |
+| `GET /admin/links`<br>友链列表 | `pageFriendLinks`<br>`LinkQueryDTO` | `IFriendLinkService.pageFriendLinks`<br>FriendLink · User | `Page<AdminLinkVO>` | blog:link:query |
+| `POST /admin/links`<br>新增友链 | `addFriendLink`<br>`AdminLinkDTO` | `IFriendLinkService.addFriendLink`<br>FriendLink · User · File | `AdminLinkVO` | blog:link:create |
+| `PUT /admin/links/{linkId}`<br>编辑友链 | `updateFriendLink`<br>`AdminLinkDTO` | `IFriendLinkService.updateFriendLink`<br>FriendLink · User · File | `AdminLinkVO` | blog:link:update |
+| `PUT /admin/links/status`<br>批量审核或下架 | `batchUpdateFriendLinkStatus`<br>`LinkStatusDTO` | `IFriendLinkService.batchUpdateFriendLinkStatus`<br>FriendLink | `Void` | blog:link:update，可回待审 |
+| `GET /admin/links/order`<br>读取完整顺序 | `getFriendLinkOrder`<br>— | `IFriendLinkService.getFriendLinkOrder`<br>FriendLink | `OrderItemVO[]` | blog:link:query + update |
+| `PUT /admin/links/order`<br>拖动排序 | `updateFriendLinkOrder`<br>`IdListDTO` | `IFriendLinkService.updateFriendLinkOrder`<br>FriendLink | `Void` | blog:link:update |
+| `DELETE /admin/links`<br>删除友链 | `batchDeleteFriendLinks`<br>查询串 `ids` | `IFriendLinkService.batchDeleteFriendLinks`<br>FriendLink | `Void` | blog:link:delete |

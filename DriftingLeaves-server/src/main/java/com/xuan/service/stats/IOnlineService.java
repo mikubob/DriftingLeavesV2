@@ -68,11 +68,11 @@ public interface IOnlineService {
     /**
      * 签发 30 秒内有效的一次性票据。
      *
-     * @param dto 票据申请参数
+     * @param onlineTicketDTO 票据申请参数
      * @param request 当前请求
      * @return 票据和有效秒数
      */
-    OnlineTicketVO ticket(OnlineTicketDTO dto, HttpServletRequest request);
+    OnlineTicketVO issueOnlineTicket(OnlineTicketDTO onlineTicketDTO, HttpServletRequest request);
 
     /**
      * 核对握手来源和会话，原子消费有效票据。

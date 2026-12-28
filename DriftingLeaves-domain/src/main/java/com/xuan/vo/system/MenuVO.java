@@ -1,6 +1,5 @@
 package com.xuan.vo.system;
 
-import com.fasterxml.jackson.annotation.JsonFormat;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -9,9 +8,7 @@ import lombok.NoArgsConstructor;
 import java.time.LocalDateTime;
 
 /**
- * <p>
- * 菜单资料视图类 - 返回新增或修改后的菜单配置和关联权限。
- * </p>
+ * 返回新增或修改后的菜单配置和关联权限。
  */
 @Data
 @Builder
@@ -20,15 +17,13 @@ import java.time.LocalDateTime;
 public class MenuVO {
 
     /**
-     * 菜单ID
+     * 菜单 ID
      */
-    @JsonFormat(shape = JsonFormat.Shape.STRING)
     private Long menuId;
 
     /**
-     * 父节点ID，根节点为空
+     * 父节点 ID，根节点为空
      */
-    @JsonFormat(shape = JsonFormat.Shape.STRING)
     private Long parentId;
 
     /**
@@ -67,9 +62,8 @@ public class MenuVO {
     private String icon;
 
     /**
-     * 关联权限ID
+     * 关联权限 ID
      */
-    @JsonFormat(shape = JsonFormat.Shape.STRING)
     private Long permissionId;
 
     /**
@@ -78,7 +72,7 @@ public class MenuVO {
     private Integer sortOrder;
 
     /**
-     * 是否在导航显示
+     * 导航展示状态，0 隐藏，1 显示，隐藏不影响授权
      */
     private Integer isVisible;
 

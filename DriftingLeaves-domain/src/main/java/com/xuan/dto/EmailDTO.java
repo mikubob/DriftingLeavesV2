@@ -1,6 +1,5 @@
 package com.xuan.dto;
 
-import com.fasterxml.jackson.annotation.JsonAnySetter;
 import com.xuan.dto.auth.EmailCodeDTO;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
@@ -8,9 +7,7 @@ import jakarta.validation.constraints.Size;
 import lombok.Getter;
 
 /**
- * <p>
- * 邮箱换绑参数类 - 接收待验证的新邮箱，验证码用途由服务端确定。
- * </p>
+ * 邮箱换绑参数类，接收待验证的新邮箱，验证码用途由服务端确定。
  */
 @Getter
 public class EmailDTO {
@@ -30,16 +27,5 @@ public class EmailDTO {
      */
     public void setEmail(String email) {
         this.email = EmailCodeDTO.normalize(email);
-    }
-
-    /**
-     * 拒绝未声明的请求字段。
-     *
-     * @param field 未声明的字段名
-     * @param value 客户端提交的字段值
-     */
-    @JsonAnySetter
-    public void rejectUnknownField(String field, Object value) {
-        throw new IllegalArgumentException("不支持该字段");
     }
 }

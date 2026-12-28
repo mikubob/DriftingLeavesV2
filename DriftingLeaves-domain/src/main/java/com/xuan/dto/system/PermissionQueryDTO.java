@@ -7,19 +7,15 @@ import jakarta.validation.constraints.Size;
 import lombok.Data;
 
 /**
- * <p>
- * 权限查询参数类 - 按权限ID、关键词、模块和状态筛选权限字典。
- * </p>
+ * 按权限 ID、关键词、模块和状态筛选权限字典。
  */
 @Data
 public class PermissionQueryDTO {
 
     /**
-     * 指定的权限ID，仍按列表返回
+     * 指定的权限 ID，仍按列表返回
      */
-    @Pattern(regexp = "[1-9][0-9]{0,18}")
-    @Max(Long.MAX_VALUE)
-    private String id;
+    private Long id;
 
     /**
      * 权限码或名称关键词

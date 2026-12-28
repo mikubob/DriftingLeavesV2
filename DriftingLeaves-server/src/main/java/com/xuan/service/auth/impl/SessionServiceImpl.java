@@ -8,7 +8,10 @@ import cn.hutool.crypto.digest.DigestUtil;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.xuan.entity.system.SysUser;
+import com.xuan.entity.system.SysUserOAuth;
+import com.xuan.exception.AuthException;
 import com.xuan.integration.geo.IpRegionResolver;
+import com.xuan.mapper.system.OAuthMapper;
 import com.xuan.mapper.system.UserMapper;
 import com.xuan.security.SecurityConst;
 import com.xuan.security.authorization.SaTokenAuthorization;
@@ -32,6 +35,7 @@ import org.springframework.web.server.ResponseStatusException;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.Comparator;
 import java.util.List;
@@ -45,6 +49,7 @@ public class SessionServiceImpl implements ISessionService {
 
     private final IAccountService accountService;
     private final SessionCredentials sessionCredentials;
+    private final OAuthMapper oAuthMapper;
     private final UserMapper userMapper;
     private final SaTokenAuthorization saTokenAuthorization;
     private final SaTokenGrantCache saTokenGrantCache;
@@ -56,15 +61,20 @@ public class SessionServiceImpl implements ISessionService {
      *
      * @param userId 已通过凭据校验的用户 ID
      * @param client 登录终端
+     * @param bindingId 本次认证使用的绑定 ID，密码或邮箱登录时为空
      * @param request 当前请求
      * @param response 当前响应
      * @return 登录结果
      */
     @Override
-    public SessionVO login(long userId, SessionClient client, HttpServletRequest request, HttpServletResponse response) {
+    public SessionVO login(
+            long userId, SessionClient client, Long bindingId,
+            HttpServletRequest request, HttpServletResponse response) {
         // 1. 登录监听器刷新账号授权并核验入口，失败时撤销刚签发的令牌。
         String token = StpUtil.createLoginSession(userId, new SaLoginParameter()
-                .setDeviceType(client.getDevice()).setTimeout(client.getExpiresIn()));
+                .setDeviceType(client.getDevice())
+                .setTerminalExtra("platformLogin", bindingId != null)
+                .setTimeout(client.getExpiresIn()));
         try {
             // 2. 仅更新仍启用账号的登录信息，不覆盖并发修改的个人资料。
             String ip = ipRegionResolver.getClientIp(request);
@@ -74,10 +84,18 @@ public class SessionServiceImpl implements ISessionService {
                     .lastLoginLocation(ipRegionResolver.getIpLocation(ip))
                     .build();
             if (userMapper.update(login, new LambdaUpdateWrapper<SysUser>()
-                    .eq(SysUser::getUserId, userId).eq(SysUser::getStatus, 1)) != 1) {
+                    .eq(SysUser::getUserId, userId)
+                    .eq(SysUser::getStatus, 1)) != 1) {
                 throw new NotPermissionException("account:enabled");
             }
-            AccountVO account = accountService.account(userId, client == SessionClient.BLOG);
+
+            // 3. 令牌签发前若解绑已提交，不能把新会话交给旧身份。
+            if (bindingId != null && !oAuthMapper.exists(new LambdaQueryWrapper<SysUserOAuth>()
+                    .eq(SysUserOAuth::getOauthId, bindingId)
+                    .eq(SysUserOAuth::getUserId, userId))) {
+                throw AuthException.notBound();
+            }
+            AccountVO account = accountService.getAccount(userId, client == SessionClient.BLOG);
             sessionCredentials.writeCookie(response, client, token);
             return SessionVO.builder()
                     .account(account)
@@ -85,7 +103,7 @@ public class SessionServiceImpl implements ISessionService {
                     .token(client == SessionClient.ANDROID ? token : null)
                     .build();
         } catch (RuntimeException ex) {
-            // 3. 资料或菜单加载失败时也只撤销本次会话。
+            // 4. 资料或菜单加载失败时也只撤销本次会话。
             StpUtil.logoutByTokenValue(token);
             throw ex;
         }
@@ -110,11 +128,12 @@ public class SessionServiceImpl implements ISessionService {
      * @return 最近登录的手机排在前面，没有有效会话时返回空列表
      */
     @Override
-    public List<MobileSessionVO> mobileSessions(Long userId) {
+    public List<MobileSessionVO> listMobileSessions(Long userId) {
         // 1. 先核对账号范围，再从该账号的手机终端中排除已失效的会话。
         SysUser user = sessionUser(userId);
 
         // 2. 按每次签发的时间戳排序，展示时再转成配置时区的本地时间。
+        ZoneId databaseZone = databaseClock.getZone();
         return mobileTerminals(user).stream()
                 .filter(terminal -> isActiveMobile(userId, terminal))
                 .sorted(Comparator.comparingLong(SaTerminalInfo::getCreateTime).reversed()
@@ -122,8 +141,8 @@ public class SessionServiceImpl implements ISessionService {
                 .map(terminal -> MobileSessionVO.builder()
                         .sessionId(DigestUtil.sha256Hex(terminal.getTokenValue()))
                         .authenticatedAt(LocalDateTime.ofInstant(
-                                Instant.ofEpochMilli(terminal.getCreateTime()), databaseClock.getZone()))
-                        .expiresAt(LocalDateTime.ofInstant(expiresAt(terminal), databaseClock.getZone()))
+                                Instant.ofEpochMilli(terminal.getCreateTime()), databaseZone))
+                        .expiresAt(LocalDateTime.ofInstant(expiresAt(terminal), databaseZone))
                         .build())
                 .toList();
     }
@@ -136,7 +155,7 @@ public class SessionServiceImpl implements ISessionService {
      */
     @Override
     @Transactional
-    public void revokeMobile(Long userId, String sessionId) {
+    public void revokeMobileSession(Long userId, String sessionId) {
         // 1. 只比较服务端算出的摘要，不能把请求里的值当作令牌注销。
         SysUser user = sessionUser(userId);
         for (SaTerminalInfo terminal : mobileTerminals(user)) {
@@ -158,7 +177,7 @@ public class SessionServiceImpl implements ISessionService {
      */
     @Override
     @Transactional
-    public void revokeAll(Long userId) {
+    public void revokeAllSessions(Long userId) {
         sessionUser(userId);
         saTokenGrantCache.revokeAfterCommit(List.of(userId));
     }

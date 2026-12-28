@@ -2,7 +2,7 @@
 
 [架构导航](README.md) · [接口契约](../api/API_STATS.md) · [完整包树](packages.md) · [表和 SQL](storage.md) · [变更检查](changes.md)
 
-16 个 HTTP 操作和 1 个 WebSocket 入口。
+16 个 HTTP 操作和 1 个 WebSocket 入口。[F03](../admin-progress.md#f-integration) 已接入工作台和待审预览，沿用访问采集和在线连接。[G01～G05](../admin-progress.md#g-integration) 已接入 10 个后台操作和 1 个共享操作。仅博客汇总尚未开放。
 
 [移动提醒和待审预览](#admindashboardcontroller) · [博客计数](#statisticscontroller) · [报表](#adminstatisticscontroller) · [浏览采集与未知路由](#analyticscontroller) · [访客及封禁](#adminvisitorcontroller) · [浏览记录](#adminpageviewcontroller) · [短时票据](#onlinecontroller) · [实时连接](#onlinewebsockethandler)
 
@@ -10,18 +10,30 @@
 
 ```mermaid
 flowchart TD
-    C["AnalyticsController.track"] --> T["IAnalyticsService<br/>来源、站点、路径"]
-    T --> V["AnalyticsServiceImpl.track<br/>同一事务更新访客并写入浏览记录"]
+    C["AnalyticsController.recordPageView"] --> T["IAnalyticsService<br/>来源、站点、路径"]
+    T --> V["AnalyticsServiceImpl.recordPageView<br/>同一事务更新访客并写入浏览记录"]
     V --> UM["UserMapper.findHistoryUserId<br/>核对账号，查不到则按匿名写入"]
     V --> VM["VisitorMapper<br/>指纹和访问时间"]
-    V --> PM["PageViewMapper<br/>保存浏览明细"]
+    V --> PM["PageViewMapper<br/>保存浏览明细与统计当日浏览量"]
     V --> AM["ArticleMapper<br/>核对公开文章"]
     A["AdminStatisticsController"] --> S["IStatisticsService"]
     S --> M["StatisticsMapper<br/>报表聚合"]
     B["AdminDashboardController"] --> D["IDashboardService"]
-    D --> M
+    D -->|UTC 当日全站 PV| PM
+    D --> CAL["StatisticsCalendar<br/>换算 UTC 日界"]
+    S --> CAL
+    CAL --> B1["StatsRange<br/>含起点，不含终点"]
+    B1 --> M
+    V1["AdminVisitorController"] --> VS["IVisitorService"]
+    VS -->|按状态删除| VM
+    VS -->|同事务解绑| PM
+    V1 -->|按目标状态鉴权| BS["IBlockService"]
+    P1["AdminPageViewController"] --> PS["IPageViewService"]
+    PS -->|分页和整批删除| PM
     D --> Q["CommentMapper / MessageMapper<br/>只取授权范围内的预览"]
-    R["未知路由报告或手动封禁"] --> BS["IBlockService"]
+    R["AnalyticsController.reportMissingPath"] --> BS
+    N["NotFoundInterceptor<br/>自动封禁和未匹配路由计数"] --> BS
+    BS -->|按 IP 计数及自动封禁| L["Redis · not-found.lua"]
     BS --> VM
 ```
 
@@ -47,7 +59,8 @@ sequenceDiagram
 ```
 
 - `IDashboardService` 只查汇总和预览，缺权限的提醒返回空值。查询与审核范围分开判断，提交审核时调用[写作与审核](admin.md)中的服务。私密通知不含原文。
-- `StatisticsMapper` 统一处理报表投影。`IAnalyticsService` 按页面记 PV，不增加文章阅读量。`IOnlineService` 管理在线身份，不写浏览记录。`AccessBlockInterceptor` 为公开接口设置 `no-store`，预检以外的请求与 WebSocket 握手共用 `IBlockService.check`。`SiteOriginResolver` 校验站点和页面路径。`NotFoundInterceptor` 只统计静态资源处理器返回的 404，业务 404 不计入。`IOnlineService` 定义共享的连接身份、人数统计和心跳超时，Redis 中的票据内容由 `OnlineServiceImpl` 管理。
+- 工作台用 `PageViewMapper.selectCount` 统计当日浏览量。概览和趋势等报表在 `StatisticsMapper.xml` 中共用 `viewRange`。[StatisticsCalendar](../../DriftingLeaves-server/src/main/java/com/xuan/service/stats/impl/StatisticsCalendar.java) 根据应用时钟把首日和末日次日的 UTC 零点分别换算到数据库时区。`StatsRange` 只保存选区、查询边界和站点编码。报表日期共用全局格式，趋势按周期左联浏览与首次访问，空期也返回一行。全站新增读访客首次访问，单站新增按该站历史最早明细。报表直接读库。
+- `IAnalyticsService` 按页面记 PV，不增加文章阅读量。`IOnlineService` 管理在线身份，不写浏览记录。`AccessBlockInterceptor` 为公开接口设置 `no-store`，预检以外的请求与 WebSocket 握手共用 `IBlockService.checkBlockedAddress`。`SiteOriginResolver` 校验站点和页面路径。`NotFoundInterceptor` 在业务请求前检查自动封禁，只统计静态资源处理器返回的 404，业务 404 不计入。握手独立检查两种限制。博客和管理网页上报复用 `resolveSession` 核对来源，跳过会话读取。博客另查手动封禁。`IOnlineService` 定义共享的连接身份、人数统计和心跳超时，Redis 中的票据内容由 `OnlineServiceImpl` 管理。
 - **验证**　同账号多站只计一次。重新连接使用新票据。只读用户看不到审核动作。访客删除保留 PV。越权站点无法上报。
 
 ## 接口逐项定位
@@ -64,12 +77,12 @@ sequenceDiagram
 
 | 接口与用途 | 入口方法与输入 | 服务调用与数据源 | 输出 | 权限与限制 |
 | --- | --- | --- | --- | --- |
-| `GET /admin/dashboard`<br>工作台摘要 | `summary`<br>— | `IDashboardService.summary`<br>Comment · Message · Statistics | `DashboardVO` | 逐项按权限裁剪 |
-| `GET /admin/review-queue`<br>待审预览 | `queue`<br>`ReviewQueueQueryDTO` | `IDashboardService.queue`<br>Comment · Message | `ReviewQueueVO` | 队列查询范围与审核范围分别计算 |
+| `GET /admin/dashboard`<br>工作台摘要 | `getDashboard`<br>— | `IDashboardService.getDashboard`<br>Comment · Message · PageView | `DashboardVO` | 逐项按权限裁剪 |
+| `GET /admin/review-queue`<br>待审预览 | `pageReviewQueue`<br>`ReviewQueueQueryDTO` | `IDashboardService.pageReviewQueue`<br>Comment · Message | `ReviewQueueVO` | 队列查询范围与审核范围分别计算 |
 
 <a id="statisticscontroller"></a>
 
-### 博客计数
+### 博客计数（规划）
 
 `com.xuan.controller.blog.StatisticsController` · [接口字段](../api/API_STATS.md#reports)
 
@@ -89,11 +102,11 @@ sequenceDiagram
 
 | 接口与用途 | 入口方法与输入 | 服务调用与数据源 | 输出 | 权限与限制 |
 | --- | --- | --- | --- | --- |
-| `GET /admin/statistics/overview`<br>后台概览 | `overview`<br>`StatsQueryDTO` | `IStatisticsService.overview`<br>Statistics | `OverviewVO` | blog:statistics:query ALL |
-| `GET /admin/statistics/trends`<br>访问和新增趋势 | `trends`<br>`StatsQueryDTO` | `IStatisticsService.trends`<br>Statistics | `TrendVO[]` | blog:statistics:query ALL |
-| `GET /admin/statistics/provinces`<br>省份分布 | `provinces`<br>`StatsQueryDTO` | `IStatisticsService.provinces`<br>Statistics | `ProvinceVO[]` | blog:statistics:query ALL |
-| `GET /admin/statistics/articles`<br>按区间的文章排行 | `articles`<br>`ArticleRankingQueryDTO` | `IStatisticsService.articles`<br>Statistics | `ArticleMetricVO[]` | blog:statistics:query ALL |
-| `GET /admin/statistics/referers`<br>来源排行 | `referers`<br>`RefererRankingQueryDTO` | `IStatisticsService.referers`<br>Statistics | `RefererMetricVO[]` | blog:statistics:query ALL |
+| `GET /admin/statistics/overview`<br>后台概览 | `getOverview`<br>`StatsQueryDTO` | `IStatisticsService.getOverview`<br>Statistics | `OverviewVO` | blog:statistics:query ALL |
+| `GET /admin/statistics/trends`<br>访问和新增趋势 | `listTrends`<br>`StatsQueryDTO` | `IStatisticsService.listTrends`<br>Statistics | `TrendVO[]` | blog:statistics:query ALL |
+| `GET /admin/statistics/provinces`<br>省份分布 | `listProvinces`<br>`StatsQueryDTO` | `IStatisticsService.listProvinces`<br>Statistics | `ProvinceVO[]` | blog:statistics:query ALL |
+| `GET /admin/statistics/articles`<br>按区间的文章排行 | `rankArticles`<br>`ArticleRankingQueryDTO` | `IStatisticsService.rankArticles`<br>Statistics | `ArticleMetricVO[]` | blog:statistics:query ALL |
+| `GET /admin/statistics/referers`<br>来源排行 | `rankReferers`<br>`RefererRankingQueryDTO` | `IStatisticsService.rankReferers`<br>Statistics | `RefererMetricVO[]` | blog:statistics:query ALL |
 
 <a id="analyticscontroller"></a>
 
@@ -103,12 +116,12 @@ sequenceDiagram
 
 服务　`service.stats.IAnalyticsService`、`service.stats.IBlockService`　模型　`dto.stats`、`vo.stats`
 
-`track` 使用读已提交。即使同一指纹在查询账号或文章后才由另一请求写入，合并没有改变字段时也能回读访客 ID。回读失败返回 409，访客变更和明细一起回滚。
+`recordPageView` 使用读已提交。即使同一指纹在查询账号或文章后才由另一请求写入，合并没有改变字段时也能回读访客 ID。回读失败返回 409，访客变更和明细一起回滚。
 
 | 接口与用途 | 入口方法与输入 | 服务调用与数据源 | 输出 | 权限与限制 |
 | --- | --- | --- | --- | --- |
-| `POST /analytics/page-views`<br>记录页面浏览 | `track`<br>`PageViewCreateDTO` | `IAnalyticsService.track`<br>PageView · Visitor · Article · User | `TrackingVO` | 站点、来源和路径一致 |
-| `POST /security/not-found`<br>报告网页未知路由 | `notFound`<br>— | `IBlockService.notFound`<br>Redis | `Void` | 博客或管理网页，核对来源 |
+| `POST /analytics/page-views`<br>记录页面浏览 | `recordPageView`<br>`PageViewCreateDTO` | `IAnalyticsService.recordPageView`<br>PageView · Visitor · Article · User | `TrackingVO` | 站点、来源和路径一致 |
+| `POST /security/not-found`<br>报告网页未知路由 | `reportMissingPath`<br>— | `IBlockService.reportMissingPath`<br>Visitor · Redis | `Void` | 博客或管理网页，核对来源 |
 
 <a id="adminvisitorcontroller"></a>
 
@@ -120,9 +133,9 @@ sequenceDiagram
 
 | 接口与用途 | 入口方法与输入 | 服务调用与数据源 | 输出 | 权限与限制 |
 | --- | --- | --- | --- | --- |
-| `GET /admin/visitors`<br>访客列表或详情 | `list`<br>`VisitorQueryDTO` | `IVisitorService.list`<br>Visitor | `Page<VisitorVO>` | blog:visitor:query ALL |
-| `PUT /admin/visitors/block`<br>封禁或解封 | `block`<br>`VisitorBlockDTO` | `IBlockService.setBlocked`<br>Visitor · Redis | `Void` | blog:visitor:block 或 unblock ALL |
-| `DELETE /admin/visitors`<br>删除访客 | `delete`<br>`BatchIdsDTO` | `IVisitorService.delete`<br>Visitor · PageView | `Void` | blog:visitor:delete ALL，先解封 |
+| `GET /admin/visitors`<br>访客列表或详情 | `pageVisitors`<br>`VisitorQueryDTO` | `IVisitorService.pageVisitors`<br>Visitor | `Page<VisitorVO>` | blog:visitor:query ALL |
+| `PUT /admin/visitors/block`<br>封禁或解封 | `batchBlockVisitors`<br>`VisitorBlockDTO` | `IBlockService.batchBlockVisitors`<br>Visitor | `Void` | blog:visitor:block 或 unblock ALL |
+| `DELETE /admin/visitors`<br>删除访客 | `batchDeleteVisitors`<br>查询串 `ids` | `IVisitorService.batchDeleteVisitors`<br>Visitor · PageView | `Void` | blog:visitor:delete ALL，先解封 |
 
 <a id="adminpageviewcontroller"></a>
 
@@ -134,8 +147,8 @@ sequenceDiagram
 
 | 接口与用途 | 入口方法与输入 | 服务调用与数据源 | 输出 | 权限与限制 |
 | --- | --- | --- | --- | --- |
-| `GET /admin/page-views`<br>浏览明细 | `list`<br>`PageViewQueryDTO` | `IPageViewService.list`<br>PageView | `Page<ViewVO>` | blog:view:query ALL |
-| `DELETE /admin/page-views`<br>删除浏览记录 | `delete`<br>`BatchIdsDTO` | `IPageViewService.delete`<br>PageView | `Void` | blog:view:delete ALL |
+| `GET /admin/page-views`<br>浏览明细 | `pageViews`<br>`PageViewQueryDTO` | `IPageViewService.pageViews`<br>PageView | `Page<ViewVO>` | blog:view:query ALL |
+| `DELETE /admin/page-views`<br>删除浏览记录 | `batchDeletePageViews`<br>查询串 `ids` | `IPageViewService.batchDeletePageViews`<br>PageView | `Void` | blog:view:delete ALL |
 
 <a id="onlinecontroller"></a>
 
@@ -147,7 +160,7 @@ sequenceDiagram
 
 | 接口与用途 | 入口方法与输入 | 服务调用与数据源 | 输出 | 权限与限制 |
 | --- | --- | --- | --- | --- |
-| `POST /analytics/online-tickets`<br>申请一次性入场票据 | `ticket`<br>`OnlineTicketDTO` | `IOnlineService.ticket`<br>Redis | `OnlineTicketVO` | 仅三站，校验来源 |
+| `POST /analytics/online-tickets`<br>申请一次性入场票据 | `issueOnlineTicket`<br>`OnlineTicketDTO` | `IOnlineService.issueOnlineTicket`<br>Redis | `OnlineTicketVO` | 仅三站，校验来源 |
 
 <a id="onlinewebsockethandler"></a>
 

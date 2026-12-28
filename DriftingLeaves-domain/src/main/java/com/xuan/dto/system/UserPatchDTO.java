@@ -1,11 +1,12 @@
 package com.xuan.dto.system;
 
+import com.fasterxml.jackson.annotation.JsonSetter;
+import com.fasterxml.jackson.annotation.Nulls;
 import lombok.Getter;
+import lombok.Setter;
 
 /**
- * <p>
- * 账号更新参数类 - 只修改本次提交的资料、状态和角色，未提交的字段保留原值。
- * </p>
+ * 账号更新参数类，只修改本次提交的资料、状态和角色，未提交的字段保留原值。
  */
 @Getter
 public class UserPatchDTO extends UserFormDTO {
@@ -13,6 +14,8 @@ public class UserPatchDTO extends UserFormDTO {
     /**
      * 仅实际换绑时使用的新邮箱验证码
      */
+    @JsonSetter(nulls = Nulls.AS_EMPTY)
+    @Setter
     private String emailCode;
 
     /**
@@ -23,14 +26,5 @@ public class UserPatchDTO extends UserFormDTO {
     public boolean hasProfile() {
         return getNickname() != null || hasEmail() || hasAvatar() || hasIntro()
                 || getStatus() != null || emailCode != null;
-    }
-
-    /**
-     * 按文本接收验证码，保留开头的 0。是否需要验证码由换绑流程判断。
-     *
-     * @param emailCode 新邮箱验证码
-     */
-    public void setEmailCode(Object emailCode) {
-        this.emailCode = emailCode instanceof String code ? code : "";
     }
 }

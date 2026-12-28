@@ -13,7 +13,7 @@ import lombok.Getter;
  * 社交链接保存参数。
  */
 @Getter
-public class SocialDTO extends SiteFormDTO {
+public class SocialDTO {
 
     /**
      * 平台名称
@@ -42,7 +42,7 @@ public class SocialDTO extends SiteFormDTO {
     private final Integer sortOrder;
 
     /**
-     * 展示状态
+     * 展示状态，0 隐藏，1 展示
      */
     @NotNull
     @Min(0)
@@ -60,15 +60,15 @@ public class SocialDTO extends SiteFormDTO {
      */
     @JsonCreator
     public SocialDTO(
-            @JsonProperty(value = "name", required = true) Object name,
-            @JsonProperty(value = "icon", required = true) Object icon,
-            @JsonProperty(value = "url", required = true) Object url,
-            @JsonProperty(value = "sortOrder", required = true) Object sortOrder,
-            @JsonProperty(value = "status", required = true) Object status) {
-        this.name = text(name);
-        this.icon = text(icon);
-        this.url = text(url);
-        this.sortOrder = integer(sortOrder);
-        this.status = integer(status);
+            @JsonProperty(value = "name", required = true) String name,
+            @JsonProperty(value = "icon", required = true) String icon,
+            @JsonProperty(value = "url", required = true) String url,
+            @JsonProperty(value = "sortOrder", required = true) Integer sortOrder,
+            @JsonProperty(value = "status", required = true) Integer status) {
+        this.name = name;
+        this.icon = icon;
+        this.url = url;
+        this.sortOrder = sortOrder;
+        this.status = status;
     }
 }

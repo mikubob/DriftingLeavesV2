@@ -62,8 +62,9 @@ public class OnlineHandshakeInterceptor implements HandshakeInterceptor {
         try {
             // 2. 校验站点来源和封禁状态，再按客户端 IP 限制握手频率。
             String site = siteOriginResolver.resolve(servlet);
-            blockService.check(servlet);
-            rateLimitService.consumePerMinute("online:handshake:" + ipRegionResolver.getClientIp(servlet), 120);
+            blockService.checkAutomaticBlock(servlet);
+            blockService.checkBlockedAddress(servlet);
+            rateLimitService.consumeTokensPerMinute("online:handshake:" + ipRegionResolver.getClientIp(servlet), 120);
 
             // 3. 保留博客会话供入场时核验，握手成功时尚未计入在线人数。
             String token = sessionCredentials.blogToken(site, servlet);

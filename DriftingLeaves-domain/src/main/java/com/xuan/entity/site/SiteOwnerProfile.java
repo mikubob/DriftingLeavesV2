@@ -14,11 +14,8 @@ import lombok.NoArgsConstructor;
 import lombok.experimental.SuperBuilder;
 
 /**
- * <p>
- * 站长资料实体类 - 保存首页、博客侧栏和简历共用的公开资料。
- * 对应数据库表 {@code site_owner_profile}。
+ * 保存首页、博客侧栏和简历共用的公开资料。
  * 整份表单保存，可选字段传 null 时清空原值。
- * </p>
  */
 @Data
 @SuperBuilder

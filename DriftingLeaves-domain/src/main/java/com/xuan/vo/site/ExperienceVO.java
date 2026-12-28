@@ -1,6 +1,5 @@
 package com.xuan.vo.site;
 
-import com.fasterxml.jackson.annotation.JsonFormat;
 import lombok.Data;
 
 import java.time.LocalDate;
@@ -15,11 +14,10 @@ public class ExperienceVO {
     /**
      * 简历经历 ID
      */
-    @JsonFormat(shape = JsonFormat.Shape.STRING)
     private Long experienceId;
 
     /**
-     * 经历类型
+     * 经历类型，0 教育，1 工作或实习，2 项目
      */
     private Integer experienceType;
 
@@ -59,7 +57,7 @@ public class ExperienceVO {
     private Integer sortOrder;
 
     /**
-     * 展示状态
+     * 展示状态，0 隐藏，1 展示
      */
     private Integer status;
 

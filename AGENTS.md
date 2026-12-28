@@ -14,10 +14,10 @@
 
 ## 2. 先用 MyBatis-Plus，复杂查询再写 XML
 
-有对应实体的服务，接口、实现类和 Mapper 使用同一个实体。以分类为例，以下声明分别放在各自的 Java 文件中。
+服务接口只声明业务方法，实现类通过构造器注入具体 Mapper。Mapper 的泛型与对应实体一致。以分类为例，以下声明分别放在各自的 Java 文件中。
 
 ```java
-public interface ICategoryService extends IService<BlogCategory> {
+public interface ICategoryService {
     // 声明分类业务方法。
 }
 
@@ -27,14 +27,16 @@ public interface CategoryMapper extends BaseMapper<BlogCategory> {
 }
 
 @Service
-public class CategoryServiceImpl extends ServiceImpl<CategoryMapper, BlogCategory>
-        implements ICategoryService {
-    // 实现分类业务方法。
+@RequiredArgsConstructor
+public class CategoryServiceImpl implements ICategoryService {
+
+    private final CategoryMapper categoryMapper;
+    private final ArticleMapper articleMapper;
 }
 ```
 
-1. 单表查询、分页、插入和删除优先用 `getById`、`list`、`page`、`save`、`removeByIds` 等已有方法。筛选、排序和按条件更新用 Lambda 条件，字段写成 `BlogCategory::getCategoryId`。
-2. 主表 Mapper 直接用继承来的 `baseMapper`，其他表的 Mapper 按需注入。不要为一条普通查询再写一套接口和 SQL，也不用创建空 XML。
+1. 单表读写优先用具体 Mapper 的 `selectById`、`selectList`、`selectPage`、`insert`、`update`、`deleteByIds` 等方法。筛选、排序和按条件更新用 Lambda 条件，字段写成 `BlogCategory::getCategoryId`。
+2. 主表和关联表都按类型命名依赖，例如 `private final ArticleTagMapper articleTagMapper;`。Lambda 条件逐行排列。不要为一条普通查询再写一套接口和 SQL，也不用创建空 XML。
 3. 多表关联、批量排序、一次写入多条关联等操作，手写 SQL 更清楚时放进 XML。核对 `namespace`、语句 ID、参数名和返回字段。数据值用 `#{...}` 绑定。
 4. 复合主键表要写清操作范围。例如移除一个账号的角色时按账号 ID 删除关联，移除一条指定关系时同时匹配账号 ID 和角色 ID。不要随意挑一列标为 `@TableId`。批量写入前先处理空集合。
 5. 登录、验证码、限流等没有独立实体的服务只声明业务方法。按当前需求开发，避免为了旧开发版本保留备用字段、配置或路由。
@@ -43,16 +45,34 @@ public class CategoryServiceImpl extends ServiceImpl<CategoryMapper, BlogCategor
 
 ## 3. 命名和写法
 
-- 延续同包风格，使用 UTF-8、4 个空格缩进、显式类型和明确的泛型。类名用大驼峰，方法和变量用小驼峰，常量用大写字母加下划线。集合名称体现内容，例如 `roleIds`、`enabledUsers`。
+### 数据类与 Lombok
+
+- 全项目使用普通 Java 类，禁止声明 Java `record`。此约定覆盖 common、domain、server 的生产代码、内部类、局部类型和测试辅助类。
+- DTO、VO、实体和内部数据类优先使用 Lombok `@Data`，字段声明为 `private`。按需使用 `@AllArgsConstructor`、`@NoArgsConstructor`、`@Builder` 或 `@SuperBuilder`。只读字段用 `final`，独立的嵌套数据类声明为 `static`。可对照 [OAuthExchangeVO](DriftingLeaves-domain/src/main/java/com/xuan/vo/auth/OAuthExchangeVO.java) 和 [ReviewQueueVO](DriftingLeaves-domain/src/main/java/com/xuan/vo/stats/ReviewQueueVO.java)。
+- 涉及字段缺省、显式清空或自定义校验时，用 `@Getter`、`@Setter` 或明确类型的访问方法控制读写。不要让自动生成的 setter 绕过校验或改变请求契约。服务和组件按职责使用 `@RequiredArgsConstructor` 等注解。
+- 数据类字段用中文 Javadoc 说明业务含义、可空条件和状态值。通过标准的 `getXxx()`、`isXxx()` 访问属性。调整类型时同步检查构造调用、JSON 字段名和类型、空值省略、Redis 读写、MyBatis 属性绑定及测试。
+- 对密码、验证码、令牌、授权地址和会话摘要等敏感字段使用 `@ToString.Exclude` 或显式指定可输出的字段。响应能否返回某个字段由 VO 和序列化配置决定。
+
+### 复用统一配置
+
+- 业务取时注入 `TimeConfig` 提供的 `Clock`，数据库时区只在 `app.database-zone` 配置。工作台和报表共用 `StatisticsCalendar` 将 UTC 统计日换算为数据库查询区间，日期对象和 Mapper 不接收额外时区参数。
+- 接口日期、时间和日期时间使用对应的 Java 时间类型。MVC 与 Jackson 共用 `spring.mvc.format`，动态 JSON 需要解析时复用 `TimeConfig.Formats`。数据库固定格式和第三方协议在读写边界转换。不要在 DTO、VO 或业务方法重复声明格式和默认时区。
+- 正整数 ID 字符串共用 `@DecimalId`，必填和集合大小由各接口约束。响应中的 ID、计数和字节数由 `JacksonConfig` 统一输出十进制字符串，避免重复添加 `@JsonFormat`。调整规则时核对分页、音频时长、审计和缓存的实际类型。
+- 缓存名和有效期统一维护在 `RedisConfig`。共用默认有效期的缓存直接复用默认配置。重复的缓存清理范围可按业务合并，保留事务提交、回滚和再次读取的行为。
+- 新增配置前先检查 `application.yml` 和对应配置类。修改公共规则时，至少用一组非默认配置验证调用方，保留接口对缺省、显式空值和敏感字段的不同要求。
+
+### 业务代码
+
+- 延续同包风格，使用 UTF-8、4 个空格缩进、显式类型和明确的泛型。类名用大驼峰，方法和变量用小驼峰，常量用大写字母加下划线。集合名称体现内容，例如 `roleIds`、`enabledUsers`。区分记录、ID 和变更前后的集合，例如 `originalRoles` 和 `selectedRoleIds`。
 - 方法名说明要做什么。优先用简单判断提前处理异常和空结果。一个方法里有多段独立业务时，按用途拆成私有方法。不要为几行简单逻辑增加通用工具类或多层转发。
-- 沿用项目的返回对象、错误码、参数校验和日志写法。区分未传字段、显式传入 `null` 和空列表。日志只记录排查需要的信息，不记录密码、验证码、令牌或完整敏感请求。
+- 沿用项目的返回对象、错误码、参数校验和日志写法。区分未传字段、显式传入 `null` 和空列表。查询用 `debug`，后台写入成功用 `info`。高频浏览采集和在线票据签发保留 `debug`。采集表单字段时必须显式设置 `fieldsKey`。按业务目标筛选审计表单和授权码，按实际表单校验状态取值。参数改名时同步核对 SpEL 和展示白名单。日志只记录排查需要的信息，不记录密码、验证码、令牌或完整敏感请求。
 
 ## 4. 中文注释怎么写
 
 1. 类和接口用一句话说明职责。业务方法写中文 Javadoc，接口说明调用规则，实现类说明关键处理。写清每个 `@param` 的含义，返回值有特殊情况时在 `@return` 中说明。无返回值的方法省略 `@return`。
 2. 多步骤方法在对应代码上方用 `// 1. ...`、`// 2. ...` 分点说明。每点只讲一个动作，优先解释为什么要按这个顺序做、失败时保留什么、哪些数据不能动。
 3. 用短句和日常说法。例如写“先查受影响的账号，删掉关联后就查不到了”。简单赋值、普通 getter 和一眼能看懂的判断不用逐行翻译。
-4. XML 在复杂语句前说明联表或排序的原因。测试注释说明场景和预期。修改规则时同步更新附近的注释，避免保留过时的版本说明。
+4. XML 在复杂语句和复用片段前说明联表、筛选或排序的原因。长字段列表逐列换行，较长的 GROUP BY、ORDER BY 和固定值列表分行排列，JOIN 和 ON 分行，CASE、子查询与动态标签按层级缩进。测试注释说明场景和预期。修改规则时同步更新附近的注释，避免保留过时的版本说明。
 
 例如，批量修改账号状态时可以这样说明关键步骤。
 
@@ -60,26 +80,32 @@ public class CategoryServiceImpl extends ServiceImpl<CategoryMapper, BlogCategor
 /**
  * 批量启用或停用账号。
  *
- * @param ids 要修改的账号 ID 列表
+ * @param userIds 要修改的账号 ID 列表
  * @param status 目标状态，1 启用，0 停用
  */
 @Override
-@Transactional
-public void changeStatus(List<Long> ids, Integer status) {
-    // 1. 核齐所选账号，只修改状态有变化的记录。
-    List<Long> changed = requireUsers(ids).stream()
+@Transactional(isolation = Isolation.READ_COMMITTED)
+public void batchUpdateUserStatus(List<Long> userIds, Integer status) {
+    // 1. 核齐整批账号，跳过状态已经相同的账号，保留它们的更新时间和登录状态。
+    List<Long> changedUserIds = requireUsers(userIds).stream()
             .filter(user -> !status.equals(user.getStatus()))
-            .map(SysUser::getUserId).toList();
-    if (!changed.isEmpty()) {
-        baseMapper.update(SysUser.builder().status(status).build(),
-                new LambdaUpdateWrapper<SysUser>().in(SysUser::getUserId, changed));
+            .map(SysUser::getUserId)
+            .toList();
+    if (!changedUserIds.isEmpty()) {
+        int updated = userMapper.update(SysUser.builder()
+                .status(status)
+                .build(),
+                new LambdaUpdateWrapper<SysUser>()
+                        .in(SysUser::getUserId, changedUserIds));
+        // 跳过原本就符合的记录时，也要确认整批目标仍然存在。
+        if (updated < userIds.size()) {
+            requireUsers(userIds);
+        }
     }
 
-    // 2. 检查本事务能看到的整批结果。如果没人能管理系统，整批回滚。
+    // 2. 按整批修改后的结果检查管理员，通过后才安排注销。
     adminGuard.checkLastAdmin();
-
-    // 3. 提交成功后再注销受影响的会话，回滚时保留登录状态。
-    grantCache.revokeAfterCommit(changed);
+    saTokenGrantCache.revokeAfterCommit(changedUserIds);
 }
 ```
 
@@ -90,5 +116,5 @@ public void changeStatus(List<Long> ids, Integer status) {
 - 账号、角色和权限变更按本事务能看到的整批结果检查最后管理员。涉及注销时等事务成功提交后再执行。已有 WebSocket 连接同步、验证码原子消费、限流和去重各自保留。
 - 修改表字段时同步核对[初始化 SQL](db/init/drifting_leaves_v2.sql)、domain 实体、查询字段、测试数据和接口说明。不要直接在业务库或已有 Redis 上做回归。
 - 先跑相关专项，再从仓库根目录运行 `mvn -o -B verify`。使用隔离 H2、仅监听回环地址的临时 Redis 和邮件替身。通过 `TEST_REDIS_PORT` 指定临时端口，结束后只清理本次启动的实例。
-- 核对正常、异常、越权和受影响的已有流程。涉及缓存时检查第二次读取，涉及并发写入时检查撤权、回滚和提交后的结果。保留有效断言，记录实际通过、失败和跳过的项目。
+- 核对正常、异常、越权和受影响的已有流程。涉及缓存时检查第二次读取，涉及并发写入时检查撤权、回滚和提交后的结果。需要复现特定顺序时，用有超时的测试同步点或 H2 触发器控制时序，并断言中间状态和最终结果。竞争连接只允许打开当前测试内存库，核对实际影响行数。保留有效断言，记录实际通过、失败和跳过的项目。
 - 验收通过后按改动范围更新 [README](README.md)、[API 分册](docs/api/API.md)、[架构及离线导航](docs/architecture/README.md) 和开发进度手册。提交前检查差异和文件清单，排除构建产物、本地配置与凭证。

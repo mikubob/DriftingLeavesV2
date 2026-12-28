@@ -6,9 +6,7 @@ import jakarta.validation.constraints.Size;
 import lombok.Data;
 
 /**
- * <p>
- * 角色查询参数类 - 按角色码、名称关键词和启停状态筛选角色。
- * </p>
+ * 按角色码、名称关键词和启停状态筛选角色。
  */
 @Data
 public class RoleQueryDTO {

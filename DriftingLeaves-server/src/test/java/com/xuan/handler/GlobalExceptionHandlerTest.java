@@ -15,6 +15,7 @@ import lombok.NoArgsConstructor;
 import lombok.experimental.SuperBuilder;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.TestComponent;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
@@ -117,6 +118,20 @@ class GlobalExceptionHandlerTest {
     }
 
     /**
+     * 重复值即使包含另一个索引名，也只按数据库报告的冲突字段返回提示。
+     */
+    @Test
+    void reportsOnlyTheConflictingField() throws Exception {
+        mvc.perform(get("/failure/duplicate")).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("UNIQUE_CONFLICT"))
+                .andExpect(jsonPath("$.errors[0].field").value("slug"))
+                .andExpect(content().string(not(containsString("uk_"))));
+        mvc.perform(get("/failure/internal-key")).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.msg").value("数据已存在"))
+                .andExpect(content().string(not(containsString("uk_"))));
+    }
+
+    /**
      * 用于验证请求体必填约束的测试参数。
      */
     @Data
@@ -173,6 +188,10 @@ class GlobalExceptionHandlerTest {
                 case "login" -> new NotLoginException("test", "login", "internal details");
                 case "permission" -> new NotPermissionException("test");
                 case "upload" -> new MaxUploadSizeExceededException(1024);
+                case "duplicate" -> new DuplicateKeyException(
+                        "Duplicate entry 'uk_user_email' for key 'blog_article.uk_article_slug'");
+                case "internal-key" -> new DuplicateKeyException(
+                        "Duplicate entry 'uk_user_email' for key 'uk_file_storage'");
                 case "sql" -> new RuntimeException(new SQLIntegrityConstraintViolationException("internal details", "23000", 1062));
                 default -> new IllegalStateException("internal details");
             };

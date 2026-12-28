@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.xuan.mapper.media.MusicMapper">
+
+    <!-- 按提交的完整曲目列表从 0 开始编号，消除原有的并列值和空档。 -->
+    <update id="updateMusicOrder">
+        UPDATE blog_music
+        SET sort_order = CASE music_id
+            <foreach collection="musicIds" item="musicId" index="position">
+                WHEN #{musicId} THEN #{position}
+            </foreach>
+        END
+        WHERE music_id IN
+        <foreach collection="musicIds" item="musicId" open="(" separator="," close=")">
+            #{musicId}
+        </foreach>
+    </update>
+</mapper>

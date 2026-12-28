@@ -13,10 +13,8 @@ import lombok.NoArgsConstructor;
 import lombok.experimental.SuperBuilder;
 
 /**
- * <p>
- * 友情链接实体类 - 保存友站的展示信息和申请审核状态。
- * 对应数据库表 {@code blog_friend_link}。URL协议及长度由应用校验。
- * </p>
+ * 保存友站的展示信息和申请审核状态。
+ * URL协议及长度由应用校验。
  */
 @Data
 @SuperBuilder
@@ -30,13 +28,13 @@ public class BlogFriendLink extends BaseEntity {
     private static final long serialVersionUID = 1L;
 
     /**
-     * 主键，友链ID
+     * 主键，友链 ID
      */
     @TableId(value = "link_id", type = IdType.AUTO)
     private Long linkId;
 
     /**
-     * 当前绑定的申请账号ID，未绑定时为空
+     * 当前绑定的申请账号 ID，未绑定时为空
      */
     @TableField("applicant_id")
     private Long applicantId;

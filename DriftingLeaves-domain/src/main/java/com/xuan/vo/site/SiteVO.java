@@ -7,9 +7,7 @@ import lombok.Data;
 import java.util.List;
 
 /**
- * <p>
- * 站点资料视图类 - 汇总当前站点的公开设置、站长名片和社交链接。
- * </p>
+ * 汇总当前站点的公开设置、站长名片和社交链接。
  */
 @Data
 @AllArgsConstructor
@@ -31,9 +29,7 @@ public class SiteVO {
     private List<PublicSocialVO> socials;
 
     /**
-     * <p>
-     * 站点设置视图类 - 仅接收允许公开的站点字段，忽略配置中的其他键。
-     * </p>
+     * 仅接收允许公开的站点字段，忽略配置中的其他键。
      */
     @Data
     @JsonIgnoreProperties(ignoreUnknown = true)

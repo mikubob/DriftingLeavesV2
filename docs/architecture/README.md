@@ -12,6 +12,9 @@
 | --- | --- |
 | 一个类属于哪个 Maven 模块、Java 包，哪些可以直接复用 | [完整包树与类清单](packages.md) |
 | 要改接口、加字段或查权限 | 下方按业务选分册，用 HTTP 方法和路径查 Controller、DTO、Service、Mapper、VO |
+| 调整时区、日期格式与 ID 校验 | [统一配置](../../AGENTS.md#复用统一配置) · [ID 绑定](../../DriftingLeaves-server/src/main/java/com/xuan/config/DecimalIdBinder.java) · [时间处理](../../README.md#时间处理) · [统计日界](stats.md) |
+| 定义数据类、检查 JSON 输出和日志展示 | [数据类与 Lombok](../../AGENTS.md#数据类与-lombok) · [模型位置](packages.md) · [日志详情](../api/API_SYSTEM.md#logs) |
+| 核对批量删除回滚、完整排序和大整数 ID 筛选 | [数据访问](storage.md) · [并发处理](../write-concurrency.md) · [回归测试](changes.md) |
 | 改表、主键、关联删除或查询投影 | [表 → 实体 → Mapper → XML](storage.md) |
 | 调整路径、选测试、核对文档 | [开发与测试检查](changes.md) |
 
@@ -50,12 +53,12 @@ flowchart TB
 
 | 分册 | HTTP | 主要业务包 | 最容易改错的边界 |
 | --- | ---: | --- | --- |
-| [账号与登录](access.md) | 16 | `auth` | 登录与后台用户管理、角色失效 |
+| [账号与登录](access.md) | 16 | `auth` | 已接入 15 项，含[网页授权](access.md#oauthcontroller)、[三端个人中心](access.md#mecontroller)。创建账号仍为规划 |
 | [博客与互动](blog.md) | 25 | `article`、`discussion`、`subscription` | 阅读量与 PV、本人点赞、私密父链 |
-| [写作与审核](admin.md) | 33 | `article`、`discussion`、`subscription` | 文章发布与附件、两类审核、回收和恢复 |
-| [文件与音乐](media.md) | 18 | `media` | [C01～C04 文件库、预览、解析与删除](media.md#adminfilecontroller)，曲库待接入 |
+| [写作与审核](admin.md) | 33 | `article`、`discussion`、`subscription` | [文章、回收站与订阅](admin.md#adminarticlecontroller)、分类标签及[评论和留言审核](admin.md#admincommentcontroller)共 33 项已接入 |
+| [文件与音乐](media.md) | 18 | `media` | [C01～C04 文件库、预览、解析与删除](media.md#adminfilecontroller)及[后台预览与曲库](media.md#adminmusiccontroller)共 15 项已接入，公开文章附件、歌单与播放待开发 |
 | [站点与简历](site.md) | 37 | `site` | [D01～D06 后台管理](site.md#adminconfigcontroller)与三站公开资料共 33 项已接入，公开友链和本人申请待接入 |
-| [工作台与统计](stats.md) | 16 + WS | `stats` | 工作台只读、统计口径、在线连接 |
+| [工作台与统计](stats.md) | 16 + WS | `stats` | [工作台](stats.md#admindashboardcontroller)、[访客与明细](stats.md#adminvisitorcontroller)、[后台报表](stats.md#adminstatisticscontroller)、采集、网页上报共 15 项及在线连接已接入。博客汇总待开发 |
 | [用户与系统](system.md) | 30 | `system`、`auth` | [权限字典](system.md#adminpermissioncontroller)、[菜单树与同级排序](system.md#adminmenucontroller)、[角色授权](system.md#adminrolecontroller)、[账号、换绑、分配角色、批量操作和设备会话](system.md#adminusercontroller)、最后管理员、[授权表与权限规则](storage.md#authorization-policy)、[操作日志查询与清理](system.md#adminlogcontroller) |
 
 ## 3　一次请求经过哪些包
@@ -100,7 +103,7 @@ flowchart TD
 
 ## 5　图里各名称怎么读
 
-以 `GET /api/cv/experiences` 为例。`CvController.experiences` 通过 `service.site.IExperienceService` 调用 `publicList`，实现位于 `service.site.impl.ExperienceServiceImpl`。用 MyBatis-Plus 的 `lambdaQuery().page(...)` 按启用状态和经历类型分页，实现类渲染并过滤正文后返回 `Page<PublicExperienceVO>`。
+以 `GET /api/cv/experiences` 为例。`CvController.pagePublicExperiences` 通过 `service.site.IExperienceService` 调用 `pagePublicExperiences`，实现位于 `service.site.impl.ExperienceServiceImpl`。用 MyBatis-Plus 的 `experienceMapper.selectPage(...)` 按启用状态和经历类型分页，实现类渲染并过滤正文后返回 `Page<PublicExperienceVO>`。
 
 [服务接口与实现类对照表](packages.md#services)列出已落地的源码。各分册按接口名标注服务调用。未开放的功能仅列规划，接口名不代表所有方法均已接入。
 

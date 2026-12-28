@@ -11,8 +11,6 @@ import com.xuan.enumeration.OperationType;
 import com.xuan.result.Result;
 import com.xuan.service.article.ITagService;
 import jakarta.validation.Valid;
-import jakarta.validation.constraints.Max;
-import jakarta.validation.constraints.Pattern;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -38,14 +36,14 @@ public class AdminTagController {
     /**
      * 分页查询后台标签
      *
-     * @param queryDTO 标签分页查询参数
+     * @param tagPageQueryDTO 标签分页查询参数
      * @return 标签分页结果
      */
     @GetMapping
     @SaCheckPermission("blog:tag:query")
-    public Result<Page<BlogTag>> pageTags(@Valid @ModelAttribute TagPageQueryDTO queryDTO) {
-        log.debug("分页查询后台标签，页码={}，每页条数={}", queryDTO.getPage(), queryDTO.getPageSize());
-        return Result.ok(tagService.pageTags(queryDTO));
+    public Result<Page<BlogTag>> pageTags(@Valid @ModelAttribute TagPageQueryDTO tagPageQueryDTO) {
+        log.debug("分页查询后台标签，页码={}，每页条数={}", tagPageQueryDTO.getPage(), tagPageQueryDTO.getPageSize());
+        return Result.ok(tagService.pageTags(tagPageQueryDTO));
     }
 
     /**
@@ -57,9 +55,9 @@ public class AdminTagController {
     @GetMapping("/detail/{tagId}")
     @SaCheckPermission("blog:tag:query")
     public Result<BlogTag> getTagById(
-            @PathVariable @Pattern(regexp = "[1-9][0-9]{0,18}") @Max(Long.MAX_VALUE) String tagId) {
+            @PathVariable Long tagId) {
         log.debug("查询标签详情，标签 ID={}", tagId);
-        return Result.ok(tagService.getTagById(Long.valueOf(tagId)));
+        return Result.ok(tagService.getTagById(tagId));
     }
 
     /**
@@ -71,7 +69,7 @@ public class AdminTagController {
     @PostMapping("/add")
     @SaCheckPermission("blog:tag:create")
     @OperationLog(value = OperationType.CREATE, target = "blog:tag", targetId = "#result.data.tagId",
-            fields = {"tagName", "slug"})
+            fieldsKey = "tagDTO", fields = {"tagName", "slug"})
     public Result<BlogTag> addTag(@Valid @RequestBody TagDTO tagDTO) {
         BlogTag tag = tagService.addTag(tagDTO);
         log.info("新增标签成功，标签 ID={}", tag.getTagId());
@@ -88,11 +86,11 @@ public class AdminTagController {
     @PutMapping("/update/{tagId}")
     @SaCheckPermission("blog:tag:update")
     @OperationLog(value = OperationType.UPDATE, target = "blog:tag", targetId = "#tagId",
-            fields = {"tagName", "slug"})
+            fieldsKey = "tagDTO", fields = {"tagName", "slug"})
     public Result<BlogTag> updateTag(
-            @PathVariable @Pattern(regexp = "[1-9][0-9]{0,18}") @Max(Long.MAX_VALUE) String tagId,
+            @PathVariable Long tagId,
             @Valid @RequestBody TagDTO tagDTO) {
-        BlogTag tag = tagService.updateTag(Long.valueOf(tagId), tagDTO);
+        BlogTag tag = tagService.updateTag(tagId, tagDTO);
         log.info("修改标签成功，标签 ID={}", tagId);
         return Result.ok(tag);
     }

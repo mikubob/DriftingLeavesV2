@@ -34,21 +34,22 @@ public class AdminProfileController {
      */
     @GetMapping
     @SaCheckPermission("site:ownerProfile:query")
-    public Result<AdminProfileVO> detail() {
-        return Result.ok(ownerProfileService.detail());
+    public Result<AdminProfileVO> getOwnerProfile() {
+        log.debug("查询后台站长名片");
+        return Result.ok(ownerProfileService.getOwnerProfile());
     }
 
     /**
      * 保存站长名片，公开邮箱与登录账号独立。
      *
-     * @param form 三站共用的名片资料
+     * @param ownerProfileDTO 三站共用的名片资料
      * @return 保存后的名片
      */
     @PutMapping
     @SaCheckPermission("site:ownerProfile:update")
     @OperationLog(value = OperationType.UPDATE, target = "site:ownerProfile", targetId = "1")
-    public Result<AdminProfileVO> save(@Valid @RequestBody OwnerProfileDTO form) {
-        AdminProfileVO result = ownerProfileService.save(form);
+    public Result<AdminProfileVO> saveOwnerProfile(@Valid @RequestBody OwnerProfileDTO ownerProfileDTO) {
+        AdminProfileVO result = ownerProfileService.saveOwnerProfile(ownerProfileDTO);
         log.info("保存站长名片成功");
         return Result.ok(result);
     }

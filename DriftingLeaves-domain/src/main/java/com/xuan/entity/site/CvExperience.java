@@ -14,10 +14,7 @@ import lombok.NoArgsConstructor;
 import lombok.experimental.SuperBuilder;
 
 /**
- * <p>
- * 简历经历实体类 - 记录教育、工作和项目经历的起止时间及展示内容。
- * 对应数据库表 {@code cv_experience}。
- * </p>
+ * 记录教育、工作和项目经历的起止时间及展示内容。
  */
 @Data
 @SuperBuilder
@@ -31,7 +28,7 @@ public class CvExperience extends BaseEntity {
     private static final long serialVersionUID = 1L;
 
     /**
-     * 主键，经历ID
+     * 主键，经历 ID
      */
     @TableId(value = "experience_id", type = IdType.AUTO)
     private Long experienceId;

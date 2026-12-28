@@ -7,9 +7,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * <p>
- * 菜单树节点视图类 - 展示目录、页面或按钮及其直接子节点。
- * </p>
+ * 展示目录、页面或按钮及其直接子节点。
  */
 @Data
 @EqualsAndHashCode(callSuper = true)

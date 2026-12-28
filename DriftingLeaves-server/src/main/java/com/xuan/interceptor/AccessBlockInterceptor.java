@@ -32,7 +32,7 @@ public class AccessBlockInterceptor implements HandlerInterceptor {
         // 同一地址按来源返回不同内容，避免代理缓存跨站复用资料或票据。
         response.setHeader("Cache-Control", "no-store");
         if (!"OPTIONS".equals(request.getMethod())) {
-            blockService.check(request);
+            blockService.checkBlockedAddress(request);
         }
         return true;
     }

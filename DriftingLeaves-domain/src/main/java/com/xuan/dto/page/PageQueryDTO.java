@@ -9,9 +9,7 @@ import lombok.NoArgsConstructor;
 import lombok.experimental.SuperBuilder;
 
 /**
- * <p>
- * 分页查询参数类 - 统一页码和每页条数的默认值及取值范围。
- * </p>
+ * 统一页码和每页条数的默认值及取值范围。
  */
 @Data
 @SuperBuilder

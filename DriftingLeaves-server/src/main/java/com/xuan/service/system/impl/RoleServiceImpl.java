@@ -2,7 +2,6 @@ package com.xuan.service.system.impl;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
-import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.xuan.dto.system.RoleCreateDTO;
 import com.xuan.dto.system.RolePatchDTO;
 import com.xuan.dto.system.RoleQueryDTO;
@@ -23,7 +22,7 @@ import com.xuan.security.authorization.AdminGuard;
 import com.xuan.security.authorization.SaTokenAuthorization;
 import com.xuan.security.cache.SaTokenGrantCache;
 import com.xuan.service.system.IRoleService;
-import com.xuan.utils.LikeUtils;
+import com.xuan.utils.LikeUtil;
 import com.xuan.validator.system.MenuValidator;
 import com.xuan.vo.system.RoleSummaryVO;
 import com.xuan.vo.system.RoleVO;
@@ -46,8 +45,9 @@ import java.util.Set;
  */
 @Service
 @RequiredArgsConstructor
-public class RoleServiceImpl extends ServiceImpl<RoleMapper, SysRole> implements IRoleService {
+public class RoleServiceImpl implements IRoleService {
 
+    private final RoleMapper roleMapper;
     private final RoleMenuMapper roleMenuMapper;
     private final RolePermissionMapper rolePermissionMapper;
     private final UserRoleMapper userRoleMapper;
@@ -64,23 +64,27 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, SysRole> implements
     /**
      * 查询后台角色。
      *
-     * @param queryDTO 角色筛选参数
+     * @param roleQueryDTO 角色筛选参数
      * @return 按 ID 升序排列的角色摘要列表
      */
     @Override
-    public List<RoleSummaryVO> listRoles(RoleQueryDTO queryDTO) {
-        // 列表只查角色资料，打开详情时再查具体权限和菜单。
-        String keyword = LikeUtils.escape(queryDTO.getKeyword());
-        return list(new LambdaQueryWrapper<SysRole>()
-                        .eq(queryDTO.getStatus() != null, SysRole::getStatus, queryDTO.getStatus())
-                        .and(keyword != null, query -> query.like(SysRole::getRoleCode, keyword)
-                                .or().like(SysRole::getRoleName, keyword))
-                        .orderByAsc(SysRole::getRoleId))
-                .stream().map(role -> {
-                    RoleSummaryVO summary = new RoleSummaryVO();
-                    fillProfile(summary, role);
-                    return summary;
-                }).toList();
+    public List<RoleSummaryVO> listRoles(RoleQueryDTO roleQueryDTO) {
+        // 1. 列表只查角色资料，打开详情时再查具体权限和菜单。
+        String keyword = LikeUtil.escape(roleQueryDTO.getKeyword());
+        List<SysRole> roles = roleMapper.selectList(new LambdaQueryWrapper<SysRole>()
+                .eq(roleQueryDTO.getStatus() != null, SysRole::getStatus, roleQueryDTO.getStatus())
+                .and(keyword != null, query -> query
+                        .like(SysRole::getRoleCode, keyword)
+                        .or()
+                        .like(SysRole::getRoleName, keyword))
+                .orderByAsc(SysRole::getRoleId));
+
+        // 2. 按查询顺序返回角色摘要。
+        return roles.stream().map(role -> {
+            RoleSummaryVO summary = new RoleSummaryVO();
+            fillProfile(summary, role);
+            return summary;
+        }).toList();
     }
 
     /**
@@ -92,16 +96,17 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, SysRole> implements
     @Override
     @Transactional(readOnly = true)
     public RoleVO getRoleById(Long roleId) {
-        SysRole role = getById(roleId);
+        // 1. 先确认角色仍存在，再按角色 ID 查询授权。
+        SysRole role = roleMapper.selectById(roleId);
         if (role == null) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "角色不存在");
         }
         RoleVO result = new RoleVO();
         fillProfile(result, role);
 
-        // 编辑页需要看到原来勾选的项，即使某项后来被停用了。
-        result.setPermissionIds(listPermissionIds(roleId).stream().map(Object::toString).toList());
-        result.setMenuIds(listMenuIds(roleId).stream().map(Object::toString).toList());
+        // 2. 回显已分配的权限和菜单，停用项也要保留。
+        result.setPermissionIds(listPermissionIds(roleId));
+        result.setMenuIds(listMenuIds(roleId));
         return result;
     }
 
@@ -145,27 +150,27 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, SysRole> implements
         }
 
         // 2. 每次按角色码重查，菜单和已停用的权限也要检查。
-        return baseMapper.selectRegistrationRole(registrationRoleCode, SecurityConst.REGISTRATION_PERMISSIONS);
+        return roleMapper.selectRegistrationRole(registrationRoleCode, SecurityConst.REGISTRATION_PERMISSIONS);
     }
 
     /**
      * 新增角色，不自动授权。
      *
-     * @param createDTO 新增角色参数
+     * @param roleCreateDTO 新增角色参数
      * @return 新增的角色
      */
     @Override
     @Transactional
-    public RoleVO addRole(RoleCreateDTO createDTO) {
+    public RoleVO addRole(RoleCreateDTO roleCreateDTO) {
         // 1. 先保存角色资料，不自动授予权限。
         SysRole role = SysRole.builder()
-                .roleCode(createDTO.getRoleCode())
-                .roleName(createDTO.getRoleName())
-                .description(createDTO.getDescription())
-                .dataScope(createDTO.getDataScope())
-                .status(createDTO.getStatus())
+                .roleCode(roleCreateDTO.getRoleCode())
+                .roleName(roleCreateDTO.getRoleName())
+                .description(roleCreateDTO.getDescription())
+                .dataScope(roleCreateDTO.getDataScope())
+                .status(roleCreateDTO.getStatus())
                 .build();
-        save(role);
+        roleMapper.insert(role);
 
         // 2. 保存后检查管理员是否仍可用。新角色默认没有权限和菜单。
         adminGuard.checkLastAdmin();
@@ -180,38 +185,40 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, SysRole> implements
      * 修改角色资料或授权。
      *
      * @param roleId 角色 ID
-     * @param patchDTO 本次提交的资料和授权
+     * @param rolePatchDTO 本次提交的资料和授权
      * @return 修改后的角色
      */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    public RoleVO updateRole(Long roleId, RolePatchDTO patchDTO) {
+    public RoleVO updateRole(Long roleId, RolePatchDTO rolePatchDTO) {
         // 1. 按提交的字段检查权限，哪怕提交的值和原来一样。
-        checkPatch(patchDTO);
+        checkRolePatch(rolePatchDTO);
 
         // 2. 读取原来的状态和范围，判断这次修改是否影响登录。
-        List<Long> ids = List.of(roleId);
-        SysRole original = requireRoles(ids).getFirst();
+        List<Long> roleIds = List.of(roleId);
+        SysRole originalRole = requireRoles(roleIds).getFirst();
 
         // 3. 只改资料就保留原授权，只改授权也不覆盖角色资料。
-        boolean grantsChanged = patchDTO.hasGrants() && replaceGrants(roleId, patchDTO);
-        if (patchDTO.hasProfile()) {
-            int updated = baseMapper.update(new SysRole(), new LambdaUpdateWrapper<SysRole>()
+        boolean grantsChanged = rolePatchDTO.hasGrants() && replaceGrants(roleId, rolePatchDTO);
+        if (rolePatchDTO.hasProfile()) {
+            int updated = roleMapper.update(new SysRole(), new LambdaUpdateWrapper<SysRole>()
                     .eq(SysRole::getRoleId, roleId)
-                    .set(patchDTO.getRoleName() != null, SysRole::getRoleName, patchDTO.getRoleName())
-                    .set(patchDTO.hasDescription(), SysRole::getDescription, patchDTO.getDescription())
-                    .set(patchDTO.getDataScope() != null, SysRole::getDataScope, patchDTO.getDataScope())
-                    .set(patchDTO.getStatus() != null, SysRole::getStatus, patchDTO.getStatus()));
+                    .set(rolePatchDTO.getRoleName() != null, SysRole::getRoleName, rolePatchDTO.getRoleName())
+                    .set(rolePatchDTO.hasDescription(), SysRole::getDescription, rolePatchDTO.getDescription())
+                    .set(rolePatchDTO.getDataScope() != null, SysRole::getDataScope, rolePatchDTO.getDataScope())
+                    .set(rolePatchDTO.getStatus() != null, SysRole::getStatus, rolePatchDTO.getStatus()));
             if (updated == 0) {
-                requireRoles(ids);
+                requireRoles(roleIds);
             }
         }
 
         // 4. 启停角色会影响登录。停用期间只改范围或授权，等重新启用时再生效。
-        boolean statusChanged = patchDTO.getStatus() != null && !patchDTO.getStatus().equals(original.getStatus());
-        boolean scopeChanged = patchDTO.getDataScope() != null && !patchDTO.getDataScope().equals(original.getDataScope());
-        if (statusChanged || (original.getStatus() == 1 && (scopeChanged || grantsChanged))) {
-            saTokenGrantCache.revokeAfterCommit(baseMapper.listUserIdsByRoleIds(ids));
+        boolean statusChanged = rolePatchDTO.getStatus() != null
+                && !rolePatchDTO.getStatus().equals(originalRole.getStatus());
+        boolean scopeChanged = rolePatchDTO.getDataScope() != null
+                && !rolePatchDTO.getDataScope().equals(originalRole.getDataScope());
+        if (statusChanged || (originalRole.getStatus() == 1 && (scopeChanged || grantsChanged))) {
+            saTokenGrantCache.revokeAfterCommit(roleMapper.listUserIdsByRoleIds(roleIds));
         }
 
         // 5. 最后一起检查范围、状态和授权。若没有管理员了，整次修改都会回滚。
@@ -222,24 +229,29 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, SysRole> implements
     /**
      * 批量启停角色。
      *
-     * @param ids 角色 ID 列表
+     * @param roleIds 角色 ID 列表
      * @param status 目标状态，0 停用、1 启用
      */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    public void batchUpdateStatus(List<Long> ids, Integer status) {
+    public void batchUpdateRoleStatus(List<Long> roleIds, Integer status) {
         // 1. 先确认所有角色都存在，再挑出状态确实要变的角色。
-        List<Long> changed = requireRoles(ids).stream().filter(role -> !status.equals(role.getStatus()))
-                .map(SysRole::getRoleId).toList();
+        List<Long> changedRoleIds = requireRoles(roleIds).stream()
+                .filter(role -> !status.equals(role.getStatus()))
+                .map(SysRole::getRoleId)
+                .toList();
 
         // 2. 启停只改状态，原有权限和菜单留着。只有受影响的账号需要重新登录。
-        if (!changed.isEmpty()) {
-            saTokenGrantCache.revokeAfterCommit(baseMapper.listUserIdsByRoleIds(changed));
-            int updated = baseMapper.update(SysRole.builder().status(status).build(),
-                    new LambdaUpdateWrapper<SysRole>().in(SysRole::getRoleId, changed));
+        if (!changedRoleIds.isEmpty()) {
+            saTokenGrantCache.revokeAfterCommit(roleMapper.listUserIdsByRoleIds(changedRoleIds));
+            int updated = roleMapper.update(SysRole.builder()
+                    .status(status)
+                    .build(),
+                    new LambdaUpdateWrapper<SysRole>()
+                            .in(SysRole::getRoleId, changedRoleIds));
             // 跳过原本就符合的记录时，也要确认整批目标仍然存在。
-            if (updated < ids.size()) {
-                requireRoles(ids);
+            if (updated < roleIds.size()) {
+                requireRoles(roleIds);
             }
         }
 
@@ -250,25 +262,33 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, SysRole> implements
     /**
      * 删除角色及其关联。
      *
-     * @param ids 角色 ID 列表
+     * @param roleIds 角色 ID 列表
      */
     @Override
     @Transactional
-    public void batchDeleteRoles(List<Long> ids) {
+    public void batchDeleteRoles(List<Long> roleIds) {
         // 1. 先核齐整批角色。初始角色和后来创建的角色用同一套删除规则。
-        List<SysRole> roles = requireRoles(ids);
+        List<SysRole> roles = requireRoles(roleIds);
 
         // 2. 先记下受影响的账号，删掉角色关联后就查不到了。
-        List<Long> enabled = roles.stream().filter(role -> role.getStatus() == 1).map(SysRole::getRoleId).toList();
-        if (!enabled.isEmpty()) {
-            saTokenGrantCache.revokeAfterCommit(baseMapper.listUserIdsByRoleIds(enabled));
+        List<Long> enabledRoleIds = roles.stream()
+                .filter(role -> role.getStatus() == 1)
+                .map(SysRole::getRoleId)
+                .toList();
+        if (!enabledRoleIds.isEmpty()) {
+            saTokenGrantCache.revokeAfterCommit(roleMapper.listUserIdsByRoleIds(enabledRoleIds));
         }
 
-        // 3. 删除角色和它的关联，账号、权限和菜单本身都保留。
-        userRoleMapper.delete(new LambdaQueryWrapper<SysUserRole>().in(SysUserRole::getRoleId, ids));
-        rolePermissionMapper.delete(new LambdaQueryWrapper<SysRolePermission>().in(SysRolePermission::getRoleId, ids));
-        roleMenuMapper.delete(new LambdaQueryWrapper<SysRoleMenu>().in(SysRoleMenu::getRoleId, ids));
-        removeByIds(ids);
+        // 3. 只删除角色和关联，保留账号、权限和菜单。核对后若有角色被删除，整批回滚。
+        userRoleMapper.delete(new LambdaQueryWrapper<SysUserRole>()
+                .in(SysUserRole::getRoleId, roleIds));
+        rolePermissionMapper.delete(new LambdaQueryWrapper<SysRolePermission>()
+                .in(SysRolePermission::getRoleId, roleIds));
+        roleMenuMapper.delete(new LambdaQueryWrapper<SysRoleMenu>()
+                .in(SysRoleMenu::getRoleId, roleIds));
+        if (roleMapper.deleteByIds(roleIds) != roleIds.size()) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "角色不存在");
+        }
 
         // 4. 如果删掉了最后一份完整管理权限，角色和关联一起恢复。
         adminGuard.checkLastAdmin();
@@ -277,34 +297,37 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, SysRole> implements
     /**
      * 核对部分更新的字段组合及对应操作权限。
      *
-     * @param patchDTO 本次提交的资料和授权
+     * @param rolePatchDTO 本次提交的资料和授权
      */
-    private void checkPatch(RolePatchDTO patchDTO) {
+    private void checkRolePatch(RolePatchDTO rolePatchDTO) {
         // 1. 资料和授权至少要改一项。改授权时，权限和菜单两个列表必须一起传。
-        if (!patchDTO.hasProfile() && !patchDTO.hasGrants()) {
+        if (!rolePatchDTO.hasProfile() && !rolePatchDTO.hasGrants()) {
             throw new IllegalArgumentException("请至少提交一项角色资料或授权");
         }
-        if ((patchDTO.getPermissionIds() == null) != (patchDTO.getMenuIds() == null)) {
+        if ((rolePatchDTO.getPermissionIds() == null) != (rolePatchDTO.getMenuIds() == null)) {
             throw new IllegalArgumentException("权限和菜单必须一起提交");
         }
 
         // 2. 改资料检查 update，改授权检查 grant。两类一起改就要同时具备两项权限。
-        if (patchDTO.hasProfile() && patchDTO.hasGrants()) {
+        if (rolePatchDTO.hasProfile() && rolePatchDTO.hasGrants()) {
             saTokenAuthorization.dataScope("sys:role:update", "sys:role:grant");
         } else {
-            saTokenAuthorization.dataScope(patchDTO.hasProfile() ? "sys:role:update" : "sys:role:grant");
+            saTokenAuthorization.dataScope(rolePatchDTO.hasProfile() ? "sys:role:update" : "sys:role:grant");
         }
     }
 
     /**
      * 核对所选角色，任一目标不存在则整批拒绝。
      *
-     * @param ids 所选角色 ID 列表
+     * @param roleIds 所选角色 ID 列表
      * @return 查到的角色
      */
-    private List<SysRole> requireRoles(List<Long> ids) {
-        List<SysRole> roles = listByIds(ids);
-        if (roles.size() != ids.size()) {
+    private List<SysRole> requireRoles(List<Long> roleIds) {
+        if (roleIds.isEmpty()) {
+            throw new IllegalArgumentException("请选择要操作的记录");
+        }
+        List<SysRole> roles = roleMapper.selectByIds(roleIds);
+        if (roles.size() != roleIds.size()) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "角色不存在");
         }
         return roles;
@@ -314,12 +337,12 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, SysRole> implements
      * 检查并保存角色的权限和菜单，返回授权是否发生变化。
      *
      * @param roleId 角色 ID
-     * @param patchDTO 包含两组完整授权的请求
+     * @param rolePatchDTO 包含两组完整授权的请求
      * @return 权限或菜单关联是否改变
      */
-    private boolean replaceGrants(Long roleId, RolePatchDTO patchDTO) {
+    private boolean replaceGrants(Long roleId, RolePatchDTO rolePatchDTO) {
         // 1. 核对所选权限是否存在且已启用。
-        List<Long> permissionIds = patchDTO.getPermissionIds().stream().sorted().toList();
+        List<Long> permissionIds = rolePatchDTO.getPermissionIds().stream().sorted().toList();
         if (!permissionIds.isEmpty()) {
             List<SysPermission> permissions = permissionMapper.selectList(new LambdaQueryWrapper<SysPermission>()
                     .select(SysPermission::getPermissionId, SysPermission::getStatus)
@@ -333,7 +356,7 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, SysRole> implements
         }
 
         // 2. 自动补齐上级菜单，但不会替角色加上缺少的操作权限。
-        List<Long> menuIds = completeMenus(patchDTO.getMenuIds(), Set.copyOf(permissionIds));
+        List<Long> menuIds = completeMenus(rolePatchDTO.getMenuIds(), Set.copyOf(permissionIds));
 
         // 3. 按 ID 排好再比较，用户只调整了勾选顺序时，无需重写或重新登录。
         boolean permissionsChanged = !permissionIds.equals(listPermissionIds(roleId));
@@ -348,7 +371,8 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, SysRole> implements
             }
         }
         if (menusChanged) {
-            roleMenuMapper.delete(new LambdaQueryWrapper<SysRoleMenu>().eq(SysRoleMenu::getRoleId, roleId));
+            roleMenuMapper.delete(new LambdaQueryWrapper<SysRoleMenu>()
+                    .eq(SysRoleMenu::getRoleId, roleId));
             if (!menuIds.isEmpty()) {
                 roleMenuMapper.insertRoleMenus(roleId, menuIds);
             }
@@ -359,44 +383,44 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, SysRole> implements
     /**
      * 补齐选中菜单的所有上级，逐层检查菜单类型和权限。
      *
-     * @param selected 选中的菜单 ID 列表
-     * @param permissions 本次显式授予的启用权限 ID 集合
+     * @param selectedMenuIds 选中的菜单 ID 列表
+     * @param permissionIds 本次显式授予的启用权限 ID 集合
      * @return 按 ID 升序排列的完整菜单集合
      */
-    private List<Long> completeMenus(List<Long> selected, Set<Long> permissions) {
-        if (selected.isEmpty()) {
+    private List<Long> completeMenus(List<Long> selectedMenuIds, Set<Long> permissionIds) {
+        if (selectedMenuIds.isEmpty()) {
             return List.of();
         }
 
         // 1. 一次读出菜单结构，沿父链检查上级菜单。
-        Map<Long, SysMenu> menus = menuMapper.selectStructure();
-        Set<Long> completed = new HashSet<>();
-        for (Long id : selected) {
+        Map<Long, SysMenu> menus = menuMapper.selectMenuStructure();
+        Set<Long> completeMenuIds = new HashSet<>();
+        for (Long menuId : selectedMenuIds) {
             // 2. 从选中的菜单往上找，同一条路径遇到重复 ID 就说明有循环。
-            Set<Long> path = new HashSet<>();
-            Long current = id;
-            while (current != null && !completed.contains(current)) {
-                SysMenu menu = menus.get(current);
+            Set<Long> menuPathIds = new HashSet<>();
+            Long currentMenuId = menuId;
+            while (currentMenuId != null && !completeMenuIds.contains(currentMenuId)) {
+                SysMenu menu = menus.get(currentMenuId);
                 if (menu == null) {
                     throw new ResponseStatusException(HttpStatus.NOT_FOUND, "菜单或父菜单不存在");
                 }
-                if (!path.add(current)) {
+                if (!menuPathIds.add(currentMenuId)) {
                     throw new ResponseStatusException(HttpStatus.CONFLICT, "菜单不能形成循环");
                 }
                 if (menu.getStatus() != 1) {
                     throw new IllegalArgumentException("菜单及其祖先必须全部启用");
                 }
-                checkMenu(menu, menus.get(menu.getParentId()), permissions);
-                current = menu.getParentId();
+                checkMenu(menu, menus.get(menu.getParentId()), permissionIds);
+                currentMenuId = menu.getParentId();
             }
 
             // 3. 整条路径检查通过后才加入结果。多个按钮共用的上级页面只算一次。
-            completed.addAll(path);
-            if (completed.size() > RolePatchDTO.MAX_GRANTS) {
+            completeMenuIds.addAll(menuPathIds);
+            if (completeMenuIds.size() > RolePatchDTO.MAX_GRANTS) {
                 throw new IllegalArgumentException("包含祖先节点的菜单不能超过 1000 项");
             }
         }
-        return completed.stream().sorted().toList();
+        return completeMenuIds.stream().sorted().toList();
     }
 
     /**
@@ -404,9 +428,9 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, SysRole> implements
      *
      * @param menu 当前节点
      * @param parent 当前节点的父菜单，根级为空
-     * @param permissions 本次授予的权限 ID 集合
+     * @param permissionIds 本次授予的权限 ID 集合
      */
-    private void checkMenu(SysMenu menu, SysMenu parent, Set<Long> permissions) {
+    private void checkMenu(SysMenu menu, SysMenu parent, Set<Long> permissionIds) {
         // 1. 指定了上级却找不到对应菜单时，不能把当前节点当成根节点。
         if (menu.getParentId() != null && parent == null) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "父菜单不存在");
@@ -425,7 +449,7 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, SysRole> implements
             if (menu.getPermissionId() != null) {
                 throw new IllegalArgumentException("目录不能绑定权限");
             }
-        } else if (menu.getPermissionId() == null || !permissions.contains(menu.getPermissionId())) {
+        } else if (menu.getPermissionId() == null || !permissionIds.contains(menu.getPermissionId())) {
             throw new IllegalArgumentException("请同时授予页面和按钮所需的权限");
         }
     }

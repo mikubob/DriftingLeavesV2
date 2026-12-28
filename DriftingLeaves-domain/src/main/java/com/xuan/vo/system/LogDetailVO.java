@@ -7,9 +7,7 @@ import lombok.EqualsAndHashCode;
 import java.util.Map;
 
 /**
- * <p>
- * 操作日志详情视图类 - 补充可展示的操作参数，选中的目标和数量只在参数中展示。
- * </p>
+ * 补充可展示的操作参数，选中的目标和数量只在参数中展示。
  */
 @Data
 @EqualsAndHashCode(callSuper = true)

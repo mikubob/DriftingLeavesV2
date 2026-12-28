@@ -202,7 +202,7 @@ class AdminMenuApiTest {
     @ParameterizedTest
     @ValueSource(strings = {ADMIN, PHONE})
     void managesMenus(String client) throws Exception {
-        Session session = login(client);
+        AdminTestSession session = login(client);
         JsonNode tree = get(session, ROOT);
         assertThat(tree.size()).isEqualTo(3);
         assertThat(tree.at("/0/menuId").stringValue()).isEqualTo("1");
@@ -268,9 +268,9 @@ class AdminMenuApiTest {
      */
     @Test
     void refreshesGrantedTreeWithoutChangingPermissions() throws Exception {
-        Session web = login(ADMIN);
-        Session phone = login(PHONE);
-        Session reader = login(PHONE, readerId);
+        AdminTestSession web = login(ADMIN);
+        AdminTestSession phone = login(PHONE);
+        AdminTestSession reader = login(PHONE, readerId);
         JsonNode before = get(phone, "/me");
         assertThat(before.at("/menus/0/children/0/children/0/isVisible").asInt()).isZero();
         assertThat(get(reader, "/me").at("/menus/0/children/0/children").isEmpty()).isTrue();
@@ -295,7 +295,7 @@ class AdminMenuApiTest {
      */
     @Test
     void validatesCompleteForm() throws Exception {
-        Session session = login(ADMIN);
+        AdminTestSession session = login(ADMIN);
         for (String id : List.of("0", "01", "9223372036854775808")) {
             check(request(session, "GET", ROOT + "?id=" + id, null), 400);
             check(request(session, "PUT", ROOT + "/" + id, PAGE), 400);
@@ -326,7 +326,7 @@ class AdminMenuApiTest {
      */
     @Test
     void reportsUniqueConflicts() throws Exception {
-        Session session = login(PHONE);
+        AdminTestSession session = login(PHONE);
         for (Map.Entry<String, String> entry : Map.of(
                 "menuCode", createForm("list", PAGE),
                 "routeName", CREATE.replace("Note", "List"),
@@ -339,17 +339,6 @@ class AdminMenuApiTest {
     }
 
     /**
-     * 记录需要逐项核对权限的后台请求。
-     *
-     * @param method HTTP 方法
-     * @param path 接口路径
-     * @param body 请求体
-     * @param permission 操作所需的权限码
-     */
-    private record Operation(String method, String path, String body, String permission) {
-    }
-
-    /**
      * 逐个撤销操作权限和后台入口，缺少任何一项必须拒绝访问。
      *
      * @param client 登录终端
@@ -357,27 +346,27 @@ class AdminMenuApiTest {
     @ParameterizedTest
     @ValueSource(strings = {ADMIN, PHONE})
     void checksEntryOperationAndExpectedAccount(String client) throws Exception {
-        Session session = login(client, adminId);
-        List<Operation> operations = List.of(
-                new Operation("GET", ROOT, null, "query"),
-                new Operation("POST", ROOT, CREATE, "create"),
-                new Operation("PUT", ROOT + "/4", DIRECTORY, "update"),
-                new Operation("PUT", STATUS, HIDE, "update"),
-                new Operation("PUT", ORDER, ROOT_ORDER, "update"),
-                new Operation("DELETE", ROOT + "?ids=4", null, "delete"));
-        for (Operation op : operations) {
-            if (!"GET".equals(op.method())) {
-                check(authenticated(session, op.method(), op.path(), op.body()), 400);
-                check(request(session, op.method(), op.path(), op.body()).setHeader(EXPECTED, "1"),
+        AdminTestSession session = login(client, adminId);
+        List<AdminTestOperation> operations = List.of(
+                new AdminTestOperation("GET", ROOT, null, "query"),
+                new AdminTestOperation("POST", ROOT, CREATE, "create"),
+                new AdminTestOperation("PUT", ROOT + "/4", DIRECTORY, "update"),
+                new AdminTestOperation("PUT", STATUS, HIDE, "update"),
+                new AdminTestOperation("PUT", ORDER, ROOT_ORDER, "update"),
+                new AdminTestOperation("DELETE", ROOT + "?ids=4", null, "delete"));
+        for (AdminTestOperation op : operations) {
+            if (!"GET".equals(op.getMethod())) {
+                check(authenticated(session, op.getMethod(), op.getPath(), op.getBody()), 400);
+                check(request(session, op.getMethod(), op.getPath(), op.getBody()).setHeader(EXPECTED, "1"),
                         409, "SESSION_ACCOUNT_CHANGED");
             }
             jdbc.update("UPDATE sys_permission SET status=CASE WHEN permission_code=? THEN 0 ELSE 1 END",
-                    "sys:menu:" + op.permission());
-            check(request(session, op.method(), op.path(), op.body()), 403, "FORBIDDEN");
+                    "sys:menu:" + op.getPermission());
+            check(request(session, op.getMethod(), op.getPath(), op.getBody()), 403, "FORBIDDEN");
         }
         jdbc.update("UPDATE sys_permission SET status=CASE WHEN permission_code='admin:access' THEN 0 ELSE 1 END");
-        for (Operation op : operations) {
-            check(request(session, op.method(), op.path(), op.body()), 403);
+        for (AdminTestOperation op : operations) {
+            check(request(session, op.getMethod(), op.getPath(), op.getBody()), 403);
         }
         check(builder(ROOT), 401);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM sys_operation_log WHERE user_id=?",
@@ -389,13 +378,13 @@ class AdminMenuApiTest {
      */
     @Test
     void isolatesClients() throws Exception {
-        Session web = login(ADMIN);
-        Session phone = login(PHONE);
-        Session blog = login(BLOG);
+        AdminTestSession web = login(ADMIN);
+        AdminTestSession phone = login(PHONE);
+        AdminTestSession blog = login(BLOG);
         check(request(blog, "GET", ROOT, null), 403);
-        check(builder(ROOT).header("Authorization", "Bearer " + web.token()), 401);
-        check(builder(ROOT).header("Origin", ADMIN).header("Cookie", COOKIE + phone.token()), 401);
-        check(request(phone, "GET", ROOT, null).header("Cookie", COOKIE + web.token()), 403);
+        check(builder(ROOT).header("Authorization", "Bearer " + web.getToken()), 401);
+        check(builder(ROOT).header("Origin", ADMIN).header("Cookie", COOKIE + phone.getToken()), 401);
+        check(request(phone, "GET", ROOT, null).header("Cookie", COOKIE + web.getToken()), 403);
     }
 
     /**
@@ -403,7 +392,7 @@ class AdminMenuApiTest {
      */
     @Test
     void checksNodeTypesAndReferences() throws Exception {
-        Session session = login(ADMIN);
+        AdminTestSession session = login(ADMIN);
         for (String invalid : List.of(DIRECTORY.replace("permissionId\":null", "permissionId\":\"1\""),
                 DIRECTORY.replace("Layout", "content/tag/index"), DIRECTORY.replace("keepAlive\":0", "keepAlive\":1"),
                 DIRECTORY.replace("parentId\":null", "parentId\":\"2\""), PAGE.replace("\"Note\"", "null"),
@@ -433,7 +422,7 @@ class AdminMenuApiTest {
      */
     @Test
     void rejectsCyclesAndIncompatibleChildren() throws Exception {
-        Session session = login(PHONE);
+        AdminTestSession session = login(PHONE);
         write(session, "PUT", ROOT + "/4", parent(DIRECTORY, "1"));
         write(session, "PUT", ROOT + "/5", parent(DIRECTORY.replace("Notes", "Leaf")
                 .replace("/notes", "/leaf"), "4"));
@@ -464,7 +453,7 @@ class AdminMenuApiTest {
      */
     @Test
     void validatesAndRollsBackBatches() throws Exception {
-        Session session = login(ADMIN);
+        AdminTestSession session = login(ADMIN);
         JsonNode before = get(session, ROOT);
         for (String ids : List.of("", "0", "1,1", "01", "2,", "1,,2", "-1", "9223372036854775808")) {
             check(request(session, "DELETE", ROOT + "?ids=" + ids, null), 400);
@@ -483,11 +472,33 @@ class AdminMenuApiTest {
     }
 
     /**
+     * 核对后另一个事务先删除第二个菜单，当前请求返回 404，保留第一项及其关联。
+     */
+    @Test
+    void rollsBackConcurrentMenuDeletion() throws Exception {
+        AdminTestSession operator = login(ADMIN);
+        jdbc.update("""
+                INSERT INTO sys_menu(menu_id,menu_code,menu_name,menu_type) VALUES(802,'other','并发删除','D')
+                """);
+        jdbc.execute("CREATE TRIGGER delete_menu_before_batch BEFORE DELETE ON sys_menu CALL \""
+                + ConcurrentDeleteTrigger.class.getName() + "\"");
+        try {
+            check(request(operator, "DELETE", ROOT + "?ids=4,802", null), 404, "NOT_FOUND");
+            assertThat(jdbc.queryForList("SELECT menu_id FROM sys_menu WHERE menu_id IN (4,802)",
+                    Long.class)).containsExactly(4L);
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM sys_role_menu WHERE role_id=42 AND menu_id=4",
+                    Integer.class)).isOne();
+        } finally {
+            jdbc.execute("DROP TRIGGER delete_menu_before_batch");
+        }
+    }
+
+    /**
      * 同级排序拒绝漏项、多项、重复、跨级、错误类型和省略父级。
      */
     @Test
     void rejectsIncompleteOrders() throws Exception {
-        Session session = login(PHONE);
+        AdminTestSession session = login(PHONE);
         JsonNode before = get(session, ROOT);
         for (String invalid : List.of(ROOT_ORDER.replace("\"parentId\":null,", ""),
                 ROOT_ORDER.replace("null", "0"), ROOT_ORDER.replace("\"5\",", ""),
@@ -505,8 +516,8 @@ class AdminMenuApiTest {
      */
     @Test
     void reordersLargeGroup() throws Exception {
-        Session web = login(ADMIN);
-        Session phone = login(PHONE);
+        AdminTestSession web = login(ADMIN);
+        AdminTestSession phone = login(PHONE);
         jdbc.update("""
                 INSERT INTO sys_menu(menu_id,parent_id,menu_type,menu_code,menu_name,permission_id,sort_order,is_visible,status)
                 SELECT x,4,'M',concat('page',x),'页面',1,9,mod(x,2),mod(x,2) FROM system_range(100,200)
@@ -534,7 +545,7 @@ class AdminMenuApiTest {
      */
     @Test
     void protectsPermissionUntilLastReferenceIsRemoved() throws Exception {
-        Session session = login(ADMIN);
+        AdminTestSession session = login(ADMIN);
         String permission = "/admin/permissions?ids=2";
         write(session, "PUT", STATUS, "{\"ids\":[\"3\"],\"status\":0}");
         check(request(session, "DELETE", permission, null), 409);
@@ -563,7 +574,7 @@ class AdminMenuApiTest {
         int start = sql.indexOf("INSERT INTO sys_menu ");
         int end = sql.indexOf(';', sql.indexOf("FROM sys_permission p", start));
         jdbc.execute(sql.substring(start, end));
-        Session session = login(ADMIN);
+        AdminTestSession session = login(ADMIN);
         List<JsonNode> pending = new ArrayList<>();
         get(session, ROOT).forEach(pending::add);
         assertThat(pending).hasSize(5);
@@ -585,7 +596,7 @@ class AdminMenuApiTest {
      */
     @Test
     void rejectsDeletedParent() throws Exception {
-        Session session = login(ADMIN);
+        AdminTestSession session = login(ADMIN);
         menus.batchDeleteMenus(List.of(4L));
         check(request(session, "POST", ROOT, parent(CREATE, "4")), 404, "NOT_FOUND");
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM sys_menu WHERE parent_id=4", Integer.class)).isZero();
@@ -596,7 +607,7 @@ class AdminMenuApiTest {
      */
     @Test
     void rejectsCycleAfterMove() throws Exception {
-        Session session = login(ADMIN);
+        AdminTestSession session = login(ADMIN);
         menus.updateMenu(4L, mapper.readValue(parent(DIRECTORY, "1"), MenuUpdateDTO.class));
         check(request(session, "PUT", ROOT + "/1",
                 parent(DIRECTORY.replace("Notes", "Other").replace("/notes", "/other"), "4")), 409, "CONFLICT");
@@ -608,7 +619,7 @@ class AdminMenuApiTest {
      */
     @Test
     void rejectsReferencedPermissionDeletion() throws Exception {
-        Session session = login(ADMIN);
+        AdminTestSession session = login(ADMIN);
         jdbc.update("INSERT INTO sys_permission(permission_id,permission_code,status) VALUES(7,'ext:note:new',0)");
         menus.updateMenu(3L, mapper.readValue(BUTTON.replace("permissionId\":\"2\"", "permissionId\":\"7\""),
                 MenuUpdateDTO.class));
@@ -618,22 +629,12 @@ class AdminMenuApiTest {
     }
 
     /**
-     * 保存本次测试登录取得的终端凭据和账号信息。
-     *
-     * @param client 站点来源或移动端标记
-     * @param token 当前终端的登录凭据
-     * @param accountId 当前账号 ID
-     */
-    private record Session(String client, String token, String accountId) {
-    }
-
-    /**
      * 从独立 Redis 读取图形码答案，通过登录接口取得当前终端凭据。
      *
      * @param client 站点来源或移动端标记
      * @return 登录响应中的账号 ID 和会话凭据
      */
-    private Session login(String client) throws Exception {
+    private AdminTestSession login(String client) throws Exception {
         return login(client, userId);
     }
 
@@ -644,7 +645,7 @@ class AdminMenuApiTest {
      * @param userId 测试账号 ID
      * @return 登录成功后的终端会话
      */
-    private Session login(String client, long userId) throws Exception {
+    private AdminTestSession login(String client, long userId) throws Exception {
         String header = PHONE.equals(client) ? "X-Client" : "Origin";
         String id = check(builder("/auth/captcha?type=image").header(header, client), 200, "OK")
                 .at("/data/captchaId").asString();
@@ -660,13 +661,13 @@ class AdminMenuApiTest {
         assertThat(accountId).isEqualTo(String.valueOf(userId));
         if (PHONE.equals(client)) {
             assertThat(response.headers().firstValue("Set-Cookie")).isEmpty();
-            return new Session(client, data.path("token").stringValue(), accountId);
+            return new AdminTestSession(client, data.path("token").stringValue(), accountId);
         }
         String cookie = response.headers().firstValue("Set-Cookie").orElseThrow();
         String prefix = ADMIN.equals(client) ? COOKIE : BLOG_COOKIE;
         assertThat(cookie).startsWith(prefix);
         assertThat(data.has("token")).isFalse();
-        return new Session(client, cookie.substring(prefix.length(), cookie.indexOf(';')), accountId);
+        return new AdminTestSession(client, cookie.substring(prefix.length(), cookie.indexOf(';')), accountId);
     }
 
     /**
@@ -688,13 +689,13 @@ class AdminMenuApiTest {
      * @param body 请求体，无请求体时为空
      * @return 携带对应终端凭据的请求
      */
-    private HttpRequest.Builder authenticated(Session session, String method, String path, String body) {
+    private HttpRequest.Builder authenticated(AdminTestSession session, String method, String path, String body) {
         HttpRequest.Builder request = builder(path);
-        if (PHONE.equals(session.client())) {
-            request.header("Authorization", "Bearer " + session.token());
+        if (PHONE.equals(session.getClient())) {
+            request.header("Authorization", "Bearer " + session.getToken());
         } else {
-            String prefix = ADMIN.equals(session.client()) ? COOKIE : BLOG_COOKIE;
-            request.header("Origin", session.client()).header("Cookie", prefix + session.token());
+            String prefix = ADMIN.equals(session.getClient()) ? COOKIE : BLOG_COOKIE;
+            request.header("Origin", session.getClient()).header("Cookie", prefix + session.getToken());
         }
         if ("DELETE".equals(method)) {
             request.DELETE();
@@ -713,9 +714,9 @@ class AdminMenuApiTest {
      * @param body 请求体，无请求体时为空
      * @return 按读写要求设置请求头的请求
      */
-    private HttpRequest.Builder request(Session session, String method, String path, String body) {
+    private HttpRequest.Builder request(AdminTestSession session, String method, String path, String body) {
         HttpRequest.Builder request = authenticated(session, method, path, body);
-        return "GET".equals(method) ? request : request.header(EXPECTED, session.accountId());
+        return "GET".equals(method) ? request : request.header(EXPECTED, session.getAccountId());
     }
 
     /**
@@ -725,7 +726,7 @@ class AdminMenuApiTest {
      * @param path 接口路径
      * @return 响应中的业务数据
      */
-    private JsonNode get(Session session, String path) throws Exception {
+    private JsonNode get(AdminTestSession session, String path) throws Exception {
         return check(request(session, "GET", path, null), 200, "OK").path("data");
     }
 
@@ -738,7 +739,7 @@ class AdminMenuApiTest {
      * @param body 请求体，无请求体时为空
      * @return 响应中的业务数据
      */
-    private JsonNode write(Session session, String method, String path, String body) throws Exception {
+    private JsonNode write(AdminTestSession session, String method, String path, String body) throws Exception {
         return check(request(session, method, path, body), "POST".equals(method) ? 201 : 200, "OK").path("data");
     }
 

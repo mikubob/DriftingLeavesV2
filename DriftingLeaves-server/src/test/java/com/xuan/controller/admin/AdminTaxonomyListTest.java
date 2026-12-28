@@ -2,10 +2,13 @@ package com.xuan.controller.admin;
 
 import cn.dev33.satoken.stp.StpUtil;
 import cn.dev33.satoken.filter.SaTokenContextFilterForJakartaServlet;
+import com.xuan.config.DecimalIdBinder;
 import com.xuan.entity.system.SysOperationLog;
 import com.xuan.handler.GlobalExceptionHandler;
 import com.xuan.mapper.system.OperationLogMapper;
+import com.xuan.service.stats.IBlockService;
 import org.mockito.MockedStatic;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.junit.jupiter.api.BeforeAll;
@@ -69,6 +72,10 @@ class AdminTaxonomyListTest {
     private final long userId = USER_IDS.incrementAndGet();
     private MockMvc mvc;
 
+    // 匿名访问仍由 Sa-Token 拒绝，独立运行本类时不连接外部 Redis。
+    @MockitoBean
+    private IBlockService blockService;
+
     @MockitoSpyBean
     private OperationLogMapper operationLogMapper;
 
@@ -111,16 +118,18 @@ class AdminTaxonomyListTest {
     }
 
     /**
-     * 注册分类和标签控制器，统一使用项目的异常处理与 JSON 转换规则。
+     * 注册分类和标签控制器，复用应用的 ID 绑定、异常处理和 JSON 转换规则。
      *
      * @param adminTagController 后台标签控制器
      * @param adminCategoryController 后台分类控制器
+     * @param decimalIdBinder 路径和查询参数的 ID 绑定器
      * @param globalExceptionHandler 统一异常处理器
      * @param mapper 应用使用的 JSON 映射器
      */
     @BeforeEach
     void setup(@Autowired AdminTagController adminTagController,
                @Autowired AdminCategoryController adminCategoryController,
+               @Autowired DecimalIdBinder decimalIdBinder,
                @Autowired GlobalExceptionHandler globalExceptionHandler,
                @Autowired JsonMapper mapper) {
         mvc = MockMvcBuilders.standaloneSetup(adminTagController, adminCategoryController)
@@ -131,7 +140,7 @@ class AdminTaxonomyListTest {
                     }
                 })
                 .setMessageConverters(new JacksonJsonHttpMessageConverter(mapper))
-                .setControllerAdvice(globalExceptionHandler).build();
+                .setControllerAdvice(decimalIdBinder, globalExceptionHandler).build();
     }
 
     /**

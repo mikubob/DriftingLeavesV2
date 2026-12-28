@@ -3,9 +3,7 @@ package com.xuan.vo.site;
 import lombok.Data;
 
 /**
- * <p>
- * 站长名片视图类 - 返回允许在站点公开展示的个人资料和联系方式。
- * </p>
+ * 返回允许在站点公开展示的个人资料和联系方式。
  */
 @Data
 public class ProfileVO {

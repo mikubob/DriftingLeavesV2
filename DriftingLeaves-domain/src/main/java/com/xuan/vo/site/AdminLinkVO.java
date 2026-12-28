@@ -1,6 +1,5 @@
 package com.xuan.vo.site;
 
-import com.fasterxml.jackson.annotation.JsonFormat;
 import lombok.Data;
 
 import java.time.LocalDateTime;
@@ -14,7 +13,6 @@ public class AdminLinkVO {
     /**
      * 友链 ID
      */
-    @JsonFormat(shape = JsonFormat.Shape.STRING)
     private Long linkId;
 
     /**
@@ -43,7 +41,7 @@ public class AdminLinkVO {
     private Integer sortOrder;
 
     /**
-     * 展示状态
+     * 友链状态，0 待审核，1 展示，2 驳回或下架
      */
     private Integer status;
 
@@ -76,7 +74,6 @@ public class AdminLinkVO {
         /**
          * 已绑定的账号 ID
          */
-        @JsonFormat(shape = JsonFormat.Shape.STRING)
         private Long userId;
 
         /**

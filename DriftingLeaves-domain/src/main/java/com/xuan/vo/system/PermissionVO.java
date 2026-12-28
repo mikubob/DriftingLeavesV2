@@ -1,24 +1,20 @@
 package com.xuan.vo.system;
 
-import com.fasterxml.jackson.annotation.JsonFormat;
 import lombok.Builder;
 import lombok.Data;
 
 import java.time.LocalDateTime;
 
 /**
- * <p>
- * 权限字典视图类 - 展示权限码、所属模块、启停状态和维护时间。
- * </p>
+ * 展示权限码、所属模块、启停状态和维护时间。
  */
 @Data
 @Builder
 public class PermissionVO {
 
     /**
-     * 权限ID
+     * 权限 ID
      */
-    @JsonFormat(shape = JsonFormat.Shape.STRING)
     private Long permissionId;
 
     /**

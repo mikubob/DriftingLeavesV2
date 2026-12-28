@@ -27,7 +27,7 @@ public class ConfigVO {
     private String description;
 
     /**
-     * 公开标记
+     * 公开标记，0 仅后台可见，1 允许前台读取，互动策略只能为 0
      */
     private Integer isPublic;
 

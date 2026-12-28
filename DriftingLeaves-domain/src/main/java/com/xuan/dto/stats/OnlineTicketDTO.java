@@ -1,15 +1,12 @@
 package com.xuan.dto.stats;
 
-import com.fasterxml.jackson.annotation.JsonAnySetter;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import lombok.Data;
 
 /**
- * <p>
- * 在线票据申请参数类 - 标识发起连接的站点、页面和浏览器。
- * </p>
+ * 在线票据申请参数类，标识发起连接的站点、页面和浏览器。
  */
 @Data
 public class OnlineTicketDTO {
@@ -40,15 +37,4 @@ public class OnlineTicketDTO {
      */
     @Pattern(regexp = "[0-9a-f]{32}")
     private String browserId;
-
-    /**
-     * 拒绝请求体中未声明的字段。
-     *
-     * @param field 字段名
-     * @param value 字段值
-     */
-    @JsonAnySetter
-    public void rejectUnknownField(String field, Object value) {
-        throw new IllegalArgumentException("不支持该字段");
-    }
 }

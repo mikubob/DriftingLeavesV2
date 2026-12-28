@@ -8,9 +8,7 @@ import lombok.Data;
 import lombok.EqualsAndHashCode;
 
 /**
- * <p>
- * 新增菜单参数类 - 在菜单资料中指定创建后不可修改的菜单编码。
- * </p>
+ * 新增菜单参数类，在菜单资料中指定创建后不可修改的菜单编码。
  */
 @Data
 @EqualsAndHashCode(callSuper = true)
@@ -35,21 +33,12 @@ public class MenuCreateDTO extends MenuUpdateDTO {
      */
     @JsonCreator
     public MenuCreateDTO(
-            @JsonProperty(value = "parentId", required = true) Object parentId,
-            @JsonProperty(value = "routeName", required = true) Object routeName,
-            @JsonProperty(value = "path", required = true) Object path,
-            @JsonProperty(value = "component", required = true) Object component,
-            @JsonProperty(value = "icon", required = true) Object icon,
-            @JsonProperty(value = "permissionId", required = true) Object permissionId) {
+            @JsonProperty(value = "parentId", required = true) String parentId,
+            @JsonProperty(value = "routeName", required = true) String routeName,
+            @JsonProperty(value = "path", required = true) String path,
+            @JsonProperty(value = "component", required = true) String component,
+            @JsonProperty(value = "icon", required = true) String icon,
+            @JsonProperty(value = "permissionId", required = true) String permissionId) {
         super(parentId, routeName, path, component, icon, permissionId);
-    }
-
-    /**
-     * 设置菜单编码，不接受数字或布尔值。
-     *
-     * @param menuCode 菜单编码
-     */
-    public void setMenuCode(Object menuCode) {
-        this.menuCode = text(menuCode);
     }
 }

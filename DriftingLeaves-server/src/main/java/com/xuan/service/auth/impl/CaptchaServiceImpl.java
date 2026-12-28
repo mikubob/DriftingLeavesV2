@@ -49,10 +49,12 @@ public class CaptchaServiceImpl implements ICaptchaService {
      * @return 验证码标识、有效秒数及图片或题目
      */
     @Override
-    public CaptchaVO captcha(String type, SessionClient client) {
+    public CaptchaVO createCaptcha(String type, SessionClient client) {
         // 1. 根据题型生成题面和答案，响应只携带题面及校验所需的标识。
-        String id = UUID.randomUUID().toString();
-        CaptchaVO.CaptchaVOBuilder result = CaptchaVO.builder().captchaId(id).expiresIn(CAPTCHA_SECONDS);
+        String captchaId = UUID.randomUUID().toString();
+        CaptchaVO.CaptchaVOBuilder result = CaptchaVO.builder()
+                .captchaId(captchaId)
+                .expiresIn(CAPTCHA_SECONDS);
         String answer;
         if ("image".equals(type)) {
             LineCaptcha image = new LineCaptcha(180, 60, new RandomGenerator("0123456789", 6), 20);
@@ -68,7 +70,7 @@ public class CaptchaServiceImpl implements ICaptchaService {
         }
 
         // 2. 将答案与终端、题型一起保存，防止不同入口混用验证码。
-        stringRedisTemplate.opsForValue().set(CAPTCHA + id, client.getDevice() + ":" + type + ":" + answer,
+        stringRedisTemplate.opsForValue().set(CAPTCHA + captchaId, client.getDevice() + ":" + type + ":" + answer,
                 Duration.ofSeconds(CAPTCHA_SECONDS));
         return result.build();
     }
@@ -80,16 +82,18 @@ public class CaptchaServiceImpl implements ICaptchaService {
      * @param client 请求终端
      */
     @Override
-    public void checkImage(HttpServletRequest request, SessionClient client) {
-        String id = request.getHeader("X-Captcha-Id");
+    public void checkImageCaptcha(HttpServletRequest request, SessionClient client) {
+        // 1. 先检查验证码标识，避免用无效标识查询缓存。
+        String captchaId = request.getHeader("X-Captcha-Id");
         String code = request.getHeader("X-Captcha-Code");
-        if (id == null || !id.matches("[0-9a-f-]{36}")) {
+        if (captchaId == null || !captchaId.matches("[0-9a-f-]{36}")) {
             throw new IllegalArgumentException("图形验证码标识不合法");
         }
 
-        // 取出答案时一起删除。即使两个请求同时到达，也只有一个能拿到答案。
-        String saved = stringRedisTemplate.opsForValue().getAndDelete(CAPTCHA + id);
-        if (code == null || !code.matches("[0-9]{6}") || !(client.getDevice() + ":image:" + code).equals(saved)) {
+        // 2. 取出答案时一起删除。即使两个请求同时到达，也只有一个能拿到答案。
+        String storedCaptcha = stringRedisTemplate.opsForValue().getAndDelete(CAPTCHA + captchaId);
+        if (code == null || !code.matches("[0-9]{6}")
+                || !(client.getDevice() + ":image:" + code).equals(storedCaptcha)) {
             throw new IllegalArgumentException("图形验证码错误或已过期");
         }
     }
@@ -97,15 +101,15 @@ public class CaptchaServiceImpl implements ICaptchaService {
     /**
      * 按邮箱和用途发送邮件码。管理网页和手机共用后台登录用途。
      *
-     * @param dto 邮箱和发码用途
+     * @param emailCodeDTO 邮箱和发码用途
      * @param client 请求终端
      * @param request 当前请求
      */
     @Override
-    public void sendCode(EmailCodeDTO dto, SessionClient client, HttpServletRequest request) {
+    public void sendEmailCode(EmailCodeDTO emailCodeDTO, SessionClient client, HttpServletRequest request) {
         // 1. 先检查图形码。只有博客端可以申请注册码。
-        checkImage(request, client);
-        boolean register = "REGISTER".equals(dto.getPurpose());
+        checkImageCaptcha(request, client);
+        boolean register = "REGISTER".equals(emailCodeDTO.getPurpose());
         if (register && client != SessionClient.BLOG) {
             throw new IllegalArgumentException("仅博客支持注册");
         }
@@ -113,7 +117,7 @@ public class CaptchaServiceImpl implements ICaptchaService {
         // 2. 公开接口只发注册或登录码，换绑邮箱要走单独的后台接口。
         String purpose = register ? "REGISTER" : loginPurpose(client);
         String title = register ? "博客注册" : client == SessionClient.BLOG ? "博客登录" : "后台登录";
-        sendEmail(dto.getEmail(), purpose, title);
+        sendEmail(emailCodeDTO.getEmail(), purpose, title);
     }
 
     /**
@@ -131,42 +135,46 @@ public class CaptchaServiceImpl implements ICaptchaService {
     }
 
     /**
-     * 向新邮箱发送后台换绑码。
+     * 向新邮箱发送换绑码。
      *
+     * @param self 是否从个人中心换绑
      * @param operatorId 操作者 ID
      * @param userId 目标账号 ID
      * @param email 归一化的新邮箱
      */
     @Override
-    public void sendAdminChangeCode(long operatorId, long userId, String email) {
-        sendEmail(email, changePurpose(operatorId, userId), "后台换绑邮箱");
+    public void sendChangeCode(boolean self, long operatorId, long userId, String email) {
+        sendEmail(email, changePurpose(self, operatorId, userId), self ? "本人换绑邮箱" : "后台换绑邮箱");
     }
 
     /**
-     * 核对后台换绑码，只允许申请人给指定账号使用一次。
+     * 核对换绑码，只允许申请人给指定账号使用一次。
      *
+     * @param self 是否从个人中心换绑
      * @param operatorId 操作者 ID
      * @param userId 目标账号 ID
      * @param email 归一化的新邮箱
      * @param code 换绑验证码
      */
     @Override
-    public void checkAdminChangeCode(long operatorId, long userId, String email, String code) {
-        if (code == null || !code.matches("[0-9]{6}") || !consumeCode(email, changePurpose(operatorId, userId), code)) {
+    public void checkChangeCode(boolean self, long operatorId, long userId, String email, String code) {
+        if (code == null || !code.matches("[0-9]{6}")
+                || !consumeCode(email, changePurpose(self, operatorId, userId), code)) {
             throw AuthException.invalidEmailCode();
         }
     }
 
     /**
-     * 管理网页和手机可以共用换绑码，个人中心不能使用。
+     * 三端共用本人用途，与后台管理用途分开。
      *
+     * @param self 是否从个人中心换绑
      * @param operatorId 操作者 ID
      * @param userId 目标账号 ID
-     * @return 后台换绑用途及账号标识
+     * @return 换绑用途及账号标识
      */
-    private String changePurpose(long operatorId, long userId) {
+    private String changePurpose(boolean self, long operatorId, long userId) {
         // 同时记住谁在操作、给谁换邮箱。换人操作或换目标账号，原来的码都不能用。
-        return "ADMIN_CHANGE:" + operatorId + ":" + userId;
+        return (self ? "SELF_CHANGE:" : "ADMIN_CHANGE:") + operatorId + ":" + userId;
     }
 
     /**
@@ -179,7 +187,7 @@ public class CaptchaServiceImpl implements ICaptchaService {
     private void sendEmail(String email, String purpose, String title) {
         // 1. 同一邮箱共用发信次数，切换终端或用途也不能绕过限制。
         String mailbox = DigestUtil.sha256Hex(email);
-        rateLimitService.consumePerMinute("auth:send:" + mailbox, 3);
+        rateLimitService.consumeTokensPerMinute("auth:send:" + mailbox, 3);
 
         // 2. 先发邮件。发送失败时，Redis 里上一次的验证码仍然有效到原来的过期时间。
         String code = String.format(Locale.ROOT, "%06d", RANDOM.nextInt(1_000_000));
@@ -200,7 +208,7 @@ public class CaptchaServiceImpl implements ICaptchaService {
     private boolean consumeCode(String email, String purpose, String code) {
         // 1. 按邮箱限制尝试次数，再按用途找到对应的验证码。
         String mailbox = DigestUtil.sha256Hex(email);
-        rateLimitService.consumePerMinute("auth:verify:" + mailbox, 10);
+        rateLimitService.consumeTokensPerMinute("auth:verify:" + mailbox, 10);
         String key = EMAIL + purpose + ":" + mailbox;
 
         // 2. 让 Redis 一次完成比对和删除。输错时保留原码，输对后不能再用。

@@ -14,10 +14,8 @@ import lombok.NoArgsConstructor;
 import lombok.experimental.SuperBuilder;
 
 /**
- * <p>
- * RSS类 - 订阅实体 记录邮箱订阅的确认状态和退订时间。
- * 对应数据库表 {@code blog_rss_subscription}。订阅确认和退订票据由 Redis 管理。
- * </p>
+ * 订阅实体 记录邮箱订阅的确认状态和退订时间。
+ * 订阅确认和退订票据由 Redis 管理。
  */
 @Data
 @SuperBuilder
@@ -31,7 +29,7 @@ public class BlogRssSubscription extends BaseEntity {
     private static final long serialVersionUID = 1L;
 
     /**
-     * 主键，订阅ID
+     * 主键，订阅 ID
      */
     @TableId(value = "subscription_id", type = IdType.AUTO)
     private Long subscriptionId;

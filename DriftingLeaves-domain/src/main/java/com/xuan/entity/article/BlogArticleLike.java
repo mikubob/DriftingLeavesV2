@@ -13,11 +13,9 @@ import lombok.NoArgsConstructor;
 import lombok.experimental.SuperBuilder;
 
 /**
- * <p>
- * 文章点赞实体类 - 记录登录用户与文章之间的点赞关系。
- * 对应数据库表 {@code blog_article_like}。取消点赞物理删除。
+ * 记录登录用户与文章之间的点赞关系。
+ * 取消点赞物理删除。
  * 复合主键为 article_id、user_id，按主键操作时须同时指定全部键列。
- * </p>
  */
 @Data
 @SuperBuilder
@@ -30,13 +28,13 @@ public class BlogArticleLike implements Serializable {
     private static final long serialVersionUID = 1L;
 
     /**
-     * 被点赞的文章ID
+     * 被点赞的文章 ID
      */
     @TableField("article_id")
     private Long articleId;
 
     /**
-     * 点赞用户ID
+     * 点赞用户 ID
      */
     @TableField("user_id")
     private Long userId;

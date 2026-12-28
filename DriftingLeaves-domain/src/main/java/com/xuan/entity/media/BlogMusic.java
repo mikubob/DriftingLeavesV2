@@ -13,10 +13,8 @@ import lombok.NoArgsConstructor;
 import lombok.experimental.SuperBuilder;
 
 /**
- * <p>
- * 背景音乐实体类 - 管理播放列表中的音频、封面、歌词和展示顺序。
- * 对应数据库表 {@code blog_music}。是否有歌词由lyric_url判断。
- * </p>
+ * 管理播放列表中的音频、封面、歌词和展示顺序。
+ * 是否有歌词由lyric_url判断。
  */
 @Data
 @SuperBuilder
@@ -30,7 +28,7 @@ public class BlogMusic extends BaseEntity {
     private static final long serialVersionUID = 1L;
 
     /**
-     * 主键，音乐ID
+     * 主键，音乐 ID
      */
     @TableId(value = "music_id", type = IdType.AUTO)
     private Long musicId;
@@ -72,7 +70,7 @@ public class BlogMusic extends BaseEntity {
     private String audioUrl;
 
     /**
-     * 站内音频文件ID，外链为NULL
+     * 站内音频文件 ID，外链为NULL
      */
     @TableField("audio_file_id")
     private Long audioFileId;

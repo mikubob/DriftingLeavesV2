@@ -13,10 +13,8 @@ import lombok.NoArgsConstructor;
 import lombok.experimental.SuperBuilder;
 
 /**
- * <p>
- * 文章评论实体类 - 记录文章下的评论、回复层级和审核状态。
- * 对应数据库表 {@code blog_comment}。删除时物理删除目标及全部子回复。
- * </p>
+ * 记录文章下的评论、回复层级和审核状态。
+ * 删除时物理删除目标及全部子回复。
  */
 @Data
 @SuperBuilder
@@ -30,13 +28,13 @@ public class BlogComment extends BaseEntity {
     private static final long serialVersionUID = 1L;
 
     /**
-     * 主键，评论ID
+     * 主键，评论 ID
      */
     @TableId(value = "comment_id", type = IdType.AUTO)
     private Long commentId;
 
     /**
-     * 所属文章ID，关联blog_article.article_id
+     * 所属文章 ID，关联blog_article.article_id
      */
     @TableField("article_id")
     private Long articleId;
@@ -48,13 +46,13 @@ public class BlogComment extends BaseEntity {
     private Long userId;
 
     /**
-     * 被回复的评论ID，必须属于同一文章
+     * 被回复的评论 ID，必须属于同一文章
      */
     @TableField("parent_id")
     private Long parentId;
 
     /**
-     * 所属会话根评论ID；根评论为NULL，回复指向同文章顶层根评论ID
+     * 所属会话根评论 ID；根评论为NULL，回复指向同文章顶层根评论 ID
      */
     @TableField("root_id")
     private Long rootId;

@@ -3,7 +3,6 @@ package com.xuan.dto.site;
 import com.xuan.dto.page.PageQueryDTO;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
-import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
@@ -18,9 +17,7 @@ public class ExperienceQueryDTO extends PageQueryDTO {
     /**
      * 精确匹配的记录 ID
      */
-    @Pattern(regexp = "[1-9][0-9]{0,18}")
-    @Max(Long.MAX_VALUE)
-    private String id;
+    private Long id;
 
     /**
      * 按名称或标题查找的关键词

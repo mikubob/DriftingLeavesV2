@@ -13,11 +13,9 @@ import lombok.NoArgsConstructor;
 import lombok.experimental.SuperBuilder;
 
 /**
- * <p>
- * 角色权限关联实体类 - 记录明确授予角色的后端操作权限。
- * 对应数据库表 {@code sys_role_permission}。不从角色菜单表推导。
+ * 记录明确授予角色的后端操作权限。
+ * 不从角色菜单表推导。
  * 复合主键为 role_id、permission_id，按主键操作时须同时指定全部键列。
- * </p>
  */
 @Data
 @SuperBuilder
@@ -30,13 +28,13 @@ public class SysRolePermission implements Serializable {
     private static final long serialVersionUID = 1L;
 
     /**
-     * 角色ID
+     * 角色 ID
      */
     @TableField("role_id")
     private Long roleId;
 
     /**
-     * 权限ID
+     * 权限 ID
      */
     @TableField("permission_id")
     private Long permissionId;

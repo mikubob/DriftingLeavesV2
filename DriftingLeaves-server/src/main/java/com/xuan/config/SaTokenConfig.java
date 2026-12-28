@@ -35,7 +35,8 @@ public class SaTokenConfig implements WebMvcConfigurer {
     public void addInterceptors(InterceptorRegistry registry) {
         // 1. 公开页面和登录前的请求不自动读取会话。
         registry.addInterceptor(sessionInterceptor)
-                .excludePathPatterns("/health", "/site", "/blog/display-images/*", "/cv/**", "/analytics/**", "/ws/**");
+                .excludePathPatterns("/health", "/site", "/blog/display-images/*", "/cv/**", "/analytics/**",
+                        "/security/not-found", "/ws/**");
 
         // 2. 后台接口校验终端和入口权限，退出时只要求会话仍然有效。
         registry.addInterceptor(new SaInterceptor(this::checkAdmin).isAnnotation(false))
@@ -64,7 +65,7 @@ public class SaTokenConfig implements WebMvcConfigurer {
     }
 
     /**
-     * 对类或方法上声明了登录要求的接口，额外核对当前账号是否启用。
+     * 核对登录账号是否启用，管理网页和手机还要保留后台入口权限。
      *
      * @param handler 本次请求匹配的处理器
      */
@@ -77,6 +78,9 @@ public class SaTokenConfig implements WebMvcConfigurer {
         boolean classRequiresLogin = AnnotatedElementUtils.hasAnnotation(method.getBeanType(), SaCheckLogin.class);
         if (methodRequiresLogin || classRequiresLogin) {
             saTokenAuthorization.checkActiveLogin();
+            if (!"blog".equals(StpUtil.getLoginDeviceType())) {
+                StpUtil.checkPermission(SecurityConst.ADMIN_ACCESS);
+            }
         }
     }
 }

@@ -16,7 +16,7 @@ public interface SocialMapper extends BaseMapper<HomeSocialLink> {
     /**
      * 按提交顺序一次更新全部社交链接。
      *
-     * @param ids 校验后的完整 ID 列表
+     * @param socialIds 校验后的完整 ID 列表
      */
-    void updateOrder(@Param("ids") List<Long> ids);
+    void updateSocialOrder(@Param("socialIds") List<Long> socialIds);
 }

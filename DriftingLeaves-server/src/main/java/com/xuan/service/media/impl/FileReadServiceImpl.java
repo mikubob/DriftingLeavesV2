@@ -1,15 +1,17 @@
 package com.xuan.service.media.impl;
 
 import cn.dev33.satoken.stp.StpUtil;
-import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.xuan.entity.media.BlogFile;
 import com.xuan.mapper.media.FileMapper;
 import com.xuan.security.SecurityConst;
 import com.xuan.security.authorization.SaTokenAuthorization;
 import com.xuan.security.model.DataScope;
+import com.xuan.service.article.IArticleService;
 import com.xuan.service.media.IFileReadService;
 import com.xuan.service.media.IFileStorageService;
 import com.xuan.validator.media.FileUploadValidator;
+import com.xuan.vo.article.ArticleDetailVO;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
@@ -31,10 +33,33 @@ import java.util.Enumeration;
 @Slf4j
 @Service
 @RequiredArgsConstructor
-public class FileReadServiceImpl extends ServiceImpl<FileMapper, BlogFile> implements IFileReadService {
+public class FileReadServiceImpl implements IFileReadService {
 
+    private final FileMapper fileMapper;
     private final SaTokenAuthorization saTokenAuthorization;
     private final IFileStorageService fileStorageService;
+    private final IArticleService articleService;
+    private final MediaReferences mediaReferences;
+
+    /**
+     * 校验文章范围、文件范围和当前引用后才处理 Range。
+     *
+     * @param articleId 文章 ID
+     * @param fileId 文件 ID
+     * @param request 原始请求
+     * @param response 文件响应
+     */
+    @Override
+    public void readArticleFile(
+            Long articleId, Long fileId,
+            HttpServletRequest request, HttpServletResponse response) {
+        // 1. 分别核对作者、上传者和实际引用，避免跨文章预览附件。
+        ArticleDetailVO article = articleService.getArticleById(articleId);
+        BlogFile file = mediaReferences.getArticleFile(article, fileId);
+
+        // 2. 授权通过后再处理 Range，避免向无权访问者透露文件长度。
+        writeContent(file, request, response);
+    }
 
     /**
      * 按上传者范围预览原文件。
@@ -45,12 +70,16 @@ public class FileReadServiceImpl extends ServiceImpl<FileMapper, BlogFile> imple
      */
     @Override
     public void readOriginalFile(Long fileId, HttpServletRequest request, HttpServletResponse response) {
+        // 1. 按上传者范围查询，越权和文件缺失都返回 404。
         DataScope scope = saTokenAuthorization.dataScope(SecurityConst.ADMIN_ACCESS, "blog:file:query");
-        BlogFile file = lambdaQuery().eq(BlogFile::getFileId, fileId)
-                .eq(scope == DataScope.SELF, BlogFile::getUploaderId, StpUtil.getLoginIdAsLong()).one();
+        BlogFile file = fileMapper.selectOne(new LambdaQueryWrapper<BlogFile>()
+                .eq(BlogFile::getFileId, fileId)
+                .eq(scope == DataScope.SELF, BlogFile::getUploaderId, StpUtil.getLoginIdAsLong()));
         if (file == null) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "文件不存在");
         }
+
+        // 2. 确认可以读取后再处理 Range，避免泄露文件长度。
         writeContent(file, request, response);
     }
 
@@ -63,7 +92,7 @@ public class FileReadServiceImpl extends ServiceImpl<FileMapper, BlogFile> imple
      */
     @Override
     public void readDisplayImage(Long fileId, HttpServletRequest request, HttpServletResponse response) {
-        BlogFile file = getById(fileId);
+        BlogFile file = fileMapper.selectById(fileId);
         if (file == null || !FileUploadValidator.isDisplayImage(file)) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "文件不存在");
         }

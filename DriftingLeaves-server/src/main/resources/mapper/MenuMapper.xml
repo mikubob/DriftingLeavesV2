@@ -28,11 +28,14 @@
     <select id="listMenus" resultType="com.xuan.vo.system.MenuNodeVO">
         SELECT <include refid="menuColumns"/>
         FROM sys_menu m
-        LEFT JOIN sys_permission p ON p.permission_id = m.permission_id
-        <if test="id != null">
-            WHERE m.menu_id = #{id}
+        LEFT JOIN sys_permission p
+            ON p.permission_id = m.permission_id
+        <if test="menuId != null">
+            WHERE m.menu_id = #{menuId}
         </if>
-        ORDER BY m.sort_order ASC, m.menu_id ASC
+        ORDER BY
+            m.sort_order ASC,
+            m.menu_id ASC
     </select>
 
     <!--
@@ -42,30 +45,38 @@
     <select id="listGrantedMenus" resultType="com.xuan.vo.system.MenuNodeVO">
         SELECT <include refid="menuColumns"/>
         FROM sys_menu m
-        LEFT JOIN sys_permission p ON p.permission_id = m.permission_id AND p.status = 1
+        LEFT JOIN sys_permission p
+            ON p.permission_id = m.permission_id
+           AND p.status = 1
         WHERE m.status = 1
           AND EXISTS (
               SELECT 1
               FROM sys_user_role ur
-              INNER JOIN sys_role r ON r.role_id = ur.role_id AND r.status = 1 AND r.role_code NOT LIKE '%*%'
-              INNER JOIN sys_role_menu rm ON rm.role_id = r.role_id
-              WHERE ur.user_id = #{userId} AND rm.menu_id = m.menu_id
+              INNER JOIN sys_role r
+                  ON r.role_id = ur.role_id
+                 AND r.status = 1
+                 AND r.role_code NOT LIKE '%*%'
+              INNER JOIN sys_role_menu rm
+                  ON rm.role_id = r.role_id
+              WHERE ur.user_id = #{userId}
+                AND rm.menu_id = m.menu_id
           )
-        ORDER BY m.sort_order ASC, m.menu_id ASC
+        ORDER BY
+            m.sort_order ASC,
+            m.menu_id ASC
     </select>
 
-    <!-- 以列表下标为排序值，整组一次更新，保持与分类排序相同的起点。 -->
-    <update id="updateOrder">
+    <!-- 只重排已经核对过的同级菜单，隐藏和停用的节点也从 0 开始编号。 -->
+    <update id="updateMenuOrder">
         UPDATE sys_menu
         SET sort_order = CASE menu_id
-            <foreach collection="ids" item="id" index="position">
-                WHEN #{id} THEN #{position}
+            <foreach collection="menuIds" item="menuId" index="position">
+                WHEN #{menuId} THEN #{position}
             </foreach>
         END
         WHERE menu_id IN
-        <foreach collection="ids" item="id" open="(" separator="," close=")">
-            #{id}
+        <foreach collection="menuIds" item="menuId" open="(" separator="," close=")">
+            #{menuId}
         </foreach>
     </update>
-
 </mapper>

@@ -36,7 +36,7 @@ public interface IFileStorageService {
      *
      * @param file 本次新写入的对象
      */
-    void discard(BlogFile file);
+    void discardFile(BlogFile file);
 
     /**
      * 删除指定位置的对象。对象已经不存在时视为成功。

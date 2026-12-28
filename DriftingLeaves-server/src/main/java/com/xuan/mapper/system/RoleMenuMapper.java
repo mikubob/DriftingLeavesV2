@@ -17,7 +17,7 @@ public interface RoleMenuMapper extends BaseMapper<SysRoleMenu> {
      * 一次写入角色的完整菜单集合。
      *
      * @param roleId 角色 ID
-     * @param ids 已校验的菜单 ID 列表
+     * @param menuIds 已校验的菜单 ID 列表
      */
-    void insertRoleMenus(@Param("roleId") Long roleId, @Param("ids") List<Long> ids);
+    void insertRoleMenus(@Param("roleId") Long roleId, @Param("menuIds") List<Long> menuIds);
 }

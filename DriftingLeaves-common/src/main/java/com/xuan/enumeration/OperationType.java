@@ -4,7 +4,7 @@ import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 
 /**
- * 后台操作类型。
+ * 后台和个人中心的审计操作类型。
  */
 @Getter
 @RequiredArgsConstructor
@@ -23,6 +23,13 @@ public enum OperationType {
     BATCH_STATUS("batch-status", "批量修改状态"),
     BATCH_SORT_ORDER("batch-sort-order", "批量排序");
 
+    /**
+     * 持久化到操作日志的类型码
+     */
     private final String code;
+
+    /**
+     * 后台日志筛选时展示的中文名称
+     */
     private final String label;
 }

@@ -17,7 +17,7 @@ public interface UserRoleMapper extends BaseMapper<SysUserRole> {
      * 批量保存账号与角色的关联。
      *
      * @param userId 目标账号 ID
-     * @param ids 已核对的角色 ID
+     * @param roleIds 已核对的角色 ID
      */
-    void insertUserRoles(@Param("userId") Long userId, @Param("ids") List<Long> ids);
+    void insertUserRoles(@Param("userId") Long userId, @Param("roleIds") List<Long> roleIds);
 }

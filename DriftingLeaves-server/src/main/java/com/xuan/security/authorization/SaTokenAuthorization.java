@@ -43,7 +43,7 @@ public class SaTokenAuthorization extends SaTokenListenerForSimple implements St
 
         // 2. 令牌刚签发，再确认账号仍然可用。
         try {
-            Grants grants = saTokenGrantCache.get(Long.parseLong(loginId.toString()));
+            Grants grants = grantsForLogin(loginId);
             if (!grants.isEnabled()) {
                 throw new NotPermissionException("account:enabled");
             }
@@ -96,7 +96,7 @@ public class SaTokenAuthorization extends SaTokenListenerForSimple implements St
         if (!StpUtil.TYPE.equals(loginType)) {
             return List.of();
         }
-        return saTokenGrantCache.get(Long.parseLong(loginId.toString())).getRoles();
+        return grantsForLogin(loginId).getRoles();
     }
 
     /**
@@ -111,8 +111,19 @@ public class SaTokenAuthorization extends SaTokenListenerForSimple implements St
         if (!StpUtil.TYPE.equals(loginType)) {
             return List.of();
         }
-        Grants grants = saTokenGrantCache.get(Long.parseLong(loginId.toString()));
+        Grants grants = grantsForLogin(loginId);
         return List.copyOf(grants.getPermissions().keySet());
+    }
+
+    /**
+     * Sa-Token 回调可能传入账号主键或它的文本形式，统一按账号 ID 读取授权。
+     *
+     * @param loginId 当前登录标识
+     * @return 此账号在本次请求中的有效授权
+     */
+    private Grants grantsForLogin(Object loginId) {
+        long userId = loginId instanceof Long id ? id : Long.parseLong(loginId.toString());
+        return saTokenGrantCache.get(userId);
     }
 
     /**
@@ -150,5 +161,16 @@ public class SaTokenAuthorization extends SaTokenListenerForSimple implements St
             }
         }
         return scope;
+    }
+
+    /**
+     * 站点级资源的后台入口和每项操作都要有全站范围。
+     *
+     * @param permissions 当前操作或组合操作所需的权限码
+     */
+    public void requireAdminAll(String... permissions) {
+        if (dataScope(SecurityConst.ADMIN_ACCESS, permissions) != DataScope.ALL) {
+            throw new NotPermissionException(permissions[0]);
+        }
     }
 }

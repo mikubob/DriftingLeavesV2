@@ -32,9 +32,9 @@ public class SiteController {
      */
     @GetMapping
     @RateLimit
-    public Result<SiteVO> detail(HttpServletRequest request) {
+    public Result<SiteVO> getSite(HttpServletRequest request) {
         String siteCode = siteOriginResolver.resolve(request);
         log.debug("查询公共资料，站点={}", siteCode);
-        return Result.ok(siteService.detail(siteCode));
+        return Result.ok(siteService.getSite(siteCode));
     }
 }

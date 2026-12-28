@@ -13,10 +13,8 @@ import lombok.NoArgsConstructor;
 import lombok.experimental.SuperBuilder;
 
 /**
- * <p>
- * 权限实体类 - 定义后端接口和业务操作使用的权限码。
- * 对应数据库表 {@code sys_permission}。不依赖前端菜单是否存在或可见。
- * </p>
+ * 定义后端接口和业务操作使用的权限码。
+ * 不依赖前端菜单是否存在或可见。
  */
 @Data
 @SuperBuilder
@@ -30,7 +28,7 @@ public class SysPermission extends BaseEntity {
     private static final long serialVersionUID = 1L;
 
     /**
-     * 主键，权限ID
+     * 主键，权限 ID
      */
     @TableId(value = "permission_id", type = IdType.AUTO)
     private Long permissionId;

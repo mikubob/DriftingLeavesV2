@@ -6,65 +6,136 @@
     <!--
         1. 用 LEFT JOIN 保留没有角色的账号，也保留还没分配权限的角色。
         2. 忽略带星号的角色码和权限码，防止框架把它们当作通配符。
-        3. 只在一次请求内复用授权。再次调用这个查询时，MyBatis 会重新查库。
     -->
-    <select id="listGrants" resultType="com.xuan.security.model.GrantRow" useCache="false" flushCache="true">
+    <sql id="enabledGrants">
         SELECT
             u.user_id,
             r.role_code,
             r.data_scope,
             p.permission_code
         FROM sys_user u
-        LEFT JOIN sys_user_role ur ON ur.user_id = u.user_id
-        LEFT JOIN sys_role r ON r.role_id = ur.role_id AND r.status = 1 AND r.role_code NOT LIKE '%*%'
-        LEFT JOIN sys_role_permission rp ON rp.role_id = r.role_id
-        LEFT JOIN sys_permission p ON p.permission_id = rp.permission_id AND p.status = 1 AND p.permission_code NOT LIKE '%*%'
-        WHERE u.user_id = #{userId} AND u.status = 1
+        LEFT JOIN sys_user_role ur
+            ON ur.user_id = u.user_id
+        LEFT JOIN sys_role r
+            ON r.role_id = ur.role_id
+           AND r.status = 1
+           AND r.role_code NOT LIKE '%*%'
+        LEFT JOIN sys_role_permission rp
+            ON rp.role_id = r.role_id
+        LEFT JOIN sys_permission p
+            ON p.permission_id = rp.permission_id
+           AND p.status = 1
+           AND p.permission_code NOT LIKE '%*%'
+        WHERE u.status = 1
+    </sql>
+
+    <!-- 请求内由鉴权服务复用账号授权。显式重查时清理 MyBatis 本地缓存，读取当前授权。 -->
+    <select id="listGrants" resultType="com.xuan.security.model.GrantRow" useCache="false" flushCache="true">
+        <include refid="enabledGrants"/>
+          AND u.user_id = #{userId}
+    </select>
+
+    <!-- 一次查齐当前页发言人的展示权限，角色和权限启用规则与登录一致。 -->
+    <select id="listDiscussionGrants" resultType="com.xuan.security.model.GrantRow">
+        <include refid="enabledGrants"/>
+          AND u.user_id IN <include refid="userIds"/>
+          AND p.permission_code IN (
+              'admin:access',
+              'blog:article:publish',
+              'blog:comment:review',
+              'blog:message:review'
+          )
     </select>
 
     <!-- 用 EXISTS 筛选角色。一个人有多个角色，也只占一条账号记录。 -->
     <select id="pageUsers" resultType="com.xuan.mapper.system.UserMapper$Profile">
-        SELECT u.user_id, u.username, u.nickname, u.email, u.avatar, u.intro, u.status,
-               u.password_hash IS NOT NULL AS has_password, u.last_login_ip, u.last_login_location,
-               u.last_login_time, u.create_time, u.update_time
+        SELECT
+            u.user_id,
+            u.username,
+            u.nickname,
+            u.email,
+            u.avatar,
+            u.intro,
+            u.status,
+            u.password_hash IS NOT NULL AS has_password,
+            u.last_login_ip,
+            u.last_login_location,
+            u.last_login_time,
+            u.create_time,
+            u.update_time
         FROM sys_user u
         <where>
-            <if test="id != null">AND u.user_id = #{id}</if>
-            <if test="status != null">AND u.status = #{status}</if>
+            <if test="userId != null">
+                AND u.user_id = #{userId}
+            </if>
+            <if test="status != null">
+                AND u.status = #{status}
+            </if>
             <if test="keyword != null">
-                AND (LOCATE(LOWER(#{keyword}), LOWER(u.username)) > 0
-                  OR LOCATE(#{keyword}, u.nickname) > 0
-                  OR LOCATE(LOWER(#{keyword}), u.email) > 0)
+                AND (
+                    LOCATE(LOWER(#{keyword}), LOWER(u.username)) > 0
+                    OR LOCATE(#{keyword}, u.nickname) > 0
+                    OR LOCATE(LOWER(#{keyword}), u.email) > 0
+                )
             </if>
             <if test="roleId != null">
-                AND EXISTS (SELECT 1 FROM sys_user_role ur
-                            WHERE ur.user_id = u.user_id AND ur.role_id = #{roleId})
+                AND EXISTS (
+                    SELECT 1
+                    FROM sys_user_role ur
+                    WHERE ur.user_id = u.user_id
+                      AND ur.role_id = #{roleId}
+                )
             </if>
         </where>
         ORDER BY u.user_id ASC
     </select>
 
-    <!-- 例如按作者筛选后，列表仍要显示这个人的其他角色，包括停用的角色。 -->
+    <!-- 按角色筛选账号后，仍要列出每个账号的全部角色，包括停用的角色。 -->
     <select id="listUserRoles" resultType="com.xuan.vo.system.UserRowVO$Role">
-        SELECT ur.user_id, r.role_id, r.role_code, r.role_name, r.status
+        SELECT
+            ur.user_id,
+            r.role_id,
+            r.role_code,
+            r.role_name,
+            r.status
         FROM sys_user_role ur
-        JOIN sys_role r ON r.role_id = ur.role_id
+        JOIN sys_role r
+            ON r.role_id = ur.role_id
         WHERE ur.user_id IN <include refid="userIds"/>
-        ORDER BY ur.user_id, ur.role_id
+        ORDER BY
+            ur.user_id,
+            ur.role_id
     </select>
 
+    <!-- 发言人标记、角色回显和删除前的归属检查都按一批账号 ID 查询。 -->
     <sql id="userIds">
-        <foreach collection="ids" item="id" open="(" separator="," close=")">
-            #{id}
+        <foreach collection="userIds" item="userId" open="(" separator="," close=")">
+            #{userId}
         </foreach>
     </sql>
 
     <!-- 回收站文章、待审核评论和私密留言也属于账号。任一表查到记录，就不能删除这批账号。 -->
     <select id="hasOwnedContent" resultType="boolean">
-        SELECT EXISTS (SELECT 1 FROM blog_article WHERE author_id IN <include refid="userIds"/>)
-            OR EXISTS (SELECT 1 FROM blog_file WHERE uploader_id IN <include refid="userIds"/>)
-            OR EXISTS (SELECT 1 FROM blog_comment WHERE user_id IN <include refid="userIds"/>)
-            OR EXISTS (SELECT 1 FROM blog_message WHERE user_id IN <include refid="userIds"/>)
+        SELECT
+            EXISTS (
+                SELECT 1
+                FROM blog_article
+                WHERE author_id IN <include refid="userIds"/>
+            )
+            OR EXISTS (
+                SELECT 1
+                FROM blog_file
+                WHERE uploader_id IN <include refid="userIds"/>
+            )
+            OR EXISTS (
+                SELECT 1
+                FROM blog_comment
+                WHERE user_id IN <include refid="userIds"/>
+            )
+            OR EXISTS (
+                SELECT 1
+                FROM blog_message
+                WHERE user_id IN <include refid="userIds"/>
+            )
     </select>
-
 </mapper>

@@ -9,7 +9,7 @@ import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
 /**
- * 标记需要记录操作日志的后台写接口。
+ * 标记需要审计的后台和本人写操作。
  */
 @Documented
 @Target(ElementType.METHOD)
@@ -31,7 +31,7 @@ public @interface OperationLog {
     String target();
 
     /**
-     * 从方法参数或返回值提取单个 ID、ID 列表或配置键的 SpEL 表达式。
+     * 从方法参数、返回值或操作前的 #operatorId 提取目标的 SpEL 表达式。
      *
      * @return 目标 ID 表达式
      */
@@ -43,4 +43,11 @@ public @interface OperationLog {
      * @return 允许记录的字段名列表
      */
     String[] fields() default {};
+
+    /**
+     * 采集表单字段时必须指定固定分组名，避免 Java 参数改名影响日志读取。
+     *
+     * @return 快照中的表单键，不采集表单时可省略
+     */
+    String fieldsKey() default "";
 }

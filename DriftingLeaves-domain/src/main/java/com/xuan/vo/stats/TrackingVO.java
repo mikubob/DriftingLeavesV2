@@ -4,9 +4,7 @@ import lombok.AllArgsConstructor;
 import lombok.Data;
 
 /**
- * <p>
- * 浏览采集结果视图类 - 标明本次访问是否已写入浏览明细。
- * </p>
+ * 标明本次访问是否已写入浏览明细。
  */
 @Data
 @AllArgsConstructor

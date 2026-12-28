@@ -15,10 +15,8 @@ import lombok.NoArgsConstructor;
 import lombok.experimental.SuperBuilder;
 
 /**
- * <p>
- * 文章实体类 - 保存文章摘要、分类、发布状态和访问统计，正文单独存储。
- * 对应数据库表 {@code blog_article}。发布状态、可见范围和回收站状态分别维护。
- * </p>
+ * 保存文章摘要、分类、发布状态和访问统计，正文单独存储。
+ * 发布状态、可见范围和回收站状态分别维护。
  */
 @Data
 @SuperBuilder
@@ -32,7 +30,7 @@ public class BlogArticle extends BaseEntity {
     private static final long serialVersionUID = 1L;
 
     /**
-     * 主键，文章ID
+     * 主键，文章 ID
      */
     @TableId(value = "article_id", type = IdType.AUTO)
     private Long articleId;
@@ -44,7 +42,7 @@ public class BlogArticle extends BaseEntity {
     private Long authorId;
 
     /**
-     * 所属分类ID，未分类或分类删除后为NULL
+     * 所属分类 ID，未分类或分类删除后为NULL
      */
     @TableField("category_id")
     private Long categoryId;

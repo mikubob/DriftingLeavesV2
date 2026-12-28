@@ -17,10 +17,11 @@ public final class SecurityConst {
     public static final String ADMIN_PATH = "/admin/**";
 
     /**
-     * 取图、发码和登录使用新凭据，不校验旧会话。
+     * 登录前不自动使用旧凭据。第三方绑定由服务按原站点和操作核对会话。
      */
     public static final List<String> PUBLIC_AUTH_PATHS = List.of(
-            "/auth/captcha", "/auth/email-codes", "/auth/login");
+            "/auth/captcha", "/auth/email-codes", "/auth/login", "/auth/oauth/providers",
+            "/auth/oauth/{source}/authorize", "/auth/oauth/{source}/callback", "/auth/oauth/exchange");
 
     /**
      * 用户失去后台权限后仍可退出当前会话。

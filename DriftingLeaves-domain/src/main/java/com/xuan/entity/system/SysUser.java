@@ -16,10 +16,8 @@ import lombok.ToString;
 import lombok.experimental.SuperBuilder;
 
 /**
- * <p>
- * 用户实体类 - 保存用户的登录凭据、个人资料和最近登录信息。
- * 对应数据库表 {@code sys_user}。注销/停用使用status，避免删除作者记录。
- * </p>
+ * 保存用户的登录凭据、个人资料和最近登录信息。
+ * 注销/停用使用status，避免删除作者记录。
  */
 @Data
 @SuperBuilder
@@ -33,7 +31,7 @@ public class SysUser extends BaseEntity {
     private static final long serialVersionUID = 1L;
 
     /**
-     * 主键，用户ID，Java Long；API返回字符串
+     * 主键，用户 ID，Java Long；API返回字符串
      */
     @TableId(value = "user_id", type = IdType.AUTO)
     private Long userId;

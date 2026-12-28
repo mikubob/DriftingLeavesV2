@@ -1,8 +1,9 @@
 package com.xuan.service.system.impl;
 
 import cn.dev33.satoken.exception.NotPermissionException;
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
-import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.xuan.dto.system.LogQueryDTO;
 import com.xuan.entity.system.SysOperationLog;
 import com.xuan.enumeration.OperationType;
@@ -13,6 +14,7 @@ import com.xuan.security.SecurityConst;
 import com.xuan.security.authorization.SaTokenAuthorization;
 import com.xuan.security.model.DataScope;
 import com.xuan.service.system.IOperationLogService;
+import com.xuan.validation.DecimalId;
 import com.xuan.vo.system.LogDetailVO;
 import com.xuan.vo.system.LogTypeVO;
 import com.xuan.vo.system.LogVO;
@@ -43,15 +45,16 @@ import java.util.regex.Pattern;
 @Slf4j
 @Service
 @RequiredArgsConstructor
-public class OperationLogServiceImpl extends ServiceImpl<OperationLogMapper, SysOperationLog>
-        implements IOperationLogService {
+public class OperationLogServiceImpl implements IOperationLogService {
 
-    private static final Pattern SNAPSHOT_ID = Pattern.compile("[1-9][0-9]{0,18}");
+    private static final Pattern SNAPSHOT_ID = Pattern.compile(DecimalId.REGEXP);
     private static final Set<String> DISPLAYABLE_ERRORS = Set.of("FORBIDDEN", "UNIQUE_CONFLICT", "VALIDATION_ERROR",
             "INTERNAL_SERVER_ERROR");
-    private static final Set<String> GRANT_PERMISSIONS = Set.of("sys:role:update", "sys:role:grant",
-            "sys:user:create", "sys:user:update", "sys:user:assignRole");
+    private static final Set<String> USER_GRANT_PERMISSIONS =
+            Set.of("sys:user:create", "sys:user:update", "sys:user:assignRole");
+    private static final Set<String> ROLE_GRANT_PERMISSIONS = Set.of("sys:role:update", "sys:role:grant");
 
+    private final OperationLogMapper operationLogMapper;
     private final UserMapper userMapper;
     private final TransactionTemplate transactionTemplate;
     private final SaTokenAuthorization saTokenAuthorization;
@@ -66,55 +69,55 @@ public class OperationLogServiceImpl extends ServiceImpl<OperationLogMapper, Sys
     public List<LogTypeVO> listLogTypes() {
         checkAll("sys:log:query");
         return Arrays.stream(OperationType.values())
-                .map(type -> new LogTypeVO(type.getCode(), type.getLabel())).toList();
+                .map(type -> new LogTypeVO(type.getCode(), type.getLabel()))
+                .toList();
     }
 
     /**
      * 分页查询日志，同一毫秒内的操作按日志 ID 倒序排列。
      *
-     * @param queryDTO 日志筛选和分页参数
+     * @param logQueryDTO 日志筛选和分页参数
      * @return 仅含选中数量和操作摘要的分页结果
      */
     @Override
     @Transactional(readOnly = true)
-    public Page<LogVO> pageLogs(LogQueryDTO queryDTO) {
+    public IPage<LogVO> pageLogs(LogQueryDTO logQueryDTO) {
         // 1. 先检查权限范围。查询时间由 MVC 按全局格式绑定，与审计表使用同一时区。
         checkAll("sys:log:query");
-        LocalDateTime begin = queryDTO.getBegin();
-        LocalDateTime end = queryDTO.getEnd();
+        LocalDateTime begin = logQueryDTO.getBegin();
+        LocalDateTime end = logQueryDTO.getEnd();
         if (begin != null && end != null && !begin.isBefore(end)) {
             throw new IllegalArgumentException("开始时间须早于结束时间");
         }
 
         // 2. 只查审计表。操作人已被删除或权限码已停用时，仍能查到原来的操作。
-        Long userId = queryDTO.getUserId() == null ? null : Long.valueOf(queryDTO.getUserId());
-        Long targetId = queryDTO.getTargetId() == null ? null : Long.valueOf(queryDTO.getTargetId());
-        String type = queryDTO.getOperationType();
-        String target = queryDTO.getOperationTarget();
-        Integer result = queryDTO.getResult() == null ? null : Integer.valueOf(queryDTO.getResult());
-        Page<SysOperationLog> logs = lambdaQuery()
-                .eq(userId != null, SysOperationLog::getUserId, userId)
-                .eq(targetId != null, SysOperationLog::getTargetId, targetId)
-                .eq(type != null, SysOperationLog::getOperationType, type)
-                .eq(target != null, SysOperationLog::getOperationTarget, target)
-                .eq(result != null, SysOperationLog::getResult, result)
-                .ge(begin != null, SysOperationLog::getOperationTime, begin)
-                .lt(end != null, SysOperationLog::getOperationTime, end)
-                .orderByDesc(SysOperationLog::getOperationTime, SysOperationLog::getLogId)
-                .page(new Page<>(queryDTO.getPage(), queryDTO.getPageSize()));
+        Long userId = logQueryDTO.getUserId();
+        Long targetId = logQueryDTO.getTargetId();
+        String type = logQueryDTO.getOperationType();
+        String target = logQueryDTO.getOperationTarget();
+        Integer result = logQueryDTO.getResult() == null ? null : Integer.valueOf(logQueryDTO.getResult());
+        Page<SysOperationLog> logs = operationLogMapper.selectPage(
+                new Page<>(logQueryDTO.getPage(), logQueryDTO.getPageSize()),
+                new LambdaQueryWrapper<SysOperationLog>()
+                    .eq(userId != null, SysOperationLog::getUserId, userId)
+                    .eq(targetId != null, SysOperationLog::getTargetId, targetId)
+                    .eq(type != null, SysOperationLog::getOperationType, type)
+                    .eq(target != null, SysOperationLog::getOperationTarget, target)
+                    .eq(result != null, SysOperationLog::getResult, result)
+                    .ge(begin != null, SysOperationLog::getOperationTime, begin)
+                    .lt(end != null, SysOperationLog::getOperationTime, end)
+                    .orderByDesc(SysOperationLog::getOperationTime, SysOperationLog::getLogId));
 
         // 3. 只从当前页的快照中取数量，列表不带操作参数。
-        Page<LogVO> page = new Page<>(logs.getCurrent(), logs.getSize(), logs.getTotal());
-        page.setRecords(logs.getRecords().stream().map(record -> {
+        return logs.convert(record -> {
             LogVO row = new LogVO();
             fillLog(row, record);
-            List<String> ids = snapshotIds(snapshot(record).path("ids"));
+            List<String> ids = snapshotIds(readLogSnapshot(record).path("ids"));
             if (ids != null) {
-                row.setSelectedCount(Integer.toString(ids.size()));
+                row.setSelectedCount((long) ids.size());
             }
             return row;
-        }).toList());
-        return page;
+        });
     }
 
     /**
@@ -125,35 +128,39 @@ public class OperationLogServiceImpl extends ServiceImpl<OperationLogMapper, Sys
      */
     @Override
     public LogDetailVO getLogById(Long logId) {
+        // 1. 先核对全站日志查询权限，再读取目标快照。
         checkAll("sys:log:query");
-        SysOperationLog record = getById(logId);
+        SysOperationLog record = operationLogMapper.selectById(logId);
         if (record == null) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "操作日志不存在");
         }
+
+        // 2. 按操作目标提取白名单字段，详情不直接返回原始快照。
         LogDetailVO detail = new LogDetailVO();
         fillLog(detail, record);
-        detail.setOperationData(displayData(record.getOperationTarget(), snapshot(record)));
+        detail.setOperationData(displayData(record.getOperationTarget(), readLogSnapshot(record)));
         return detail;
     }
 
     /**
      * 清理选中日志，清理结果由控制器上的审计切面另行记录。
      *
-     * @param ids 要清理的日志 ID 列表
+     * @param logIds 要清理的日志 ID 列表
      */
     @Override
     @Transactional
-    public void batchDeleteLogs(List<Long> ids) {
+    public void batchDeleteLogs(List<Long> logIds) {
         // 1. 日志清理要求全部数据范围。
         checkAll("sys:log:delete");
 
         // 2. 先核齐整批目标，不能按筛选条件清空日志。
-        if (ids.isEmpty() || lambdaQuery().in(SysOperationLog::getLogId, ids).count() != ids.size()) {
+        if (logIds.isEmpty() || operationLogMapper.selectCount(new LambdaQueryWrapper<SysOperationLog>()
+                .in(SysOperationLog::getLogId, logIds)) != logIds.size()) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "操作日志不存在");
         }
 
         // 3. 只按主键删除。实际删除数不符时回滚，不能只清掉一部分。
-        if (baseMapper.deleteByIds(ids) != ids.size()) {
+        if (operationLogMapper.deleteByIds(logIds) != logIds.size()) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "操作日志不存在");
         }
     }
@@ -175,7 +182,11 @@ public class OperationLogServiceImpl extends ServiceImpl<OperationLogMapper, Sys
      * @param record 操作日志
      * @return 参数对象，缺失或格式不符时返回空对象
      */
-    private JsonNode snapshot(SysOperationLog record) {
+    private JsonNode readLogSnapshot(SysOperationLog record) {
+        // 个人中心只记录操作目标和结果，即使旧快照中混入批量 ID 也不展示。
+        if (record.getOperationTarget() != null && record.getOperationTarget().startsWith("me:")) {
+            return jsonMapper.createObjectNode();
+        }
         if (record.getOperationData() != null) {
             try {
                 JsonNode data = jsonMapper.readTree(record.getOperationData());
@@ -242,39 +253,34 @@ public class OperationLogServiceImpl extends ServiceImpl<OperationLogMapper, Sys
             result.put("operatorId", operatorId);
         }
 
-        // 2. 同时改资料和授权时，切面会单独记录两项权限。
-        JsonNode permissions = data.path("permissionCodes");
-        if (permissions.isArray()) {
-            List<String> codes = new ArrayList<>();
-            for (JsonNode permission : permissions) {
-                if (permission.isString() && GRANT_PERMISSIONS.contains(permission.stringValue())) {
-                    codes.add(permission.stringValue());
-                }
-            }
-            if (!codes.isEmpty()) {
-                result.put("permissionCodes", codes);
-            }
+        // 2. 批量状态表单只属于这些目标。审核和封禁各有自己的表单。
+        switch (target) {
+            case "sys:user", "sys:role", "sys:permission", "sys:menu", "blog:category", "blog:article",
+                    "blog:link", "blog:music", "blog:rss", "home:social", "cv:experience", "cv:skill" ->
+                    copyForm(data, result, target, "statusDTO", "status");
+            case null, default -> { }
         }
 
-        // 3. 账号表单只展示状态和角色。任何模块都不直接复制原表单或嵌套对象。
-        copyForm(data, result, "statusDTO", "status");
+        // 3. 授权码和其他表单也按目标筛选，不能直接复制原始对象。
         switch (target) {
             case "sys:user" -> {
-                copyForm(data, result, "createDTO", "status", "roleIds");
-                copyForm(data, result, "patchDTO", "status", "roleIds");
+                copyGrantPermissions(data, result, USER_GRANT_PERMISSIONS);
+                copyForm(data, result, target, "createDTO", "status", "roleIds");
+                copyForm(data, result, target, "patchDTO", "status", "roleIds");
             }
             case "sys:role" -> {
-                copyForm(data, result, "createDTO", "roleCode", "roleName", "dataScope", "status");
-                copyForm(data, result, "patchDTO", "roleName", "dataScope", "status", "permissionIds", "menuIds");
+                copyGrantPermissions(data, result, ROLE_GRANT_PERMISSIONS);
+                copyForm(data, result, target, "createDTO", "roleCode", "roleName", "dataScope", "status");
+                copyForm(data, result, target, "patchDTO", "roleName", "dataScope", "status", "permissionIds", "menuIds");
             }
             case "sys:permission" -> {
-                copyForm(data, result, "createDTO", "permissionCode", "permissionName", "module", "status");
-                copyForm(data, result, "updateDTO", "permissionName", "module", "status");
+                copyForm(data, result, target, "createDTO", "permissionCode", "permissionName", "module", "status");
+                copyForm(data, result, target, "updateDTO", "permissionName", "module", "status");
             }
             case "sys:menu" -> {
-                copyForm(data, result, "orderDTO", "parentId");
+                copyForm(data, result, target, "orderDTO", "parentId");
                 for (String form : List.of("createDTO", "updateDTO")) {
-                    copyForm(data, result, form, "menuCode", "parentId", "menuName", "menuType", "permissionId",
+                    copyForm(data, result, target, form, "menuCode", "parentId", "menuName", "menuType", "permissionId",
                             "sortOrder", "isVisible", "keepAlive", "status");
                 }
             }
@@ -283,18 +289,45 @@ public class OperationLogServiceImpl extends ServiceImpl<OperationLogMapper, Sys
                 if (Set.of("site", "comment", "message").contains(key)) {
                     result.put("configKey", key);
                 }
-                copyForm(data, result, "form", "isPublic");
+                copyForm(data, result, target, "form", "isPublic");
             }
-            case "home:social", "cv:experience", "cv:skill" -> copyForm(data, result, "form", "status", "sortOrder");
-            case "blog:link" -> copyForm(data, result, "form", "status", "sortOrder", "applicantId");
+            case "home:social", "cv:experience", "cv:skill", "blog:music" ->
+                    copyForm(data, result, target, "form", "status", "sortOrder");
+            case "blog:comment", "blog:message" -> copyForm(data, result, target, "reviewStatusDTO", "status");
+            case "blog:visitor" -> copyForm(data, result, target, "visitorBlockDTO", "isBlocked");
+            case "blog:article" -> copyForm(data, result, target, "form", "status", "visibility");
+            case "blog:link" -> copyForm(data, result, target, "form", "status", "sortOrder", "applicantId");
             case "blog:category" -> {
-                copyForm(data, result, "categoryAddDTO", "categoryName", "slug", "sortOrder", "status");
-                copyForm(data, result, "categoryDTO", "categoryName", "slug", "sortOrder");
+                copyForm(data, result, target, "categoryAddDTO", "categoryName", "slug", "sortOrder", "status");
+                copyForm(data, result, target, "categoryDTO", "categoryName", "slug", "sortOrder");
             }
-            case "blog:tag" -> copyForm(data, result, "tagDTO", "tagName", "slug");
+            case "blog:tag" -> copyForm(data, result, target, "tagDTO", "tagName", "slug");
             case null, default -> { }
         }
         return result;
+    }
+
+    /**
+     * 同时修改资料和授权时，只展示当前目标允许的权限码，保持快照顺序。
+     *
+     * @param data 操作快照
+     * @param result 可展示的参数
+     * @param allowedPermissions 账号或角色操作允许记录的权限码
+     */
+    private static void copyGrantPermissions(JsonNode data, Map<String, Object> result, Set<String> allowedPermissions) {
+        JsonNode permissions = data.path("permissionCodes");
+        if (!permissions.isArray()) {
+            return;
+        }
+        List<String> permissionCodes = new ArrayList<>();
+        for (JsonNode permission : permissions) {
+            if (permission.isString() && allowedPermissions.contains(permission.stringValue())) {
+                permissionCodes.add(permission.stringValue());
+            }
+        }
+        if (!permissionCodes.isEmpty()) {
+            result.put("permissionCodes", permissionCodes);
+        }
     }
 
     /**
@@ -302,12 +335,14 @@ public class OperationLogServiceImpl extends ServiceImpl<OperationLogMapper, Sys
      *
      * @param data 操作快照
      * @param result 可展示的参数
-     * @param name 切面记录的表单参数名
+     * @param target 操作目标，决定同名状态字段的取值范围
+     * @param formKey 切面记录的表单审计键
      * @param fields 允许展示的字段名
      */
-    private static void copyForm(JsonNode data, Map<String, Object> result, String name, String... fields) {
+    private static void copyForm(JsonNode data, Map<String, Object> result, String target, String formKey,
+                                 String... fields) {
         // 1. 只处理本次操作实际提交的表单对象。
-        JsonNode form = data.path(name);
+        JsonNode form = data.path(formKey);
         if (!form.isObject()) {
             return;
         }
@@ -331,8 +366,9 @@ public class OperationLogServiceImpl extends ServiceImpl<OperationLogMapper, Sys
                         values.put(field, Long.toString(value.longValue()));
                     }
                 }
-                case "status", "isPublic", "isVisible", "keepAlive", "sortOrder" -> {
-                    if (value.isIntegralNumber() && value.canConvertToInt()) {
+                case "status", "visibility", "isBlocked", "isPublic", "isVisible", "keepAlive", "sortOrder" -> {
+                    if (value.isIntegralNumber() && value.canConvertToInt()
+                            && isDisplayableNumber(target, formKey, field, value.intValue())) {
                         values.put(field, value.intValue());
                     }
                 }
@@ -346,8 +382,32 @@ public class OperationLogServiceImpl extends ServiceImpl<OperationLogMapper, Sys
 
         // 3. 没有可展示字段时省略整个表单。
         if (!values.isEmpty()) {
-            result.put(name, values);
+            result.put(formKey, values);
         }
+    }
+
+    /**
+     * 按请求表单的约束核对数值。文章编辑可保存草稿，批量发布只能发布或下架。
+     *
+     * @param target 操作目标
+     * @param formKey 快照中的表单键
+     * @param field 数值字段名
+     * @param value 已确认没有溢出的整数
+     * @return 字段值符合业务取值范围时返回 true
+     */
+    private static boolean isDisplayableNumber(String target, String formKey, String field, int value) {
+        return switch (field) {
+            case "sortOrder" -> true;
+            case "visibility" -> value == 1 || value == 2;
+            case "isBlocked", "isPublic", "isVisible", "keepAlive" -> value == 0 || value == 1;
+            case "status" -> switch (target) {
+                case "blog:comment", "blog:message", "blog:rss" -> value == 1 || value == 2;
+                case "blog:article" -> value == 1 || value == 2 || value == 0 && "form".equals(formKey);
+                case "blog:link" -> value >= 0 && value <= 2;
+                default -> value == 0 || value == 1;
+            };
+            default -> false;
+        };
     }
 
     /**
@@ -405,7 +465,7 @@ public class OperationLogServiceImpl extends ServiceImpl<OperationLogMapper, Sys
                 }
 
                 // 2. 账号已删除时把用户 ID 留空，操作内容和结果仍然保留。
-                save(operationLog);
+                operationLogMapper.insert(operationLog);
             });
         } catch (RuntimeException ex) {
             log.warn("操作日志保存失败，目标={}，类型={}，异常={}", operationLog.getOperationTarget(),

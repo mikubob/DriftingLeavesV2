@@ -16,7 +16,7 @@ public interface SkillMapper extends BaseMapper<CvSkill> {
     /**
      * 按提交顺序一次更新全部简历技能。
      *
-     * @param ids 校验后的完整 ID 列表
+     * @param skillIds 校验后的完整 ID 列表
      */
-    void updateOrder(@Param("ids") List<Long> ids);
+    void updateSkillOrder(@Param("skillIds") List<Long> skillIds);
 }

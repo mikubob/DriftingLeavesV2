@@ -16,7 +16,7 @@ public interface FriendLinkMapper extends BaseMapper<BlogFriendLink> {
     /**
      * 按提交顺序一次更新全部友链。
      *
-     * @param ids 校验后的完整 ID 列表
+     * @param linkIds 校验后的完整 ID 列表
      */
-    void updateOrder(@Param("ids") List<Long> ids);
+    void updateFriendLinkOrder(@Param("linkIds") List<Long> linkIds);
 }

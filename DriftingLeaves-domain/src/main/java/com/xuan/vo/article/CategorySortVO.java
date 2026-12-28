@@ -1,20 +1,16 @@
 package com.xuan.vo.article;
 
-import com.fasterxml.jackson.annotation.JsonFormat;
 import lombok.Data;
 
 /**
- * <p>
- * 分类排序视图类 - 返回手动排序所需的分类ID、名称和当前排序值。
- * </p>
+ * 返回手动排序所需的分类 ID、名称和当前排序值。
  */
 @Data
 public class CategorySortVO {
 
     /**
-     * 分类ID
+     * 分类 ID
      */
-    @JsonFormat(shape = JsonFormat.Shape.STRING)
     private Long id;
 
     /**

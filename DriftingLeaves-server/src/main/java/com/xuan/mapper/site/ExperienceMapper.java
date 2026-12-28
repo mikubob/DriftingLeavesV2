@@ -16,7 +16,7 @@ public interface ExperienceMapper extends BaseMapper<CvExperience> {
     /**
      * 按提交顺序一次更新全部简历经历。
      *
-     * @param ids 校验后的完整 ID 列表
+     * @param experienceIds 校验后的完整 ID 列表
      */
-    void updateOrder(@Param("ids") List<Long> ids);
+    void updateExperienceOrder(@Param("experienceIds") List<Long> experienceIds);
 }

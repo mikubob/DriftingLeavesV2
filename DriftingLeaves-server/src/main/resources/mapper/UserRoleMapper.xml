@@ -3,11 +3,12 @@
         "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.xuan.mapper.system.UserRoleMapper">
 
-    <!-- 同一批关联使用一条 INSERT，避免逐项写入。 -->
+    <!-- 为同一账号批量写入已核对的角色，避免逐项插入。 -->
     <insert id="insertUserRoles">
-        INSERT INTO sys_user_role (user_id, role_id) VALUES
-        <foreach collection="ids" item="id" separator=",">
-            (#{userId}, #{id})
+        INSERT INTO sys_user_role (user_id, role_id)
+        VALUES
+        <foreach collection="roleIds" item="roleId" separator=",">
+            (#{userId}, #{roleId})
         </foreach>
     </insert>
 </mapper>

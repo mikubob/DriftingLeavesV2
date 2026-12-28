@@ -4,7 +4,6 @@ import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
-import com.fasterxml.jackson.annotation.JsonFormat;
 import com.xuan.entity.base.BaseEntity;
 import java.io.Serial;
 import lombok.AllArgsConstructor;
@@ -14,10 +13,8 @@ import lombok.NoArgsConstructor;
 import lombok.experimental.SuperBuilder;
 
 /**
- * <p>
- * 文章分类实体类 - 保存分类信息，一篇文章只归入一个分类。
- * 对应数据库表 {@code blog_category}。归档按文章发布时间查询，不另建归档表。
- * </p>
+ * 保存分类信息，一篇文章只归入一个分类。
+ * 归档按文章发布时间查询，不另建归档表。
  */
 @Data
 @SuperBuilder
@@ -31,9 +28,8 @@ public class BlogCategory extends BaseEntity {
     private static final long serialVersionUID = 1L;
 
     /**
-     * 主键，分类ID
+     * 主键，分类 ID
      */
-    @JsonFormat(shape = JsonFormat.Shape.STRING)
     @TableId(value = "category_id", type = IdType.AUTO)
     private Long categoryId;
 

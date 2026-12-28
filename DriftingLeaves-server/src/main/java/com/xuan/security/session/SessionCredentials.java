@@ -4,6 +4,7 @@ import cn.dev33.satoken.stp.StpUtil;
 import com.xuan.exception.AuthException;
 import com.xuan.resolver.SiteOriginResolver;
 import com.xuan.security.cache.SaTokenGrantCache;
+import com.xuan.validation.DecimalId;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -149,7 +150,7 @@ public class SessionCredentials {
      */
     public void checkExpected(HttpServletRequest request, long userId) {
         String expected = request.getHeader(EXPECTED_USER);
-        if (expected == null || !expected.matches("[1-9][0-9]{0,18}")
+        if (expected == null || !expected.matches(DecimalId.REGEXP)
                 || Collections.list(request.getHeaders(EXPECTED_USER)).size() != 1) {
             throw new IllegalArgumentException("请提供预期账号 ID");
         }
@@ -166,13 +167,18 @@ public class SessionCredentials {
      * @return 已核对的博客用户 ID，匿名时为空
      */
     public Long trackingUserId(String siteCode, HttpServletRequest request) {
+        // 1. 只有博客明确指定预期账号时才关联用户，其他访问按匿名统计。
         if (!"blog".equals(siteCode) || request.getHeader(EXPECTED_USER) == null) {
             return null;
         }
+
+        // 2. 只接受博客会话，拒绝混用其他终端的凭据。
         String token = blogToken(siteCode, request);
         if (token == null || request.getHeader(HttpHeaders.AUTHORIZATION) != null) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "请使用博客会话");
         }
+
+        // 3. 核对当前会话与页面预期的账号，避免换号后把浏览记录记给另一人。
         Long userId = userId(token);
         checkExpected(request, userId);
         return userId;
@@ -203,10 +209,14 @@ public class SessionCredentials {
         if (token == null) {
             return null;
         }
+
+        // 1. 已提交的凭据必须对应有效的博客会话，失效时不能改按匿名处理。
         Object loginId = StpUtil.getLoginIdByToken(token);
         if (loginId == null || !"blog".equals(StpUtil.getLoginDeviceTypeByToken(token))) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "博客会话无效");
         }
+
+        // 2. 会话仍在有效期内也要检查账号是否已停用。
         long userId = Long.parseLong(loginId.toString());
         if (!saTokenGrantCache.get(userId).isEnabled()) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "账号已停用");

@@ -9,9 +9,7 @@ import lombok.Data;
 import lombok.EqualsAndHashCode;
 
 /**
- * <p>
- * 新增权限参数类 - 在权限资料中指定唯一的权限码。
- * </p>
+ * 新增权限参数类，在权限资料中指定唯一的权限码。
  */
 @Data
 @EqualsAndHashCode(callSuper = true)
@@ -31,7 +29,7 @@ public class PermissionCreateDTO extends PermissionUpdateDTO {
      * @param description 权限说明，可为 null
      */
     @JsonCreator
-    public PermissionCreateDTO(@JsonProperty(value = "description", required = true) Object description) {
+    public PermissionCreateDTO(@JsonProperty(value = "description", required = true) String description) {
         super(description);
     }
 }

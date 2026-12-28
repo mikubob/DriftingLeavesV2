@@ -16,10 +16,8 @@ import lombok.NoArgsConstructor;
 import lombok.experimental.SuperBuilder;
 
 /**
- * <p>
- * 文件实体类 - 记录上传文件的存储位置、大小、类型和上传人。
- * 对应数据库表 {@code blog_file}。受限文件由服务端鉴权后读取。
- * </p>
+ * 记录上传文件的存储位置、大小、类型和上传人。
+ * 受限文件由服务端鉴权后读取。
  */
 @Data
 @SuperBuilder
@@ -32,13 +30,13 @@ public class BlogFile implements Serializable {
     private static final long serialVersionUID = 1L;
 
     /**
-     * 主键，文件ID
+     * 主键，文件 ID
      */
     @TableId(value = "file_id", type = IdType.AUTO)
     private Long fileId;
 
     /**
-     * 上传者用户ID，关联sys_user.user_id
+     * 上传者用户 ID，关联sys_user.user_id
      */
     @TableField("uploader_id")
     private Long uploaderId;

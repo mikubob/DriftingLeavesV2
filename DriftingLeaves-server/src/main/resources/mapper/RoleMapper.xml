@@ -3,21 +3,33 @@
         "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.xuan.mapper.system.RoleMapper">
 
+    <!-- 两个查询分别传入管理员恢复权限和注册允许的权限，逐项绑定权限码。 -->
     <sql id="permissionCodes">
-        <foreach collection="codes" item="code" open="(" separator="," close=")">
+        <foreach collection="permissionCodes" item="code" open="(" separator="," close=")">
             #{code}
         </foreach>
     </sql>
 
     <!-- 保留账号 ID，供服务按账号合并多个启用角色的管理权限。 -->
     <select id="listRecoveryGrants" resultType="com.xuan.security.model.GrantRow">
-        SELECT DISTINCT u.user_id, p.permission_code
+        SELECT DISTINCT
+            u.user_id,
+            p.permission_code
         FROM sys_permission p
-        JOIN sys_role_permission rp ON rp.permission_id = p.permission_id
-        JOIN sys_role r ON r.role_id = rp.role_id AND r.status = 1 AND r.data_scope = 'ALL' AND r.role_code NOT LIKE '%*%'
-        JOIN sys_user_role ur ON ur.role_id = r.role_id
-        JOIN sys_user u ON u.user_id = ur.user_id AND u.status = 1
-        WHERE p.status = 1 AND p.permission_code NOT LIKE '%*%'
+        JOIN sys_role_permission rp
+            ON rp.permission_id = p.permission_id
+        JOIN sys_role r
+            ON r.role_id = rp.role_id
+           AND r.status = 1
+           AND r.data_scope = 'ALL'
+           AND r.role_code NOT LIKE '%*%'
+        JOIN sys_user_role ur
+            ON ur.role_id = r.role_id
+        JOIN sys_user u
+            ON u.user_id = ur.user_id
+           AND u.status = 1
+        WHERE p.status = 1
+          AND p.permission_code NOT LIKE '%*%'
           AND p.permission_code IN <include refid="permissionCodes"/>
     </select>
 
@@ -29,18 +41,27 @@
     <select id="selectRegistrationRole" resultType="java.lang.Long" flushCache="true" useCache="false">
         SELECT r.role_id
         FROM sys_role r
-        WHERE r.role_code = #{roleCode} AND CHAR_LENGTH(r.role_code) = CHAR_LENGTH(#{roleCode})
-          AND r.status = 1 AND r.data_scope = 'SELF' AND r.role_code NOT LIKE '%*%'
+        WHERE r.role_code = #{roleCode}
+          AND CHAR_LENGTH(r.role_code) = CHAR_LENGTH(#{roleCode})
+          AND r.status = 1
+          AND r.data_scope = 'SELF'
+          AND r.role_code NOT LIKE '%*%'
           AND NOT EXISTS (
-              SELECT 1 FROM sys_role_menu rm WHERE rm.role_id = r.role_id
+              SELECT 1
+              FROM sys_role_menu rm
+              WHERE rm.role_id = r.role_id
           )
           AND NOT EXISTS (
               SELECT 1
               FROM sys_role_permission rp
-              LEFT JOIN sys_permission p ON p.permission_id = rp.permission_id
+              LEFT JOIN sys_permission p
+                  ON p.permission_id = rp.permission_id
               WHERE rp.role_id = r.role_id
-                AND (p.permission_code IS NULL OR p.permission_code NOT IN <include refid="permissionCodes"/>
-                     OR CHAR_LENGTH(p.permission_code) != CHAR_LENGTH(RTRIM(p.permission_code)))
+                AND (
+                    p.permission_code IS NULL
+                    OR p.permission_code NOT IN <include refid="permissionCodes"/>
+                    OR CHAR_LENGTH(p.permission_code) != CHAR_LENGTH(RTRIM(p.permission_code))
+                )
           )
     </select>
 
@@ -48,12 +69,17 @@
     <select id="listAffectedUserIds" resultType="java.lang.Long">
         SELECT DISTINCT u.user_id
         FROM sys_role_permission rp
-        JOIN sys_role r ON r.role_id = rp.role_id AND r.status = 1
-        JOIN sys_user_role ur ON ur.role_id = r.role_id
-        JOIN sys_user u ON u.user_id = ur.user_id AND u.status = 1
+        JOIN sys_role r
+            ON r.role_id = rp.role_id
+           AND r.status = 1
+        JOIN sys_user_role ur
+            ON ur.role_id = r.role_id
+        JOIN sys_user u
+            ON u.user_id = ur.user_id
+           AND u.status = 1
         WHERE rp.permission_id IN
-        <foreach collection="ids" item="id" open="(" separator="," close=")">
-            #{id}
+        <foreach collection="permissionIds" item="permissionId" open="(" separator="," close=")">
+            #{permissionId}
         </foreach>
     </select>
 
@@ -61,14 +87,12 @@
     <select id="listUserIdsByRoleIds" resultType="java.lang.Long">
         SELECT DISTINCT ur.user_id
         FROM sys_user_role ur
-        JOIN sys_user u ON u.user_id = ur.user_id AND u.status = 1
-        WHERE ur.role_id IN <include refid="roleIds"/>
-    </select>
-
-    <sql id="roleIds">
-        <foreach collection="ids" item="id" open="(" separator="," close=")">
-            #{id}
+        JOIN sys_user u
+            ON u.user_id = ur.user_id
+           AND u.status = 1
+        WHERE ur.role_id IN
+        <foreach collection="roleIds" item="roleId" open="(" separator="," close=")">
+            #{roleId}
         </foreach>
-    </sql>
-
+    </select>
 </mapper>

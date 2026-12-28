@@ -1,11 +1,11 @@
 package com.xuan.controller.admin;
 
-import org.h2.api.Trigger;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -16,10 +16,6 @@ import tools.jackson.databind.node.ObjectNode;
 
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
-import java.sql.Connection;
-import java.sql.DriverManager;
-import java.sql.SQLException;
-import java.sql.Statement;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
@@ -138,7 +134,7 @@ class AdminSiteApiTest extends AdminFileApiSupport {
     @ParameterizedTest
     @ValueSource(strings = {ADMIN, PHONE})
     void configVisibility(String client) throws Exception {
-        Session session = login(client);
+        AdminTestSession session = login(client);
         jdbc.execute("""
                 INSERT INTO blog_comment VALUES(61,2); INSERT INTO blog_message VALUES(61,0);
                 INSERT INTO blog_site_config VALUES('internal','{}',null,0,NOW());
@@ -179,7 +175,7 @@ class AdminSiteApiTest extends AdminFileApiSupport {
      */
     @Test
     void clearOptionalFieldsOnUpdate() throws Exception {
-        Session session = login(ADMIN);
+        AdminTestSession session = login(ADMIN);
 
         // 1. 配置说明与 JSON 中的站点介绍独立，清空说明不能改动介绍。
         JsonNode first = put(session, CONFIG + "/site", SITE_FORM);
@@ -209,7 +205,7 @@ class AdminSiteApiTest extends AdminFileApiSupport {
      */
     @Test
     void invalidConfigs() throws Exception {
-        Session session = login(PHONE);
+        AdminTestSession session = login(PHONE);
         check(authenticated(session, CONFIG + "?configKey=internal"), 400);
         check(write(session, "PUT", CONFIG + "/internal", POLICY), 400);
         for (String body : List.of(POLICY.replace(":0}", ":1}"), POLICY.replace("true", "1"),
@@ -234,7 +230,7 @@ class AdminSiteApiTest extends AdminFileApiSupport {
     @ParameterizedTest
     @ValueSource(strings = {ADMIN, PHONE})
     void ownerProfile(String client) throws Exception {
-        Session session = login(client);
+        AdminTestSession session = login(client);
         jdbc.update("UPDATE sys_user SET email='login@example.test' WHERE user_id=?", userId);
         assertThat(get(session, PROFILE).isNull()).isTrue();
         JsonNode saved = put(session, PROFILE, CARD);
@@ -260,7 +256,7 @@ class AdminSiteApiTest extends AdminFileApiSupport {
      */
     @Test
     void invalidProfile() throws Exception {
-        Session session = login(ADMIN);
+        AdminTestSession session = login(ADMIN);
         for (String body : List.of(CARD.replace("站长", "  "), CARD.replace("开发", "a".repeat(101)),
                 CARD.replace("show@example.test", "broken"), CARD.replace("https://home.test", "file:///home"),
                 CARD.replace("github.com", "u:p@host"), CARD.replace("\"avatar\":null,", ""),
@@ -278,7 +274,7 @@ class AdminSiteApiTest extends AdminFileApiSupport {
     @ParameterizedTest
     @ValueSource(strings = {ADMIN, PHONE})
     void socialVisibility(String client) throws Exception {
-        Session session = login(client);
+        AdminTestSession session = login(client);
         JsonNode first = create(session, SOCIAL, SOCIAL_FORM);
         String mail = SOCIAL_FORM.replace("主页", "邮箱").replace("github", "mail")
                 .replace("https://example.test", "mailto:a+b@example.test");
@@ -303,7 +299,7 @@ class AdminSiteApiTest extends AdminFileApiSupport {
      */
     @Test
     void invalidSocial() throws Exception {
-        Session session = login(ADMIN);
+        AdminTestSession session = login(ADMIN);
         for (String url : List.of("mailto:", "mailto:a", "mailto:a@test.com,b@test.com", "mailto:a@test.com?cc=b",
                 "mailto:a%0d%0a@example.test", "mailto:a@test.com#x", "javascript:alert(1)", "/api/health")) {
             check(write(session, "POST", SOCIAL, SOCIAL_FORM.replace("https://example.test", url)), 400);
@@ -322,7 +318,7 @@ class AdminSiteApiTest extends AdminFileApiSupport {
     @ParameterizedTest
     @ValueSource(strings = {ADMIN, PHONE})
     void experienceVisibility(String client) throws Exception {
-        Session session = login(client);
+        AdminTestSession session = login(client);
         String raw = "**原文**<script>alert(1)</script>";
         String form = EXPERIENCE_FORM.replace("**原文**", raw);
         for (int type = 0; type < 3; type++) {
@@ -355,7 +351,7 @@ class AdminSiteApiTest extends AdminFileApiSupport {
      */
     @Test
     void experienceLimits() throws Exception {
-        Session session = login(PHONE);
+        AdminTestSession session = login(PHONE);
         String content = "文".repeat(21845);
         JsonNode row = create(session, EXPERIENCE, EXPERIENCE_FORM.replace("**原文**", content));
         String path = EXPERIENCE + "/" + row.path("experienceId").stringValue();
@@ -377,7 +373,7 @@ class AdminSiteApiTest extends AdminFileApiSupport {
     @ParameterizedTest
     @ValueSource(strings = {ADMIN, PHONE})
     void skillVisibility(String client) throws Exception {
-        Session session = login(client);
+        AdminTestSession session = login(client);
         String first = create(session, SKILL, SKILL_FORM).path("skillId").stringValue();
         String second = create(session, SKILL, SKILL_FORM.replace("Java", "SQL")).path("skillId").stringValue();
         assertThat(publicData(CV, "/cv/skills?pageSize=1&page=2").at("/records/0/skillId").asString()).isEqualTo(second);
@@ -403,7 +399,7 @@ class AdminSiteApiTest extends AdminFileApiSupport {
     @ParameterizedTest
     @ValueSource(strings = {ADMIN, PHONE})
     void linkBinding(String client) throws Exception {
-        Session session = login(client);
+        AdminTestSession session = login(client);
         jdbc.execute("""
                 INSERT INTO blog_friend_link(link_id,link_name,applicant_id,source,status,sort_order,url)
                     VALUES(9001,'申请',61,'APPLICATION',0,1,'https://site.test');
@@ -434,7 +430,7 @@ class AdminSiteApiTest extends AdminFileApiSupport {
         assertThat(put(session, path, first.replace("\"61\"", "null")).path("applicant").isNull()).isTrue();
         create(session, LINK, second);
         check(authenticated(session, LINK + "?ids=" + admin.path("linkId").asString())
-                .header(EXPECTED, session.accountId()).DELETE(), 200);
+                .header(EXPECTED, session.getAccountId()).DELETE(), 200);
         create(session, LINK, first);
         assertThat(jdbc.queryForObject("SELECT submission_count FROM blog_friend_link_quota", Integer.class)).isEqualTo(3);
     }
@@ -444,7 +440,7 @@ class AdminSiteApiTest extends AdminFileApiSupport {
      */
     @Test
     void linkAccountDeletion() throws Exception {
-        Session session = login(ADMIN);
+        AdminTestSession session = login(ADMIN);
         for (String field : List.of("\"source\":\"APPLICATION\"", "\"applicantId\":\"63\"", "\"applicantId\":61",
                 "\"applicantId\":\"061\"", "\"applicantId\":\"999\"", "\"applicantSpecified\":true")) {
             check(write(session, "POST", LINK, LINK_FORM.replace("{", "{" + field + ",")), 400);
@@ -458,7 +454,7 @@ class AdminSiteApiTest extends AdminFileApiSupport {
                 UPDATE sys_user SET status=0 WHERE user_id=61;
                 """);
         assertThat(put(session, LINK + "/9010", LINK_FORM).at("/applicant/userId").asString()).isEqualTo("61");
-        check(authenticated(session, "/admin/users?ids=61").header(EXPECTED, session.accountId()).DELETE(), 200);
+        check(authenticated(session, "/admin/users?ids=61").header(EXPECTED, session.getAccountId()).DELETE(), 200);
         JsonNode record = get(session, LINK + "?source=APPLICATION").at("/records/0");
         assertThat(record.path("linkId").asString()).isEqualTo("9010");
         assertThat(record.path("applicant").isNull()).isTrue();
@@ -472,7 +468,7 @@ class AdminSiteApiTest extends AdminFileApiSupport {
     @ParameterizedTest
     @ValueSource(strings = {ADMIN, PHONE})
     void catalogOperations(String client) throws Exception {
-        Session session = login(client);
+        AdminTestSession session = login(client);
         for (String path : List.of(SOCIAL, SKILL, EXPERIENCE, LINK)) {
             String form = form(path);
             String id = idField(path);
@@ -501,7 +497,7 @@ class AdminSiteApiTest extends AdminFileApiSupport {
             }
             check(write(session, "PUT", path + "/status", mapper.writeValueAsString(
                     Map.of("ids", List.of(first, "999999"), "status", 0))), 404);
-            check(authenticated(session, path + "?ids=" + first + ",999999").header(EXPECTED, session.accountId())
+            check(authenticated(session, path + "?ids=" + first + ",999999").header(EXPECTED, session.getAccountId())
                     .DELETE(), 404);
             assertThat(get(session, orderPath)).isEqualTo(order);
             assertThat(get(session, path + "?status=1").toString()).contains("\"" + id + "\":\"" + first + "\"");
@@ -516,7 +512,7 @@ class AdminSiteApiTest extends AdminFileApiSupport {
             // 已全部启用时，更新零行也应成功。
             put(session, path + "/status", enable);
             assertThat(get(session, path + "?status=0").toString()).doesNotContain("\"" + id + "\"");
-            check(authenticated(session, path + "?ids=" + last + "," + first).header(EXPECTED, session.accountId())
+            check(authenticated(session, path + "?ids=" + last + "," + first).header(EXPECTED, session.getAccountId())
                     .DELETE(), 200, "OK");
             assertThat(get(session, orderPath).isEmpty()).isTrue();
         }
@@ -530,7 +526,7 @@ class AdminSiteApiTest extends AdminFileApiSupport {
     @ParameterizedTest
     @ValueSource(strings = {SOCIAL, EXPERIENCE, SKILL, LINK})
     void batchLimits(String path) throws Exception {
-        Session session = login(PHONE);
+        AdminTestSession session = login(PHONE);
         String insert = switch (path) {
             case SOCIAL -> "INSERT INTO home_social_link(social_id,name,status,sort_order)";
             case SKILL -> "INSERT INTO cv_skill(skill_id,name,status,sort_order)";
@@ -545,7 +541,7 @@ class AdminSiteApiTest extends AdminFileApiSupport {
         assertThat(get(session, order).at("/100/sortOrder").asInt()).isEqualTo(100);
         for (List<String> bad : List.of(ids, List.of("1", "1"), List.of("0"), List.of("02"), List.<String>of())) {
             check(write(session, "PUT", path + "/status", mapper.writeValueAsString(Map.of("ids", bad, "status", 1))), 400);
-            check(authenticated(session, path + "?ids=" + String.join(",", bad)).header(EXPECTED, session.accountId())
+            check(authenticated(session, path + "?ids=" + String.join(",", bad)).header(EXPECTED, session.getAccountId())
                     .DELETE(), 400);
         }
         for (String body : List.of("{\"ids\":[1]}", "{\"ids\":[]}", "{\"ids\":[\"1\"],\"extra\":true}")) {
@@ -553,7 +549,7 @@ class AdminSiteApiTest extends AdminFileApiSupport {
         }
         List<String> batch = ids.subList(0, 100);
         put(session, path + "/status", mapper.writeValueAsString(Map.of("ids", batch, "status", 0)));
-        check(authenticated(session, path + "?ids=" + String.join(",", batch)).header(EXPECTED, session.accountId())
+        check(authenticated(session, path + "?ids=" + String.join(",", batch)).header(EXPECTED, session.getAccountId())
                 .DELETE(), 200);
         assertThat(get(session, order).size()).isOne();
     }
@@ -566,7 +562,7 @@ class AdminSiteApiTest extends AdminFileApiSupport {
     @ParameterizedTest
     @ValueSource(strings = {ADMIN, PHONE})
     void permissions(String client) throws Exception {
-        Session session = login(client);
+        AdminTestSession session = login(client);
         for (String path : List.of(CONFIG, PROFILE, SOCIAL, EXPERIENCE, SKILL, LINK)) {
             String prefix = permission(path);
             boolean singleton = CONFIG.equals(path) || PROFILE.equals(path);
@@ -596,7 +592,7 @@ class AdminSiteApiTest extends AdminFileApiSupport {
                 changeGrant(prefix + ":create", 0);
                 changeGrant(prefix + ":delete", 0);
                 check(write(session, "POST", path, body), 403);
-                check(authenticated(session, path + "?ids=1").header(EXPECTED, session.accountId()).DELETE(), 403);
+                check(authenticated(session, path + "?ids=1").header(EXPECTED, session.getAccountId()).DELETE(), 403);
                 changeGrant(prefix + ":create", 1);
                 changeGrant(prefix + ":delete", 1);
             }
@@ -612,7 +608,7 @@ class AdminSiteApiTest extends AdminFileApiSupport {
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void allScope(boolean entry) throws Exception {
-        Session session = login(ADMIN);
+        AdminTestSession session = login(ADMIN);
         jdbc.execute("UPDATE sys_role_permission SET role_id=2 WHERE role_id=1 AND permission_id IN "
                 + "(SELECT permission_id FROM sys_permission WHERE permission_code "
                 + (entry ? "=" : "<>") + "'admin:access')");
@@ -624,7 +620,7 @@ class AdminSiteApiTest extends AdminFileApiSupport {
             check(write(session, "PUT", path + "/1", form(path)), 403);
             check(write(session, "PUT", path + "/status", "{\"ids\":[\"1\"],\"status\":0}"), 403);
             check(write(session, "PUT", path + "/order", "{\"ids\":[\"1\"]}"), 403);
-            check(authenticated(session, path + "?ids=1").header(EXPECTED, session.accountId()).DELETE(), 403);
+            check(authenticated(session, path + "?ids=1").header(EXPECTED, session.getAccountId()).DELETE(), 403);
         }
         check(authenticated(session, EXPERIENCE + "/order"), 403);
         put(session, CONFIG + "/site", SITE_FORM);
@@ -639,7 +635,7 @@ class AdminSiteApiTest extends AdminFileApiSupport {
     @ParameterizedTest
     @ValueSource(strings = {CONFIG, PROFILE, SOCIAL, EXPERIENCE, SKILL, LINK})
     void checksGrantsAfterCommitAndRollback(String path) throws Exception {
-        Session session = login(PHONE);
+        AdminTestSession session = login(PHONE);
         boolean singleton = CONFIG.equals(path) || PROFILE.equals(path);
         String method = singleton ? "PUT" : "POST";
         String target = CONFIG.equals(path) ? path + "/site" : path;
@@ -665,7 +661,7 @@ class AdminSiteApiTest extends AdminFileApiSupport {
      */
     @Test
     void writesConfigWithoutRecoveryDictionary() throws Exception {
-        Session session = login(ADMIN);
+        AdminTestSession session = login(ADMIN);
         assertThat(jdbc.update("DELETE FROM sys_permission WHERE permission_code='sys:role:grant'")).isOne();
         try {
             put(session, CONFIG + "/site", SITE_FORM);
@@ -745,8 +741,8 @@ class AdminSiteApiTest extends AdminFileApiSupport {
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void concurrentApplicant(boolean edit) throws Exception {
-        Session web = login(ADMIN);
-        Session phone = login(PHONE);
+        AdminTestSession web = login(ADMIN);
+        AdminTestSession phone = login(PHONE);
         String target = LINK_FORM.replace("{", "{\"applicantId\":\"61\",").replace("友站", "绑定");
         String first = edit ? "/" + create(web, LINK, LINK_FORM).path("linkId").asString() : "";
         String second = edit ? "/" + create(phone, LINK, LINK_FORM).path("linkId").asString() : "";
@@ -778,7 +774,7 @@ class AdminSiteApiTest extends AdminFileApiSupport {
     @ParameterizedTest
     @ValueSource(strings = {PROFILE, SOCIAL, EXPERIENCE, SKILL, LINK})
     void displayImage(String path) throws Exception {
-        Session session = login(ADMIN);
+        AdminTestSession session = login(ADMIN);
         String key = switch (path) {
             case EXPERIENCE -> "logoUrl";
             case SOCIAL, SKILL -> "icon";
@@ -819,19 +815,6 @@ class AdminSiteApiTest extends AdminFileApiSupport {
     }
 
     /**
-     * 在服务核对完 ID、真正执行更新前，用另一个连接提交删除。
-     */
-    public static class DeleteSkillBeforeUpdate implements Trigger {
-        @Override
-        public void fire(Connection connection, Object[] oldRow, Object[] newRow) throws SQLException {
-            try (Connection other = DriverManager.getConnection("jdbc:h2:mem:admin_site;MODE=MySQL", "sa", "");
-                 Statement statement = other.createStatement()) {
-                statement.executeUpdate("DELETE FROM cv_skill WHERE skill_id=802");
-            }
-        }
-    }
-
-    /**
      * 单条编辑不能返回已删除的记录，批量启停少一项时也要回滚其他项。
      *
      * @param batch 是否批量启停
@@ -839,10 +822,10 @@ class AdminSiteApiTest extends AdminFileApiSupport {
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void rejectsDeletionBetweenCheckAndUpdate(boolean batch) throws Exception {
-        Session session = login(ADMIN);
+        AdminTestSession session = login(ADMIN);
         jdbc.update("INSERT INTO cv_skill(skill_id,name,status) VALUES(801,'保留',1),(802,'待删',1)");
         jdbc.execute("CREATE TRIGGER delete_skill BEFORE UPDATE ON cv_skill CALL \""
-                + DeleteSkillBeforeUpdate.class.getName() + "\"");
+                + ConcurrentDeleteTrigger.class.getName() + "\"");
         try {
             String path = batch ? SKILL + "/status" : SKILL + "/802";
             String body = batch ? "{\"ids\":[\"801\",\"802\"],\"status\":0}" : SKILL_FORM;
@@ -857,17 +840,73 @@ class AdminSiteApiTest extends AdminFileApiSupport {
     }
 
     /**
+     * 完成批量校验后，另一事务先删除 802，本次删除应返回 404 并保留 801。
+     *
+     * @param path 展示列表接口路径
+     * @param table 测试表名
+     * @param idColumn 该表的主键列
+     */
+    @ParameterizedTest
+    @CsvSource({
+            SOCIAL + ",home_social_link,social_id",
+            SKILL + ",cv_skill,skill_id",
+            EXPERIENCE + ",cv_experience,experience_id",
+            LINK + ",blog_friend_link,link_id"
+    })
+    void rollsBackConcurrentCatalogDeletion(String path, String table, String idColumn) throws Exception {
+        AdminTestSession session = login(ADMIN);
+        jdbc.update("INSERT INTO " + table + "(" + idColumn + ") VALUES(801),(802)");
+        jdbc.execute("CREATE TRIGGER delete_catalog BEFORE DELETE ON " + table
+                + " CALL \"" + ConcurrentDeleteTrigger.class.getName() + "\"");
+        try {
+            check(authenticated(session, path + "?ids=801,802").header(EXPECTED, session.getAccountId())
+                    .DELETE(), 404, "NOT_FOUND");
+            assertThat(jdbc.queryForList("SELECT " + idColumn + " FROM " + table, Long.class)).containsExactly(801L);
+        } finally {
+            jdbc.execute("DROP TRIGGER delete_catalog");
+        }
+    }
+
+    /**
+     * 相邻的两个大整数不能按浮点数比较，按记录或申请人 ID 筛选都只能返回目标行。
+     */
+    @Test
+    void filtersAdjacentLargeCatalogIds() throws Exception {
+        AdminTestSession session = login(PHONE);
+
+        // 1. 用同一对 ID 准备四个列表。友链交叉绑定申请人，以区分两种筛选条件。
+        jdbc.execute("""
+                INSERT INTO home_social_link(social_id,name) VALUES(9007199254740992,'甲'),(9007199254740993,'乙');
+                INSERT INTO cv_skill(skill_id,name) VALUES(9007199254740992,'甲'),(9007199254740993,'乙');
+                INSERT INTO cv_experience(experience_id,title) VALUES(9007199254740992,'甲'),(9007199254740993,'乙');
+                INSERT INTO blog_friend_link(link_id,link_name,applicant_id)
+                    VALUES(9007199254740992,'甲',9007199254740993),(9007199254740993,'乙',9007199254740992);
+                """);
+
+        // 2. 普通列表和分页查询都须精确匹配，不能带回相邻记录。
+        for (String path : List.of(SOCIAL, SKILL, EXPERIENCE, LINK)) {
+            JsonNode data = get(session, path + "?id=9007199254740993");
+            JsonNode rows = data.isArray() ? data : data.path("records");
+            assertThat(rows.size()).isOne();
+            assertThat(rows.get(0).path(idField(path)).stringValue()).isEqualTo("9007199254740993");
+        }
+        JsonNode links = get(session, LINK + "?applicantId=9007199254740993");
+        assertThat(links.path("total").stringValue()).isEqualTo("1");
+        assertThat(links.at("/records/0/linkId").stringValue()).isEqualTo("9007199254740992");
+    }
+
+    /**
      * 最后一条被外键引用时，不能只删掉前面的记录。失败也要有审计。
      */
     @Test
     void batchRollback() throws Exception {
-        Session session = login(ADMIN);
+        AdminTestSession session = login(ADMIN);
         String first = create(session, SKILL, SKILL_FORM).path("skillId").asString();
         String second = create(session, SKILL, SKILL_FORM).path("skillId").asString();
         jdbc.execute("CREATE TABLE skill_guard(id BIGINT REFERENCES cv_skill(skill_id))");
         try {
             jdbc.update("INSERT INTO skill_guard VALUES(?)", Long.valueOf(second));
-            check(authenticated(session, SKILL + "?ids=" + first + "," + second).header(EXPECTED, session.accountId())
+            check(authenticated(session, SKILL + "?ids=" + first + "," + second).header(EXPECTED, session.getAccountId())
                     .DELETE(), 400);
             assertThat(get(session, SKILL).size()).isEqualTo(2);
             await().untilAsserted(() -> assertThat(jdbc.queryForObject("""
@@ -884,7 +923,7 @@ class AdminSiteApiTest extends AdminFileApiSupport {
      */
     @Test
     void rejectsWrongClient() throws Exception {
-        Session blog = login(BLOG);
+        AdminTestSession blog = login(BLOG);
         for (String path : List.of(CONFIG, PROFILE, SOCIAL, EXPERIENCE, SKILL, LINK)) {
             check(builder(path).header("Origin", ADMIN), 401);
             check(authenticated(blog, path), 403);
@@ -899,7 +938,7 @@ class AdminSiteApiTest extends AdminFileApiSupport {
     @ParameterizedTest
     @ValueSource(strings = {SOCIAL, SKILL, EXPERIENCE, LINK})
     void literalKeyword(String path) throws Exception {
-        Session session = login(ADMIN);
+        AdminTestSession session = login(ADMIN);
         String name = switch (path) {
             case LINK -> "linkName";
             case EXPERIENCE -> "title";
@@ -919,7 +958,7 @@ class AdminSiteApiTest extends AdminFileApiSupport {
      */
     @Test
     void auditDetails() throws Exception {
-        Session session = login(PHONE);
+        AdminTestSession session = login(PHONE);
         put(session, CONFIG + "/site", SITE_FORM);
         put(session, PROFILE, CARD);
         create(session, EXPERIENCE, EXPERIENCE_FORM);
@@ -968,7 +1007,7 @@ class AdminSiteApiTest extends AdminFileApiSupport {
      */
     @Test
     void staleOrderAfterInsert() throws Exception {
-        Session session = login(ADMIN);
+        AdminTestSession session = login(ADMIN);
         String id = create(session, SKILL, SKILL_FORM).path("skillId").asString();
         String order = mapper.writeValueAsString(Map.of("ids", List.of(id)));
         transaction.executeWithoutResult(status ->
@@ -984,7 +1023,7 @@ class AdminSiteApiTest extends AdminFileApiSupport {
      */
     @Test
     void invalidCatalogForms() throws Exception {
-        Session session = login(ADMIN);
+        AdminTestSession session = login(ADMIN);
         for (String path : List.of(SOCIAL, EXPERIENCE, SKILL, LINK)) {
             String name = switch (path) {
                 case LINK -> "linkName";
@@ -1029,8 +1068,8 @@ class AdminSiteApiTest extends AdminFileApiSupport {
      * @param body 表单 JSON
      * @return 待发送的写请求
      */
-    private HttpRequest.Builder write(Session session, String method, String path, String body) {
-        return authenticated(session, path).header(EXPECTED, session.accountId())
+    private HttpRequest.Builder write(AdminTestSession session, String method, String path, String body) {
+        return authenticated(session, path).header(EXPECTED, session.getAccountId())
                 .header("Content-Type", "application/json").method(method, HttpRequest.BodyPublishers.ofString(body));
     }
 
@@ -1042,7 +1081,7 @@ class AdminSiteApiTest extends AdminFileApiSupport {
      * @param body 表单 JSON
      * @return 保存结果
      */
-    private JsonNode put(Session session, String path, String body) throws Exception {
+    private JsonNode put(AdminTestSession session, String path, String body) throws Exception {
         return check(write(session, "PUT", path, body), 200, "OK").path("data");
     }
 
@@ -1054,7 +1093,7 @@ class AdminSiteApiTest extends AdminFileApiSupport {
      * @param body 表单 JSON
      * @return 含新 ID 的记录
      */
-    private JsonNode create(Session session, String path, String body) throws Exception {
+    private JsonNode create(AdminTestSession session, String path, String body) throws Exception {
         return check(write(session, "POST", path, body), 201, "OK").path("data");
     }
 }

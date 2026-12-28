@@ -15,11 +15,9 @@ import lombok.NoArgsConstructor;
 import lombok.experimental.SuperBuilder;
 
 /**
- * <p>
- * 站点配置实体类 - 通过配置键读取对应的 JSON 配置内容。
- * 对应数据库表 {@code blog_site_config}。不保存数据库/邮件/对象存储密码。
+ * 通过配置键读取对应的 JSON 配置内容。
+ * 不保存数据库/邮件/对象存储密码。
  * 整份表单保存，可选字段传 null 时清空原值。
- * </p>
  */
 @Data
 @SuperBuilder

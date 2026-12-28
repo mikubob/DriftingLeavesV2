@@ -1,30 +1,25 @@
 package com.xuan.vo.media;
 
-import com.fasterxml.jackson.annotation.JsonFormat;
 import lombok.Data;
 
 import java.math.BigInteger;
 import java.time.LocalDateTime;
 
 /**
- * <p>
- * 文件视图类 - 返回文件库列表项和单文件上传结果。
+ * 返回文件库列表项和单文件上传结果。
  * 对应 {@code BlogFile}，不返回存储桶名称、对象键和文件内容。
- * </p>
  */
 @Data
 public class FileVO {
 
     /**
-     * 文件ID，关联blog_file.file_id
+     * 文件 ID，关联blog_file.file_id
      */
-    @JsonFormat(shape = JsonFormat.Shape.STRING)
     private Long fileId;
 
     /**
-     * 上传者用户ID，关联sys_user.user_id
+     * 上传者用户 ID，关联sys_user.user_id
      */
-    @JsonFormat(shape = JsonFormat.Shape.STRING)
     private Long uploaderId;
 
     /**
@@ -45,7 +40,6 @@ public class FileVO {
     /**
      * 实际存储的文件大小，单位字节，压缩后以压缩结果为准
      */
-    @JsonFormat(shape = JsonFormat.Shape.STRING)
     private BigInteger sizeBytes;
 
     /**

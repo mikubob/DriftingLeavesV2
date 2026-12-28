@@ -30,14 +30,16 @@ public class OnlineController {
     /**
      * 签发一次性在线票据。
      *
-     * @param dto 在线票据申请参数
+     * @param onlineTicketDTO 在线票据申请参数
      * @param request 当前请求
      * @return 票据和有效秒数
      */
     @PostMapping("/online-tickets")
     @RateLimit(tokens = 120, burstCapacity = 120, timeUnit = TimeUnit.MINUTES)
-    public Result<OnlineTicketVO> ticket(@Valid @RequestBody OnlineTicketDTO dto, HttpServletRequest request) {
-        log.debug("签发一次性在线票据，站点={}", dto.getSiteCode());
-        return Result.ok(onlineService.ticket(dto, request));
+    public Result<OnlineTicketVO> issueOnlineTicket(
+            @Valid @RequestBody OnlineTicketDTO onlineTicketDTO,
+            HttpServletRequest request) {
+        log.debug("签发一次性在线票据，站点={}", onlineTicketDTO.getSiteCode());
+        return Result.ok(onlineService.issueOnlineTicket(onlineTicketDTO, request));
     }
 }

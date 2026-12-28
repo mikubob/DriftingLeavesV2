@@ -16,7 +16,7 @@ public interface CategoryMapper extends BaseMapper<BlogCategory> {
     /**
      * 按列表下标批量更新分类排序值。
      *
-     * @param ids 按目标顺序排列的全部分类 ID
+     * @param categoryIds 按目标顺序排列的全部分类 ID
      */
-    void updateOrder(@Param("ids") List<Long> ids);
+    void updateCategoryOrder(@Param("categoryIds") List<Long> categoryIds);
 }

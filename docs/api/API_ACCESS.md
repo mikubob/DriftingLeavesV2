@@ -2,7 +2,7 @@
 
 [总览](API.md) · [数据库角色](#roles) · [登录](#login) · [第三方账号](#oauth) · [个人资料](#profile) · [用户与授权](API_SYSTEM.md)
 
-**已接入**　A01 获取验证码、发送邮件码，A02 登录、恢复当前身份与授权、退出当前设备。注册仅支持申请邮件码，尚未开放创建账号。见 [SMTP 与接入配置](../../README.md#smtp-配置)。
+**已接入**　A01 获取验证码、发送邮件码，A02 登录、恢复当前身份与授权、退出当前设备。H01～H04 已接入资料、换绑、密码和第三方账号，共计 15 / 16 个操作。注册仅支持申请邮件码，尚未开放创建账号。见 [SMTP 与接入配置](../../README.md#smtp-配置)。
 
 <a id="roles"></a>
 
@@ -38,7 +38,7 @@
 
 ### 客户端与会话
 
-网页以 `BLOG_BASE_URL` 和 `ADMIN_BASE_URL` 的来源区分。写请求核对 `Origin`，GET 缺少 `Origin` 时核对 `Referer`。各端按下表提供凭据，不能直接把令牌填入 `Authorization`。
+除第三方跨站回调外，网页以 `BLOG_BASE_URL` 和 `ADMIN_BASE_URL` 的来源区分。写请求核对 `Origin`，GET 缺少 `Origin` 时核对 `Referer`。各端按下表提供凭据，不能直接把令牌填入 `Authorization`。
 
 | 入口 | 凭据 | 有效期 |
 | --- | --- | --- |
@@ -47,14 +47,14 @@
 | Android 管理端 | 管理站 `Authorization: Bearer <token>` | 7 天 |
 
 - Web 按接入站点区分会话。Cookie 设置 `Secure, HttpOnly, SameSite=Strict, Path=/`，写入核对来源，网页令牌不进 JSON。两个后台入口均须有 `admin:access`。博客会话不得访问后台。
-- Android 在取图、发码和登录时用 `X-Client: android` 选择移动流程，该标记不授予权限。登录后只传移动令牌，不与网页凭据混用，不能用后台令牌代替博客读者身份。本人操作、后台管理走已授权的共享接口。[移动提醒和待审](API_STATS.md#dashboard)只取必要字段。
-- 使用现有会话的写请求带 `X-Expected-User-Id`，缺失返回 400，与有效会话不符返回 `409 SESSION_ACCOUNT_CHANGED`。换号后刷新身份，不自动重放写请求。登录、注册及公开邮件票据不需要此头。读取博客评论、留言或提交博客访问采集与在线票据时，可带此头使用当前身份，未带按匿名处理。`POST /auth/logout` 只撤当前会话。[后台设备管理](API_SYSTEM.md#users)可撤销指定手机会话或同一账号全部终端，失效凭据再次访问 `/me` 返回 401。改密、解绑、停用和授权变更使受影响的会话失效。含身份的响应禁止共享缓存。
+- Android 在取图、发码和登录时用 `X-Client: android` 选择移动流程，该标记不授予权限。登录后只传移动令牌，不与网页凭据混用，不能用后台令牌代替博客读者身份。本人操作、后台管理走已授权的共享接口。[移动提醒和待审](API_STATS.md#dashboard)共用后台摘要和队列。移动审核与后台回复留言还要核验对应查询权，详见[审核规则](API_ADMIN.md#review)。
+- [网页未知路由上报](API_STATS.md#views)只核对博客或管理网页来源，不使用会话，不接受移动凭据。使用现有会话的写请求带 `X-Expected-User-Id`，缺失返回 400，与有效会话不符返回 `409 SESSION_ACCOUNT_CHANGED`。换号后刷新身份，不自动重放写请求。登录、注册及公开邮件票据不需要此头。读取博客评论、留言或提交博客访问采集与在线票据时，可带此头使用当前身份，未带按匿名处理。`POST /auth/logout` 只撤当前会话。[后台设备管理](API_SYSTEM.md#users)可撤销指定手机会话或同一账号全部终端，失效凭据再次访问 `/me` 返回 401。改密、解绑、停用和授权变更使受影响的会话失效。含身份的响应禁止共享缓存。
 
 <a id="oauth"></a>
 
 ## 第三方登录与绑定
 
-`source` 使用可用平台返回的 `GITHUB, GITEE, QQ`。Android 可查看和解除绑定，新增绑定走网页。
+`source` 使用可用平台返回的 `GITHUB, GITEE, QQ`。Android 可查看和解除绑定，新增绑定走网页。平台列表、发起授权和兑换只接受博客与管理网页来源，不接收 Bearer 或移动标记。未配置时列表为 `[]`。见[启用配置](../../README.md#个人中心与网页授权)。
 
 | 操作 | 方法与路径 | 参数 | 返回内容 |
 | --- | --- | --- | --- |
@@ -65,9 +65,10 @@
 | 查看本人绑定 | `GET /me/oauth-bindings` | — | `{source,createTime}[]` |
 | 解除本人绑定 | `DELETE /me/oauth-bindings/{source}` | — | `null` |
 
-- 授权状态 `state` 有效 5 分钟，绑定发起站点、浏览器、平台和操作。仅 GitHub 回调可带 `iss`，值为 `https://github.com/login/oauth`。共用回调地址时按已验证的发起站点返回。
-- 回调验证后跳转固定的 `/oauth/complete`。成功从地址片段取 `#ticket=…&operation=…`，60 秒内只可兑换一次。失败读 `#error=…`。取消为 `OAUTH_DENIED`，未绑定为 `OAUTH_NOT_BOUND`，不会自动注册。
-- 发起绑定和兑换时核对原账号与会话。每个账号同一平台限绑一个身份，重复绑定同一身份返回原记录，冲突为 `OAUTH_BIND_CONFLICT`。绑定成功不切换账号，结果不明时查本人绑定列表。
+- `LOGIN` 发起与兑换无需预期账号头。两次请求须保持本站会话 Cookie 一致，匿名发起后若已换号，返回 `409 SESSION_ACCOUNT_CHANGED`。`BIND` 两次均传 `X-Expected-User-Id`，两次都要在原会话的认证窗口内。回调无需此头，也不依赖 Strict 会话。
+- 授权状态 `state` 有效 5 分钟，绑定发起站点、浏览器、平台和操作。仅 GitHub 回调可带 `iss`，值为 `https://github.com/login/oauth`。共用回调地址时按已验证的发起站点返回。独立短期 Cookie `__Host-dl-oauth-browser` 使用 Secure、HttpOnly、SameSite=Lax、Path=/，只能证明浏览器连续性。回调要求唯一的 state 以及 code、error 二选一，error_description 仅随错误传入。非法参数、未启用平台、无效状态或票据返回 400。
+- 回调验证后跳转固定的 `/oauth/complete`。成功从地址片段取 `#ticket=…&operation=…`，60 秒内只可兑换一次。失败读 `#error=…`。取消为 `OAUTH_DENIED`，未绑定为 `OAUTH_NOT_BOUND`，不会自动注册。平台请求失败或其他平台错误为 `OAUTH_FAILED`。
+- 发起绑定和兑换时核对原账号与会话。每个账号同一平台限绑一个身份，重复绑定同一身份返回原记录，冲突在兑换时返回 `409 OAUTH_BIND_CONFLICT`。登录票据引用的绑定已失效时返回 `409 OAUTH_NOT_BOUND`。绑定成功不切换账号，结果不明时查本人绑定列表。停用平台仍可查、可解绑。解除不存在的绑定返回 404。
 
 <a id="profile"></a>
 
@@ -81,8 +82,8 @@
 | 设置或修改密码 | `PUT /me/password` | `currentPassword?, newPassword` | `null` |
 | 清除密码 | `DELETE /me/password` | JSON 请求体 `currentPassword` | `null` |
 
-[后台账号管理](API_SYSTEM.md#users)已接入换绑，本节本人修改入口仍在规划中。后台与本人换绑、注册和各端登录的验证码按用途隔离。
+仅操作当前账号，管理网页与 Android 还需 `admin:access`。所有本人写操作须带 `X-Expected-User-Id`，换绑发码也一样。只提交本次修改的字段，拒绝用户名、角色、状态及其他额外字段。[后台账号管理](API_SYSTEM.md#users)独立校验目标及权限。后台与本人换绑、注册和各端登录的验证码按用途隔离。
 
-昵称 1～64 字，简介最多 500 字。头像和简介可清空。已有邮箱不能用 `null` 或空串解绑。只改大小写视为未变。实际换绑须验证新地址，验证码绑定操作者、目标账号和邮箱，缺失或无效返回 `400 EMAIL_CODE_INVALID`。换绑成功同时终止旧地址的[订阅](API_BLOG.md#subscription)。账号资料与[站长名片](API_SITE.md#site)独立。
+昵称去首尾空白后 1～64 字，简介最多 500 字。头像遵守[展示图与外链规则](API_MEDIA.md#files)。头像和简介传 `null` 或空白清空。已有邮箱不能用 `null` 或空串解绑。只改大小写视为未变。首次补绑及实际换绑均须验证新地址。申请原地址、单独提交验证码返回 400，占用返回 `409 UNIQUE_CONFLICT`。邮箱去首尾空白并转小写。三端共用本人码，六位数字字符串 5 分钟内一次有效，发送失败保留旧码。换绑验证码绑定操作者、目标账号和邮箱，缺失或无效返回 `400 EMAIL_CODE_INVALID`。换绑成功同时终止旧地址的[订阅](API_BLOG.md#subscription)。账号资料与[站长名片](API_SITE.md#site)独立。
 
-绑定、解绑及密码操作要求最近 5 分钟内完成认证，超时返回 `403 REAUTH_REQUIRED`。已有密码时改密或清除须验证原密码。未设密码时清除返回 `409 PASSWORD_NOT_SET`。首次设密需近期平台登录，省略 `currentPassword`，传 `null` 也会被拒绝。解绑或清密后须保留密码或可用的平台绑定，否则返回 `409 LAST_LOGIN_METHOD`。
+绑定、解绑及密码操作要求最近 5 分钟内完成认证，超时返回 `403 REAUTH_REQUIRED`。已有密码时改密或清除须验证原密码。未设密码时清除返回 `409 PASSWORD_NOT_SET`。首次设密需近期平台登录，省略 `currentPassword`，传 `null` 也会被拒绝。密码保留首尾空白，长度与登录一致。原密码不匹配返回 `401 AUTH_FAILED`。近期认证以本次令牌签发时间计算，其他终端登录不续期。首次设密、改密、清密及解绑均在提交后注销本人全部终端。改资料、换绑邮箱和新增绑定保留当前会话。解绑或清密后须保留密码或可用的平台绑定，否则返回 `409 LAST_LOGIN_METHOD`。

@@ -115,10 +115,10 @@ sequenceDiagram
 **九项均已接入**　两端均先查后台入口，写请求核对预期账号。
 
 1. [UserMapper.xml](../../DriftingLeaves-server/src/main/resources/mapper/UserMapper.xml) 用 `EXISTS` 筛选角色，按账号分页后批量取角色。列表只查是否设过密码。修改时不依赖查询权限，按本次提交字段独立检查资料与角色权限。
-2. [UserServiceImpl](../../DriftingLeaves-server/src/main/java/com/xuan/service/system/impl/UserServiceImpl.java) 编辑前查询目标账号，提交角色时核验所有角色是否存在且启用。角色、资料、头像地址、邮箱和旧订阅在同一事务提交。核对最后管理员后才消费换绑码。
+2. [UserServiceImpl](../../DriftingLeaves-server/src/main/java/com/xuan/service/system/impl/UserServiceImpl.java) 编辑前查询目标账号，提交角色时核验所有角色是否存在且启用。角色、资料、头像地址、邮箱和旧订阅在同一事务提交。[H01 本人换绑](access.md#mecontroller)共用资料校验和旧地址退订规则，验证码与后台隔离。核对最后管理员后才消费换绑码。
 3. 账号状态或有效角色集合改变，提交后注销目标账号全部终端。操作前保留操作者 ID，审计仅取状态、角色 ID 和必要权限。新增同时分配角色仍记 `create`，PATCH 分配角色记 `grant`。发码只记目标与结果。
 4. 批量启停和删除先核齐整批账号。缺失返回 404。启停仅写变化项。删除前按归属查所有文章、文件、评论、留言，含回收站、私密内容和回复。任一命中返回 `409 CONFLICT`。两项均按最终授权验证，保护失败返回 `409 LAST_ADMIN`，整批回滚。
-5. 物理删除清除账号角色、第三方绑定、点赞、订阅、友链申请次数，解除友链绑定，保留头像文件。仅清空浏览与审计记录的用户关联。异步审计和登录浏览各自在写入事务内执行 `UserMapper.lockHistoryUser`，删除先提交则写空关联，历史先提交则由删除事务解除。自删的操作快照用 `operatorId` 标明操作者，目标、结果和数量均保留。
+5. 物理删除清除账号角色、第三方绑定、点赞、订阅、友链申请次数，解除友链绑定，保留头像文件。仅清空浏览与审计记录的用户关联。异步审计和浏览明细用 `UserMapper.findHistoryUserId` 普通查询检查账号，查询时已删除则写空关联。核对后并发删除仍可能留下旧 ID。自删的操作快照用 `operatorId` 标明操作者，目标、结果和数量均保留。
 6. [SessionServiceImpl](../../DriftingLeaves-server/src/main/java/com/xuan/service/auth/impl/SessionServiceImpl.java) 按入口和修改权限的交集核对目标。只读取该账号的 Android 终端，按签发时间与 `SessionClient.ANDROID` 的固定时长计算到期时间，再确认令牌仍指向该账号。仅向 [MobileSessionVO](../../DriftingLeaves-domain/src/main/java/com/xuan/vo/auth/MobileSessionVO.java) 写入 SHA-256 摘要和按数据库时区换算的登录、到期时间。有效期判断仍比较实际时刻。
 7. 两种撤销和列表共用 `sessionUser` 检查操作权限、账号范围与目标状态。单台按摘要匹配有效手机，全部退出沿用账号注销流程。提交后由 `SaTokenGrantCache` 执行，回滚保留会话。审计类型分别为 `revoke-mobile` 和 `revoke-all`，以账号为目标，不写入令牌或摘要。
 
@@ -129,12 +129,12 @@ sequenceDiagram
 | `GET /admin/users`<br>列表或指定账号 | `pageUsers`<br>`UserQueryDTO` | `IUserService.pageUsers`<br>User | `Page<UserRowVO>` | sys:user:query |
 | `POST /admin/users`<br>新增账号 | `addUser`<br>`UserCreateDTO` | `IUserService.addUser`<br>User · UserRole · Role · File | `UserRowVO` | sys:user:create，带角色另查 assignRole |
 | `PATCH /admin/users/{userId}`<br>保存资料、状态或角色 | `updateUser`<br>`UserPatchDTO` | `IUserService.updateUser`<br>User · UserRole · Role · Subscription · File | `UserRowVO` | 按字段查 sys:user:update 或 assignRole，混合提交两者都查 |
-| `POST /admin/users/{userId}/email-change-code`<br>向新邮箱发码 | `sendEmailChangeCode`<br>`EmailDTO` | `IAccountService.adminEmailCode`<br>User · Redis | `Void` | sys:user:update |
-| `PUT /admin/users/status`<br>批量启停 | `batchUpdateStatus`<br>`BinaryStatusDTO` | `IUserService.batchUpdateStatus`<br>User · Role | `Void` | sys:user:update，最后管理员保护 |
+| `POST /admin/users/{userId}/email-change-code`<br>向新邮箱发码 | `sendEmailChangeCode`<br>`EmailDTO` | `IAccountService.sendAdminEmailCode`<br>User · Redis | `Void` | sys:user:update |
+| `PUT /admin/users/status`<br>批量启停 | `batchUpdateUserStatus`<br>`BinaryStatusDTO` | `IUserService.batchUpdateUserStatus`<br>User · Role | `Void` | sys:user:update，最后管理员保护 |
 | `DELETE /admin/users`<br>删除账号 | `batchDeleteUsers`<br>查询串 `ids` | `IUserService.batchDeleteUsers`<br>User · UserRole · Role · OAuth · ArticleLike · Subscription · FriendLinkQuota · FriendLink · PageView · OperationLog | `Void` | sys:user:delete，检查归属与最后管理员 |
-| `GET /admin/users/{userId}/mobile-sessions`<br>查看手机会话 | `listMobileSessions`<br>— | `ISessionService.mobileSessions`<br>User · Redis | `MobileSessionVO[]` | sys:user:update |
-| `DELETE /admin/users/{userId}/mobile-sessions/{sessionId}`<br>撤销一台手机 | `revokeMobile`<br>— | `ISessionService.revokeMobile`<br>User · Redis | `Void` | sys:user:update |
-| `DELETE /admin/users/{userId}/sessions`<br>撤销全部会话 | `revokeAll`<br>— | `ISessionService.revokeAll`<br>User · Redis | `Void` | sys:user:update |
+| `GET /admin/users/{userId}/mobile-sessions`<br>查看手机会话 | `listMobileSessions`<br>— | `ISessionService.listMobileSessions`<br>User · Redis | `MobileSessionVO[]` | sys:user:update |
+| `DELETE /admin/users/{userId}/mobile-sessions/{sessionId}`<br>撤销一台手机 | `revokeMobileSession`<br>— | `ISessionService.revokeMobileSession`<br>User · Redis | `Void` | sys:user:update |
+| `DELETE /admin/users/{userId}/sessions`<br>撤销全部会话 | `revokeAllSessions`<br>— | `ISessionService.revokeAllSessions`<br>User · Redis | `Void` | sys:user:update |
 
 <a id="adminrolecontroller"></a>
 
@@ -154,7 +154,7 @@ sequenceDiagram
 | `GET /admin/roles/{roleId}`<br>查看单个角色及授权 | `getRoleById`<br>— | `IRoleService.getRoleById`<br>Role · RolePermission · RoleMenu | `RoleVO` | sys:role:query |
 | `POST /admin/roles`<br>新增角色 | `addRole`<br>`RoleCreateDTO` | `IRoleService.addRole`<br>Role | `RoleVO` | sys:role:create |
 | `PATCH /admin/roles/{roleId}`<br>修改角色或授权 | `updateRole`<br>`RolePatchDTO` | `IRoleService.updateRole`<br>Role · RolePermission · RoleMenu · Permission · Menu | `RoleVO` | 按字段查 sys:role:update 或 grant，混合提交两者都查 |
-| `PUT /admin/roles/status`<br>批量启停 | `batchUpdateStatus`<br>`BinaryStatusDTO` | `IRoleService.batchUpdateStatus`<br>Role | `Void` | sys:role:update |
+| `PUT /admin/roles/status`<br>批量启停 | `batchUpdateRoleStatus`<br>`BinaryStatusDTO` | `IRoleService.batchUpdateRoleStatus`<br>Role | `Void` | sys:role:update |
 | `DELETE /admin/roles`<br>删除角色 | `batchDeleteRoles`<br>查询串 `ids` | `IRoleService.batchDeleteRoles`<br>Role · UserRole · RolePermission · RoleMenu | `Void` | sys:role:delete，检查最后管理员 |
 
 <a id="adminpermissioncontroller"></a>
@@ -174,7 +174,7 @@ sequenceDiagram
 | `GET /admin/permissions`<br>列表或指定权限 | `listPermissions`<br>`PermissionQueryDTO` | `IPermissionService.listPermissions`<br>Permission | `PermissionVO[]` | sys:permission:query |
 | `POST /admin/permissions`<br>新增 | `addPermission`<br>`PermissionCreateDTO` | `IPermissionService.addPermission`<br>Permission · Role | `PermissionVO` | sys:permission:create |
 | `PUT /admin/permissions/{permissionId}`<br>编辑 | `updatePermission`<br>`PermissionUpdateDTO` | `IPermissionService.updatePermission`<br>Permission · Role | `PermissionVO` | sys:permission:update |
-| `PUT /admin/permissions/status`<br>批量启停 | `batchUpdateStatus`<br>`BinaryStatusDTO` | `IPermissionService.batchUpdateStatus`<br>Permission · Role | `Void` | sys:permission:update |
+| `PUT /admin/permissions/status`<br>批量启停 | `batchUpdatePermissionStatus`<br>`BinaryStatusDTO` | `IPermissionService.batchUpdatePermissionStatus`<br>Permission · Role | `Void` | sys:permission:update |
 | `DELETE /admin/permissions`<br>删除 | `batchDeletePermissions`<br>查询串 `ids` | `IPermissionService.batchDeletePermissions`<br>Permission · Menu · Role · RolePermission | `Void` | sys:permission:delete |
 
 <a id="adminmenucontroller"></a>
@@ -194,8 +194,8 @@ sequenceDiagram
 | `GET /admin/menus`<br>整棵树或指定节点 | `getMenuTree`<br>`id` | `IMenuService.getMenuTree`<br>Menu | `MenuNodeVO[]` | sys:menu:query |
 | `POST /admin/menus`<br>新增节点 | `addMenu`<br>`MenuCreateDTO` | `IMenuService.addMenu`<br>Menu · Permission | `MenuVO` | sys:menu:create |
 | `PUT /admin/menus/{menuId}`<br>编辑节点 | `updateMenu`<br>`MenuUpdateDTO` | `IMenuService.updateMenu`<br>Menu · Permission | `MenuVO` | sys:menu:update |
-| `PUT /admin/menus/status`<br>批量启停 | `batchUpdateStatus`<br>`BinaryStatusDTO` | `IMenuService.batchUpdateStatus`<br>Menu | `Void` | sys:menu:update |
-| `PUT /admin/menus/order`<br>同级排序 | `batchUpdateSortOrder`<br>`MenuOrderDTO` | `IMenuService.batchUpdateSortOrder`<br>Menu | `Void` | sys:menu:update，同一父级 |
+| `PUT /admin/menus/status`<br>批量启停 | `batchUpdateMenuStatus`<br>`BinaryStatusDTO` | `IMenuService.batchUpdateMenuStatus`<br>Menu | `Void` | sys:menu:update |
+| `PUT /admin/menus/order`<br>同级排序 | `updateMenuOrder`<br>`MenuOrderDTO` | `IMenuService.updateMenuOrder`<br>Menu | `Void` | sys:menu:update，同一父级 |
 | `DELETE /admin/menus`<br>删除叶子节点 | `batchDeleteMenus`<br>查询串 `ids` | `IMenuService.batchDeleteMenus`<br>Menu · RoleMenu | `Void` | sys:menu:delete，仅叶子 |
 
 <a id="adminlogcontroller"></a>
@@ -208,7 +208,7 @@ sequenceDiagram
 
 1. `SaTokenConfig` 和方法注解分别检查后台入口及本次操作。四项服务均要求两者的范围交集为 `ALL`。类型筛选项取自 [OperationType](../../DriftingLeaves-common/src/main/java/com/xuan/enumeration/OperationType.java)，包括切面写入的批量类型。
 2. MVC 按全局格式将查询边界绑定为 `LocalDateTime`，直接以数据库本地时间做 MyBatis-Plus 单表分页，时间含起点、不含终点。操作人、目标 ID 直接匹配审计列，不关联当前账号和权限字典。时间相同时按主键倒序。
-3. `OperationLogServiceImpl` 的 `snapshotIds` 按顺序校验快照中的字符串 ID 列表，列表和详情均按有效数组长度计算数量，`displayData` 按目标、表单和字段类型筛选详情，`displayErrorCode` 只返回允许展示的错误码。保留批量 ID 顺序和自删操作人，未知错误不展示原文。快照格式错误不影响其余记录。
+3. `OperationLogServiceImpl` 的 `snapshotIds` 按顺序校验快照中的字符串 ID 列表，列表和详情均按有效数组长度计算数量，`displayData` 按目标、表单、字段类型和状态取值筛选详情，`displayErrorCode` 只返回允许展示的错误码。评论和留言只提取 `reviewStatusDTO.status`，访客只提取 `visitorBlockDTO.isBlocked`，数值 0 也保留。账号和角色分别筛选授权码，个人中心忽略快照。保留批量 ID 顺序和自删操作人，未知错误不展示原文。快照格式错误不影响其余记录。
 4. 清理时核对入口和操作的 `ALL` 范围。核齐整批 ID 后调用 `OperationLogMapper.deleteByIds`，删除数不符则回滚。[OperationLogAspect](../../DriftingLeaves-server/src/main/java/com/xuan/aspect/OperationLogAspect.java) 在业务返回或抛错后按 `sys:log` 采集清理结果，继续由 `saveLogAsync` 独立保存。
 
 | 接口与用途 | 入口方法与输入 | 服务调用与数据源 | 输出 | 权限与限制 |

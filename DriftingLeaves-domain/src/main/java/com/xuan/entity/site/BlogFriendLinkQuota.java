@@ -13,10 +13,8 @@ import lombok.NoArgsConstructor;
 import lombok.experimental.SuperBuilder;
 
 /**
- * <p>
- * 友链申请额度实体类 - 按用户记录申请日期和提交次数。
- * 对应数据库表 {@code blog_friend_link_quota}。删除友链不会返还申请次数。
- * </p>
+ * 按用户记录申请日期和提交次数。
+ * 删除友链不会返还申请次数。
  */
 @Data
 @SuperBuilder
@@ -29,7 +27,7 @@ public class BlogFriendLinkQuota implements Serializable {
     private static final long serialVersionUID = 1L;
 
     /**
-     * 主键，提交友链申请的账号ID
+     * 主键，提交友链申请的账号 ID
      */
     @TableId(value = "user_id", type = IdType.INPUT)
     private Long userId;

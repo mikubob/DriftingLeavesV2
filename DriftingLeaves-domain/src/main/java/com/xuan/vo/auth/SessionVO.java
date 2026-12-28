@@ -6,9 +6,7 @@ import lombok.Data;
 import lombok.ToString;
 
 /**
- * <p>
- * 登录结果视图类 - 返回当前账号和会话有效期，网页端通过 Cookie 接收凭据。
- * </p>
+ * 返回当前账号和会话有效期，网页端通过 Cookie 接收凭据。
  */
 @Data
 @Builder

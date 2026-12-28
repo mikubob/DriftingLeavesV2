@@ -109,7 +109,7 @@ public class FileStorageServiceImpl implements IFileStorageService {
      * @param file 本次上传但未入库的文件记录
      */
     @Override
-    public void discard(BlogFile file) {
+    public void discardFile(BlogFile file) {
         try {
             deleteFile(file);
         } catch (IOException | RuntimeException ex) {

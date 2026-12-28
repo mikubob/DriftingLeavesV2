@@ -12,6 +12,8 @@ server 分别依赖 domain 和 common，后两者相互独立。实体放在 `en
 
 分类、标签的入口在 `controller.admin`，请求和排序结果分别放在 `dto.article`、`vo.article`。`dto.BatchIdsDTO` 限制批量操作数量，完整排序使用 `dto.IdListDTO`。测试按被测包组织，整体验证保留在根包的 `InfrastructureTest`。
 
+生产和测试中的数据类统一用普通 Java 类和 Lombok，字段访问与敏感信息处理见[数据类约定](AGENTS.md#数据类与-lombok)。
+
 ## Service 组织方式
 
 业务接口放在 `com.xuan.service.<业务包>`，实现放在对应的 `impl` 子包。Controller、切面、WebSocket 和其他服务均注入接口。例如 `AuthController` 依赖 `IAuthService`，登录逻辑在 `auth.impl.AuthServiceImpl`。可通过[服务接口与实现类对照表](docs/architecture/packages.md#services)直接打开源码。
@@ -39,7 +41,7 @@ HTTP 和 WebSocket 共用 `/api` 前缀。前端 HTTP 客户端使用 `baseURL: 
 
 ### 验证码、登录和本人账号
 
-已接入 [A01、A02 的 5 个操作](docs/api/API_ACCESS.md#login)，需要 MySQL 和 Redis。注册、第三方登录和本人资料编辑仍在规划中。
+账号分册已接入 15 / 16 项，包括 [A01、A02 的 5 项](docs/api/API_ACCESS.md#login)及 [H01～H04 的 10 项](docs/admin-progress.md#h-integration)。需要 MySQL 和 Redis。注册仅可申请验证码，创建账号接口尚未开放。
 
 | 请求 | 用法 |
 | --- | --- |
@@ -52,6 +54,17 @@ HTTP 和 WebSocket 共用 `/api` 前缀。前端 HTTP 客户端使用 `baseURL: 
 发码和登录各自先获取一张新图，提交时在请求头传 `X-Captcha-Id` 和 `X-Captcha-Code`。图形码为六位数字，图形和数学题均有效 120 秒，校验一次失效。邮件码为六位数字，按去首尾空白、忽略大小写的邮箱区分注册、博客登录、后台登录，5 分钟内一次有效。管理网页与 Android 共用后台邮件码。错误登录凭据返回 `401 AUTH_FAILED`。
 
 邮件码由 `lua/consume-code.lua` 原子比对并删除，错误的答案不会删除补发的新码。Redis 令牌桶按 IP 分别限制取图、发码和登录，容量及每分钟补充量依次为 30、6、15。单邮箱每分钟补充 3 次发码、10 次登录邮件码校验额度。超限返回 429 和 `Retry-After`。
+
+#### 个人中心与网页授权
+
+三端共用 [本人资料与密码](docs/api/API_ACCESS.md#profile)和[绑定查询、解绑](docs/api/API_ACCESS.md#oauth)。写操作须携带 `X-Expected-User-Id`。换绑验证新邮箱并终止旧订阅。密码变更和解绑提交后需重新登录。绑定、解绑和密码操作的认证窗口为当前终端签发后的 5 分钟。
+
+GitHub、Gitee、QQ 默认关闭。启用前完成以下配置，密钥只交给服务端。
+
+1. 设置 `OAUTH_CALLBACK_BASE_URL` 为浏览器实际访问的 HTTPS API 基址，末尾不含 `/api`。例如 `https://api.example.test`。在各平台登记该基址加 `/api/auth/oauth/{source}/callback`，平台编码为 `GITHUB`、`GITEE` 或 `QQ`。
+2. 按平台设置 `OAUTH_<平台>_CLIENT_ID`、`OAUTH_<平台>_CLIENT_SECRET` 和 `OAUTH_<平台>_ENABLED=true`。每个平台只接一个应用。停用前确认用户仍有其他登录方式。
+3. 两站使用同一个 API 主机发起授权、接收回调并兑换。网页与 API 需同站且启用凭据。完成页位于各自站点基址下的 `/oauth/complete`，读取片段后及时清除。反向代理和监控须排除回调查询串、跳转地址、Cookie 与平台传输内容。
+4. 回调只使用独立的短期 Lax Cookie 验证浏览器。正式会话保持 Strict。原网页须在 60 秒内兑换，绑定时仍需原会话。未绑定不会自动创建账号。测试使用离线平台替身。
 
 #### SMTP 配置
 
@@ -80,6 +93,8 @@ HTTP 和 WebSocket 共用 `/api` 前缀。前端 HTTP 客户端使用 `baseURL: 
 | 批量显隐 | `PUT /BatchUpdateStatus` | — |
 | 读取排序 | `GET /sort-order` | — |
 | 保存排序 | `PUT /BatchUpdateSortOrder` | — |
+
+分类保存完整顺序时，即使相对位置没变，也会从 0 连续编号。批量删除分类或标签时，若其他请求抢先删除了部分目标，本次删除和文章关联变更一起回滚。详见[分类和标签管理](docs/api/API_ADMIN.md)。
 
 ### 权限字典
 
@@ -158,7 +173,7 @@ HTTP 和 WebSocket 共用 `/api` 前缀。前端 HTTP 客户端使用 `baseURL: 
 | `GET /api/admin/logs/{logId}` | `sys:log:query` | 查看允许展示的参数，批量目标和数量在 `operationData` 中 |
 | `DELETE /api/admin/logs?ids=7,12` | `sys:log:delete` | 带 `X-Expected-User-Id`，一次清理 1～100 条指定日志，任一缺失整批保留 |
 
-清理本身也会异步记录，写审计失败不影响业务结果。两端迁移方式见 [B07 对接记录](docs/admin-progress.md#b07-integration)。
+[日志详情](docs/api/API_SYSTEM.md#logs)按操作目标筛选表单和授权码，省略超出业务范围的状态值。清理本身也会异步记录，写审计失败不影响业务结果。两端迁移方式见 [B07 对接记录](docs/admin-progress.md#b07-integration)。
 
 ### 后台文件库与上传
 
@@ -198,6 +213,44 @@ HTTP 和 WebSocket 共用 `/api` 前缀。前端 HTTP 客户端使用 `baseURL: 
 | `/api/admin/links` | 分页、审核、排序及账号绑定。公开友链和本人申请待接入 | `blog:link` |
 
 经历与友链用 `GET …/order` 取完整顺序。四类列表排序都须提交全部 ID，包含隐藏、待审和下架项。图标键由 `app.icon-keys` 指定，部署时与前端注册表核对。展示图使用文件库的 `url` 或合规外链。删除使用中的文件后原地址会失效。
+
+### 内容与订阅后台
+
+[E01～E06](docs/admin-progress.md#group-e) 共 19 个操作。管理网页用 Cookie，Android 用 Bearer，每个写请求都带 `X-Expected-User-Id`。先校验后台入口，再分别检查操作和数据范围。
+
+| 入口 | 用法 |
+| --- | --- |
+| [邮件订阅](docs/api/API_ADMIN.md#subscriptions) `/api/admin/subscriptions` | 按 ID 查询仍返回分页。激活只接受启用账号当前邮箱的已验证记录，不代确认或重发确认信 |
+| [文章和回收站](docs/api/API_ADMIN.md#articles) `/api/admin/articles` | 按作者限制范围。正文、标签和状态一起保存。首次发布且当时公开才在提交后投递通知，恢复统一为下架 |
+| [后台预览](docs/api/API_MEDIA.md#read) `/api/admin/articles/{articleId}/files/{fileId}/content` | 同时核对作者、上传者、用途和实际引用，支持单段 Range |
+| [曲库](docs/api/API_MEDIA.md#music) `/api/admin/music` | 全站权限。保存时合并解析结果和手动覆盖，显隐不刷新曲目资料。读取完整顺序须同时有查询和编辑权 |
+
+后台保存的博客附件地址供后续公开接口使用。公开文章、文章附件、歌单和播放、本人订阅及邮件票据均待接入。文章首发通知只包含标题和博客页面地址（博客基址下的 `/articles/{slug}`），邮件失败不回滚发布，也没有自动重试队列。
+
+### 审核与工作台
+
+[F01～F03](docs/admin-progress.md#f-integration) 共 11 项。管理网页使用管理站 Cookie 和合法来源，Android 使用 Bearer。写入携带 `X-Expected-User-Id`。撤权或换号后先重新读取账号。
+
+| 入口 | 使用说明 |
+| --- | --- |
+| [评论与留言](docs/api/API_ADMIN.md#review) `/api/admin/comments`、`/api/admin/messages` | GET 列表按 `id` 筛选详情。首次打开 `/{id}/conversation` 省略页码。PUT `/status` 只改所选项，DELETE `?ids=7,12` 删除整条分支。评论按文章作者限定，留言管理需全站范围 |
+| [回复留言](docs/api/API_BLOG.md#subscription) `POST /api/admin/messages/{messageId}/replies` | 后台署名并直接通过，继承私密限制。提交后复查父留言作者的订阅与可见性，邮件只引导登录查看 |
+| [工作台](docs/api/API_STATS.md#dashboard) `GET /api/admin/dashboard`、`GET /api/admin/review-queue` | 当日全站 PV 以 UTC 划日。提醒只含可审核发言的 ID 与时间。队列允许只读，私密摘要为空 |
+
+公开讨论和本人发言仍在规划中。工作台不提供独立的手机提醒或审核写入口。
+
+### 访客与统计
+
+[G01～G05](docs/admin-progress.md#g-integration) 接入 10 个后台操作和 1 个网页共享操作。管理网页和 Android 复用后台接口，入口与对应操作都要求全站范围，写请求带 `X-Expected-User-Id`。
+
+| 入口 | 使用说明 |
+| --- | --- |
+| [访客与浏览明细](docs/api/API_STATS.md#visitors) `/api/admin/visitors`、`/api/admin/page-views` | GET 分页，DELETE 通过查询串提交 ID。访客仍在封禁期时须先解封。删访客保留 PV，删明细不影响文章累计阅读量 |
+| `PUT /api/admin/visitors/block` | 限制和解除分别授权。永久封禁传 `blockedUntil: null`。只影响公开站点和在线握手，同 IP 仍有其他有效封禁时继续拒绝 |
+| [五项报表](docs/api/API_STATS.md#reports) `/api/admin/statistics/` | 在路径后接 `overview`、`trends`、`provinces`、`articles` 或 `referers`。报表含首尾 UTC 日，明细用本地时刻且不含终点 |
+| [网页未知路由](docs/api/API_STATS.md#views) `POST /api/security/not-found` | 仅博客和管理网页按来源上报。与服务端未知路径合计，60 秒内第 21 次触发 24 小时自动封禁，影响新业务请求和握手 |
+
+公开博客汇总 `GET /api/blog/statistics` 仍在规划中。
 
 ### Home、CV 与三站公共接口
 
@@ -248,15 +301,19 @@ mvn test "-Dtest=CvControllerTest,HomeApiTest,OnlineWebSocketHandlerTest" "-Dsur
 
 ## 时间处理
 
-`TimeConfig` 按 `app.database-zone` 提供共享的 `Clock`，按 `spring.mvc.format.date-time` 创建日期时间格式化器。`WebMvcConfig` 与 `JacksonConfig` 共用该格式化器，避免无效日期被自动调整。例如 `2026-02-29 00:00` 会被拒绝。
+`TimeConfig` 按 `app.database-zone` 提供共享的 `Clock`，按 `spring.mvc.format` 的 `date`、`time`、`date-time` 分别创建严格的格式化器。`WebMvcConfig` 与 `JacksonConfig` 共用这组格式化器，避免无效日期被自动调整。例如 `2026-02-29 00:00` 会被拒绝。
 
 [业务写入与并发处理指南](docs/write-concurrency.md)说明了请求鉴权、普通查询、条件更新和唯一约束的适用范围。多步写入需要一起成功时放在同一事务中。访客合并和后台先查后改的相关事务使用读已提交，数据库全局隔离级别保持原设置。
 
-单表读写优先使用 MyBatis-Plus 和 Lambda 条件。站点配置和站长名片按固定主键调用 `saveOrUpdate`，完整表单中的可选字段传 `null` 时清空。批量排序和联表查询见[数据访问说明](docs/architecture/storage.md)。[校验器按业务分包](docs/architecture/packages.md)，文件上传与音频格式放在 `validator.media`，菜单编辑和角色授权共用 `validator.system.MenuValidator`。简单字段约束写在 DTO 上，权限、数据范围和事务由服务负责。
+服务接口只公开业务方法，实现类通过构造器注入具体 Mapper。逐条转换分页记录用 `IPage.convert`，需要整页补齐关联信息时先批量加载，避免逐行查询。单表读写用 MyBatis-Plus 和 Lambda 条件，例如 `categoryMapper.selectPage(...)`。站点配置和站长名片按固定主键调用 `insertOrUpdate`，完整表单中的可选字段传 `null` 时清空。批量排序和联表查询见[数据访问说明](docs/architecture/storage.md)。[校验器按业务分包](docs/architecture/packages.md)，文件上传与音频格式放在 `validator.media`，菜单编辑和角色授权共用 `validator.system.MenuValidator`。简单字段约束写在 DTO 上，权限、数据范围和事务由服务负责。
 
 MyBatis-Plus 插入实体时自动补齐空的 `createTime` 和 `updateTime`。调用 `updateById(entity)` 或 `update(entity, wrapper)` 时，数据库中的创建时间保持不变，更新时间自动刷新。时间精确到毫秒。
 
-数据库时区由 `DB_TIME_ZONE` 统一指定，默认 `Asia/Shanghai`。自定义 `DB_URL` 时请保持连接时区与已有数据一致。`LocalDateTime` 默认使用本地时间，格式为 `yyyy-MM-dd HH:mm`（如 `2026-10-29 10:00`）。`LocalDate` 使用 `yyyy-MM-dd`，`LocalTime` 使用 `HH:mm:ss`。格式集中在 `application.yml` 的 `spring.mvc.format` 中配置。账号、角色、菜单、权限字典、手机会话、操作日志和 WebSocket 的 `serverTime` 均复用此配置。日志查询的 `begin`、`end` 按相同格式传入。会话有效期按实际签发时间计算，展示精度不影响过期判断。
+数据库时区由 `DB_TIME_ZONE` 统一指定，默认 `Asia/Shanghai`。自定义 `DB_URL` 时请保持连接时区与已有数据一致。`LocalDateTime` 默认使用本地时间，格式为 `yyyy-MM-dd HH:mm`（如 `2026-10-29 10:00`）。`LocalDate` 默认使用 `yyyy-MM-dd`，`LocalTime` 默认使用 `HH:mm:ss`。格式集中在 `application.yml` 的 `spring.mvc.format` 中配置。账号、角色、菜单、权限字典、手机会话、操作日志和 WebSocket 的 `serverTime` 均复用此配置。日志查询的 `begin`、`end` 按相同格式传入。会话有效期按实际签发时间计算，展示精度不影响过期判断。
+
+控制台、生产日志文件和按日归档使用同一数据库时区，日志保留毫秒。工作台和报表使用 UTC 自然日，[StatisticsCalendar](DriftingLeaves-server/src/main/java/com/xuan/service/stats/impl/StatisticsCalendar.java) 分别换算起点与终点。建站日期按 ISO 日期保存在配置表中，修改展示格式不需要重写原数据。
+
+[DecimalIdBinder](DriftingLeaves-server/src/main/java/com/xuan/config/DecimalIdBinder.java) 将路径和查询中的主键直接绑定为 `Long`。批量参数 `ids` 与表单共用 [IdListDTO](DriftingLeaves-domain/src/main/java/com/xuan/dto/IdListDTO.java) 校验十进制写法、范围和重复项。保留字符串的 ID 字段用 [DecimalId](DriftingLeaves-domain/src/main/java/com/xuan/validation/DecimalId.java) 校验。响应 ID、ID 列表、计数和字节数的格式见 [JacksonConfig](DriftingLeaves-server/src/main/java/com/xuan/config/JacksonConfig.java)，页码和音频时长仍为数值。
 
 仅使用 Wrapper 且不传实体时不会触发实体填充。对于直接执行的 SQL，建表脚本中的 MySQL 默认值和 `ON UPDATE` 规则仍然有效。
 
@@ -288,8 +345,8 @@ Spring MVC 通过 [GlobalExceptionHandler](DriftingLeaves-server/src/main/java/c
 | 管理 Web | `ADMIN_BASE_URL` 对应来源，默认 `http://127.0.0.1:5176` | `__Host-dl-admin-session` | 7 天 |
 | Android 管理端 | 请求头 `X-Client: android`，不带网页来源或 Cookie | `Authorization: Bearer <token>` | 7 天 |
 
-- 四个站点来源必须互不相同。Web 写请求须传匹配的 `Origin`，GET 缺少来源时可用 `Referer`。网页 Cookie 使用 `Secure, HttpOnly, SameSite=Strict, Path=/`，不设置 Domain。浏览器联调请使用 HTTPS 同站代理，保留来源并开启凭据传递。网页 JSON 无令牌。
-- 使用会话的写操作，包括后台写入和退出，传当前 `account.user.userId` 到 `X-Expected-User-Id`。缺失返回 400，换号返回 `409 SESSION_ACCOUNT_CHANGED`，应刷新身份，避免自动重放。登录、取图和发码无需此头。
+- 四个站点来源必须互不相同。Web 写请求须传匹配的 `Origin`，GET 缺少来源时可用 `Referer`。网页会话 Cookie 使用 `Secure, HttpOnly, SameSite=Strict, Path=/`，不设置 Domain。浏览器联调请使用 HTTPS 同站代理，保留来源并开启凭据传递。网页 JSON 无令牌。
+- 使用会话的写操作，包括后台写入和退出，传当前 `account.user.userId` 到 `X-Expected-User-Id`。缺失返回 400，换号返回 `409 SESSION_ACCOUNT_CHANGED`，应刷新身份，避免自动重放。登录、取图和公开发码无需此头。本人和后台换绑发码均须传。
 - `SiteOriginResolver` 核验网页来源，`SessionCredentials` 解析凭据并校验终端。`SessionInterceptor` 在路径和注解鉴权前绑定本次会话并核对写请求账号。路径常量位于 server 的 `security.SecurityConst`。博客令牌不能进入后台。退出允许权限已撤销但会话仍有效的用户操作。身份响应设置 `Cache-Control: no-store`。
 - 每次登录生成独立的 64 位令牌，不随访问续期。`SA_TOKEN_MAX_LOGIN_COUNT` 默认 -1，表示不限数量。令牌、网页 Cookie 和登录响应的有效期统一取自 [SessionClient](DriftingLeaves-server/src/main/java/com/xuan/security/session/SessionClient.java)。
 - 使用 Redis 7 及以上版本。通过 `TEST_REDIS_PORT` 指向本机独立、无密码的测试实例后运行 `mvn verify`。账号接口测试使用 H2 和模拟的 JavaMailSender，不发送真实邮件。未设置端口时跳过依赖 Redis 的集成测试。
@@ -328,13 +385,15 @@ Spring MVC 通过 [GlobalExceptionHandler](DriftingLeaves-server/src/main/java/c
 
 ## Redis 令牌桶限流
 
-在 Spring MVC 控制器的公开、非 `final` 方法上使用 `com.xuan.annotation.RateLimit`。MVC 完成鉴权和参数解析后，Spring AOP 切面在方法执行前扣减令牌。未标注的方法和类内直接调用不触发切面。以下示例允许每个 IP 在该接口突发请求 8 次，随后每 12 秒恢复 1 次额度。
+在 Spring MVC 控制器的公开、非 `final` 方法上使用 `com.xuan.annotation.RateLimit`。MVC 完成鉴权和参数解析后，Spring AOP 切面在方法执行前扣减令牌。未标注的方法和类内直接调用不触发切面。以下以后台文章列表演示限流注解的用法。示例允许每个 IP 突发请求 8 次，随后每 12 秒恢复 1 次额度。实际限流配置以控制器注解为准。
 
 ```java
-@GetMapping("/articles")
+@GetMapping
+@SaCheckPermission("blog:article:query")
 @RateLimit(type = RateLimit.Type.IP, tokens = 5, burstCapacity = 8, timeWindow = 60)
-public Result<?> articles() {
-    return Result.ok(articleService.list());
+public Result<Page<ArticleRowVO>> pageArticles(@Valid @ModelAttribute AdminArticleQueryDTO adminArticleQueryDTO) {
+    log.debug("分页查询后台文章，页码={}，每页条数={}", adminArticleQueryDTO.getPage(), adminArticleQueryDTO.getPageSize());
+    return Result.ok(articleService.pageArticles(adminArticleQueryDTO));
 }
 ```
 

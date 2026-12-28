@@ -31,31 +31,33 @@ public class AuthServiceImpl implements IAuthService {
     /**
      * 校验登录凭据并创建当前终端的会话。
      *
-     * @param dto 登录参数
+     * @param loginDTO 登录参数
      * @param client 登录终端
      * @param request 当前请求
      * @param response 用于写入网页会话的响应
      * @return 登录结果
      */
     @Override
-    public SessionVO login(LoginDTO dto, SessionClient client, HttpServletRequest request, HttpServletResponse response) {
+    public SessionVO login(
+            LoginDTO loginDTO, SessionClient client,
+            HttpServletRequest request, HttpServletResponse response) {
         // 1. 每次登录都要用新的图形码，发邮件时用过的不能重复用。
-        captchaService.checkImage(request, client);
+        captchaService.checkImageCaptcha(request, client);
 
         // 2. 用户名和密码、邮箱和验证码只能选一组，不能混着传。
         SysUser user;
-        if (dto.getUsername() != null && dto.getPassword() != null
-                && dto.getEmail() == null && dto.getEmailCode() == null) {
-            user = byPassword(dto.getUsername(), dto.getPassword());
-        } else if (dto.getEmail() != null && dto.getEmailCode() != null
-                && dto.getUsername() == null && dto.getPassword() == null) {
-            user = byEmail(dto.getEmail(), dto.getEmailCode(), client);
+        if (loginDTO.getUsername() != null && loginDTO.getPassword() != null
+                && loginDTO.getEmail() == null && loginDTO.getEmailCode() == null) {
+            user = loginByPassword(loginDTO.getUsername(), loginDTO.getPassword());
+        } else if (loginDTO.getEmail() != null && loginDTO.getEmailCode() != null
+                && loginDTO.getUsername() == null && loginDTO.getPassword() == null) {
+            user = loginByEmail(loginDTO.getEmail(), loginDTO.getEmailCode(), client);
         } else {
             throw new IllegalArgumentException("请提供一种完整的登录凭据");
         }
 
         // 3. 两种方式验证通过后，都要检查账号状态和当前终端的入口权限。
-        return sessionService.login(user.getUserId(), client, request, response);
+        return sessionService.login(user.getUserId(), client, null, request, response);
     }
 
     /**
@@ -66,9 +68,13 @@ public class AuthServiceImpl implements IAuthService {
      * @param client 登录终端
      * @return 邮箱绑定的账号
      */
-    private SysUser byEmail(String email, String code, SessionClient client) {
+    private SysUser loginByEmail(String email, String code, SessionClient client) {
+        // 1. 先消费当前登录用途的邮件码，同一验证码只能成功使用一次。
         captchaService.checkLoginCode(email, code, client);
-        SysUser user = userMapper.selectOne(new LambdaQueryWrapper<SysUser>().eq(SysUser::getEmail, email));
+
+        // 2. 按当前邮箱绑定查找账号，查不到时只提示登录失败。
+        SysUser user = userMapper.selectOne(new LambdaQueryWrapper<SysUser>()
+                .eq(SysUser::getEmail, email));
         if (user == null) {
             throw AuthException.failed();
         }
@@ -82,11 +88,13 @@ public class AuthServiceImpl implements IAuthService {
      * @param password 原始密码
      * @return 已通过密码校验的账号
      */
-    private SysUser byPassword(String username, String password) {
+    private SysUser loginByPassword(String username, String password) {
+        // 1. 先检查原始密码的长度和字节数，保留用户输入的空白。
         passwordHasher.validate(password);
-        SysUser user = userMapper.selectOne(new LambdaQueryWrapper<SysUser>().eq(SysUser::getUsername, username));
+        SysUser user = userMapper.selectOne(new LambdaQueryWrapper<SysUser>()
+                .eq(SysUser::getUsername, username));
 
-        // 账号不存在和密码错误返回相同提示，避免泄露用户名是否存在。
+        // 2. 账号不存在和密码错误返回相同提示，避免泄露用户名是否存在。
         if (user == null || !passwordHasher.matches(password, user.getPasswordHash())) {
             throw AuthException.failed();
         }

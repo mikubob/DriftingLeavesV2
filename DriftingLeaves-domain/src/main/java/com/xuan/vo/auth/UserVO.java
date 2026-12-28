@@ -1,6 +1,5 @@
 package com.xuan.vo.auth;
 
-import com.fasterxml.jackson.annotation.JsonFormat;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.NoArgsConstructor;
@@ -9,9 +8,7 @@ import lombok.Data;
 import java.time.LocalDateTime;
 
 /**
- * <p>
- * 账号资料视图类 - 展示账号基本信息，不返回密码哈希和登录地址。
- * </p>
+ * 展示账号基本信息，不返回密码哈希和登录地址。
  */
 @Data
 @Builder
@@ -20,9 +17,8 @@ import java.time.LocalDateTime;
 public class UserVO {
 
     /**
-     * 账号ID，关联sys_user.user_id
+     * 账号 ID，关联sys_user.user_id
      */
-    @JsonFormat(shape = JsonFormat.Shape.STRING)
     private Long userId;
 
     /**

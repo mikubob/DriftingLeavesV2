@@ -20,6 +20,7 @@ import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
+import java.net.http.HttpRequest;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -49,7 +50,7 @@ class AdminOssFileApiTest extends AdminFileApiSupport {
      */
     @Test
     void separatesPublicObjects() throws Exception {
-        Session session = login(ADMIN);
+        AdminTestSession session = login(ADMIN);
         ByteArrayOutputStream image = new ByteArrayOutputStream();
         ImageIO.write(new BufferedImage(3, 4, BufferedImage.TYPE_INT_RGB), "png", image);
         for (boolean display : new boolean[]{true, false}) {
@@ -77,7 +78,7 @@ class AdminOssFileApiTest extends AdminFileApiSupport {
      */
     @Test
     void readsBoundedObject() throws Exception {
-        Session session = login(PHONE);
+        AdminTestSession session = login(PHONE);
         JsonNode file = check(upload(session, "a.txt", new byte[]{65, 66, 67}, Map.of()), 201, "OK").path("data");
         String path = file.path("previewUrl").stringValue().substring(4);
         OSSObject object = new OSSObject();
@@ -102,7 +103,7 @@ class AdminOssFileApiTest extends AdminFileApiSupport {
      */
     @Test
     void discardsTruncatedContent() throws Exception {
-        Session session = login(ADMIN);
+        AdminTestSession session = login(ADMIN);
         String id = check(upload(session, "a.txt", new byte[]{65, 66, 67}, Map.of()), 201, "OK")
                 .at("/data/fileId").stringValue();
         OSSObject object = new OSSObject();
@@ -119,7 +120,7 @@ class AdminOssFileApiTest extends AdminFileApiSupport {
      */
     @Test
     void probesObjectWithoutDownloading() throws Exception {
-        Session session = login(ADMIN);
+        AdminTestSession session = login(ADMIN);
         ByteArrayOutputStream image = new ByteArrayOutputStream();
         ImageIO.write(new BufferedImage(3, 4, BufferedImage.TYPE_INT_RGB), "png", image);
         JsonNode file = check(upload(session, "a.png", image.toByteArray(), Map.of("publicImage", "1")),
@@ -139,7 +140,7 @@ class AdminOssFileApiTest extends AdminFileApiSupport {
      */
     @Test
     void reparsesStoredAudio() throws Exception {
-        Session session = login(PHONE);
+        AdminTestSession session = login(PHONE);
         byte[] audio = taggedAudio("[{\"time\":0,\"text\":\"测试\"}]");
         String id = check(upload(session, "a.mp3", audio, Map.of()), 201, "OK").at("/data/fileId").stringValue();
         OSSObject object = new OSSObject();
@@ -159,7 +160,7 @@ class AdminOssFileApiTest extends AdminFileApiSupport {
      */
     @Test
     void retriesDeletionWithCurrentPermissions() throws Exception {
-        Session session = login(PHONE);
+        AdminTestSession session = login(PHONE);
         grantDelete(2);
         String id = uploadText(session);
         String key = jdbc.queryForObject("SELECT object_key FROM blog_file", String.class);
@@ -187,7 +188,7 @@ class AdminOssFileApiTest extends AdminFileApiSupport {
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void stopsAfterLostAccess(boolean logout) throws Exception {
-        Session session = login(ADMIN);
+        AdminTestSession session = login(ADMIN);
         grantDelete(1);
         String first = uploadText(session);
         String second = uploadText(session);
@@ -198,7 +199,7 @@ class AdminOssFileApiTest extends AdminFileApiSupport {
             assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM blog_file WHERE file_id=?", Integer.class, first))
                     .isEqualTo(1);
             if (logout) {
-                StpUtil.logoutByTokenValue(session.token());
+                StpUtil.logoutByTokenValue(session.getToken());
             } else {
                 jdbc.update("UPDATE sys_permission SET status=0 WHERE permission_code='blog:file:delete'");
             }
@@ -218,7 +219,7 @@ class AdminOssFileApiTest extends AdminFileApiSupport {
      */
     @Test
     void compensatesOnlyFailedCover() throws Exception {
-        Session session = login(PHONE);
+        AdminTestSession session = login(PHONE);
         when(client.putObject(eq("test-bucket"), org.mockito.ArgumentMatchers.startsWith("private/images/"),
                 any(InputStream.class), any(ObjectMetadata.class))).thenThrow(new ClientException("secret"));
         String id = check(upload(session, "a.mp3", taggedAudio("测试"), Map.of()), 201, "OK")
@@ -237,7 +238,7 @@ class AdminOssFileApiTest extends AdminFileApiSupport {
      */
     @Test
     void cleansUpFailedWrite() throws Exception {
-        Session session = login(PHONE);
+        AdminTestSession session = login(PHONE);
         when(client.putObject(anyString(), anyString(), any(InputStream.class), any(ObjectMetadata.class)))
                 .thenThrow(new ClientException("test-secret"));
         JsonNode result = check(upload(session, "a.txt", new byte[]{65}, Map.of()), 503, "SERVICE_UNAVAILABLE");
@@ -250,7 +251,7 @@ class AdminOssFileApiTest extends AdminFileApiSupport {
      */
     @Test
     void cleansUpFailedInsert() throws Exception {
-        Session session = login(ADMIN);
+        AdminTestSession session = login(ADMIN);
         check(upload(session, "reject.txt", new byte[]{65}, Map.of()), 400);
         verifyCleanup(session);
     }
@@ -260,11 +261,49 @@ class AdminOssFileApiTest extends AdminFileApiSupport {
      *
      * @param session 当前登录会话
      */
-    private void verifyCleanup(Session session) throws Exception {
+    private void verifyCleanup(AdminTestSession session) throws Exception {
         ArgumentCaptor<String> key = ArgumentCaptor.forClass(String.class);
         verify(client).putObject(eq("test-bucket"), key.capture(), any(InputStream.class), any(ObjectMetadata.class));
         assertThat(key.getValue()).matches("private/lyrics/[a-f0-9-]{36}\\.txt");
         verify(client).deleteObject("test-bucket", key.getValue());
         assertThat(get(session, ROOT).path("total").stringValue()).isEqualTo("0");
+    }
+
+    /**
+     * 配置的 CDN 必须对应当前桶的可读音频，不能当作普通外链跳过文件核对。
+     */
+    @Test
+    void musicCdn() throws Exception {
+        // 1. 只登记一个可读音频，另一个地址在文件库中不存在。
+        AdminTestSession session = login(PHONE);
+        jdbc.update("""
+                INSERT INTO sys_role_permission SELECT 1,permission_id FROM sys_permission
+                WHERE permission_code='blog:music:create'
+                """);
+        jdbc.update("""
+                INSERT INTO blog_file(file_id,uploader_id,storage_type,bucket,object_key,mime_type,upload_usage,size_bytes)
+                VALUES(51,?,'oss','test-bucket','private/audio/track.mp3','audio/mpeg','SONG',512)
+                """, userId);
+        ObjectMetadata objectMetadata = new ObjectMetadata();
+        objectMetadata.setContentLength(512);
+        when(client.getObjectMetadata("test-bucket", "private/audio/track.mp3")).thenReturn(objectMetadata);
+
+        // 2. 同一域名下，只有登记过的音频才能加入曲库。
+        String musicForm = """
+                {"title":"手填","overrideFields":["TITLE"],"audioUrl":"https://cdn.test/private/audio/track.mp3",
+                 "status":1,"sortOrder":0}
+                """;
+        for (String audioName : new String[]{"track", "missing"}) {
+            HttpRequest.Builder request = authenticated(session, "/admin/music")
+                    .header(EXPECTED, session.getAccountId())
+                    .header("Content-Type", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString(musicForm.replace("track", audioName)));
+            if ("track".equals(audioName)) {
+                assertThat(check(request, 201, "OK").at("/data/audioFileId").stringValue()).isEqualTo("51");
+            } else {
+                check(request, 404);
+            }
+        }
+        verify(client).getObjectMetadata("test-bucket", "private/audio/track.mp3");
     }
 }

@@ -13,7 +13,7 @@ import lombok.Getter;
  * 站长名片保存参数。
  */
 @Getter
-public class OwnerProfileDTO extends SiteFormDTO {
+public class OwnerProfileDTO {
 
     /**
      * 展示昵称
@@ -81,21 +81,21 @@ public class OwnerProfileDTO extends SiteFormDTO {
      */
     @JsonCreator
     public OwnerProfileDTO(
-            @JsonProperty(value = "nickname", required = true) Object nickname,
-            @JsonProperty(value = "tagline", required = true) Object tagline,
-            @JsonProperty(value = "description", required = true) Object description,
-            @JsonProperty(value = "avatar", required = true) Object avatar,
-            @JsonProperty(value = "website", required = true) Object website,
-            @JsonProperty(value = "publicEmail", required = true) Object publicEmail,
-            @JsonProperty(value = "githubUrl", required = true) Object githubUrl,
-            @JsonProperty(value = "location", required = true) Object location) {
-        this.nickname = text(nickname);
-        this.tagline = text(tagline);
-        this.description = text(description);
-        this.avatar = text(avatar);
-        this.website = text(website);
-        this.publicEmail = text(publicEmail);
-        this.githubUrl = text(githubUrl);
-        this.location = text(location);
+            @JsonProperty(value = "nickname", required = true) String nickname,
+            @JsonProperty(value = "tagline", required = true) String tagline,
+            @JsonProperty(value = "description", required = true) String description,
+            @JsonProperty(value = "avatar", required = true) String avatar,
+            @JsonProperty(value = "website", required = true) String website,
+            @JsonProperty(value = "publicEmail", required = true) String publicEmail,
+            @JsonProperty(value = "githubUrl", required = true) String githubUrl,
+            @JsonProperty(value = "location", required = true) String location) {
+        this.nickname = nickname;
+        this.tagline = tagline;
+        this.description = description;
+        this.avatar = avatar;
+        this.website = website;
+        this.publicEmail = publicEmail;
+        this.githubUrl = githubUrl;
+        this.location = location;
     }
 }

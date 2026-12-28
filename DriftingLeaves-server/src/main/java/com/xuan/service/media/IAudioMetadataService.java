@@ -1,6 +1,5 @@
 package com.xuan.service.media;
 
-import com.baomidou.mybatisplus.spring.service.IService;
 import com.xuan.entity.media.BlogAudioMetadata;
 import com.xuan.entity.media.BlogFile;
 import com.xuan.vo.media.AudioMetadataVO;
@@ -13,7 +12,7 @@ import java.util.List;
 /**
  * 管理音频默认值和解析产生的附件，不修改曲库中的生效值。
  */
-public interface IAudioMetadataService extends IService<BlogAudioMetadata> {
+public interface IAudioMetadataService {
 
     /**
      * 待登记的解析结果，事务失败时由调用方回收新文件。
@@ -40,7 +39,7 @@ public interface IAudioMetadataService extends IService<BlogAudioMetadata> {
      * @param upload 原始上传文件
      * @return 本次解析结果
      */
-    ParsedAudio parseUpload(BlogFile source, MultipartFile upload);
+    ParsedAudio parseUploadedAudio(BlogFile source, MultipartFile upload);
 
     /**
      * 在登记或重新核对原文件的事务中替换解析结果。

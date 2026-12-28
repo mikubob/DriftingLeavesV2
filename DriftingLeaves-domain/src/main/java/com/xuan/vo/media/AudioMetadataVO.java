@@ -1,24 +1,20 @@
 package com.xuan.vo.media;
 
-import com.fasterxml.jackson.annotation.JsonFormat;
 import lombok.Data;
 
 import java.math.BigInteger;
 import java.time.LocalDateTime;
 
 /**
- * <p>
- * 音频元数据视图类 - 返回音频文件最近一次解析得到的标签、时长和派生附件。
+ * 返回音频文件最近一次解析得到的标签、时长和派生附件。
  * 对应 {@code BlogAudioMetadata}，仅返回当前账号可查看的封面和歌词信息。
- * </p>
  */
 @Data
 public class AudioMetadataVO {
 
     /**
-     * 原始音频文件ID，关联blog_file.file_id
+     * 原始音频文件 ID，关联blog_file.file_id
      */
-    @JsonFormat(shape = JsonFormat.Shape.STRING)
     private Long audioFileId;
 
     /**
@@ -67,9 +63,8 @@ public class AudioMetadataVO {
     private BigInteger durationMs;
 
     /**
-     * 内嵌封面文件ID，关联blog_file.file_id
+     * 内嵌封面文件 ID，关联blog_file.file_id
      */
-    @JsonFormat(shape = JsonFormat.Shape.STRING)
     private Long coverFileId;
 
     /**
@@ -78,9 +73,8 @@ public class AudioMetadataVO {
     private String coverUrl;
 
     /**
-     * 内嵌歌词文件ID，关联blog_file.file_id
+     * 内嵌歌词文件 ID，关联blog_file.file_id
      */
-    @JsonFormat(shape = JsonFormat.Shape.STRING)
     private Long lyricFileId;
 
     /**

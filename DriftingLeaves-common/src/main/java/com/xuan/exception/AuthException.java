@@ -16,10 +16,18 @@ public class AuthException extends RuntimeException {
         AUTH_FAILED,
         EMAIL_CODE_INVALID,
         SESSION_ACCOUNT_CHANGED,
+        REAUTH_REQUIRED,
+        PASSWORD_NOT_SET,
+        LAST_LOGIN_METHOD,
+        OAUTH_BIND_CONFLICT,
+        OAUTH_NOT_BOUND,
         LAST_ADMIN,
         SERVICE_UNAVAILABLE
     }
 
+    /**
+     * 认证失败时返回给客户端的业务错误码
+     */
     private final Code code;
 
     /**
@@ -76,5 +84,50 @@ public class AuthException extends RuntimeException {
      */
     public static AuthException mailUnavailable() {
         return new AuthException(Code.SERVICE_UNAVAILABLE, "邮件服务暂时不可用");
+    }
+
+    /**
+     * 请在最近五分钟内重新认证。
+     *
+     * @return 对应的认证业务异常
+     */
+    public static AuthException reauthRequired() {
+        return new AuthException(Code.REAUTH_REQUIRED, "请在最近五分钟内重新认证");
+    }
+
+    /**
+     * 当前账号尚未设置密码。
+     *
+     * @return 对应的认证业务异常
+     */
+    public static AuthException passwordNotSet() {
+        return new AuthException(Code.PASSWORD_NOT_SET, "当前账号尚未设置密码");
+    }
+
+    /**
+     * 请保留至少一种可用的登录方式。
+     *
+     * @return 对应的认证业务异常
+     */
+    public static AuthException lastLoginMethod() {
+        return new AuthException(Code.LAST_LOGIN_METHOD, "请保留至少一种可用的登录方式");
+    }
+
+    /**
+     * 该平台身份或账号已有其他绑定。
+     *
+     * @return 对应的认证业务异常
+     */
+    public static AuthException bindingConflict() {
+        return new AuthException(Code.OAUTH_BIND_CONFLICT, "该平台身份或账号已有其他绑定");
+    }
+
+    /**
+     * 平台身份尚未绑定。
+     *
+     * @return 对应的认证业务异常
+     */
+    public static AuthException notBound() {
+        return new AuthException(Code.OAUTH_NOT_BOUND, "平台身份尚未绑定");
     }
 }

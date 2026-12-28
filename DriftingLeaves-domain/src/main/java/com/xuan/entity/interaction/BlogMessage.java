@@ -13,10 +13,8 @@ import lombok.NoArgsConstructor;
 import lombok.experimental.SuperBuilder;
 
 /**
- * <p>
  * 保存留言和回复。发布后作者不能修改正文，审核时可以更新状态。
- * 对应数据库表 {@code blog_message}。物理删除目标及全部子回复，管理员身份实时鉴权。
- * </p>
+ * 物理删除目标及全部子回复，管理员身份实时鉴权。
  */
 @Data
 @SuperBuilder
@@ -30,7 +28,7 @@ public class BlogMessage extends BaseEntity {
     private static final long serialVersionUID = 1L;
 
     /**
-     * 主键，留言ID
+     * 主键，留言 ID
      */
     @TableId(value = "message_id", type = IdType.AUTO)
     private Long messageId;
@@ -42,13 +40,13 @@ public class BlogMessage extends BaseEntity {
     private Long userId;
 
     /**
-     * 被回复的留言ID；创建后不可修改，应用防止环
+     * 被回复的留言 ID；创建后不可修改，应用防止环
      */
     @TableField("parent_id")
     private Long parentId;
 
     /**
-     * 所属会话根留言ID；根留言为NULL，回复指向顶层根留言ID
+     * 所属会话根留言 ID；根留言为NULL，回复指向顶层根留言 ID
      */
     @TableField("root_id")
     private Long rootId;
@@ -90,7 +88,7 @@ public class BlogMessage extends BaseEntity {
     private Integer isSecret;
 
     /**
-     * 是否请求回复邮件通知；应用另行验证收件邮箱
+     * 回复邮件通知，0 不接收，1 接收，发送前还需核对收件邮箱
      */
     @TableField("notify_reply")
     private Integer notifyReply;

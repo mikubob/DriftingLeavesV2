@@ -1,8 +1,9 @@
 package com.xuan.controller.admin;
 
 import cn.dev33.satoken.annotation.SaCheckPermission;
-import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.xuan.annotation.OperationLog;
+import com.xuan.dto.BatchIdsDTO;
 import com.xuan.dto.media.FileQueryDTO;
 import com.xuan.dto.media.FileUploadDTO;
 import com.xuan.enumeration.OperationType;
@@ -14,12 +15,9 @@ import com.xuan.vo.media.BatchFileResultsVO;
 import com.xuan.vo.media.FileDetailVO;
 import com.xuan.vo.media.FileVO;
 import jakarta.validation.Valid;
-import jakarta.validation.constraints.Max;
-import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.hibernate.validator.constraints.UniqueElements;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.util.MultiValueMap;
@@ -51,14 +49,14 @@ public class AdminFileController {
     /**
      * 分页查询文件库
      *
-     * @param queryDTO 文件筛选和分页参数
+     * @param fileQueryDTO 文件筛选和分页参数
      * @return 文件分页结果
      */
     @GetMapping
     @SaCheckPermission("blog:file:query")
-    public Result<Page<FileVO>> pageFiles(@Valid @ModelAttribute FileQueryDTO queryDTO) {
-        log.debug("分页查询文件，页码={}，每页条数={}", queryDTO.getPage(), queryDTO.getPageSize());
-        return Result.ok(fileService.pageFiles(queryDTO));
+    public Result<IPage<FileVO>> pageFiles(@Valid @ModelAttribute FileQueryDTO fileQueryDTO) {
+        log.debug("分页查询文件，页码={}，每页条数={}", fileQueryDTO.getPage(), fileQueryDTO.getPageSize());
+        return Result.ok(fileService.pageFiles(fileQueryDTO));
     }
 
     /**
@@ -70,9 +68,9 @@ public class AdminFileController {
     @GetMapping("/{fileId}")
     @SaCheckPermission("blog:file:query")
     public Result<FileDetailVO> getFileById(
-            @PathVariable @Pattern(regexp = "[1-9][0-9]{0,18}") @Max(Long.MAX_VALUE) String fileId) {
+            @PathVariable Long fileId) {
         log.debug("查询文件详情，文件 ID={}", fileId);
-        return Result.ok(fileService.getFileById(Long.valueOf(fileId)));
+        return Result.ok(fileService.getFileById(fileId));
     }
 
     /**
@@ -108,8 +106,8 @@ public class AdminFileController {
     @SaCheckPermission({"blog:file:upload", "blog:file:query"})
     @OperationLog(value = OperationType.UPDATE, target = "blog:file", targetId = "#fileId")
     public Result<AudioMetadataVO> reparseAudio(
-            @PathVariable @Pattern(regexp = "[1-9][0-9]{0,18}") @Max(Long.MAX_VALUE) String fileId) {
-        AudioMetadataVO metadata = audioMetadataService.reparseAudio(Long.valueOf(fileId));
+            @PathVariable Long fileId) {
+        AudioMetadataVO metadata = audioMetadataService.reparseAudio(fileId);
         log.info("重新解析音频结束，文件 ID={}，解析状态={}", fileId, metadata.getParseStatus());
         return Result.ok(metadata);
     }
@@ -117,17 +115,16 @@ public class AdminFileController {
     /**
      * 批量删除文件，调用方按每一项的状态决定是否重试
      *
-     * @param ids 以逗号分隔的文件 ID
+     * @param fileIds 以逗号分隔的文件 ID
      * @return 按输入顺序排列的删除结果
      */
     @DeleteMapping
     @SaCheckPermission("blog:file:delete")
-    @OperationLog(value = OperationType.DELETE, target = "blog:file", targetId = "#ids")
+    @OperationLog(value = OperationType.DELETE, target = "blog:file", targetId = "#fileIds")
     public Result<BatchFileResultsVO> batchDeleteFiles(
-            @RequestParam @Size(min = 1, max = 100) @UniqueElements
-            List<@Pattern(regexp = "[1-9][0-9]{0,18}") @Max(Long.MAX_VALUE) String> ids) {
-        BatchFileResultsVO results = fileService.batchDeleteFiles(ids.stream().map(Long::valueOf).toList());
-        log.info("批量删除文件处理结束，数量={}", ids.size());
+            @RequestParam("ids") @Size(min = 1, max = BatchIdsDTO.MAX_IDS) List<Long> fileIds) {
+        BatchFileResultsVO results = fileService.batchDeleteFiles(fileIds);
+        log.info("批量删除文件处理结束，数量={}", fileIds.size());
         return new Result<>("OK", "批次已处理", results, List.of());
     }
 }

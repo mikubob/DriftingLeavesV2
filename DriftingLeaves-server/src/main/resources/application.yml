@@ -13,6 +13,21 @@ logging:
     org.jaudiotagger: "OFF"
 
 app:
+  # 网页授权默认关闭。两站调用同一 API 主机，平台回调也应指向该主机。
+  oauth:
+    callback-base-url: ${OAUTH_CALLBACK_BASE_URL:}
+    github:
+      enabled: ${OAUTH_GITHUB_ENABLED:false}
+      client-id: ${OAUTH_GITHUB_CLIENT_ID:}
+      client-secret: ${OAUTH_GITHUB_CLIENT_SECRET:}
+    gitee:
+      enabled: ${OAUTH_GITEE_ENABLED:false}
+      client-id: ${OAUTH_GITEE_CLIENT_ID:}
+      client-secret: ${OAUTH_GITEE_CLIENT_SECRET:}
+    qq:
+      enabled: ${OAUTH_QQ_ENABLED:false}
+      client-id: ${OAUTH_QQ_CLIENT_ID:}
+      client-secret: ${OAUTH_QQ_CLIENT_SECRET:}
   storage:
     local-root: ${FILE_LOCAL_ROOT:${user.home}/.drifting-leaves/files}
     compress-images: ${FILE_COMPRESS_IMAGES:false}

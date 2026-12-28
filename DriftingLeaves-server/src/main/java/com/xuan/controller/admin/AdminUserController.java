@@ -5,6 +5,7 @@ import cn.dev33.satoken.annotation.SaMode;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.xuan.annotation.OperationLog;
 import com.xuan.annotation.RateLimit;
+import com.xuan.dto.BatchIdsDTO;
 import com.xuan.dto.BinaryStatusDTO;
 import com.xuan.dto.EmailDTO;
 import com.xuan.dto.system.UserCreateDTO;
@@ -18,12 +19,10 @@ import com.xuan.service.system.IUserService;
 import com.xuan.vo.auth.MobileSessionVO;
 import com.xuan.vo.system.UserRowVO;
 import jakarta.validation.Valid;
-import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.hibernate.validator.constraints.UniqueElements;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -56,29 +55,29 @@ public class AdminUserController {
     /**
      * 分页查询账号及已分配的角色
      *
-     * @param queryDTO 账号筛选和分页参数
+     * @param userQueryDTO 账号筛选和分页参数
      * @return 账号分页结果
      */
     @GetMapping
     @SaCheckPermission("sys:user:query")
-    public Result<Page<UserRowVO>> pageUsers(@Valid @ModelAttribute UserQueryDTO queryDTO) {
-        log.debug("分页查询后台账号，页码={}，每页条数={}", queryDTO.getPage(), queryDTO.getPageSize());
-        return Result.ok(userService.pageUsers(queryDTO));
+    public Result<Page<UserRowVO>> pageUsers(@Valid @ModelAttribute UserQueryDTO userQueryDTO) {
+        log.debug("分页查询后台账号，页码={}，每页条数={}", userQueryDTO.getPage(), userQueryDTO.getPageSize());
+        return Result.ok(userService.pageUsers(userQueryDTO));
     }
 
     /**
      * 新增账号，指定角色时同时检查分配权限
      *
-     * @param createDTO 新增账号参数
+     * @param userCreateDTO 新增账号参数
      * @return 新增的账号
      */
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     @SaCheckPermission("sys:user:create")
     @OperationLog(value = OperationType.CREATE, target = "sys:user", targetId = "#result.data.userId",
-            fields = {"status", "roleIds"})
-    public Result<UserRowVO> addUser(@Valid @RequestBody UserCreateDTO createDTO) {
-        UserRowVO user = userService.addUser(createDTO);
+            fieldsKey = "createDTO", fields = {"status", "roleIds"})
+    public Result<UserRowVO> addUser(@Valid @RequestBody UserCreateDTO userCreateDTO) {
+        UserRowVO user = userService.addUser(userCreateDTO);
         log.info("新增账号成功，用户 ID={}", user.getUserId());
         return Result.ok(user);
     }
@@ -87,17 +86,17 @@ public class AdminUserController {
      * 修改账号资料、状态或角色，按提交的字段分别检查权限
      *
      * @param userId 目标账号 ID
-     * @param patchDTO 本次提交的资料和角色
+     * @param userPatchDTO 本次提交的资料和角色
      * @return 修改后的账号
      */
     @PatchMapping("/{userId}")
     @SaCheckPermission(value = {"sys:user:update", "sys:user:assignRole"}, mode = SaMode.OR)
     @OperationLog(value = OperationType.UPDATE, target = "sys:user", targetId = "#userId",
-            fields = {"status", "roleIds"})
+            fieldsKey = "patchDTO", fields = {"status", "roleIds"})
     public Result<UserRowVO> updateUser(
-            @PathVariable @Pattern(regexp = "[1-9][0-9]{0,18}") @Max(Long.MAX_VALUE) String userId,
-            @Valid @RequestBody UserPatchDTO patchDTO) {
-        UserRowVO user = userService.updateUser(Long.valueOf(userId), patchDTO);
+            @PathVariable Long userId,
+            @Valid @RequestBody UserPatchDTO userPatchDTO) {
+        UserRowVO user = userService.updateUser(userId, userPatchDTO);
         log.info("修改账号成功，用户 ID={}", userId);
         return Result.ok(user);
     }
@@ -114,9 +113,9 @@ public class AdminUserController {
     @RateLimit(tokens = 6, burstCapacity = 6, timeWindow = 60)
     @OperationLog(value = OperationType.EMAIL_CODE, target = "sys:user", targetId = "#userId")
     public Result<Void> sendEmailChangeCode(
-            @PathVariable @Pattern(regexp = "[1-9][0-9]{0,18}") @Max(Long.MAX_VALUE) String userId,
+            @PathVariable Long userId,
             @Valid @RequestBody EmailDTO emailDTO) {
-        accountService.adminEmailCode(Long.parseLong(userId), emailDTO.getEmail());
+        accountService.sendAdminEmailCode(userId, emailDTO.getEmail());
         log.info("发送后台换绑验证码成功，用户 ID={}", userId);
         return Result.ok(null);
     }
@@ -124,33 +123,32 @@ public class AdminUserController {
     /**
      * 批量启停账号
      *
-     * @param statusDTO 账号 ID 列表及目标状态
+     * @param userStatusDTO 账号 ID 列表及目标状态
      * @return 操作结果
      */
     @PutMapping("/status")
     @SaCheckPermission("sys:user:update")
-    @OperationLog(value = OperationType.STATUS, target = "sys:user", targetId = "#statusDTO.ids",
-            fields = {"status"})
-    public Result<Void> batchUpdateStatus(@Valid @RequestBody BinaryStatusDTO statusDTO) {
-        userService.batchUpdateStatus(statusDTO.getIds(), statusDTO.getStatus());
-        log.info("批量修改账号状态成功，数量={}，状态={}", statusDTO.getIds().size(), statusDTO.getStatus());
+    @OperationLog(value = OperationType.STATUS, target = "sys:user", targetId = "#userStatusDTO.ids",
+            fieldsKey = "statusDTO", fields = {"status"})
+    public Result<Void> batchUpdateUserStatus(@Valid @RequestBody BinaryStatusDTO userStatusDTO) {
+        userService.batchUpdateUserStatus(userStatusDTO.getIds(), userStatusDTO.getStatus());
+        log.info("批量修改账号状态成功，数量={}，状态={}", userStatusDTO.getIds().size(), userStatusDTO.getStatus());
         return Result.ok(null);
     }
 
     /**
      * 删除一个或多个账号
      *
-     * @param ids 以逗号分隔的账号 ID 列表
+     * @param userIds 以逗号分隔的账号 ID 列表
      * @return 操作结果
      */
     @DeleteMapping
     @SaCheckPermission("sys:user:delete")
-    @OperationLog(value = OperationType.DELETE, target = "sys:user", targetId = "#ids")
+    @OperationLog(value = OperationType.DELETE, target = "sys:user", targetId = "#userIds")
     public Result<Void> batchDeleteUsers(
-            @RequestParam @Size(min = 1, max = 100) @UniqueElements
-            List<@Pattern(regexp = "[1-9][0-9]{0,18}") @Max(Long.MAX_VALUE) String> ids) {
-        userService.batchDeleteUsers(ids.stream().map(Long::valueOf).toList());
-        log.info("删除账号成功，数量={}", ids.size());
+            @RequestParam("ids") @Size(min = 1, max = BatchIdsDTO.MAX_IDS) List<Long> userIds) {
+        userService.batchDeleteUsers(userIds);
+        log.info("删除账号成功，数量={}", userIds.size());
         return Result.ok(null);
     }
 
@@ -163,9 +161,9 @@ public class AdminUserController {
     @GetMapping("/{userId}/mobile-sessions")
     @SaCheckPermission("sys:user:update")
     public Result<List<MobileSessionVO>> listMobileSessions(
-            @PathVariable @Pattern(regexp = "[1-9][0-9]{0,18}") @Max(Long.MAX_VALUE) String userId) {
+            @PathVariable Long userId) {
         log.debug("查询手机会话，用户 ID={}", userId);
-        return Result.ok(sessionService.mobileSessions(Long.valueOf(userId)));
+        return Result.ok(sessionService.listMobileSessions(userId));
     }
 
     /**
@@ -178,10 +176,10 @@ public class AdminUserController {
     @DeleteMapping("/{userId}/mobile-sessions/{sessionId}")
     @SaCheckPermission("sys:user:update")
     @OperationLog(value = OperationType.REVOKE_MOBILE, target = "sys:user", targetId = "#userId")
-    public Result<Void> revokeMobile(
-            @PathVariable @Pattern(regexp = "[1-9][0-9]{0,18}") @Max(Long.MAX_VALUE) String userId,
+    public Result<Void> revokeMobileSession(
+            @PathVariable Long userId,
             @PathVariable @Pattern(regexp = "[a-f0-9]{64}") String sessionId) {
-        sessionService.revokeMobile(Long.valueOf(userId), sessionId);
+        sessionService.revokeMobileSession(userId, sessionId);
         log.info("撤销手机会话成功，用户 ID={}", userId);
         return Result.ok(null);
     }
@@ -195,9 +193,9 @@ public class AdminUserController {
     @DeleteMapping("/{userId}/sessions")
     @SaCheckPermission("sys:user:update")
     @OperationLog(value = OperationType.REVOKE_ALL, target = "sys:user", targetId = "#userId")
-    public Result<Void> revokeAll(
-            @PathVariable @Pattern(regexp = "[1-9][0-9]{0,18}") @Max(Long.MAX_VALUE) String userId) {
-        sessionService.revokeAll(Long.valueOf(userId));
+    public Result<Void> revokeAllSessions(
+            @PathVariable Long userId) {
+        sessionService.revokeAllSessions(userId);
         log.info("撤销账号全部会话成功，用户 ID={}", userId);
         return Result.ok(null);
     }

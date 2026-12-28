@@ -1,5 +1,6 @@
 package com.xuan.controller.admin;
 
+import com.xuan.annotation.OperationLog;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -19,6 +20,8 @@ import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.method.HandlerMethod;
+import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -130,7 +133,7 @@ class AdminLogApiTest {
     @ParameterizedTest
     @ValueSource(strings = {ADMIN, PHONE})
     void readsTypesAndHistory(String client) throws Exception {
-        Session session = login(client);
+        AdminTestSession session = login(client);
         List<String> codes = new ArrayList<>();
         for (JsonNode type : get(session, TYPES)) {
             assertThat(type.size()).isEqualTo(2);
@@ -164,7 +167,7 @@ class AdminLogApiTest {
      */
     @Test
     void filtersAndPaginates() throws Exception {
-        Session session = login(ADMIN);
+        AdminTestSession session = login(ADMIN);
         String range = "?begin=" + FIRST + "&end=" + LAST;
         String query = range + "&userId=" + userId + "&targetId=96&operationType=revoke-mobile&operationTarget=sys:user&result=0";
         JsonNode page = get(session, ROOT + query);
@@ -200,7 +203,7 @@ class AdminLogApiTest {
      */
     @Test
     void rejectsInvalidQueries() throws Exception {
-        Session session = login(PHONE);
+        AdminTestSession session = login(PHONE);
         for (String query : List.of("page=0", "page=100001", "pageSize=0", "pageSize=101", "userId=01",
                 "targetId=9223372036854775808", "operationType=" + "a".repeat(33), "operationTarget=" + "x".repeat(101),
                 "operationType=%25", "operationTarget=", "result=2", "result=01", "result=", "begin=2026-12-26",
@@ -218,7 +221,7 @@ class AdminLogApiTest {
      */
     @Test
     void keepsLargeIdsAcrossPages() throws Exception {
-        Session session = login(ADMIN);
+        AdminTestSession session = login(ADMIN);
         jdbc.update("""
                 INSERT INTO sys_operation_log(log_id,user_id,operation_target,operation_type,target_id,result,operation_time)
                 SELECT 9007199254740992+x,?,'sys:role','history',9007199254740992+x,1,CURRENT_TIMESTAMP
@@ -245,8 +248,8 @@ class AdminLogApiTest {
                 INSERT INTO sys_role_permission SELECT 1,permission_id FROM sys_permission
                     WHERE permission_code='sys:user:update'
                 """);
-        Session web = login(ADMIN);
-        Session phone = login(PHONE);
+        AdminTestSession web = login(ADMIN);
+        AdminTestSession phone = login(PHONE);
         String path = "/admin/users/" + userId + "/mobile-sessions";
         String digest = get(web, path).at("/0/sessionId").stringValue();
         check(request(web, "DELETE", path + "/" + digest), 200);
@@ -257,7 +260,7 @@ class AdminLogApiTest {
         assertThat(detail.path("permissionCode").stringValue()).isEqualTo("sys:user:update");
         assertThat(detail.path("result").asInt()).isOne();
         assertThat(detail.path("operationData")).isEqualTo(mapper.readTree("{}"));
-        assertThat(detail.toString()).doesNotContain(digest, phone.token(), web.token());
+        assertThat(detail.toString()).doesNotContain(digest, phone.getToken(), web.getToken());
     }
 
     /**
@@ -265,7 +268,7 @@ class AdminLogApiTest {
      */
     @Test
     void filtersSensitiveSnapshotFields() throws Exception {
-        Session session = login(ADMIN);
+        AdminTestSession session = login(ADMIN);
         jdbc.update("""
                 UPDATE sys_operation_log SET operation_type='grant',operation_data=?,
                     error_message='SQLException password=secret' WHERE log_id=7
@@ -294,11 +297,156 @@ class AdminLogApiTest {
     }
 
     /**
+     * 审核和封禁日志沿用写入时的分组名，只回显当前目标允许的状态，不返回正文、地址或其他表单。
+     */
+    @Test
+    void displaysOnlyMatchingReviewAndBlockFields() throws Exception {
+        AdminTestSession session = login(ADMIN);
+        String updateSnapshot = """
+                UPDATE sys_operation_log SET operation_target=?,operation_type='status',operation_data=?
+                WHERE log_id=7
+                """;
+        String snapshot = """
+                {"reviewStatusDTO":{"status":2,"content":"隐私正文"},
+                 "visitorBlockDTO":{"isBlocked":0,"ipAddress":"127.0.0.1"}}
+                """;
+
+        // 1. 评论和留言复用审核表单，均不允许显示封禁信息。
+        for (String target : List.of("blog:comment", "blog:message")) {
+            jdbc.update(updateSnapshot, target, snapshot);
+            assertThat(get(session, ROOT + "/7").path("operationData")).isEqualTo(mapper.readTree("""
+                    {"reviewStatusDTO":{"status":2}}
+                    """));
+        }
+
+        // 2. 解封值 0 也必须展示，其他业务和错误类型不得进入详情。
+        jdbc.update(updateSnapshot, "blog:visitor", snapshot);
+        assertThat(get(session, ROOT + "/7").path("operationData")).isEqualTo(mapper.readTree("""
+                {"visitorBlockDTO":{"isBlocked":0}}
+                """));
+        jdbc.update(updateSnapshot, "sys:user", snapshot);
+        assertThat(get(session, ROOT + "/7").path("operationData")).isEqualTo(mapper.readTree("{}"));
+        jdbc.update(updateSnapshot, "blog:visitor", """
+                {"visitorBlockDTO":{"isBlocked":"1"}}
+                """);
+        assertThat(get(session, ROOT + "/7").path("operationData")).isEqualTo(mapper.readTree("{}"));
+        jdbc.update(updateSnapshot, "blog:message", """
+                {"reviewStatusDTO":{"status":{"content":"隐私正文"}}}
+                """);
+        assertThat(get(session, ROOT + "/7").path("operationData")).isEqualTo(mapper.readTree("{}"));
+    }
+
+    /**
+     * 审计表单必须声明固定分组，防止重命名控制器参数后新旧快照不一致。
+     *
+     * @param requestMappingHandlerMapping 当前应用的请求映射
+     */
+    @Test
+    void requiresExplicitAuditFormKeys(@Autowired RequestMappingHandlerMapping requestMappingHandlerMapping) {
+        int auditedForms = 0;
+        for (HandlerMethod handler : requestMappingHandlerMapping.getHandlerMethods().values()) {
+            OperationLog audit = handler.getMethodAnnotation(OperationLog.class);
+            if (audit != null && audit.fields().length > 0) {
+                assertThat(audit.fieldsKey()).as(handler.toString()).isNotBlank();
+                auditedForms++;
+            }
+        }
+        assertThat(auditedForms).isPositive();
+    }
+
+    /**
+     * 混合快照中账号和角色各自只展示本业务授权码，审核、封禁和未知目标不能带出通用状态表单。
+     */
+    @Test
+    void restrictsGrantPermissionsAndStatusByTarget() throws Exception {
+        AdminTestSession session = login(ADMIN);
+        String updateSnapshot = """
+                UPDATE sys_operation_log SET operation_target=?, operation_data=? WHERE log_id=7
+                """;
+        String snapshot = """
+                {"permissionCodes":["sys:user:update","sys:role:update","sys:user:assignRole","sys:role:grant"],
+                 "statusDTO":{"status":1},"visitorBlockDTO":{"isBlocked":0},"reviewStatusDTO":{"status":2}}
+                """;
+
+        // 1. 两种授权操作的权限码不能互相借用。
+        jdbc.update(updateSnapshot, "sys:user", snapshot);
+        assertThat(get(session, ROOT + "/7").path("operationData")).isEqualTo(mapper.readTree("""
+                {"permissionCodes":["sys:user:update","sys:user:assignRole"],"statusDTO":{"status":1}}
+                """));
+        jdbc.update(updateSnapshot, "sys:role", snapshot);
+        assertThat(get(session, ROOT + "/7").path("operationData")).isEqualTo(mapper.readTree("""
+                {"permissionCodes":["sys:role:update","sys:role:grant"],"statusDTO":{"status":1}}
+                """));
+
+        // 2. 通用状态是合法整数，也不能替代其他业务自己的状态字段。
+        jdbc.update(updateSnapshot, "blog:visitor", snapshot);
+        assertThat(get(session, ROOT + "/7").path("operationData")).isEqualTo(mapper.readTree("""
+                {"visitorBlockDTO":{"isBlocked":0}}
+                """));
+        jdbc.update(updateSnapshot, "blog:comment", snapshot);
+        assertThat(get(session, ROOT + "/7").path("operationData")).isEqualTo(mapper.readTree("""
+                {"reviewStatusDTO":{"status":2}}
+                """));
+        for (String target : List.of("blog:tag", "me:oauth", "unknown:target")) {
+            jdbc.update(updateSnapshot, target, snapshot);
+            assertThat(get(session, ROOT + "/7").path("operationData")).as(target).isEqualTo(mapper.readTree("{}"));
+        }
+
+        // 3. 个人中心没有批量操作，错误快照中的 ID 也不能作为选中数量或详情返回。
+        jdbc.update(updateSnapshot, "me:profile", """
+                {"ids":["1","2"],"permissionCodes":["sys:user:update"]}
+                """);
+        assertThat(get(session, ROOT + "/7").path("operationData")).isEqualTo(mapper.readTree("{}"));
+        assertThat(get(session, ROOT + "?operationTarget=me:profile").at("/records/0/selectedCount").isNull()).isTrue();
+    }
+
+    /**
+     * 不同业务共用整数状态字段。只省略超出业务范围的值，保留同一张表单里的其他合法字段。
+     */
+    @Test
+    void filtersOutOfRangeAuditValues() throws Exception {
+        AdminTestSession session = login(ADMIN);
+        String updateSnapshot = """
+                UPDATE sys_operation_log SET operation_target=?, operation_data=? WHERE log_id=7
+                """;
+        String invalidStatuses = """
+                {"visitorBlockDTO":{"isBlocked":9},"reviewStatusDTO":{"status":0},"statusDTO":{"status":-1}}
+                """;
+        for (String target : List.of("blog:visitor", "blog:comment", "blog:message", "sys:menu", "blog:link")) {
+            jdbc.update(updateSnapshot, target, invalidStatuses);
+            assertThat(get(session, ROOT + "/7").path("operationData")).as(target).isEqualTo(mapper.readTree("{}"));
+        }
+
+        // 文章编辑可保留草稿。批量发布、订阅激活都不接受 0，友链可以重新待审。
+        String zeroStatus = """
+                {"statusDTO":{"status":0},"form":{"status":0,"visibility":3}}
+                """;
+        jdbc.update(updateSnapshot, "blog:article", zeroStatus);
+        assertThat(get(session, ROOT + "/7").path("operationData")).isEqualTo(mapper.readTree("""
+                {"form":{"status":0}}
+                """));
+        jdbc.update(updateSnapshot, "blog:rss", zeroStatus);
+        assertThat(get(session, ROOT + "/7").path("operationData")).isEqualTo(mapper.readTree("{}"));
+        jdbc.update(updateSnapshot, "blog:link", zeroStatus);
+        assertThat(get(session, ROOT + "/7").path("operationData")).isEqualTo(mapper.readTree("""
+                {"statusDTO":{"status":0},"form":{"status":0}}
+                """));
+
+        // 二值开关只接受 0 和 1，排序值按表单约定允许负数。
+        jdbc.update(updateSnapshot, "sys:menu", """
+                {"statusDTO":{"status":2},"updateDTO":{"isVisible":2,"keepAlive":-1,"status":0,"sortOrder":-1}}
+                """);
+        assertThat(get(session, ROOT + "/7").path("operationData")).isEqualTo(mapper.readTree("""
+                {"updateDTO":{"status":0,"sortOrder":-1}}
+                """));
+    }
+
+    /**
      * 空快照、残缺 JSON 和非对象数据不应让整个列表或详情报错。
      */
     @Test
     void handlesUnreadableSnapshots() throws Exception {
-        Session session = login(PHONE);
+        AdminTestSession session = login(PHONE);
         for (String snapshot : new String[]{null, "", "{secret", "[1,2]", "null", "42"}) {
             jdbc.update("UPDATE sys_operation_log SET operation_data=? WHERE log_id=7", snapshot);
             assertThat(get(session, ROOT + "/7").path("operationData")).isEqualTo(mapper.readTree("{}"));
@@ -311,7 +459,7 @@ class AdminLogApiTest {
      */
     @Test
     void requiresStringIdsForBatchCounts() throws Exception {
-        Session session = login(ADMIN);
+        AdminTestSession session = login(ADMIN);
         for (String data : new String[]{
                 """
                 {"count":3}
@@ -331,7 +479,7 @@ class AdminLogApiTest {
      */
     @Test
     void displaysMenuFormIds() throws Exception {
-        Session session = login(PHONE);
+        AdminTestSession session = login(PHONE);
         jdbc.update("UPDATE sys_operation_log SET operation_target='sys:menu', operation_data=? WHERE log_id=8",
                 """
                 {"updateDTO":{"parentId":9007199254740993,"permissionId":9}}
@@ -349,7 +497,7 @@ class AdminLogApiTest {
     @ParameterizedTest
     @ValueSource(strings = {ADMIN, PHONE})
     void requiresPermissionAndExpectedUser(String client) throws Exception {
-        Session session = login(client);
+        AdminTestSession session = login(client);
         check(authenticated(session, "DELETE", DELETE + "7"), 400);
         check(request(session, "DELETE", DELETE + "7").setHeader(EXPECTED, "1"), 409, "SESSION_ACCOUNT_CHANGED");
         jdbc.update("UPDATE sys_permission SET status=0 WHERE permission_code='sys:log:delete'");
@@ -376,7 +524,7 @@ class AdminLogApiTest {
     @ParameterizedTest
     @ValueSource(strings = {"admin:access", "sys:log:query", "sys:log:delete"})
     void requiresAllScope(String permission) throws Exception {
-        Session session = login(PHONE);
+        AdminTestSession session = login(PHONE);
         jdbc.update("""
                 UPDATE sys_role_permission SET role_id=2 WHERE role_id=1 AND permission_id IN
                     (SELECT permission_id FROM sys_permission WHERE permission_code=?)
@@ -397,14 +545,14 @@ class AdminLogApiTest {
      */
     @Test
     void isolatesClients() throws Exception {
-        Session web = login(ADMIN);
-        Session phone = login(PHONE);
-        Session blog = login(BLOG);
+        AdminTestSession web = login(ADMIN);
+        AdminTestSession phone = login(PHONE);
+        AdminTestSession blog = login(BLOG);
         for (String path : List.of(ROOT, TYPES, ROOT + "/7", DELETE + "7")) {
             String method = path.startsWith(DELETE) ? "DELETE" : "GET";
             check(builder(path).method(method, HttpRequest.BodyPublishers.noBody()), 401);
             check(request(blog, method, path), 403);
-            check(request(web, method, path).header("Authorization", "Bearer " + phone.token()), 403);
+            check(request(web, method, path).header("Authorization", "Bearer " + phone.getToken()), 403);
         }
         assertThat(remaining()).containsExactly(7L, 8L, 9L);
     }
@@ -417,7 +565,7 @@ class AdminLogApiTest {
     @ParameterizedTest
     @ValueSource(strings = {ADMIN, PHONE})
     void auditsCleanup(String client) throws Exception {
-        Session session = login(client);
+        AdminTestSession session = login(client);
         check(request(session, "DELETE", DELETE + "8,6"), 404, "NOT_FOUND");
         assertThat(remaining()).containsExactly(7L, 8L, 9L);
         assertThat(check(request(session, "DELETE", DELETE + "9,7"), 200, "OK").path("data").isNull()).isTrue();
@@ -446,11 +594,12 @@ class AdminLogApiTest {
      */
     @Test
     void validatesSelection() throws Exception {
-        Session session = login(ADMIN);
+        AdminTestSession session = login(ADMIN);
         String hundred = LongStream.range(101, 201).mapToObj(Long::toString).collect(Collectors.joining(","));
         check(request(session, "DELETE", ROOT), 400);
         check(request(session, "DELETE", ROOT + "?result=0"), 400);
-        for (String ids : List.of("", "7,7", "7,0", "01", "7,", "7,,8", "-7", "9223372036854775808", hundred + ",7")) {
+        for (String ids : List.of("", "7,7", "7,0", "01", "7,", "7,,8", "-7", "9223372036854775808",
+                "7&ids=07", "7&ids=7", "7&ids=0", hundred + ",7")) {
             check(request(session, "DELETE", DELETE + ids), 400);
         }
         jdbc.update("""
@@ -461,6 +610,10 @@ class AdminLogApiTest {
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM sys_operation_log WHERE operation_target='sys:role'",
                 Integer.class)).isZero();
         assertThat(remaining()).containsExactly(7L, 8L, 9L);
+
+        // 分开传入的参数和逗号分隔的列表使用同一套校验，成功时只删除所选记录。
+        check(request(session, "DELETE", DELETE + "7&ids=9"), 200);
+        assertThat(remaining()).containsExactly(8L);
     }
 
     /**
@@ -468,7 +621,7 @@ class AdminLogApiTest {
      */
     @Test
     void rollsBackCleanup() throws Exception {
-        Session session = login(PHONE);
+        AdminTestSession session = login(PHONE);
         jdbc.update("INSERT INTO log_guard VALUES(8)");
         check(request(session, "DELETE", DELETE + "7,8"), 400, "BAD_REQUEST");
         assertThat(remaining()).containsExactly(7L, 8L, 9L);
@@ -481,7 +634,7 @@ class AdminLogApiTest {
      */
     @Test
     void rejectsDeletionAfterRevocation() throws Exception {
-        Session session = login(ADMIN);
+        AdminTestSession session = login(ADMIN);
         transaction.executeWithoutResult(status ->
                 jdbc.update("UPDATE sys_permission SET status=0 WHERE permission_code='sys:log:delete'"));
         check(request(session, "DELETE", DELETE + "7"), 403, "FORBIDDEN");
@@ -496,14 +649,14 @@ class AdminLogApiTest {
     @Test
     @ExtendWith(OutputCaptureExtension.class)
     void keepsBusinessResultOnAuditFailure(CapturedOutput output) throws Exception {
-        Session session = login(ADMIN);
+        AdminTestSession session = login(ADMIN);
         jdbc.execute("ALTER TABLE sys_operation_log ADD CONSTRAINT reject_audit CHECK (operation_target<>'sys:log' OR user_id<>"
                 + userId + ")");
         try {
             check(request(session, "DELETE", DELETE + "7"), 200, "OK");
             await().untilAsserted(() -> assertThat(output.getAll()).contains("操作日志保存失败，目标=sys:log"));
             assertThat(remaining()).containsExactly(8L, 9L);
-            assertThat(output.getAll()).doesNotContain(session.token());
+            assertThat(output.getAll()).doesNotContain(session.getToken());
         } finally {
             jdbc.execute("ALTER TABLE sys_operation_log DROP CONSTRAINT reject_audit");
         }
@@ -519,22 +672,12 @@ class AdminLogApiTest {
     }
 
     /**
-     * 保存本次测试登录取得的终端凭据和账号信息。
-     *
-     * @param client 站点来源或移动端标记
-     * @param token 当前终端的登录凭据
-     * @param accountId 当前账号 ID
-     */
-    private record Session(String client, String token, String accountId) {
-    }
-
-    /**
      * 从独立 Redis 读取图形码答案，通过登录接口取得当前终端凭据。
      *
      * @param client 站点来源或移动端标记
      * @return 登录响应中的账号 ID 和会话凭据
      */
-    private Session login(String client) throws Exception {
+    private AdminTestSession login(String client) throws Exception {
         String header = PHONE.equals(client) ? "X-Client" : "Origin";
         String id = check(builder("/auth/captcha?type=image").header(header, client), 200, "OK")
                 .at("/data/captchaId").asString();
@@ -550,13 +693,13 @@ class AdminLogApiTest {
         assertThat(accountId).isEqualTo(String.valueOf(userId));
         if (PHONE.equals(client)) {
             assertThat(response.headers().firstValue("Set-Cookie")).isEmpty();
-            return new Session(client, data.path("token").stringValue(), accountId);
+            return new AdminTestSession(client, data.path("token").stringValue(), accountId);
         }
         String cookie = response.headers().firstValue("Set-Cookie").orElseThrow();
         String prefix = ADMIN.equals(client) ? COOKIE : BLOG_COOKIE;
         assertThat(cookie).startsWith(prefix);
         assertThat(data.has("token")).isFalse();
-        return new Session(client, cookie.substring(prefix.length(), cookie.indexOf(';')), accountId);
+        return new AdminTestSession(client, cookie.substring(prefix.length(), cookie.indexOf(';')), accountId);
     }
 
     /**
@@ -577,13 +720,13 @@ class AdminLogApiTest {
      * @param path 接口路径
      * @return 携带对应终端凭据的请求
      */
-    private HttpRequest.Builder authenticated(Session session, String method, String path) {
+    private HttpRequest.Builder authenticated(AdminTestSession session, String method, String path) {
         HttpRequest.Builder request = builder(path);
-        if (PHONE.equals(session.client())) {
-            request.header("Authorization", "Bearer " + session.token());
+        if (PHONE.equals(session.getClient())) {
+            request.header("Authorization", "Bearer " + session.getToken());
         } else {
-            String prefix = ADMIN.equals(session.client()) ? COOKIE : BLOG_COOKIE;
-            request.header("Origin", session.client()).header("Cookie", prefix + session.token());
+            String prefix = ADMIN.equals(session.getClient()) ? COOKIE : BLOG_COOKIE;
+            request.header("Origin", session.getClient()).header("Cookie", prefix + session.getToken());
         }
         if ("DELETE".equals(method)) {
             request.DELETE();
@@ -599,9 +742,9 @@ class AdminLogApiTest {
      * @param path 接口路径
      * @return 按读写要求设置请求头的请求
      */
-    private HttpRequest.Builder request(Session session, String method, String path) {
+    private HttpRequest.Builder request(AdminTestSession session, String method, String path) {
         HttpRequest.Builder request = authenticated(session, method, path);
-        return "GET".equals(method) ? request : request.header(EXPECTED, session.accountId());
+        return "GET".equals(method) ? request : request.header(EXPECTED, session.getAccountId());
     }
 
     /**
@@ -611,7 +754,7 @@ class AdminLogApiTest {
      * @param path 接口路径
      * @return 响应中的业务数据
      */
-    private JsonNode get(Session session, String path) throws Exception {
+    private JsonNode get(AdminTestSession session, String path) throws Exception {
         return check(request(session, "GET", path), 200, "OK").path("data");
     }
 

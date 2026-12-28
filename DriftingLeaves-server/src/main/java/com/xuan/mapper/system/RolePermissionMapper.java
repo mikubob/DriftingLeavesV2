@@ -17,7 +17,7 @@ public interface RolePermissionMapper extends BaseMapper<SysRolePermission> {
      * 一次写入角色的完整权限集合。
      *
      * @param roleId 角色 ID
-     * @param ids 已校验的权限 ID 列表
+     * @param permissionIds 已校验的权限 ID 列表
      */
-    void insertRolePermissions(@Param("roleId") Long roleId, @Param("ids") List<Long> ids);
+    void insertRolePermissions(@Param("roleId") Long roleId, @Param("permissionIds") List<Long> permissionIds);
 }

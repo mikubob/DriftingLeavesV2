@@ -3,7 +3,7 @@ package com.xuan.service.article.impl;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
-import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
+import com.xuan.config.RedisConfig;
 import com.xuan.dto.article.CategoryAddDTO;
 import com.xuan.dto.article.CategoryDTO;
 import com.xuan.dto.article.CategoryPageQueryDTO;
@@ -12,18 +12,22 @@ import com.xuan.entity.article.BlogCategory;
 import com.xuan.mapper.article.ArticleMapper;
 import com.xuan.mapper.article.CategoryMapper;
 import com.xuan.service.article.ICategoryService;
-import com.xuan.utils.LikeUtils;
+import com.xuan.utils.LikeUtil;
 import com.xuan.vo.article.CategorySortVO;
 import lombok.RequiredArgsConstructor;
+import org.springframework.cache.annotation.CacheConfig;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
-import org.springframework.cache.annotation.Caching;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.lang.annotation.ElementType;
+import java.lang.annotation.Retention;
+import java.lang.annotation.RetentionPolicy;
+import java.lang.annotation.Target;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -32,29 +36,32 @@ import java.util.List;
  * 分类服务实现类。
  */
 @Service
+@CacheConfig(cacheNames = RedisConfig.ARTICLE_CATEGORIES)
 @RequiredArgsConstructor
-public class CategoryServiceImpl extends ServiceImpl<CategoryMapper, BlogCategory> implements ICategoryService {
+public class CategoryServiceImpl implements ICategoryService {
 
+    private final CategoryMapper categoryMapper;
     private final ArticleMapper articleMapper;
 
     /**
      * 分页查询后台分类。
      *
-     * @param queryDTO 分类分页查询参数
+     * @param categoryPageQueryDTO 分类分页查询参数
      * @return 分类分页结果
      */
     @Override
-    @Cacheable(value = "articleCategories",
-            key = "'page:' + #queryDTO.page + ':' + #queryDTO.pageSize + ':' + (#queryDTO.keyword == null ? '' : #queryDTO.keyword) + ':' + (#queryDTO.status == null ? '' : #queryDTO.status)")
-    public Page<BlogCategory> pageCategories(CategoryPageQueryDTO queryDTO) {
+    @Cacheable(key = "'page:' + #categoryPageQueryDTO.page + ':' + #categoryPageQueryDTO.pageSize + ':'"
+            + " + (#categoryPageQueryDTO.keyword == null ? '' : #categoryPageQueryDTO.keyword) + ':'"
+            + " + (#categoryPageQueryDTO.status == null ? '' : #categoryPageQueryDTO.status)")
+    public Page<BlogCategory> pageCategories(CategoryPageQueryDTO categoryPageQueryDTO) {
         // 1. 按分类名称做字面包含匹配，% 和 _ 均按普通字符处理。
-        String keyword = LikeUtils.escape(queryDTO.getKeyword());
+        String keyword = LikeUtil.escape(categoryPageQueryDTO.getKeyword());
 
         // 2. 由 MyBatis-Plus 分页插件按相同条件统计总数并查询当前页。
-        Page<BlogCategory> page = new Page<>(queryDTO.getPage(), queryDTO.getPageSize());
-        return page(page, new LambdaQueryWrapper<BlogCategory>()
+        Page<BlogCategory> page = new Page<>(categoryPageQueryDTO.getPage(), categoryPageQueryDTO.getPageSize());
+        return categoryMapper.selectPage(page, new LambdaQueryWrapper<BlogCategory>()
                 .like(keyword != null, BlogCategory::getCategoryName, keyword)
-                .eq(queryDTO.getStatus() != null, BlogCategory::getStatus, queryDTO.getStatus())
+                .eq(categoryPageQueryDTO.getStatus() != null, BlogCategory::getStatus, categoryPageQueryDTO.getStatus())
                 .orderByAsc(BlogCategory::getSortOrder, BlogCategory::getCategoryId));
     }
 
@@ -65,9 +72,9 @@ public class CategoryServiceImpl extends ServiceImpl<CategoryMapper, BlogCategor
      * @return 分类详情
      */
     @Override
-    @Cacheable(value = "articleCategories", key = "'detail:' + #categoryId")
+    @Cacheable(key = "'detail:' + #categoryId")
     public BlogCategory getCategoryById(Long categoryId) {
-        BlogCategory category = getById(categoryId);
+        BlogCategory category = categoryMapper.selectById(categoryId);
         if (category == null) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "分类不存在");
         }
@@ -75,19 +82,14 @@ public class CategoryServiceImpl extends ServiceImpl<CategoryMapper, BlogCategor
     }
 
     /**
-     * 新增分类。
+     * 新增分类，沿用表单指定的展示状态和排序值。
      *
      * @param categoryAddDTO 新增分类参数
-     * @return 新增的分类
+     * @return 包含生成的主键和时间字段的分类
      */
     @Override
-    @Caching(evict = {
-            @CacheEvict(value = "articleCategories", allEntries = true),
-            @CacheEvict(value = "articleList", allEntries = true),
-            @CacheEvict(value = "blogReport", allEntries = true)
-    })
+    @EvictCategoryCaches
     public BlogCategory addCategory(CategoryAddDTO categoryAddDTO) {
-        // 1. 将新增参数转换为分类实体。
         BlogCategory category = BlogCategory.builder()
                 .categoryName(categoryAddDTO.getCategoryName())
                 .slug(categoryAddDTO.getSlug())
@@ -96,8 +98,7 @@ public class CategoryServiceImpl extends ServiceImpl<CategoryMapper, BlogCategor
                 .status(categoryAddDTO.getStatus())
                 .build();
 
-        // 2. 保存分类并返回包含主键和时间的记录。
-        save(category);
+        categoryMapper.insert(category);
         return category;
     }
 
@@ -110,14 +111,10 @@ public class CategoryServiceImpl extends ServiceImpl<CategoryMapper, BlogCategor
      */
     @Override
     @Transactional
-    @Caching(evict = {
-            @CacheEvict(value = "articleCategories", allEntries = true),
-            @CacheEvict(value = "articleList", allEntries = true),
-            @CacheEvict(value = "blogReport", allEntries = true)
-    })
+    @EvictCategoryCaches
     public BlogCategory updateCategory(Long categoryId, CategoryDTO categoryDTO) {
         // 1. 显式设置 description，允许传 null 清空介绍，保留展示状态和文章关联。
-        baseMapper.update(new LambdaUpdateWrapper<BlogCategory>()
+        categoryMapper.update(new LambdaUpdateWrapper<BlogCategory>()
                 .eq(BlogCategory::getCategoryId, categoryId)
                 .set(BlogCategory::getCategoryName, categoryDTO.getCategoryName())
                 .set(BlogCategory::getSlug, categoryDTO.getSlug())
@@ -129,55 +126,50 @@ public class CategoryServiceImpl extends ServiceImpl<CategoryMapper, BlogCategor
     }
 
     /**
-     * 批量删除分类。
+     * 先清空所选分类的文章引用，再按实际删除数量核齐整批。
      *
-     * @param ids 分类 ID 列表
+     * @param categoryIds 分类 ID 列表
      */
     @Override
     @Transactional
-    @Caching(evict = {
-            @CacheEvict(value = "articleCategories", allEntries = true),
-            @CacheEvict(value = "articleList", allEntries = true),
-            @CacheEvict(value = "blogReport", allEntries = true)
-    })
-    public void batchDeleteCategories(List<Long> ids) {
+    @EvictCategoryCaches
+    public void batchDeleteCategories(List<Long> categoryIds) {
         // 1. 检查所选分类是否全部存在。
-        checkCategoryIds(ids);
+        checkCategoryIds(categoryIds);
 
         // 2. 清空文章的分类 ID，保留文章。
         articleMapper.update(new LambdaUpdateWrapper<BlogArticle>()
-                .in(BlogArticle::getCategoryId, ids)
+                .in(BlogArticle::getCategoryId, categoryIds)
                 .set(BlogArticle::getCategoryId, null));
 
-        // 3. 批量删除分类。
-        removeByIds(ids);
+        // 3. 核对后若有分类被其他请求删除，本次删除和文章关联变更一起回滚。
+        if (categoryMapper.deleteByIds(categoryIds) != categoryIds.size()) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "分类不存在");
+        }
     }
 
     /**
      * 批量修改分类状态。
      *
-     * @param ids 分类 ID 列表
+     * @param categoryIds 分类 ID 列表
      * @param status 目标状态，0 隐藏、1 展示
      */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    @Caching(evict = {
-            @CacheEvict(value = "articleCategories", allEntries = true),
-            @CacheEvict(value = "articleList", allEntries = true),
-            @CacheEvict(value = "blogReport", allEntries = true)
-    })
-    public void batchUpdateStatus(List<Long> ids, Integer status) {
+    @EvictCategoryCaches
+    public void batchUpdateCategoryStatus(List<Long> categoryIds, Integer status) {
         // 1. 检查所选分类是否全部存在。
-        checkCategoryIds(ids);
+        checkCategoryIds(categoryIds);
 
         // 2. 仅修改状态发生变化的分类。
-        int updated = baseMapper.update(new LambdaUpdateWrapper<BlogCategory>()
-                .in(BlogCategory::getCategoryId, ids)
+        int updated = categoryMapper.update(new LambdaUpdateWrapper<BlogCategory>()
+                .in(BlogCategory::getCategoryId, categoryIds)
                 .ne(BlogCategory::getStatus, status)
                 .set(BlogCategory::getStatus, status));
-        // 状态相同也会少更新，只有目标缺失时才整批回滚。
-        if (updated < ids.size()) {
-            checkCategoryIds(ids);
+
+        // 3. 状态相同也会少更新，只有目标缺失时才整批回滚。
+        if (updated < categoryIds.size()) {
+            checkCategoryIds(categoryIds);
         }
     }
 
@@ -187,65 +179,68 @@ public class CategoryServiceImpl extends ServiceImpl<CategoryMapper, BlogCategor
      * @return 包含隐藏分类的完整排序列表
      */
     @Override
-    @Cacheable(value = "articleCategories", key = "'sortOrder'")
+    @Cacheable(key = "'sortOrder'")
     public List<CategorySortVO> listCategorySortOrder() {
-        // 1. 隐藏分类也参与排序。排序值相同时按 ID 排列，与提交时的校验顺序一致。
-        List<BlogCategory> categories = list(new LambdaQueryWrapper<BlogCategory>()
+        // 1. 隐藏分类也参与排序。排序值相同时按 ID 排列，确保两端读取顺序一致。
+        List<BlogCategory> categories = categoryMapper.selectList(new LambdaQueryWrapper<BlogCategory>()
                 .select(BlogCategory::getCategoryId, BlogCategory::getCategoryName, BlogCategory::getSortOrder)
                 .orderByAsc(BlogCategory::getSortOrder, BlogCategory::getCategoryId));
 
         // 2. 用 ArrayList 保存排序项，确保 Redis 读回列表时能还原元素类型。
-        List<CategorySortVO> result = new ArrayList<>(categories.size());
+        List<CategorySortVO> categorySortItems = new ArrayList<>(categories.size());
         for (BlogCategory category : categories) {
             CategorySortVO item = new CategorySortVO();
             item.setId(category.getCategoryId());
             item.setLabel(category.getCategoryName());
             item.setSortOrder(category.getSortOrder());
-            result.add(item);
+            categorySortItems.add(item);
         }
-        return result;
+        return categorySortItems;
     }
 
     /**
-     * 批量修改分类排序。
+     * 核齐全部分类，再按提交顺序消除并列值和空档。
      *
-     * @param ids 按目标顺序排列的全部分类 ID
+     * @param categoryIds 按目标顺序排列的全部分类 ID
      */
     @Override
     @Transactional
-    @Caching(evict = {
-            @CacheEvict(value = "articleCategories", allEntries = true),
-            @CacheEvict(value = "articleList", allEntries = true),
-            @CacheEvict(value = "blogReport", allEntries = true)
-    })
-    public void batchUpdateSortOrder(List<Long> ids) {
-        // 1. 按展示顺序查询全部分类，包含隐藏分类。
-        List<Long> currentIds = baseMapper.selectObjs(new LambdaQueryWrapper<BlogCategory>()
-                .select(BlogCategory::getCategoryId)
-                .orderByAsc(BlogCategory::getSortOrder, BlogCategory::getCategoryId));
-
-        // 2. 确认提交的列表包含全部分类。
-        if (currentIds.size() != ids.size() || !new HashSet<>(ids).containsAll(currentIds)) {
+    @EvictCategoryCaches
+    public void updateCategoryOrder(List<Long> categoryIds) {
+        // 1. 隐藏分类也参与排序，不能只提交当前页或筛选后的结果。
+        List<Long> currentCategoryIds = categoryMapper.selectObjs(new LambdaQueryWrapper<BlogCategory>()
+                .select(BlogCategory::getCategoryId));
+        if (categoryIds.isEmpty() || currentCategoryIds.size() != categoryIds.size()
+                || !new HashSet<>(categoryIds).containsAll(currentCategoryIds)) {
             throw new IllegalArgumentException("请提交所有分类的 ID，每个 ID 仅出现一次");
         }
 
-        // 3. 顺序有变化时，按提交顺序从 0 开始重新排序。
-        if (!currentIds.equals(ids)) {
-            baseMapper.updateOrder(ids);
-        }
+        // 2. 相对顺序相同也可能有并列值或空档，统一按列表下标从 0 编号。
+        categoryMapper.updateCategoryOrder(categoryIds);
     }
 
     /**
      * 核对所选分类。
      *
-     * @param ids 分类 ID 列表
+     * @param categoryIds 分类 ID 列表
      */
-    private void checkCategoryIds(List<Long> ids) {
-        if (ids.isEmpty()) {
+    private void checkCategoryIds(List<Long> categoryIds) {
+        if (categoryIds.isEmpty()) {
             throw new IllegalArgumentException("请选择要操作的记录");
         }
-        if (count(new LambdaQueryWrapper<BlogCategory>().in(BlogCategory::getCategoryId, ids)) != ids.size()) {
+        if (categoryMapper.selectCount(new LambdaQueryWrapper<BlogCategory>()
+                .in(BlogCategory::getCategoryId, categoryIds)) != categoryIds.size()) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "分类不存在");
         }
+    }
+
+    /**
+     * 分类变更后清理分类、文章列表和报表，保留文章详情和归档。
+     */
+    @Target(ElementType.METHOD)
+    @Retention(RetentionPolicy.RUNTIME)
+    @CacheEvict(cacheNames = {RedisConfig.ARTICLE_CATEGORIES, RedisConfig.ARTICLE_LIST, RedisConfig.BLOG_REPORT},
+            allEntries = true)
+    private @interface EvictCategoryCaches {
     }
 }
