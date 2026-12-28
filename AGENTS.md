@@ -35,7 +35,7 @@ public class CategoryServiceImpl extends ServiceImpl<CategoryMapper, BlogCategor
 
 1. 单表查询、分页、插入和删除优先用 `getById`、`list`、`page`、`save`、`removeByIds` 等已有方法。筛选、排序和按条件更新用 Lambda 条件，字段写成 `BlogCategory::getCategoryId`。
 2. 主表 Mapper 直接用继承来的 `baseMapper`，其他表的 Mapper 按需注入。不要为一条普通查询再写一套接口和 SQL，也不用创建空 XML。
-3. 多表关联、按顺序加锁、批量排序、一次写入多条关联等操作，手写 SQL 更清楚时放进 XML。核对 `namespace`、语句 ID、参数名和返回字段。数据值用 `#{...}` 绑定。
+3. 多表关联、批量排序、一次写入多条关联等操作，手写 SQL 更清楚时放进 XML。核对 `namespace`、语句 ID、参数名和返回字段。数据值用 `#{...}` 绑定。
 4. 复合主键表要写清操作范围。例如移除一个账号的角色时按账号 ID 删除关联，移除一条指定关系时同时匹配账号 ID 和角色 ID。不要随意挑一列标为 `@TableId`。批量写入前先处理空集合。
 5. 登录、验证码、限流等没有独立实体的服务只声明业务方法。按当前需求开发，避免为了旧开发版本保留备用字段、配置或路由。
 
@@ -52,7 +52,7 @@ public class CategoryServiceImpl extends ServiceImpl<CategoryMapper, BlogCategor
 1. 类和接口用一句话说明职责。业务方法写中文 Javadoc，接口说明调用规则，实现类说明关键处理。写清每个 `@param` 的含义，返回值有特殊情况时在 `@return` 中说明。无返回值的方法省略 `@return`。
 2. 多步骤方法在对应代码上方用 `// 1. ...`、`// 2. ...` 分点说明。每点只讲一个动作，优先解释为什么要按这个顺序做、失败时保留什么、哪些数据不能动。
 3. 用短句和日常说法。例如写“先查受影响的账号，删掉关联后就查不到了”。简单赋值、普通 getter 和一眼能看懂的判断不用逐行翻译。
-4. XML 在复杂语句前说明联表、加锁或排序的原因。测试注释说明场景和预期。修改规则时同步更新附近的注释，避免保留过时的版本说明。
+4. XML 在复杂语句前说明联表或排序的原因。测试注释说明场景和预期。修改规则时同步更新附近的注释，避免保留过时的版本说明。
 
 例如，批量修改账号状态时可以这样说明关键步骤。
 
@@ -66,11 +66,8 @@ public class CategoryServiceImpl extends ServiceImpl<CategoryMapper, BlogCategor
 @Override
 @Transactional
 public void changeStatus(List<Long> ids, Integer status) {
-    // 1. 先锁定恢复管理所需的权限，避免两次操作同时撤掉最后的管理权限。
-    Set<String> required = adminGuard.lockRecoveryPermissions();
-
-    // 2. 只更新状态有变化的账号，其他账号保持原来的登录状态。
-    List<Long> changed = lockUsers(ids).stream()
+    // 1. 核齐所选账号，只修改状态有变化的记录。
+    List<Long> changed = requireUsers(ids).stream()
             .filter(user -> !status.equals(user.getStatus()))
             .map(SysUser::getUserId).toList();
     if (!changed.isEmpty()) {
@@ -78,10 +75,10 @@ public void changeStatus(List<Long> ids, Integer status) {
                 new LambdaUpdateWrapper<SysUser>().in(SysUser::getUserId, changed));
     }
 
-    // 3. 检查整批修改后的结果。如果没人能管理系统，整批回滚。
-    adminGuard.checkLastAdmin(required);
+    // 2. 检查本事务能看到的整批结果。如果没人能管理系统，整批回滚。
+    adminGuard.checkLastAdmin();
 
-    // 4. 提交成功后再注销受影响的会话，回滚时保留登录状态。
+    // 3. 提交成功后再注销受影响的会话，回滚时保留登录状态。
     grantCache.revokeAfterCommit(changed);
 }
 ```
@@ -89,7 +86,8 @@ public void changeStatus(List<Long> ids, Integer status) {
 ## 5. 业务保护与验收
 
 - 后台入口、操作权限和数据归属分别检查。菜单只控制入口展示，不能授予操作权限。角色名称和固定 ID 不授予特权。
-- 改动授权、账号或菜单时，沿用现有锁顺序。写入前在事务中重验权限，按整批修改后的结果检查最后管理员。涉及注销时等事务成功提交后再执行。
+- 按[业务写入与并发处理指南](docs/write-concurrency.md)开发。沿用 Sa-Token 请求鉴权，业务读写使用普通查询、条件更新和唯一约束。需要一起成功的多步操作放在同一事务内。业务查询不加 `FOR UPDATE`，不让普通写入等待管理权限记录，也不改用其他互斥手段串行化业务。
+- 账号、角色和权限变更按本事务能看到的整批结果检查最后管理员。涉及注销时等事务成功提交后再执行。已有 WebSocket 连接同步、验证码原子消费、限流和去重各自保留。
 - 修改表字段时同步核对[初始化 SQL](db/init/drifting_leaves_v2.sql)、domain 实体、查询字段、测试数据和接口说明。不要直接在业务库或已有 Redis 上做回归。
 - 先跑相关专项，再从仓库根目录运行 `mvn -o -B verify`。使用隔离 H2、仅监听回环地址的临时 Redis 和邮件替身。通过 `TEST_REDIS_PORT` 指定临时端口，结束后只清理本次启动的实例。
 - 核对正常、异常、越权和受影响的已有流程。涉及缓存时检查第二次读取，涉及并发写入时检查撤权、回滚和提交后的结果。保留有效断言，记录实际通过、失败和跳过的项目。

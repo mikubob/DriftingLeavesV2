@@ -60,7 +60,7 @@ public class ConfigServiceImpl extends ServiceImpl<ConfigMapper, BlogSiteConfig>
     @Override
     @Transactional
     public ConfigVO update(String configKey, ConfigDTO form) {
-        // 1. 按实际写入的 JSON 计算字节数，校验通过后再占用授权锁。
+        // 1. 按实际写入的 JSON 计算字节数。
         String json = jsonMapper.writeValueAsString(form.getConfigValue());
         if (json.getBytes(StandardCharsets.UTF_8).length > MAX_CONFIG_BYTES) {
             throw new IllegalArgumentException("配置内容不能超过 16 KiB");
@@ -68,7 +68,7 @@ public class ConfigServiceImpl extends ServiceImpl<ConfigMapper, BlogSiteConfig>
         checkValue(configKey, form);
 
         // 2. 显式更新说明，传 null 时清空。首次保存也只允许预定义的键。
-        siteAccess.lockForWrite("blog:config:update", false);
+        siteAccess.check("blog:config:update");
         saveOrUpdate(BlogSiteConfig.builder()
                 .configKey(configKey)
                 .configValue(json)

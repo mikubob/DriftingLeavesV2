@@ -50,7 +50,7 @@ public class OwnerProfileServiceImpl extends ServiceImpl<OwnerProfileMapper, Sit
     @Transactional
     public AdminProfileVO save(OwnerProfileDTO form) {
         // 1. 等授权变更完成，再按当前文件范围核对头像。
-        siteAccess.lockForWrite("site:ownerProfile:update", true);
+        siteAccess.checkAll("site:ownerProfile:update");
         fileService.checkPublicImage(form.getAvatar());
         if ((form.getWebsite() != null && !UrlUtil.isWebUrl(URI.create(form.getWebsite())))
                 || (form.getGithubUrl() != null && !UrlUtil.isWebUrl(URI.create(form.getGithubUrl())))) {

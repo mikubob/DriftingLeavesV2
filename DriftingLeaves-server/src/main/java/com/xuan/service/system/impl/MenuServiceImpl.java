@@ -6,11 +6,11 @@ import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.xuan.dto.system.MenuCreateDTO;
 import com.xuan.dto.system.MenuUpdateDTO;
 import com.xuan.entity.system.SysMenu;
+import com.xuan.entity.system.SysPermission;
 import com.xuan.entity.system.SysRoleMenu;
 import com.xuan.mapper.system.MenuMapper;
 import com.xuan.mapper.system.PermissionMapper;
 import com.xuan.mapper.system.RoleMenuMapper;
-import com.xuan.security.authorization.AdminGuard;
 import com.xuan.service.system.IMenuService;
 import com.xuan.validator.system.MenuValidator;
 import com.xuan.vo.system.MenuNodeVO;
@@ -18,6 +18,7 @@ import com.xuan.vo.system.MenuVO;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -37,7 +38,6 @@ public class MenuServiceImpl extends ServiceImpl<MenuMapper, SysMenu> implements
 
     private final PermissionMapper permissionMapper;
     private final RoleMenuMapper roleMenuMapper;
-    private final AdminGuard adminGuard;
     private final MenuValidator menuValidator;
 
     /**
@@ -140,13 +140,13 @@ public class MenuServiceImpl extends ServiceImpl<MenuMapper, SysMenu> implements
      * @return 修改后的菜单
      */
     @Override
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public MenuVO updateMenu(Long menuId, MenuUpdateDTO updateDTO) {
         // 1. 移动菜单或修改类型时，既要看新上级，也要看原来的子菜单。
         checkMenu(menuId, updateDTO);
 
         // 2. 允许写入 null，菜单移回最外层时才能清掉原来的上级 ID。
-        baseMapper.update(new SysMenu(), new LambdaUpdateWrapper<SysMenu>()
+        int updated = baseMapper.update(new SysMenu(), new LambdaUpdateWrapper<SysMenu>()
                 .eq(SysMenu::getMenuId, menuId)
                 .set(SysMenu::getParentId, updateDTO.getParentId())
                 .set(SysMenu::getMenuName, updateDTO.getMenuName())
@@ -160,6 +160,9 @@ public class MenuServiceImpl extends ServiceImpl<MenuMapper, SysMenu> implements
                 .set(SysMenu::getIsVisible, updateDTO.getIsVisible())
                 .set(SysMenu::getKeepAlive, updateDTO.getKeepAlive())
                 .set(SysMenu::getStatus, updateDTO.getStatus()));
+        if (updated == 0) {
+            checkTargets(List.of(menuId));
+        }
         return toMenu(getById(menuId));
     }
 
@@ -170,13 +173,17 @@ public class MenuServiceImpl extends ServiceImpl<MenuMapper, SysMenu> implements
      * @param status 目标状态，0 停用、1 启用
      */
     @Override
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void batchUpdateStatus(List<Long> ids, Integer status) {
         // 只改所选节点，重新启用上级时恢复各子节点原有的展示状态。
         checkTargets(ids);
-        baseMapper.update(SysMenu.builder().status(status).build(), new LambdaUpdateWrapper<SysMenu>()
+        int updated = baseMapper.update(SysMenu.builder().status(status).build(), new LambdaUpdateWrapper<SysMenu>()
                 .in(SysMenu::getMenuId, ids)
                 .ne(SysMenu::getStatus, status));
+        // 状态相同也会少更新，只有目标缺失时才整批回滚。
+        if (updated < ids.size()) {
+            checkTargets(ids);
+        }
     }
 
     /**
@@ -188,14 +195,16 @@ public class MenuServiceImpl extends ServiceImpl<MenuMapper, SysMenu> implements
     @Override
     @Transactional
     public void batchUpdateSortOrder(Long parentId, List<Long> ids) {
-        // 1. 先锁定上级菜单。最外层菜单没有上级，直接查同级节点。
-        adminGuard.lockRecoveryPermissions();
-        if (parentId != null && baseMapper.selectIdsForUpdate(List.of(parentId)).isEmpty()) {
+        // 1. 先确认上级菜单存在。最外层菜单没有上级，直接查同级节点。
+        if (parentId != null && !lambdaQuery().eq(SysMenu::getMenuId, parentId).exists()) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "父菜单不存在");
         }
 
         // 2. 必须提交这一层的全部菜单，隐藏和停用的也算，防止漏排。
-        List<Long> siblings = baseMapper.selectSiblingIdsForUpdate(parentId);
+        List<Long> siblings = baseMapper.selectObjs(new LambdaQueryWrapper<SysMenu>()
+                .select(SysMenu::getMenuId)
+                .isNull(parentId == null, SysMenu::getParentId)
+                .eq(parentId != null, SysMenu::getParentId, parentId));
         if (siblings.size() != ids.size() || !new HashSet<>(ids).containsAll(siblings)) {
             throw new IllegalArgumentException("请提交全部同级菜单的 ID，每个 ID 仅出现一次");
         }
@@ -217,7 +226,7 @@ public class MenuServiceImpl extends ServiceImpl<MenuMapper, SysMenu> implements
         SysMenu child = getOne(new LambdaQueryWrapper<SysMenu>()
                 .select(SysMenu::getMenuId)
                 .in(SysMenu::getParentId, ids)
-                .last("LIMIT 1 FOR UPDATE"));
+                .last("LIMIT 1"));
         if (child != null) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "请先删除子菜单");
         }
@@ -233,8 +242,7 @@ public class MenuServiceImpl extends ServiceImpl<MenuMapper, SysMenu> implements
      * @param ids 菜单 ID 列表
      */
     private void checkTargets(List<Long> ids) {
-        adminGuard.lockRecoveryPermissions();
-        if (baseMapper.selectIdsForUpdate(ids).size() != ids.size()) {
+        if (lambdaQuery().in(SysMenu::getMenuId, ids).count() != ids.size()) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "菜单不存在");
         }
     }
@@ -246,16 +254,16 @@ public class MenuServiceImpl extends ServiceImpl<MenuMapper, SysMenu> implements
      * @param form 菜单资料
      */
     private void checkMenu(Long menuId, MenuUpdateDTO form) {
-        // 1. 先检查表单，再按权限删除时的顺序加锁，防止刚选好的权限被删掉。
+        // 1. 先检查表单，指定了权限时还要确认字典项存在。
         menuValidator.checkFields(form);
-        adminGuard.lockRecoveryPermissions();
         if (form.getPermissionId() != null
-                && permissionMapper.selectForUpdate(List.of(form.getPermissionId())).isEmpty()) {
+                && !permissionMapper.exists(new LambdaQueryWrapper<SysPermission>()
+                        .eq(SysPermission::getPermissionId, form.getPermissionId()))) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "关联权限不存在");
         }
 
-        // 2. 锁住菜单结构，避免两个人同时移动菜单，把两个节点互相设成上级。
-        Map<Long, SysMenu> menus = baseMapper.selectStructureForUpdate();
+        // 2. 根据当前父链检查移动后是否成环。
+        Map<Long, SysMenu> menus = baseMapper.selectStructure();
         if (menuId != null && !menus.containsKey(menuId)) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "菜单不存在");
         }

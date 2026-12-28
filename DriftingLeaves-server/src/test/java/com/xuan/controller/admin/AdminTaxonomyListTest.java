@@ -11,12 +11,15 @@ import org.springframework.dao.DataAccessResourceFailureException;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.converter.json.JacksonJsonHttpMessageConverter;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.transaction.BeforeTransaction;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.context.WebApplicationContext;
@@ -212,6 +215,45 @@ class AdminTaxonomyListTest {
                 .andExpect(jsonPath("$.data.page").value(12))
                 .andExpect(jsonPath("$.data.total").value("101"))
                 .andExpect(jsonPath("$.data.records").isEmpty());
+    }
+
+    /**
+     * 通过标签接口验证首页、完整末页、不足一页的末页和每页条数大于总数的情况。
+     *
+     * @param page 请求页码
+     * @param pageSize 每页条数
+     * @param totalPages 预期总页数
+     * @param ids 按顺序返回的标签 ID
+     * @param jdbc 当前测试的内存库
+     */
+    @ParameterizedTest
+    @CsvSource({
+            "1, 3, 4, '1,2,3'",
+            "3, 4, 3, '9,10,11,12'",
+            "2, 7, 2, '8,9,10,11,12'",
+            "1, 15, 1, '1,2,3,4,5,6,7,8,9,10,11,12'"
+    })
+    void checksTagPageBoundaries(int page, int pageSize, String totalPages, String ids,
+                                 @Autowired JdbcTemplate jdbc) throws Exception {
+        // 1. 倒序插入，检查分页是否按主键升序返回。
+        jdbc.execute("""
+                INSERT INTO blog_tag(tag_id, tag_name, slug)
+                SELECT X, CONCAT('Java', X), CONCAT('java-', X) FROM SYSTEM_RANGE(12, 1, -1)
+                """);
+
+        // 2. 同时核对分页统计和客户端收到的完整 ID 顺序。
+        String[] expectedIds = ids.split(",");
+        ResultActions result = mvc.perform(get(TAGS).param("page", String.valueOf(page))
+                        .param("pageSize", String.valueOf(pageSize)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.page").value(page))
+                .andExpect(jsonPath("$.data.pageSize").value(pageSize))
+                .andExpect(jsonPath("$.data.total").value("12"))
+                .andExpect(jsonPath("$.data.totalPages").value(totalPages))
+                .andExpect(jsonPath("$.data.records.length()").value(expectedIds.length));
+        for (int index = 0; index < expectedIds.length; index++) {
+            result.andExpect(jsonPath("$.data.records[" + index + "].tagId").value(expectedIds[index]));
+        }
     }
 
     /**

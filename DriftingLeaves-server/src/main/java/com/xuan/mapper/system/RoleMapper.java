@@ -16,20 +16,12 @@ import java.util.Set;
 public interface RoleMapper extends BaseMapper<SysRole> {
 
     /**
-     * 按主键顺序锁定管理恢复所需的权限。
-     *
-     * @param codes 管理恢复必需的权限码
-     * @return 字典中实际存在的必需权限码，含已停用项
-     */
-    List<String> lockRecoveryPermissions(@Param("codes") Set<String> codes);
-
-    /**
      * 查询整批修改后，每个启用账号通过 ALL 角色还拥有哪些管理权限。
      *
      * @param codes 管理恢复必需的权限码
-     * @return 按账号和角色列出的权限，同一权限可能出现多次
+     * @return 按账号去重后的管理权限
      */
-    List<GrantRow> listRecoveryGrantsForUpdate(@Param("codes") Set<String> codes);
+    List<GrantRow> listRecoveryGrants(@Param("codes") Set<String> codes);
 
     /**
      * 只检查配置指定的注册角色，不符合条件就返回空。
@@ -38,7 +30,7 @@ public interface RoleMapper extends BaseMapper<SysRole> {
      * @param codes 注册允许关联的前台权限码
      * @return 唯一安全的注册角色 ID，无可用候选时为空
      */
-    Long selectRegistrationRoleForUpdate(@Param("roleCode") String roleCode, @Param("codes") Set<String> codes);
+    Long selectRegistrationRole(@Param("roleCode") String roleCode, @Param("codes") Set<String> codes);
 
     /**
      * 在权限启停或解除关联前查询受影响的启用账号。
@@ -47,14 +39,6 @@ public interface RoleMapper extends BaseMapper<SysRole> {
      * @return 受影响的账号 ID 列表
      */
     List<Long> listAffectedUserIds(@Param("ids") List<Long> ids);
-
-    /**
-     * 锁定管理所需的权限后，再按角色 ID 从小到大锁定选中的角色。
-     *
-     * @param ids 角色 ID 列表
-     * @return 实际存在的角色及其原状态和范围
-     */
-    List<SysRole> selectForUpdate(@Param("ids") List<Long> ids);
 
     /**
      * 查询所选角色关联的启用账号，包括即将重新启用的角色。

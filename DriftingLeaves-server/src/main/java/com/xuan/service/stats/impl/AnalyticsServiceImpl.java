@@ -24,6 +24,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+ import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -58,7 +59,7 @@ public class AnalyticsServiceImpl extends ServiceImpl<PageViewMapper, BlogPageVi
      * @return 浏览采集结果
      */
     @Override
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public TrackingVO track(PageViewCreateDTO dto, HttpServletRequest request) {
         // 1. 核对站点和路径，账号只从博客会话读取。
         String siteCode = dto.getSiteCode();
@@ -81,9 +82,9 @@ public class AnalyticsServiceImpl extends ServiceImpl<PageViewMapper, BlogPageVi
                     .collect(StringBuilder::new, StringBuilder::appendCodePoint, StringBuilder::append).toString();
         }
 
-        // 3. 写入前再锁定账号。如果账号刚刚被删除，这次浏览按匿名访问记录。
+        // 3. 写入前确认账号仍在。如果已经查不到账号，这次浏览按匿名访问记录。
         if (userId != null) {
-            userId = userMapper.lockHistoryUser(userId);
+            userId = userMapper.findHistoryUserId(userId);
         }
 
         // 4. 依靠唯一指纹合并并发访问，明细写入失败时一并回滚。
@@ -91,10 +92,13 @@ public class AnalyticsServiceImpl extends ServiceImpl<PageViewMapper, BlogPageVi
                 .fingerprint(dto.getFingerprint()).ipAddress(ip).userAgent(agent)
                 .country(geo.get("country")).province(geo.get("province")).city(geo.get("city"))
                 .firstVisitTime(now).lastVisitTime(now).build());
+        // 5. 合并可能没有改动字段。按读已提交回读，才能看到查账号或文章后才入库的同一访客。
         BlogVisitor visitor = visitorMapper.selectOne(new LambdaQueryWrapper<BlogVisitor>()
                 .select(BlogVisitor::getVisitorId)
-                .eq(BlogVisitor::getFingerprint, dto.getFingerprint())
-                .last("FOR UPDATE"));
+                .eq(BlogVisitor::getFingerprint, dto.getFingerprint()));
+        if (visitor == null) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "访客记录已变化，请重试");
+        }
         save(BlogPageView.builder()
                 .visitorId(visitor.getVisitorId()).userId(userId).articleId(articleId).siteCode(siteCode)
                 .pagePath(path).pageTitle(dto.getPageTitle()).referer(referer)

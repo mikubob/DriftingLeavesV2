@@ -1,6 +1,6 @@
 # DriftingLeaves 后端包与类放置图
 
-**业务接口规划**　[/api 接口总览](../api/API.md) · 172 个 HTTP 操作，1 个 WebSocket，30 张业务表。图中以 `com.xuan` 为包根。标为“目标”的类名、方法和测试都是设计建议。所有外部调用使用统一前缀 `/api`。
+**业务接口规划**　[/api 接口总览](../api/API.md) · 175 个 HTTP 操作，1 个 WebSocket，30 张业务表。图中以 `com.xuan` 为包根。标为“目标”的类名、方法和测试都是设计建议。所有外部调用使用统一前缀 `/api`。
 
 **先查哪里**　[离线检索图](index.html) 可按路由、类名、权限码、表名筛选。用浏览器打开同目录的 `index.html` 即可，不需要服务。直接阅读源码时用下面的分册。每份图下面都有文字索引，Markdown 阅读器不支持 Mermaid 时仍可查找。
 
@@ -42,6 +42,8 @@ flowchart TB
     class S,M,DB green
 ```
 
+[业务写入与并发处理指南](../write-concurrency.md)说明请求鉴权、批量核对、事务回滚和并发覆盖的边界。[浏览采集](stats.md#analyticscontroller)和[站点资料编辑](site.md)展示了如何在读已提交的事务内回读结果。
+
 **依赖方向**　两个被依赖模块彼此独立，均不引用 server。common 定义异常和响应结构，server 负责 HTTP 状态映射、Spring Bean 装配和框架回调。Controller 只处理接入和输出。Service 负责事务、权限范围和用例。Mapper 负责数据读写。读模型可以跨表，写入要找到负责该数据的服务。三个站点、管理 Web 和 Android 共用一套业务服务。
 
 ## 2　按功能定位
@@ -50,7 +52,7 @@ flowchart TB
 | --- | ---: | --- | --- |
 | [账号与登录](access.md) | 16 | `auth` | 登录与后台用户管理、角色失效 |
 | [博客与互动](blog.md) | 25 | `article`、`discussion`、`subscription` | 阅读量与 PV、本人点赞、私密父链 |
-| [写作与审核](admin.md) | 30 | `article`、`discussion`、`subscription` | 文章发布与附件、两类审核、回收和恢复 |
+| [写作与审核](admin.md) | 33 | `article`、`discussion`、`subscription` | 文章发布与附件、两类审核、回收和恢复 |
 | [文件与音乐](media.md) | 18 | `media` | [C01～C04 文件库、预览、解析与删除](media.md#adminfilecontroller)，曲库待接入 |
 | [站点与简历](site.md) | 37 | `site` | [D01～D06 后台管理](site.md#adminconfigcontroller)与三站公开资料共 33 项已接入，公开友链和本人申请待接入 |
 | [工作台与统计](stats.md) | 16 + WS | `stats` | 工作台只读、统计口径、在线连接 |
@@ -72,9 +74,9 @@ flowchart TD
     C --> I["service.业务包<br/>IXxxService"]
     I --> S["service.业务包.impl<br/>XxxServiceImpl 执行权限判断和事务"]
     S -.范围.-> A
-    S -.授权写入.-> Guard["AdminGuard<br/>锁定恢复权限并核验账号"]
+    S -.授权写入.-> Guard["AdminGuard<br/>按整批结果核验最后管理员"]
     Guard --> M
-    S --> M["mapper.* + XML<br/>带范围查询或加锁写入"]
+    S --> M["mapper.* + XML<br/>按范围查询和条件更新"]
     M --> D[("MySQL")]
     S --> V["vo.* / Page 或文件流"]
     V --> R["Result / HTTP 响应"]

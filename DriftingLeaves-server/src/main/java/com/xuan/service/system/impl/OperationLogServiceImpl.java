@@ -1,7 +1,6 @@
 package com.xuan.service.system.impl;
 
 import cn.dev33.satoken.exception.NotPermissionException;
-import cn.dev33.satoken.stp.StpUtil;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import com.xuan.dto.system.LogQueryDTO;
@@ -11,9 +10,7 @@ import com.xuan.exception.AuthException;
 import com.xuan.mapper.system.OperationLogMapper;
 import com.xuan.mapper.system.UserMapper;
 import com.xuan.security.SecurityConst;
-import com.xuan.security.authorization.AdminGuard;
 import com.xuan.security.authorization.SaTokenAuthorization;
-import com.xuan.security.cache.SaTokenGrantCache;
 import com.xuan.security.model.DataScope;
 import com.xuan.service.system.IOperationLogService;
 import com.xuan.vo.system.LogDetailVO;
@@ -57,9 +54,7 @@ public class OperationLogServiceImpl extends ServiceImpl<OperationLogMapper, Sys
 
     private final UserMapper userMapper;
     private final TransactionTemplate transactionTemplate;
-    private final AdminGuard adminGuard;
     private final SaTokenAuthorization saTokenAuthorization;
-    private final SaTokenGrantCache saTokenGrantCache;
     private final JsonMapper jsonMapper;
 
     /**
@@ -149,9 +144,7 @@ public class OperationLogServiceImpl extends ServiceImpl<OperationLogMapper, Sys
     @Override
     @Transactional
     public void batchDeleteLogs(List<Long> ids) {
-        // 1. 与授权变更共用锁。等待期间可能已被撤权，拿到锁后重新查询操作者权限。
-        adminGuard.lockRecoveryPermissions();
-        saTokenGrantCache.clearRequestGrants(StpUtil.getLoginIdAsLong());
+        // 1. 日志清理要求全部数据范围。
         checkAll("sys:log:delete");
 
         // 2. 先核齐整批目标，不能按筛选条件清空日志。
@@ -408,7 +401,7 @@ public class OperationLogServiceImpl extends ServiceImpl<OperationLogMapper, Sys
             // 1. 日志在单独的事务里保存。写入前再查一次，操作人可能已经删掉了自己的账号。
             transactionTemplate.executeWithoutResult(status -> {
                 if (operationLog.getUserId() != null) {
-                    operationLog.setUserId(userMapper.lockHistoryUser(operationLog.getUserId()));
+                    operationLog.setUserId(userMapper.findHistoryUserId(operationLog.getUserId()));
                 }
 
                 // 2. 账号已删除时把用户 ID 留空，操作内容和结果仍然保留。

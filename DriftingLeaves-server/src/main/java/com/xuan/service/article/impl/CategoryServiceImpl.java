@@ -20,6 +20,7 @@ import org.springframework.cache.annotation.Cacheable;
 import org.springframework.cache.annotation.Caching;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -159,7 +160,7 @@ public class CategoryServiceImpl extends ServiceImpl<CategoryMapper, BlogCategor
      * @param status 目标状态，0 隐藏、1 展示
      */
     @Override
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     @Caching(evict = {
             @CacheEvict(value = "articleCategories", allEntries = true),
             @CacheEvict(value = "articleList", allEntries = true),
@@ -170,10 +171,14 @@ public class CategoryServiceImpl extends ServiceImpl<CategoryMapper, BlogCategor
         checkCategoryIds(ids);
 
         // 2. 仅修改状态发生变化的分类。
-        baseMapper.update(new LambdaUpdateWrapper<BlogCategory>()
+        int updated = baseMapper.update(new LambdaUpdateWrapper<BlogCategory>()
                 .in(BlogCategory::getCategoryId, ids)
                 .ne(BlogCategory::getStatus, status)
                 .set(BlogCategory::getStatus, status));
+        // 状态相同也会少更新，只有目标缺失时才整批回滚。
+        if (updated < ids.size()) {
+            checkCategoryIds(ids);
+        }
     }
 
     /**
@@ -214,11 +219,10 @@ public class CategoryServiceImpl extends ServiceImpl<CategoryMapper, BlogCategor
             @CacheEvict(value = "blogReport", allEntries = true)
     })
     public void batchUpdateSortOrder(List<Long> ids) {
-        // 1. 按展示顺序锁定全部分类，包含隐藏分类。
+        // 1. 按展示顺序查询全部分类，包含隐藏分类。
         List<Long> currentIds = baseMapper.selectObjs(new LambdaQueryWrapper<BlogCategory>()
                 .select(BlogCategory::getCategoryId)
-                .orderByAsc(BlogCategory::getSortOrder, BlogCategory::getCategoryId)
-                .last("FOR UPDATE"));
+                .orderByAsc(BlogCategory::getSortOrder, BlogCategory::getCategoryId));
 
         // 2. 确认提交的列表包含全部分类。
         if (currentIds.size() != ids.size() || !new HashSet<>(ids).containsAll(currentIds)) {
@@ -232,7 +236,7 @@ public class CategoryServiceImpl extends ServiceImpl<CategoryMapper, BlogCategor
     }
 
     /**
-     * 检查并锁定所选分类。
+     * 核对所选分类。
      *
      * @param ids 分类 ID 列表
      */
@@ -240,12 +244,7 @@ public class CategoryServiceImpl extends ServiceImpl<CategoryMapper, BlogCategor
         if (ids.isEmpty()) {
             throw new IllegalArgumentException("请选择要操作的记录");
         }
-        List<Long> lockedIds = baseMapper.selectObjs(new LambdaQueryWrapper<BlogCategory>()
-                .select(BlogCategory::getCategoryId)
-                .in(BlogCategory::getCategoryId, ids)
-                .orderByAsc(BlogCategory::getCategoryId)
-                .last("FOR UPDATE"));
-        if (lockedIds.size() != ids.size()) {
+        if (count(new LambdaQueryWrapper<BlogCategory>().in(BlogCategory::getCategoryId, ids)) != ids.size()) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "分类不存在");
         }
     }

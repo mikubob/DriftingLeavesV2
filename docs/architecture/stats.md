@@ -12,7 +12,7 @@
 flowchart TD
     C["AnalyticsController.track"] --> T["IAnalyticsService<br/>来源、站点、路径"]
     T --> V["AnalyticsServiceImpl.track<br/>同一事务更新访客并写入浏览记录"]
-    V --> UM["UserMapper.lockHistoryUser<br/>锁定登录账号，已删除则按匿名写入"]
+    V --> UM["UserMapper.findHistoryUserId<br/>核对账号，查不到则按匿名写入"]
     V --> VM["VisitorMapper<br/>指纹和访问时间"]
     V --> PM["PageViewMapper<br/>保存浏览明细"]
     V --> AM["ArticleMapper<br/>核对公开文章"]
@@ -102,6 +102,8 @@ sequenceDiagram
 `com.xuan.controller.analytics.AnalyticsController` · [接口字段](../api/API_STATS.md#views)
 
 服务　`service.stats.IAnalyticsService`、`service.stats.IBlockService`　模型　`dto.stats`、`vo.stats`
+
+`track` 使用读已提交。即使同一指纹在查询账号或文章后才由另一请求写入，合并没有改变字段时也能回读访客 ID。回读失败返回 409，访客变更和明细一起回滚。
 
 | 接口与用途 | 入口方法与输入 | 服务调用与数据源 | 输出 | 权限与限制 |
 | --- | --- | --- | --- | --- |

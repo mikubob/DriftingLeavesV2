@@ -32,11 +32,6 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicLong;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -202,7 +197,7 @@ class AdminPermissionApiTest {
     void leavesRegistrationClosedByDefault(@Autowired IRoleService roles) {
         transaction.executeWithoutResult(status -> {
             jdbc.update("INSERT INTO sys_role VALUES(90,'member','SELF',1)");
-            assertThat(roles.selectRegistrationRoleForUpdate()).isNull();
+            assertThat(roles.selectRegistrationRole()).isNull();
             status.setRollbackOnly();
         });
     }
@@ -240,7 +235,7 @@ class AdminPermissionApiTest {
             } else {
                 jdbc.update("DELETE FROM sys_permission WHERE permission_code='admin:access'");
             }
-            assertThatThrownBy(adminGuard::lockRecoveryPermissions)
+            assertThatThrownBy(adminGuard::checkLastAdmin)
                     .isInstanceOfSatisfying(AuthException.class,
                             error -> assertThat(error.getCode()).isEqualTo(AuthException.Code.LAST_ADMIN));
             status.setRollbackOnly();
@@ -573,22 +568,13 @@ class AdminPermissionApiTest {
     }
 
     /**
-     * 并发事务先停用唯一提供完整授权的角色，等待恢复权限锁的字典写入须看到提交后的状态。
+     * 唯一提供完整授权的角色停用后，字典修改应整批回滚。
      */
     @Test
-    void serializesConcurrentChanges() throws Exception {
+    void rejectsChangesAfterAdminDisabled() throws Exception {
         Session session = login(ADMIN);
-        try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
-            Future<JsonNode> pending = transaction.execute(status -> {
-                adminGuard.lockRecoveryPermissions();
-                jdbc.update("UPDATE sys_role SET status=0 WHERE role_id=41");
-                Future<JsonNode> future = executor.submit(() ->
-                        check(request(session, "PUT", STATUS, HIDE), 409, "LAST_ADMIN"));
-                assertThatThrownBy(() -> future.get(200, TimeUnit.MILLISECONDS)).isInstanceOf(TimeoutException.class);
-                return future;
-            });
-            pending.get(5, TimeUnit.SECONDS);
-        }
+        jdbc.update("UPDATE sys_role SET status=0 WHERE role_id=41");
+        check(request(session, "PUT", STATUS, HIDE), 409, "LAST_ADMIN");
         assertThat(get(session, ROOT + "?module=ext&status=1").size()).isEqualTo(2);
     }
 

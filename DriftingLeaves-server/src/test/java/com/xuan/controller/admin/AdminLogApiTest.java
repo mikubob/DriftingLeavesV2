@@ -29,10 +29,6 @@ import java.net.http.HttpResponse;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
-import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Collectors;
 import java.util.stream.LongStream;
@@ -481,23 +477,14 @@ class AdminLogApiTest {
     }
 
     /**
-     * 等待授权锁期间撤回清理权限，写入前重新核验，原日志必须保留。
+     * 撤回清理权限后再请求删除，原日志必须保留。
      */
     @Test
-    void rechecksPermissionAfterLock() throws Exception {
+    void rejectsDeletionAfterRevocation() throws Exception {
         Session session = login(ADMIN);
-        try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
-            Future<JsonNode> pending = transaction.execute(status -> {
-                jdbc.update("UPDATE sys_permission SET status=0 WHERE permission_code='sys:log:delete'");
-                jdbc.queryForList("SELECT permission_id FROM sys_permission WHERE permission_code='admin:access' FOR UPDATE");
-                Future<JsonNode> future = executor.submit(() ->
-                        check(request(session, "DELETE", DELETE + "7"), 403, "FORBIDDEN"));
-                await().pollInSameThread().atMost(1500, TimeUnit.MILLISECONDS).until(() -> jdbc.queryForObject(
-                        "SELECT COUNT(*) FROM INFORMATION_SCHEMA.SESSIONS WHERE BLOCKER_ID IS NOT NULL", Integer.class) > 0);
-                return future;
-            });
-            pending.get(5, TimeUnit.SECONDS);
-        }
+        transaction.executeWithoutResult(status ->
+                jdbc.update("UPDATE sys_permission SET status=0 WHERE permission_code='sys:log:delete'"));
+        check(request(session, "DELETE", DELETE + "7"), 403, "FORBIDDEN");
         assertThat(remaining()).containsExactly(7L, 8L, 9L);
     }
 

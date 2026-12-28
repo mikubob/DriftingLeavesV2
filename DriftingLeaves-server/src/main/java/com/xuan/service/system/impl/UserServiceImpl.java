@@ -37,13 +37,13 @@ import com.xuan.vo.system.UserRowVO;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
@@ -106,9 +106,8 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
             saTokenAuthorization.dataScope("sys:user:create", "sys:user:assignRole");
         }
 
-        // 2. 计算密码哈希比较耗时，放在加锁前，其他授权操作就不用一起等。
+        // 2. 准备密码哈希，核对角色和头像。
         String hash = passwordHasher.hash(createDTO.getPassword());
-        Set<String> required = adminGuard.lockRecoveryPermissions();
         List<Long> ids = checkRoles(createDTO.getRoleIds());
         fileService.checkPublicImage(createDTO.getAvatar());
 
@@ -128,7 +127,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
         if (!ids.isEmpty()) {
             userRoleMapper.insertUserRoles(user.getUserId(), ids);
         }
-        adminGuard.checkLastAdmin(required);
+        adminGuard.checkLastAdmin();
         return getUserById(user.getUserId());
     }
 
@@ -140,17 +139,15 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
      * @return 修改后的账号
      */
     @Override
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public UserRowVO updateUser(Long userId, UserPatchDTO patchDTO) {
         // 1. 先看这次改了哪些字段，再检查对应权限。
         checkPatch(patchDTO);
 
-        // 2. 先锁管理所需的权限，再锁账号，和角色、权限的修改顺序保持一致。
-        Set<String> required = adminGuard.lockRecoveryPermissions();
+        // 2. 只读取校验换绑、头像和状态变化所需的字段。
         SysUser original = getOne(new LambdaQueryWrapper<SysUser>()
                 .select(SysUser::getUserId, SysUser::getEmail, SysUser::getAvatar, SysUser::getStatus)
-                .eq(SysUser::getUserId, userId)
-                .last("FOR UPDATE"));
+                .eq(SysUser::getUserId, userId));
         if (original == null) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "账号不存在");
         }
@@ -163,16 +160,19 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
 
         // 4. 头像和简介要区分“没传”和“传了 null”。前者保留，后者清空。
         if (patchDTO.getNickname() != null || patchDTO.hasAvatar() || patchDTO.hasIntro() || patchDTO.getStatus() != null) {
-            baseMapper.update(new SysUser(), new LambdaUpdateWrapper<SysUser>()
+            int updated = baseMapper.update(new SysUser(), new LambdaUpdateWrapper<SysUser>()
                     .eq(SysUser::getUserId, userId)
                     .set(patchDTO.getNickname() != null, SysUser::getNickname, patchDTO.getNickname())
                     .set(patchDTO.hasAvatar(), SysUser::getAvatar, patchDTO.getAvatar())
                     .set(patchDTO.hasIntro(), SysUser::getIntro, patchDTO.getIntro())
                     .set(patchDTO.getStatus() != null, SysUser::getStatus, patchDTO.getStatus()));
+            if (updated == 0) {
+                requireUsers(List.of(userId));
+            }
         }
 
         // 5. 先确认还有管理员。若这一步没通过，就不会白白用掉换绑码。
-        adminGuard.checkLastAdmin(required);
+        adminGuard.checkLastAdmin();
         if (patchDTO.hasEmail()) {
             accountService.changeAdminEmail(original, patchDTO.getEmail(), patchDTO.getEmailCode());
         }
@@ -192,19 +192,22 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
      * @param status 目标状态，0 停用、1 启用
      */
     @Override
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void batchUpdateStatus(List<Long> ids, Integer status) {
-        // 1. 锁定整批账号，跳过状态已经相同的账号，保留它们的更新时间和登录状态。
-        Set<String> required = adminGuard.lockRecoveryPermissions();
-        List<Long> changed = lockUsers(ids).stream().filter(user -> !status.equals(user.getStatus()))
+        // 1. 核齐整批账号，跳过状态已经相同的账号，保留它们的更新时间和登录状态。
+        List<Long> changed = requireUsers(ids).stream().filter(user -> !status.equals(user.getStatus()))
                 .map(SysUser::getUserId).toList();
         if (!changed.isEmpty()) {
-            baseMapper.update(SysUser.builder().status(status).build(),
+            int updated = baseMapper.update(SysUser.builder().status(status).build(),
                     new LambdaUpdateWrapper<SysUser>().in(SysUser::getUserId, changed));
+            // 跳过原本就符合的记录时，也要确认整批目标仍然存在。
+            if (updated < ids.size()) {
+                requireUsers(ids);
+            }
         }
 
         // 2. 按整批修改后的结果检查管理员，通过后才安排注销。
-        adminGuard.checkLastAdmin(required);
+        adminGuard.checkLastAdmin();
         saTokenGrantCache.revokeAfterCommit(changed);
     }
 
@@ -217,8 +220,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
     @Transactional
     public void batchDeleteUsers(List<Long> ids) {
         // 1. 先确认整批账号都存在，避免删到一半才发现有人已被删除。
-        Set<String> required = adminGuard.lockRecoveryPermissions();
-        lockUsers(ids);
+        requireUsers(ids);
 
         // 2. 有人名下还有内容就整批拒绝。回收站文章、待审核的评论和回复也算。
         if (baseMapper.hasOwnedContent(ids)) {
@@ -228,7 +230,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
         // 3. 先解除角色关联并删除账号，再检查还剩谁能管理系统。检查失败会整批回滚。
         userRoleMapper.delete(new LambdaQueryWrapper<SysUserRole>().in(SysUserRole::getUserId, ids));
         removeByIds(ids);
-        adminGuard.checkLastAdmin(required);
+        adminGuard.checkLastAdmin();
 
         // 4. 清理账号自己的第三方绑定、点赞、订阅和友链申请次数。
         oauthMapper.delete(new LambdaQueryWrapper<SysUserOAuth>().in(SysUserOAuth::getUserId, ids));
@@ -252,13 +254,14 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
     }
 
     /**
-     * 按 ID 从小到大锁定账号，检查是否有账号已被删除。
+     * 核对整批账号，缺少任一项就拒绝操作。
      *
      * @param ids 账号 ID 列表
-     * @return 已锁定的账号及原状态
+     * @return 查到的账号及原状态
      */
-    private List<SysUser> lockUsers(List<Long> ids) {
-        List<SysUser> users = baseMapper.lockUsers(ids.stream().sorted().toList());
+    private List<SysUser> requireUsers(List<Long> ids) {
+        List<SysUser> users = list(new LambdaQueryWrapper<SysUser>()
+                .select(SysUser::getUserId, SysUser::getStatus).in(SysUser::getUserId, ids));
         if (users.size() != ids.size()) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "账号不存在");
         }
@@ -291,7 +294,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
     }
 
     /**
-     * 按主键顺序锁定并核对全部待分配角色。
+     * 核对全部待分配角色。
      *
      * @param selected 新增或修改时提交的角色 ID
      * @return 按主键升序排列的启用角色 ID
@@ -301,7 +304,8 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
             return List.of();
         }
         List<Long> ids = selected.stream().sorted().toList();
-        List<SysRole> roles = roleMapper.selectForUpdate(ids);
+        List<SysRole> roles = roleMapper.selectList(new LambdaQueryWrapper<SysRole>()
+                .select(SysRole::getRoleId, SysRole::getStatus).in(SysRole::getRoleId, ids));
         if (roles.size() != ids.size()) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "角色不存在");
         }
@@ -344,6 +348,9 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, SysUser> implements
      */
     private UserRowVO getUserById(Long userId) {
         Page<UserMapper.Profile> page = baseMapper.pageUsers(new Page<>(1, 1, false), userId, null, null, null);
+        if (page.getRecords().isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "账号不存在");
+        }
         return rows(page.getRecords()).getFirst();
     }
 

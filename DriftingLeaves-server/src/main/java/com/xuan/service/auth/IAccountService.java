@@ -36,7 +36,7 @@ public interface IAccountService extends IService<SysUser> {
     /**
      * 核对后台换绑码，在账号写事务内更换邮箱并终止旧订阅。
      *
-     * @param user 已锁定的目标账号
+     * @param user 修改前的目标账号
      * @param email 归一化的新邮箱
      * @param code 后台换绑码
      */

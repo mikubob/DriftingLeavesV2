@@ -10,7 +10,6 @@ import com.xuan.integration.audio.AudioTagReader;
 import com.xuan.mapper.media.AudioMetadataMapper;
 import com.xuan.mapper.media.FileMapper;
 import com.xuan.security.SecurityConst;
-import com.xuan.security.authorization.AdminGuard;
 import com.xuan.security.authorization.SaTokenAuthorization;
 import com.xuan.security.cache.SaTokenGrantCache;
 import com.xuan.security.model.DataScope;
@@ -52,7 +51,6 @@ public class AudioMetadataServiceImpl extends ServiceImpl<AudioMetadataMapper, B
     private final IFileStorageService fileStorageService;
     private final SaTokenAuthorization saTokenAuthorization;
     private final SaTokenGrantCache saTokenGrantCache;
-    private final AdminGuard adminGuard;
     private final TransactionTemplate transactionTemplate;
     private final Clock databaseClock;
 
@@ -75,7 +73,7 @@ public class AudioMetadataServiceImpl extends ServiceImpl<AudioMetadataMapper, B
     }
 
     /**
-     * 先检查两项权限的交集，读取结束后再锁原文件并复核权限。
+     * 先检查两项权限的交集，读取结束后再核对原文件和权限。
      *
      * @param fileId 原音频 ID
      * @return 本次提交的解析结果
@@ -83,7 +81,7 @@ public class AudioMetadataServiceImpl extends ServiceImpl<AudioMetadataMapper, B
     @Override
     public AudioMetadataVO reparseAudio(Long fileId) {
         // 1. 越权时不读存储，也不暴露文件类型。
-        BlogFile source = findAudio(fileId, false);
+        BlogFile source = findAudio(fileId);
         Tags tags;
         try (InputStream input = fileStorageService.openFile(source, 0,
                 source.getSizeBytes().longValueExact() - 1, false)) {
@@ -92,15 +90,14 @@ public class AudioMetadataServiceImpl extends ServiceImpl<AudioMetadataMapper, B
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "音频暂不可读");
         }
 
-        // 2. 先准备新附件，避免在持锁期间访问存储。
+        // 2. 在写入事务外准备新附件，缩短事务时间。
         ParsedAudio audio = prepare(source, tags);
         try {
             return transactionTemplate.execute(status -> {
-                adminGuard.lockRecoveryPermissions();
                 saTokenGrantCache.clearRequestGrants(StpUtil.getLoginIdAsLong());
-                BlogFile locked = findAudio(fileId, true);
-                if (!source.getUploaderId().equals(locked.getUploaderId())
-                        || !source.getObjectKey().equals(locked.getObjectKey())) {
+                BlogFile current = findAudio(fileId);
+                if (!source.getUploaderId().equals(current.getUploaderId())
+                        || !source.getObjectKey().equals(current.getObjectKey())) {
                     throw new ResponseStatusException(HttpStatus.CONFLICT, "音频已变更");
                 }
                 replaceAudioMetadata(fileId, audio);
@@ -114,18 +111,16 @@ public class AudioMetadataServiceImpl extends ServiceImpl<AudioMetadataMapper, B
     }
 
     /**
-     * 上传和查询范围取交集，写入时与删除竞争同一条文件记录。
+     * 取上传和查询范围的交集，核对原文件的归属和类型。
      *
      * @param fileId 原音频 ID
-     * @param lock 是否在事务中锁定文件
      * @return 有权重新解析的音频
      */
-    private BlogFile findAudio(Long fileId, boolean lock) {
+    private BlogFile findAudio(Long fileId) {
         DataScope scope = saTokenAuthorization.dataScope(
                 SecurityConst.ADMIN_ACCESS, "blog:file:query", "blog:file:upload");
         BlogFile file = fileMapper.selectOne(new LambdaQueryWrapper<BlogFile>().eq(BlogFile::getFileId, fileId)
-                .eq(scope == DataScope.SELF, BlogFile::getUploaderId, StpUtil.getLoginIdAsLong())
-                .last(lock, "FOR UPDATE"));
+                .eq(scope == DataScope.SELF, BlogFile::getUploaderId, StpUtil.getLoginIdAsLong()));
         if (file == null) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "文件不存在");
         }

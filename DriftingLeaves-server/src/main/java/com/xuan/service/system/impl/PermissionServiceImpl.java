@@ -23,11 +23,11 @@ import com.xuan.vo.system.PermissionVO;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
-import java.util.Set;
 
 /**
  * 权限字典服务实现类。
@@ -72,10 +72,7 @@ public class PermissionServiceImpl extends ServiceImpl<PermissionMapper, SysPerm
     @Override
     @Transactional
     public PermissionVO addPermission(PermissionCreateDTO createDTO) {
-        // 1. 先锁定恢复管理所需的权限，和其他授权写入保持相同的加锁顺序。
-        Set<String> required = adminGuard.lockRecoveryPermissions();
-
-        // 2. 新增只写入字典，不自动分给任何角色。重复的权限码由数据库拦住。
+        // 1. 新增只写入字典，不自动分给任何角色。重复的权限码由数据库拦住。
         SysPermission permission = SysPermission.builder()
                 .permissionCode(createDTO.getPermissionCode())
                 .permissionName(createDTO.getPermissionName())
@@ -85,8 +82,8 @@ public class PermissionServiceImpl extends ServiceImpl<PermissionMapper, SysPerm
                 .build();
         save(permission);
 
-        // 3. 提交前确认仍有账号能管理系统。
-        adminGuard.checkLastAdmin(required);
+        // 2. 提交前确认仍有账号能管理系统。
+        adminGuard.checkLastAdmin();
         return toPermission(permission);
     }
 
@@ -98,12 +95,11 @@ public class PermissionServiceImpl extends ServiceImpl<PermissionMapper, SysPerm
      * @return 修改后的权限
      */
     @Override
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public PermissionVO updatePermission(Long permissionId, PermissionUpdateDTO updateDTO) {
-        // 1. 先锁定再读原状态，避免把别人刚改过的状态当成旧值。
-        Set<String> required = adminGuard.lockRecoveryPermissions();
+        // 1. 读取原状态，判断是否需要注销会话。
         List<Long> ids = List.of(permissionId);
-        SysPermission original = lockPermissions(ids).getFirst();
+        SysPermission original = requirePermissions(ids).getFirst();
 
         // 2. 只改名称或说明不影响登录。启停权限才需要找出相关账号。
         if (!original.getStatus().equals(updateDTO.getStatus())) {
@@ -111,15 +107,18 @@ public class PermissionServiceImpl extends ServiceImpl<PermissionMapper, SysPerm
         }
 
         // 3. 权限码要和接口上的注解保持一致，不能改。说明传 null 可以清空。
-        baseMapper.update(new SysPermission(), new LambdaUpdateWrapper<SysPermission>()
+        int updated = baseMapper.update(new SysPermission(), new LambdaUpdateWrapper<SysPermission>()
                 .eq(SysPermission::getPermissionId, permissionId)
                 .set(SysPermission::getPermissionName, updateDTO.getPermissionName())
                 .set(SysPermission::getModule, updateDTO.getModule())
                 .set(SysPermission::getDescription, updateDTO.getDescription())
                 .set(SysPermission::getStatus, updateDTO.getStatus()));
+        if (updated == 0) {
+            requirePermissions(ids);
+        }
 
         // 4. 如果停用了管理必需的权限，资料和状态一起回滚。
-        adminGuard.checkLastAdmin(required);
+        adminGuard.checkLastAdmin();
         return toPermission(getById(permissionId));
     }
 
@@ -130,23 +129,26 @@ public class PermissionServiceImpl extends ServiceImpl<PermissionMapper, SysPerm
      * @param status 目标状态，0 停用、1 启用
      */
     @Override
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void batchUpdateStatus(List<Long> ids, Integer status) {
         // 1. 整批权限都要存在，只更新状态发生变化的那部分。
-        Set<String> required = adminGuard.lockRecoveryPermissions();
-        List<Long> changed = lockPermissions(ids).stream()
+        List<Long> changed = requirePermissions(ids).stream()
                 .filter(permission -> !status.equals(permission.getStatus()))
                 .map(SysPermission::getPermissionId).toList();
 
         // 2. 停用时保留角色关联，重新启用后原来的角色还能用。
         if (!changed.isEmpty()) {
             saTokenGrantCache.revokeAfterCommit(roleMapper.listAffectedUserIds(changed));
-            baseMapper.update(SysPermission.builder().status(status).build(),
+            int updated = baseMapper.update(SysPermission.builder().status(status).build(),
                     new LambdaUpdateWrapper<SysPermission>().in(SysPermission::getPermissionId, changed));
+            // 跳过原本就符合的记录时，也要确认整批目标仍然存在。
+            if (updated < ids.size()) {
+                requirePermissions(ids);
+            }
         }
 
         // 3. 整批改完再检查，确保仍有人能管理系统。
-        adminGuard.checkLastAdmin(required);
+        adminGuard.checkLastAdmin();
     }
 
     /**
@@ -157,12 +159,11 @@ public class PermissionServiceImpl extends ServiceImpl<PermissionMapper, SysPerm
     @Override
     @Transactional
     public void batchDeletePermissions(List<Long> ids) {
-        // 1. 先锁定管理所需的权限，再锁定这次准备删除的权限。
-        Set<String> required = adminGuard.lockRecoveryPermissions();
-        List<SysPermission> permissions = lockPermissions(ids);
+        // 1. 核齐这次准备删除的权限。
+        List<SysPermission> permissions = requirePermissions(ids);
 
         // 2. 先检查管理必需项，让调用方能区分“失去管理权限”和“普通内置项不可删”。
-        if (permissions.stream().anyMatch(p -> required.contains(p.getPermissionCode()))) {
+        if (permissions.stream().anyMatch(p -> SecurityConst.RECOVERY_PERMISSIONS.contains(p.getPermissionCode()))) {
             throw AuthException.lastAdmin();
         }
         if (permissions.stream().anyMatch(p -> SecurityConst.FIXED_PERMISSIONS.contains(p.getPermissionCode()))) {
@@ -173,7 +174,7 @@ public class PermissionServiceImpl extends ServiceImpl<PermissionMapper, SysPerm
         SysMenu menu = menuMapper.selectOne(new LambdaQueryWrapper<SysMenu>()
                 .select(SysMenu::getMenuId)
                 .in(SysMenu::getPermissionId, ids)
-                .last("LIMIT 1 FOR UPDATE"));
+                .last("LIMIT 1"));
         if (menu != null) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "权限仍被菜单引用");
         }
@@ -189,17 +190,17 @@ public class PermissionServiceImpl extends ServiceImpl<PermissionMapper, SysPerm
         rolePermissionMapper.delete(new LambdaQueryWrapper<SysRolePermission>()
                 .in(SysRolePermission::getPermissionId, ids));
         removeByIds(ids);
-        adminGuard.checkLastAdmin(required);
+        adminGuard.checkLastAdmin();
     }
 
     /**
-     * 按主键顺序锁定权限，任一目标不存在则整批拒绝。
+     * 核对所选权限，任一目标不存在则整批拒绝。
      *
      * @param ids 所选权限 ID 列表
-     * @return 已锁定的权限
+     * @return 查到的权限
      */
-    private List<SysPermission> lockPermissions(List<Long> ids) {
-        List<SysPermission> permissions = baseMapper.selectForUpdate(ids);
+    private List<SysPermission> requirePermissions(List<Long> ids) {
+        List<SysPermission> permissions = listByIds(ids);
         if (permissions.size() != ids.size()) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "权限不存在");
         }

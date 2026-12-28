@@ -1,7 +1,6 @@
 package com.xuan.controller.admin;
 
 import com.xuan.security.SecurityConst;
-import com.xuan.security.authorization.AdminGuard;
 import com.xuan.service.system.IMenuService;
 import com.xuan.service.system.IPermissionService;
 import com.xuan.service.system.IRoleService;
@@ -32,16 +31,10 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.LongStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.Mockito.verifyNoInteractions;
 
@@ -88,7 +81,6 @@ class AdminRoleApiTest {
 
     @LocalServerPort private int port;
     @Autowired private JdbcTemplate jdbc;
-    @Autowired private AdminGuard adminGuard;
     @Autowired private StringRedisTemplate redis;
     @Autowired private IRoleService roles;
     @Autowired private IPermissionService permissions;
@@ -556,27 +548,19 @@ class AdminRoleApiTest {
     }
 
     /**
-     * 两个账号都能独立恢复管理时，并发撤权只能有一笔提交。
+     * 先撤销一个账号的管理权限，再尝试撤销剩下的管理员。
      */
     @Test
-    void serializesCrossRevocation() throws Exception {
+    void rejectsSecondRevocation() throws Exception {
         // 1. 给第二个账号配齐管理权限，让两个账号都能独立管理。
         jdbc.update("UPDATE sys_role SET data_scope='ALL', status=1 WHERE role_id=3");
         jdbc.update("INSERT INTO sys_role_permission SELECT 3, permission_id FROM sys_permission WHERE permission_id<>1");
         jdbc.update("INSERT INTO sys_user_role VALUES(?,3)", readerId);
         Session operator = login(PHONE);
 
-        // 2. 第一笔先停用角色 41，暂不提交。另一笔想停用剩下的管理角色，只能等锁。
-        try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
-            Future<JsonNode> pending = transaction.execute(status -> {
-                roles.batchUpdateStatus(List.of(41L), 0);
-                Future<JsonNode> future = executor.submit(() ->
-                        check(request(operator, "PUT", STATUS, HIDE), 409, "LAST_ADMIN"));
-                assertThatThrownBy(() -> future.get(200, TimeUnit.MILLISECONDS)).isInstanceOf(TimeoutException.class);
-                return future;
-            });
-            pending.get(5, TimeUnit.SECONDS);
-        }
+        // 2. 停用角色 41 并提交，下一次请求不能再停用剩下的管理角色。
+        roles.batchUpdateStatus(List.of(41L), 0);
+        check(request(operator, "PUT", STATUS, HIDE), 409, "LAST_ADMIN");
 
         // 3. 第一笔提交后，第二笔应被拒绝，角色 3 仍然启用。
         assertThat(get(operator, ROOT + "/41").path("status").asInt()).isZero();
@@ -590,63 +574,57 @@ class AdminRoleApiTest {
     void selectsOnlySafeRegistrationRole() {
         transaction.executeWithoutResult(status -> {
             // 1. 配置指定的是 public_reader。只有 member 时不能自动选它。
-            assertThat(roles.selectRegistrationRoleForUpdate()).isNull();
+            assertThat(roles.selectRegistrationRole()).isNull();
             jdbc.update("UPDATE sys_role SET role_code='public_reader' WHERE role_id=43");
             List<String> codes = jdbc.queryForList("""
                     SELECT p.permission_code FROM sys_permission p
                     JOIN sys_role_permission rp ON rp.permission_id=p.permission_id WHERE rp.role_id=43
                     """, String.class);
             assertThat(codes).containsExactlyInAnyOrderElementsOf(SecurityConst.REGISTRATION_PERMISSIONS);
-            assertThat(roles.selectRegistrationRoleForUpdate()).isEqualTo(43L);
+            assertThat(roles.selectRegistrationRole()).isEqualTo(43L);
 
             // 2. 依次尝试停用、放宽到 ALL、分配菜单，每次都应拒绝。
             jdbc.update("UPDATE sys_role SET status=0 WHERE role_id=43");
-            assertThat(roles.selectRegistrationRoleForUpdate()).isNull();
+            assertThat(roles.selectRegistrationRole()).isNull();
             jdbc.update("UPDATE sys_role SET status=1, data_scope='ALL' WHERE role_id=43");
-            assertThat(roles.selectRegistrationRoleForUpdate()).isNull();
+            assertThat(roles.selectRegistrationRole()).isNull();
             jdbc.update("UPDATE sys_role SET data_scope='SELF' WHERE role_id=43");
             jdbc.update("INSERT INTO sys_role_menu VALUES(43,100)");
-            assertThat(roles.selectRegistrationRoleForUpdate()).isNull();
+            assertThat(roles.selectRegistrationRole()).isNull();
             jdbc.update("DELETE FROM sys_role_menu WHERE role_id=43");
 
             // 3. 依次加入后台入口、角色授权、文章查询和不存在的权限。把权限停用也不能绕过检查。
             for (long id : List.of(1L, 94L, 10L, 999L)) {
                 jdbc.update("INSERT INTO sys_role_permission VALUES(43,?)", id);
-                assertThat(roles.selectRegistrationRoleForUpdate()).isNull();
+                assertThat(roles.selectRegistrationRole()).isNull();
                 jdbc.update("UPDATE sys_permission SET status=0 WHERE permission_id=?", id);
-                assertThat(roles.selectRegistrationRoleForUpdate()).isNull();
+                assertThat(roles.selectRegistrationRole()).isNull();
                 jdbc.update("DELETE FROM sys_role_permission WHERE role_id=43 AND permission_id=?", id);
             }
 
             // 4. 清掉不允许的关联后可以选中，删除角色后又应返回空。
-            assertThat(roles.selectRegistrationRoleForUpdate()).isEqualTo(43L);
+            assertThat(roles.selectRegistrationRole()).isEqualTo(43L);
             jdbc.update("DELETE FROM sys_role WHERE role_id=43");
-            assertThat(roles.selectRegistrationRoleForUpdate()).isNull();
+            assertThat(roles.selectRegistrationRole()).isNull();
         });
     }
 
     /**
-     * 候选检查须等待授权写入提交，随后拒绝刚刚获得后台权限的角色。
+     * 候选检查按已提交的授权选择注册角色。
      */
     @Test
-    void rechecksRegistrationAfterConcurrentGrant() throws Exception {
+    void checksRegistrationAfterGrantCommitAndRollback() {
         jdbc.update("UPDATE sys_role SET role_code='public_reader' WHERE role_id=43");
-        try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
-            Future<Long> pending = transaction.execute(status -> {
-                // 1. 在第一笔事务中给注册角色加上后台入口，暂时不提交。
-                adminGuard.lockRecoveryPermissions();
-                jdbc.update("INSERT INTO sys_role_permission VALUES(43,1)");
+        // 1. 回滚的授权不会影响下次选择。
+        transaction.executeWithoutResult(status -> {
+            jdbc.update("INSERT INTO sys_role_permission VALUES(43,1)");
+            status.setRollbackOnly();
+        });
+        transaction.executeWithoutResult(status -> assertThat(roles.selectRegistrationRole()).isEqualTo(43L));
 
-                // 2. 另开事务检查注册角色。此时应该等待，不能按修改前的权限选中它。
-                Future<Long> future = executor.submit(() ->
-                        transaction.execute(tx -> roles.selectRegistrationRoleForUpdate()));
-                assertThatThrownBy(() -> future.get(200, TimeUnit.MILLISECONDS)).isInstanceOf(TimeoutException.class);
-                return future;
-            });
-
-            // 3. 等第一笔提交后再查，刚获得后台权限的角色不能用于注册。
-            assertThat(pending.get(5, TimeUnit.SECONDS)).isNull();
-        }
+        // 2. 授权提交后，即使其他条件都满足，候选也必须被排除。
+        jdbc.update("INSERT INTO sys_role_permission VALUES(43,1)");
+        transaction.executeWithoutResult(status -> assertThat(roles.selectRegistrationRole()).isNull());
     }
 
     /**
@@ -842,50 +820,34 @@ class AdminRoleApiTest {
     }
 
     /**
-     * 等待恢复权限锁的批量写入不能沿用另一事务已撤销的必要权限。
+     * 必要权限被撤销后，批量启停不能按旧授权放行。
      */
     @Test
-    void checksAdminAfterConcurrentRevocation() throws Exception {
+    void checksAdminAfterCommittedRevocation() throws Exception {
         Session operator = login(ADMIN);
-        try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
-            Future<JsonNode> pending = transaction.execute(status -> {
-                adminGuard.lockRecoveryPermissions();
-                jdbc.update("DELETE FROM sys_role_permission WHERE role_id=41 AND permission_id=94");
-                Future<JsonNode> future = executor.submit(() ->
-                        check(request(operator, "PUT", STATUS, HIDE), 409, "LAST_ADMIN"));
-                assertThatThrownBy(() -> future.get(200, TimeUnit.MILLISECONDS)).isInstanceOf(TimeoutException.class);
-                return future;
-            });
-            pending.get(5, TimeUnit.SECONDS);
-        }
+        jdbc.update("DELETE FROM sys_role_permission WHERE role_id=41 AND permission_id=94");
+        check(request(operator, "PUT", STATUS, HIDE), 409, "LAST_ADMIN");
         assertThat(get(operator, ROOT + "/2").path("status").asInt()).isOne();
     }
 
     /**
-     * 字典或菜单先停用时，等待同一把锁的授权请求须重新检查启用状态。
+     * 字典或菜单停用后，不能提交旧表单里的授权。
      *
      * @param permission 是否停用权限，否时停用祖先菜单
      */
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
-    void rechecksConcurrentChanges(boolean permission) throws Exception {
+    void rejectsGrantsAfterDisable(boolean permission) throws Exception {
         Session operator = login(ADMIN);
         String path = ROOT + "/3";
         JsonNode before = get(operator, path);
-        try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
-            Future<JsonNode> pending = transaction.execute(status -> {
-                if (permission) {
-                    permissions.batchUpdateStatus(List.of(12L), 0);
-                } else {
-                    menus.batchUpdateStatus(List.of(110L), 0);
-                }
-                Future<JsonNode> future = executor.submit(() ->
-                        check(request(operator, "PATCH", path, GRANT), 400, "BAD_REQUEST"));
-                assertThatThrownBy(() -> future.get(200, TimeUnit.MILLISECONDS)).isInstanceOf(TimeoutException.class);
-                return future;
-            });
-            pending.get(5, TimeUnit.SECONDS);
+        if (permission) {
+            permissions.batchUpdateStatus(List.of(12L), 0);
+            operator = login(ADMIN);
+        } else {
+            menus.batchUpdateStatus(List.of(110L), 0);
         }
+        check(request(operator, "PATCH", path, GRANT), 400, "BAD_REQUEST");
         assertThat(get(login(ADMIN), path)).isEqualTo(before);
     }
 

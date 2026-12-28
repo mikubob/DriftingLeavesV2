@@ -250,7 +250,9 @@ mvn test "-Dtest=CvControllerTest,HomeApiTest,OnlineWebSocketHandlerTest" "-Dsur
 
 `TimeConfig` 按 `app.database-zone` 提供共享的 `Clock`，按 `spring.mvc.format.date-time` 创建日期时间格式化器。`WebMvcConfig` 与 `JacksonConfig` 共用该格式化器，避免无效日期被自动调整。例如 `2026-02-29 00:00` 会被拒绝。
 
-单表读写优先使用 MyBatis-Plus 和 Lambda 条件。站点配置和站长名片按固定主键调用 `saveOrUpdate`，完整表单中的可选字段传 `null` 时清空。批量锁定、排序和联表查询见[数据访问说明](docs/architecture/storage.md)。[校验器按业务分包](docs/architecture/packages.md)，文件上传与音频格式放在 `validator.media`，菜单编辑和角色授权共用 `validator.system.MenuValidator`。简单字段约束写在 DTO 上，权限、数据范围和事务由服务负责。
+[业务写入与并发处理指南](docs/write-concurrency.md)说明了请求鉴权、普通查询、条件更新和唯一约束的适用范围。多步写入需要一起成功时放在同一事务中。访客合并和后台先查后改的相关事务使用读已提交，数据库全局隔离级别保持原设置。
+
+单表读写优先使用 MyBatis-Plus 和 Lambda 条件。站点配置和站长名片按固定主键调用 `saveOrUpdate`，完整表单中的可选字段传 `null` 时清空。批量排序和联表查询见[数据访问说明](docs/architecture/storage.md)。[校验器按业务分包](docs/architecture/packages.md)，文件上传与音频格式放在 `validator.media`，菜单编辑和角色授权共用 `validator.system.MenuValidator`。简单字段约束写在 DTO 上，权限、数据范围和事务由服务负责。
 
 MyBatis-Plus 插入实体时自动补齐空的 `createTime` 和 `updateTime`。调用 `updateById(entity)` 或 `update(entity, wrapper)` 时，数据库中的创建时间保持不变，更新时间自动刷新。时间精确到毫秒。
 
@@ -294,9 +296,9 @@ Spring MVC 通过 [GlobalExceptionHandler](DriftingLeaves-server/src/main/java/c
 
 ### 授权数据来源
 
-1. Redis 管会话、验证码和限流。登录和后续每个需要鉴权的请求由 `SaTokenGrantCache` 按账号调用 [UserMapper.listGrants](DriftingLeaves-server/src/main/resources/mapper/UserMapper.xml)。入口、操作注解、数据范围和本人资料复用请求内结果。B06 撤销会话和 B07 清理日志拿到授权锁后会重新查询操作者权限。数据库提交后下个请求重新查询，直接改库不触发应用注销或审计，也绕过写入保护。
+1. Redis 管会话、验证码和限流。登录和后续每个需要鉴权的请求由 `SaTokenGrantCache` 按账号调用 [UserMapper.listGrants](DriftingLeaves-server/src/main/resources/mapper/UserMapper.xml)。入口、操作注解、数据范围和本人资料复用请求内结果。撤销会话和清理日志按本次请求的权限与范围执行。数据库提交后下个请求重新查询，直接改库不触发应用注销或审计，也绕过写入保护。
 2. 任意合法角色码都可使用。角色码创建后不可改，名称、主键、终端和菜单均不授予操作权限。初装种子 `admin`、`author`、`member` 与其他角色一样可编辑、启停和删除。角色之间无继承，新增权限需显式授权。
-3. [管理能力保护](docs/architecture/system.md)按同一启用账号汇总启用角色的权限。必须有一个账号对每项恢复权限都有有效的 `ALL`。替换管理角色时，先把新授权交给有效账号并验证登录，再撤销旧授权。
+3. [管理能力保护](docs/architecture/system.md)按同一启用账号汇总启用角色的权限。必须有一个账号对每项恢复权限都有有效的 `ALL`。替换管理角色时，先把新授权交给有效账号并验证登录，再撤销旧授权。检查只覆盖本事务可见的整批结果，同时撤销不同管理员的权限可能导致无人可管理。
 
 ### 授权变更的接入方式
 

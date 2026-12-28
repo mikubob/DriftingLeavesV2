@@ -7,7 +7,7 @@
 <text x="43" y="43" fill="#a4e5d3" font-family="Consolas, monospace" font-size="17" font-weight="600">DRIFTING LEAVES    /    BACKEND</text>
 <text x="40" y="88" fill="white" font-family="Segoe UI, Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="34" font-weight="700">后端包与类放置总图</text>
 <text x="877" y="47" fill="#a4e5d3" font-family="Consolas, monospace" font-size="21" font-weight="600">/api     ·     com.xuan</text>
-<text x="877" y="84" fill="white" font-family="Segoe UI, Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="20" font-weight="500">172 个 HTTP 操作     /     1 个 WebSocket     /     30 张表</text>
+<text x="877" y="84" fill="white" font-family="Segoe UI, Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="20" font-weight="500">175 个 HTTP 操作     /     1 个 WebSocket     /     30 张表</text>
 <rect x="34" y="145" width="912" height="958" rx="14" fill="white" stroke="#cbdcde" stroke-width="1.4"/>
 <text x="58" y="188" fill="#142f39" font-family="Consolas, monospace" font-size="27" font-weight="700">DriftingLeaves-server</text>
 <text x="621" y="186" fill="#425f6a" font-family="Segoe UI, Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="20" font-weight="400">接入、业务处理与数据读写</text>

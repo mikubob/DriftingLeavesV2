@@ -18,7 +18,6 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
-import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
@@ -31,16 +30,10 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
-import java.util.concurrent.TimeUnit;
-import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.Mockito.verifyNoInteractions;
 
@@ -92,7 +85,6 @@ class AdminMenuApiTest {
     @Autowired private JdbcTemplate jdbc;
     @Autowired private StringRedisTemplate redis;
     @Autowired private IMenuService menus;
-    @Autowired private TransactionTemplate transaction;
     @Autowired private JsonMapper mapper;
     @MockitoBean private JavaMailSender sender;
     private final HttpClient http = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).build();
@@ -589,22 +581,13 @@ class AdminMenuApiTest {
     }
 
     /**
-     * 删除父级的事务先取得锁，等待中的新增必须重新核对父级，不能创建孤立页面。
+     * 父级删除提交后，不能再在该节点下创建页面。
      */
     @Test
-    void rechecksParentAfterConcurrentDelete() throws Exception {
+    void rejectsDeletedParent() throws Exception {
         Session session = login(ADMIN);
-        try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
-            Future<JsonNode> pending = transaction.execute(status -> {
-                menus.batchDeleteMenus(List.of(4L));
-                Future<JsonNode> future = executor.submit(() ->
-                        check(request(session, "POST", ROOT, parent(CREATE, "4")),
-                                404, "NOT_FOUND"));
-                assertThatThrownBy(() -> future.get(200, TimeUnit.MILLISECONDS)).isInstanceOf(TimeoutException.class);
-                return future;
-            });
-            pending.get(5, TimeUnit.SECONDS);
-        }
+        menus.batchDeleteMenus(List.of(4L));
+        check(request(session, "POST", ROOT, parent(CREATE, "4")), 404, "NOT_FOUND");
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM sys_menu WHERE parent_id=4", Integer.class)).isZero();
     }
 
@@ -612,41 +595,24 @@ class AdminMenuApiTest {
      * 先移动一个目录，另一个事务必须按提交后的父链识别反向移动形成的环。
      */
     @Test
-    void serializesConcurrentMoves() throws Exception {
+    void rejectsCycleAfterMove() throws Exception {
         Session session = login(ADMIN);
-        try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
-            Future<JsonNode> pending = transaction.execute(status -> {
-                menus.updateMenu(4L, mapper.readValue(parent(DIRECTORY, "1"), MenuUpdateDTO.class));
-                Future<JsonNode> future = executor.submit(() ->
-                        check(request(session, "PUT", ROOT + "/1",
-                                parent(DIRECTORY.replace("Notes", "Other").replace("/notes", "/other"), "4")), 409, "CONFLICT"));
-                assertThatThrownBy(() -> future.get(200, TimeUnit.MILLISECONDS)).isInstanceOf(TimeoutException.class);
-                return future;
-            });
-            pending.get(5, TimeUnit.SECONDS);
-        }
+        menus.updateMenu(4L, mapper.readValue(parent(DIRECTORY, "1"), MenuUpdateDTO.class));
+        check(request(session, "PUT", ROOT + "/1",
+                parent(DIRECTORY.replace("Notes", "Other").replace("/notes", "/other"), "4")), 409, "CONFLICT");
         assertThat(get(session, ROOT + "?id=1").at("/0/parentId").isNull()).isTrue();
     }
 
     /**
-     * 菜单修改尚未提交时并发删除新引用的权限，字典服务须等待并重新核对引用。
+     * 菜单修改提交后，字典服务不能删除新引用的权限。
      */
     @Test
-    void serializesPermissionDeletion() throws Exception {
+    void rejectsReferencedPermissionDeletion() throws Exception {
         Session session = login(ADMIN);
         jdbc.update("INSERT INTO sys_permission(permission_id,permission_code,status) VALUES(7,'ext:note:new',0)");
-        try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
-            Future<JsonNode> pending = transaction.execute(status -> {
-                menus.updateMenu(3L, mapper.readValue(BUTTON.replace("permissionId\":\"2\"", "permissionId\":\"7\""),
-                        MenuUpdateDTO.class));
-                Future<JsonNode> future = executor.submit(() ->
-                        check(request(session, "DELETE", "/admin/permissions?ids=7", null),
-                                409, "CONFLICT"));
-                assertThatThrownBy(() -> future.get(200, TimeUnit.MILLISECONDS)).isInstanceOf(TimeoutException.class);
-                return future;
-            });
-            pending.get(5, TimeUnit.SECONDS);
-        }
+        menus.updateMenu(3L, mapper.readValue(BUTTON.replace("permissionId\":\"2\"", "permissionId\":\"7\""),
+                MenuUpdateDTO.class));
+        check(request(session, "DELETE", "/admin/permissions?ids=7", null), 409, "CONFLICT");
         assertThat(get(session, ROOT + "?id=3").at("/0/permissionCode").asString()).isEqualTo("ext:note:new");
         assertThat(get(session, "/me").at("/menus/0/children/0/children").isEmpty()).isTrue();
     }

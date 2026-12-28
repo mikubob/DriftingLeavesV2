@@ -138,7 +138,7 @@ public class TagServiceImpl extends ServiceImpl<TagMapper, BlogTag> implements I
     }
 
     /**
-     * 检查并锁定所选标签。
+     * 核对所选标签。
      *
      * @param ids 标签 ID 列表
      */
@@ -146,12 +146,7 @@ public class TagServiceImpl extends ServiceImpl<TagMapper, BlogTag> implements I
         if (ids.isEmpty()) {
             throw new IllegalArgumentException("请选择要操作的记录");
         }
-        List<Long> lockedIds = baseMapper.selectObjs(new LambdaQueryWrapper<BlogTag>()
-                .select(BlogTag::getTagId)
-                .in(BlogTag::getTagId, ids)
-                .orderByAsc(BlogTag::getTagId)
-                .last("FOR UPDATE"));
-        if (lockedIds.size() != ids.size()) {
+        if (count(new LambdaQueryWrapper<BlogTag>().in(BlogTag::getTagId, ids)) != ids.size()) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "标签不存在");
         }
     }

@@ -67,7 +67,7 @@
 
 以下表单都含 `sortOrder, status`。单条保存含显示状态和排序值。批量显隐和拖动排序按[批量与排序规则](API.md#forms)提交。后台记录在表单上增加各自的 ID 和维护时间。社交、经历和技能的后台操作需要各自的 `ALL` 权限。
 
-- **筛选和排序**　四类列表的 `keyword` 去除首尾空白后为 1～100 字，按名称或经历标题字面包含匹配。筛选条件取交集，按排序值、ID 升序。经历和友链用专用顺序读取，同时检查查询和编辑权限。社交和技能使用未筛选列表。保存顺序提交所有状态的完整 ID 字符串数组，成功从 0 编号，缺失、重复、多余或列表过期返回 400。普通批量操作限 1～100 个不同 ID，缺少目标返回 404，整批不写入。
+- **筛选和排序**　四类列表的 `keyword` 去除首尾空白后为 1～100 字，按名称或经历标题字面包含匹配。筛选条件取交集，按排序值、ID 升序。经历和友链用专用顺序读取，同时检查查询和编辑权限。社交和技能使用未筛选列表。保存顺序提交所有状态的完整 ID 字符串数组，成功从 0 编号，ID 缺失、重复或多余返回 400。同一组 ID 的顺序变化无法据此识别。普通批量操作限 1～100 个不同 ID，缺少目标返回 404，整批不写入。编辑和批量显隐会检查更新时目标是否仍在。重复保存原值或重复设置相同状态均可成功。
 - **图片**　名片与友链头像、经历标志、技能和社交图标沿用[文件库展示图规则](API_MEDIA.md#files)。本人可使用自己上传的公开图，使用他人上传的图片要求 `blog:file:query` 的 `ALL` 授权。后台预览路径不可用。删除使用中的图片会保留原地址，重新保存时须清空或换图。
 - **图标键**　社交和技能共用 [`app.icon-keys`](../../DriftingLeaves-server/src/main/resources/application.yml)，按大小写精确匹配，部署时与前端已注册的键同步。默认值为 `github,gitee,gitlab,mail,email,qq,wechat,weibo,bilibili,zhihu,telegram,linkedin,twitter,website,rss,java,spring,springboot,mysql,redis,sql,git,docker,linux,html,css,javascript,typescript,vue,react,python,kotlin,android`。
 

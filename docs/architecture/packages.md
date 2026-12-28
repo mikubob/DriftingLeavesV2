@@ -189,9 +189,9 @@ DriftingLeavesBackend/
 | 包 | 协作类 | 职责 |
 | --- | --- | --- |
 | `security.session` | `SessionCredentials` | 处理两站 Cookie、移动 Bearer 和统计身份，复用预期账号校验。 |
-| `security.cache` | `SaTokenGrantCache` | 按账号复用本次请求的 MySQL 授权，设备撤销在等锁后重查授权，事务提交后撤销单台手机或全部终端。 |
+| `security.cache` | `SaTokenGrantCache` | 按账号复用本次请求的 MySQL 授权，事务提交后撤销单台手机或全部终端。 |
 | `security` | `SecurityConst` | 维护 86 个内置防删码、18 个恢复必需码和 7 个注册允许码。实际授权按数据库关系计算。 |
-| `security.authorization` | `AdminGuard` | B01～B07 写入先锁定并核齐 18 个恢复权限，包含停用项。账号、角色和权限写入再按整批最终状态逐账号核验 ALL 授权。操作权限由 Sa-Token 检查。 |
+| `security.authorization` | `AdminGuard` | 账号、角色和权限字典写入后，按事务可见的整批结果检查同一启用账号能否通过 ALL 角色获得全部 18 项恢复权限。操作权限由 Sa-Token 检查。 |
 | `security.password` | `PasswordHasher` | 登录和后台新增共用字符数、字节数限制和 BCrypt 校验或散列。 |
 | `service.article` | `ArticleVisibility` | 规划统一文章公开条件。当前浏览采集在 AnalyticsServiceImpl 中用 LambdaQueryWrapper 核对可见性和发布时间。 |
 | `service.discussion` | `DiscussionTree` | 纯父链、根定位、子树收集和目标分页。私密性与审核条件仍由调用者提供。 |
@@ -219,7 +219,7 @@ DriftingLeavesBackend/
 | Java 包（省略 `com.xuan.`） | 顶层类、接口或枚举 |
 | --- | --- |
 | `dto` | `BatchIdsDTO`、`BinaryStatusDTO`、`CatalogQueryDTO`、`EmailDTO`、`IdListDTO`、`TicketDTO` |
-| `dto.article` | `AdminArticleQueryDTO`、`ArticleFormDTO`、`ArticleQueryDTO`、`AuthorQueryDTO`、`CategoryAddDTO`、`CategoryDTO`、`CategoryPageQueryDTO`、`CategoryStatusDTO`、`LikeDTO`、`PublishStatusDTO`、`RankingQueryDTO`、`TagDTO`、`TagPageQueryDTO`、`TagQueryDTO` |
+| `dto.article` | `AdminArticleQueryDTO`、`ArticleFormDTO`、`ArticleQueryDTO`、`AuthorQueryDTO`、`CategoryAddDTO`、`CategoryDTO`、`CategoryPageQueryDTO`、`CategoryStatusDTO`、`LikeDTO`、`PublishStatusDTO`、`RankingQueryDTO`、`TagDTO`、`TagPageQueryDTO` |
 | `dto.auth` | `EmailCodeDTO`、`LoginDTO`、`OAuthAuthorizeDTO`、`OAuthCallbackDTO`、`PasswordClearDTO`、`PasswordSetDTO`、`ProfilePatchDTO`、`RegisterDTO` |
 | `dto.discussion` | `AdminCommentQueryDTO`、`AdminMessageQueryDTO`、`CommentCreateDTO`、`ConversationQueryDTO`、`DiscussionQueryDTO`、`MessageCreateDTO`、`MessageReplyDTO`、`MyCommentQueryDTO`、`MyMessageQueryDTO`、`ReviewStatusDTO` |
 | `dto.media` | `FileQueryDTO`、`FileUploadDTO`、`MusicFormDTO`、`MusicQueryDTO` |

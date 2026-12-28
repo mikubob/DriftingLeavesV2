@@ -127,25 +127,13 @@ public interface UserMapper extends BaseMapper<SysUser> {
     List<UserRowVO.Role> listUserRoles(@Param("ids") List<Long> ids);
 
     /**
-     * 按主键顺序锁定批量操作的账号。
-     *
-     * @param ids 目标账号 ID 列表
-     * @return 账号主键和当前状态
-     */
-    List<SysUser> lockUsers(@Param("ids") List<Long> ids);
-
-    /**
-     * 保存浏览记录或日志前锁定账号，避免记录关联到刚被删除的账号。
+     * 保存历史前检查账号是否仍存在，停用账号仍保留关联。
      *
      * @param userId 采集时的账号 ID
      * @return 仍存在的账号 ID，已删除时为空
      */
-    default Long lockHistoryUser(Long userId) {
-        SysUser user = selectOne(new LambdaQueryWrapper<SysUser>()
-                .select(SysUser::getUserId)
-                .eq(SysUser::getUserId, userId)
-                .last("FOR UPDATE"));
-        return user == null ? null : user.getUserId();
+    default Long findHistoryUserId(Long userId) {
+        return exists(new LambdaQueryWrapper<SysUser>().eq(SysUser::getUserId, userId)) ? userId : null;
     }
 
     /**

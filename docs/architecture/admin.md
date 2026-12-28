@@ -2,7 +2,7 @@
 
 [架构导航](README.md) · [接口契约](../api/API_ADMIN.md) · [完整包树](packages.md) · [表和 SQL](storage.md) · [变更检查](changes.md)
 
-30 个 HTTP 操作。
+33 个 HTTP 操作，其中分类和标签共 13 个已接入。
 
 [编辑器与回收站](#adminarticlecontroller) · [分类](#admincategorycontroller) · [标签](#admintagcontroller) · [按文章归属审核评论](#admincommentcontroller) · [全站留言审核](#adminmessagecontroller) · [订阅管理](#adminsubscriptioncontroller)
 
@@ -12,7 +12,7 @@
 sequenceDiagram
     participant C as AdminArticleController
     participant A as IArticleService
-    participant G as AdminGuard
+    participant G as SaTokenAuthorization
     participant M as ArticleMapper
     participant F as IFileService
     participant N as INotificationService
@@ -61,7 +61,7 @@ flowchart LR
 ```
 
 - 审核只改选中的 1 或 2。评论通过不自动通过父级。留言通过按整批最终状态检查祖先，后台回复也检查留言开关和私密性。对话省略页码直接定位目标。
-- 现有分类和标签入口在 `controller.admin`，表单和分页参数在 `dto.article`，排序查询返回 `vo.article.CategorySortVO`。写入口继续调用 `ICategoryService`、`ITagService`，实现放 `service.article.impl`。现有方法和路径见[分类与标签管理](../../README.md#taxonomy)。下方方法表描述规划中的统一接口。
+- 现有分类和标签入口在 `controller.admin`，表单和分页参数在 `dto.article`，排序查询返回 `vo.article.CategorySortVO`。写入口继续调用 `ICategoryService`、`ITagService`，实现放 `service.article.impl`。现有方法和路径见[分类与标签管理](../../README.md#taxonomy)。
 - **验证**　只拥有 update 不能改已发布文章。批次包含无权记录时全部回滚。重发不重复通知。删除相交回复分支只处理一次。
 
 ## 接口逐项定位
@@ -95,16 +95,16 @@ flowchart LR
 
 服务　`service.article.ICategoryService`　实现　`service.article.impl.CategoryServiceImpl`
 
-当前方法为 `pageCategories`、`getCategoryById`、`addCategory`、`updateCategory`、`batchDeleteCategories`、`batchUpdateStatus`、`listCategorySortOrder`、`batchUpdateSortOrder`。下表为后续接口规划。
-
 | 接口与用途 | 入口方法与输入 | 服务调用与数据源 | 输出 | 权限与限制 |
 | --- | --- | --- | --- | --- |
-| `GET /admin/categories`<br>分类与当前顺序 | `list`<br>`CatalogQueryDTO` | `ICategoryService.list`<br>Category | `CategoryVO[]` | blog:category:query |
-| `POST /admin/categories`<br>新增分类 | `create`<br>`CategoryDTO` | `ICategoryService.create`<br>Category | `CategoryVO` | blog:category:create |
-| `PUT /admin/categories/{categoryId}`<br>保存分类 | `update`<br>`CategoryDTO` | `ICategoryService.update`<br>Category | `CategoryVO` | blog:category:update |
-| `PUT /admin/categories/status`<br>批量显隐 | `changeStatus`<br>`BinaryStatusDTO` | `ICategoryService.changeStatus`<br>Category | `Void` | blog:category:update |
-| `PUT /admin/categories/order`<br>拖动排序 | `reorder`<br>`IdListDTO` | `ICategoryService.reorder`<br>Category | `Void` | blog:category:update |
-| `DELETE /admin/categories`<br>删除分类 | `delete`<br>`BatchIdsDTO` | `ICategoryService.delete`<br>Category · Article | `Void` | blog:category:delete，解除文章归类 |
+| `GET /admin/categories`<br>分类分页 | `pageCategories`<br>`CategoryPageQueryDTO` | `ICategoryService.pageCategories`<br>Category | `Page<BlogCategory>` | blog:category:query |
+| `GET /admin/categories/detail/{categoryId}`<br>分类详情 | `getCategoryById` | `ICategoryService.getCategoryById`<br>Category | `BlogCategory` | blog:category:query |
+| `POST /admin/categories/add`<br>新增分类 | `addCategory`<br>`CategoryAddDTO` | `ICategoryService.addCategory`<br>Category | `BlogCategory` | blog:category:create |
+| `PUT /admin/categories/update/{categoryId}`<br>修改分类 | `updateCategory`<br>`CategoryDTO` | `ICategoryService.updateCategory`<br>Category | `BlogCategory` | blog:category:update |
+| `POST /admin/categories/BatchDelete`<br>批量删除分类 | `batchDeleteCategories`<br>`BatchIdsDTO` | `ICategoryService.batchDeleteCategories`<br>Category · Article | `Void` | blog:category:delete |
+| `PUT /admin/categories/BatchUpdateStatus`<br>批量显隐 | `batchUpdateStatus`<br>`CategoryStatusDTO` | `ICategoryService.batchUpdateStatus`<br>Category | `Void` | blog:category:update |
+| `GET /admin/categories/sort-order`<br>读取完整顺序 | `listCategorySortOrder` | `ICategoryService.listCategorySortOrder`<br>Category | `CategorySortVO[]` | blog:category:query + blog:category:update |
+| `PUT /admin/categories/BatchUpdateSortOrder`<br>保存完整顺序 | `batchUpdateSortOrder`<br>`IdListDTO` | `ICategoryService.batchUpdateSortOrder`<br>Category | `Void` | blog:category:update |
 
 <a id="admintagcontroller"></a>
 
@@ -114,14 +114,13 @@ flowchart LR
 
 服务　`service.article.ITagService`　实现　`service.article.impl.TagServiceImpl`
 
-当前方法为 `pageTags`、`getTagById`、`addTag`、`updateTag`、`batchDeleteTags`。下表为后续接口规划。
-
 | 接口与用途 | 入口方法与输入 | 服务调用与数据源 | 输出 | 权限与限制 |
 | --- | --- | --- | --- | --- |
-| `GET /admin/tags`<br>标签列表 | `list`<br>`TagQueryDTO` | `ITagService.list`<br>Tag | `TagVO[]` | blog:tag:query |
-| `POST /admin/tags`<br>新增标签 | `create`<br>`TagDTO` | `ITagService.create`<br>Tag | `TagVO` | blog:tag:create |
-| `PUT /admin/tags/{tagId}`<br>保存标签 | `update`<br>`TagDTO` | `ITagService.update`<br>Tag | `TagVO` | blog:tag:update |
-| `DELETE /admin/tags`<br>删除标签 | `delete`<br>`BatchIdsDTO` | `ITagService.delete`<br>Tag · ArticleTag | `Void` | blog:tag:delete，解除文章关联 |
+| `GET /admin/tags`<br>标签分页 | `pageTags`<br>`TagPageQueryDTO` | `ITagService.pageTags`<br>Tag | `Page<BlogTag>` | blog:tag:query |
+| `GET /admin/tags/detail/{tagId}`<br>标签详情 | `getTagById` | `ITagService.getTagById`<br>Tag | `BlogTag` | blog:tag:query |
+| `POST /admin/tags/add`<br>新增标签 | `addTag`<br>`TagDTO` | `ITagService.addTag`<br>Tag | `BlogTag` | blog:tag:create |
+| `PUT /admin/tags/update/{tagId}`<br>修改标签 | `updateTag`<br>`TagDTO` | `ITagService.updateTag`<br>Tag | `BlogTag` | blog:tag:update |
+| `POST /admin/tags/BatchDelete`<br>批量删除标签 | `batchDeleteTags`<br>`BatchIdsDTO` | `ITagService.batchDeleteTags`<br>Tag · ArticleTag | `Void` | blog:tag:delete |
 
 <a id="admincommentcontroller"></a>
 

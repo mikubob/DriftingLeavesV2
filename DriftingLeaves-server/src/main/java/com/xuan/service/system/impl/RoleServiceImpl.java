@@ -31,6 +31,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
@@ -137,17 +138,14 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, SysRole> implements
      */
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
-    public Long selectRegistrationRoleForUpdate() {
+    public Long selectRegistrationRole() {
         // 1. 没有配置就不选角色，即使库里有 member 也不自动使用。
         if (registrationRoleCode.isBlank()) {
             return null;
         }
 
-        // 2. 和角色编辑共用同一组锁，防止选好角色后、绑定账号前有人给它加权限。
-        adminGuard.lockRecoveryPermissions();
-
-        // 3. 每次按角色码重查，菜单和已停用的权限也要检查。
-        return baseMapper.selectRegistrationRoleForUpdate(registrationRoleCode, SecurityConst.REGISTRATION_PERMISSIONS);
+        // 2. 每次按角色码重查，菜单和已停用的权限也要检查。
+        return baseMapper.selectRegistrationRole(registrationRoleCode, SecurityConst.REGISTRATION_PERMISSIONS);
     }
 
     /**
@@ -159,8 +157,7 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, SysRole> implements
     @Override
     @Transactional
     public RoleVO addRole(RoleCreateDTO createDTO) {
-        // 1. 新增角色也按相同顺序加锁，避免和其他授权操作同时修改。
-        Set<String> required = adminGuard.lockRecoveryPermissions();
+        // 1. 先保存角色资料，不自动授予权限。
         SysRole role = SysRole.builder()
                 .roleCode(createDTO.getRoleCode())
                 .roleName(createDTO.getRoleName())
@@ -171,7 +168,7 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, SysRole> implements
         save(role);
 
         // 2. 保存后检查管理员是否仍可用。新角色默认没有权限和菜单。
-        adminGuard.checkLastAdmin(required);
+        adminGuard.checkLastAdmin();
         RoleVO result = new RoleVO();
         fillProfile(result, role);
         result.setPermissionIds(List.of());
@@ -187,25 +184,27 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, SysRole> implements
      * @return 修改后的角色
      */
     @Override
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public RoleVO updateRole(Long roleId, RolePatchDTO patchDTO) {
         // 1. 按提交的字段检查权限，哪怕提交的值和原来一样。
         checkPatch(patchDTO);
 
-        // 2. 先锁管理所需的权限，再读角色的最新状态，避免用旧值判断是否要注销。
-        Set<String> required = adminGuard.lockRecoveryPermissions();
+        // 2. 读取原来的状态和范围，判断这次修改是否影响登录。
         List<Long> ids = List.of(roleId);
-        SysRole original = lockRoles(ids).getFirst();
+        SysRole original = requireRoles(ids).getFirst();
 
         // 3. 只改资料就保留原授权，只改授权也不覆盖角色资料。
         boolean grantsChanged = patchDTO.hasGrants() && replaceGrants(roleId, patchDTO);
         if (patchDTO.hasProfile()) {
-            baseMapper.update(new SysRole(), new LambdaUpdateWrapper<SysRole>()
+            int updated = baseMapper.update(new SysRole(), new LambdaUpdateWrapper<SysRole>()
                     .eq(SysRole::getRoleId, roleId)
                     .set(patchDTO.getRoleName() != null, SysRole::getRoleName, patchDTO.getRoleName())
                     .set(patchDTO.hasDescription(), SysRole::getDescription, patchDTO.getDescription())
                     .set(patchDTO.getDataScope() != null, SysRole::getDataScope, patchDTO.getDataScope())
                     .set(patchDTO.getStatus() != null, SysRole::getStatus, patchDTO.getStatus()));
+            if (updated == 0) {
+                requireRoles(ids);
+            }
         }
 
         // 4. 启停角色会影响登录。停用期间只改范围或授权，等重新启用时再生效。
@@ -216,7 +215,7 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, SysRole> implements
         }
 
         // 5. 最后一起检查范围、状态和授权。若没有管理员了，整次修改都会回滚。
-        adminGuard.checkLastAdmin(required);
+        adminGuard.checkLastAdmin();
         return getRoleById(roleId);
     }
 
@@ -227,22 +226,25 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, SysRole> implements
      * @param status 目标状态，0 停用、1 启用
      */
     @Override
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void batchUpdateStatus(List<Long> ids, Integer status) {
         // 1. 先确认所有角色都存在，再挑出状态确实要变的角色。
-        Set<String> required = adminGuard.lockRecoveryPermissions();
-        List<Long> changed = lockRoles(ids).stream().filter(role -> !status.equals(role.getStatus()))
+        List<Long> changed = requireRoles(ids).stream().filter(role -> !status.equals(role.getStatus()))
                 .map(SysRole::getRoleId).toList();
 
         // 2. 启停只改状态，原有权限和菜单留着。只有受影响的账号需要重新登录。
         if (!changed.isEmpty()) {
             saTokenGrantCache.revokeAfterCommit(baseMapper.listUserIdsByRoleIds(changed));
-            baseMapper.update(SysRole.builder().status(status).build(),
+            int updated = baseMapper.update(SysRole.builder().status(status).build(),
                     new LambdaUpdateWrapper<SysRole>().in(SysRole::getRoleId, changed));
+            // 跳过原本就符合的记录时，也要确认整批目标仍然存在。
+            if (updated < ids.size()) {
+                requireRoles(ids);
+            }
         }
 
         // 3. 一次停用多个角色时，要看这些角色都停用后还有没有管理员。
-        adminGuard.checkLastAdmin(required);
+        adminGuard.checkLastAdmin();
     }
 
     /**
@@ -253,9 +255,8 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, SysRole> implements
     @Override
     @Transactional
     public void batchDeleteRoles(List<Long> ids) {
-        // 1. 先锁定整批角色。初始角色和后来创建的角色用同一套删除规则。
-        Set<String> required = adminGuard.lockRecoveryPermissions();
-        List<SysRole> roles = lockRoles(ids);
+        // 1. 先核齐整批角色。初始角色和后来创建的角色用同一套删除规则。
+        List<SysRole> roles = requireRoles(ids);
 
         // 2. 先记下受影响的账号，删掉角色关联后就查不到了。
         List<Long> enabled = roles.stream().filter(role -> role.getStatus() == 1).map(SysRole::getRoleId).toList();
@@ -270,7 +271,7 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, SysRole> implements
         removeByIds(ids);
 
         // 4. 如果删掉了最后一份完整管理权限，角色和关联一起恢复。
-        adminGuard.checkLastAdmin(required);
+        adminGuard.checkLastAdmin();
     }
 
     /**
@@ -296,13 +297,13 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, SysRole> implements
     }
 
     /**
-     * 锁定所选角色，任一目标不存在则整批拒绝。
+     * 核对所选角色，任一目标不存在则整批拒绝。
      *
      * @param ids 所选角色 ID 列表
-     * @return 已锁定的角色
+     * @return 查到的角色
      */
-    private List<SysRole> lockRoles(List<Long> ids) {
-        List<SysRole> roles = baseMapper.selectForUpdate(ids);
+    private List<SysRole> requireRoles(List<Long> ids) {
+        List<SysRole> roles = listByIds(ids);
         if (roles.size() != ids.size()) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "角色不存在");
         }
@@ -317,10 +318,12 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, SysRole> implements
      * @return 权限或菜单关联是否改变
      */
     private boolean replaceGrants(Long roleId, RolePatchDTO patchDTO) {
-        // 1. 锁住本次选中的权限，逐项确认它们存在且已启用。
+        // 1. 核对所选权限是否存在且已启用。
         List<Long> permissionIds = patchDTO.getPermissionIds().stream().sorted().toList();
         if (!permissionIds.isEmpty()) {
-            List<SysPermission> permissions = permissionMapper.selectForUpdate(permissionIds);
+            List<SysPermission> permissions = permissionMapper.selectList(new LambdaQueryWrapper<SysPermission>()
+                    .select(SysPermission::getPermissionId, SysPermission::getStatus)
+                    .in(SysPermission::getPermissionId, permissionIds));
             if (permissions.size() != permissionIds.size()) {
                 throw new ResponseStatusException(HttpStatus.NOT_FOUND, "权限不存在");
             }
@@ -365,8 +368,8 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, SysRole> implements
             return List.of();
         }
 
-        // 1. 一次读出并锁定菜单结构，检查期间上级菜单不能被移走。
-        Map<Long, SysMenu> menus = menuMapper.selectStructureForUpdate();
+        // 1. 一次读出菜单结构，沿父链检查上级菜单。
+        Map<Long, SysMenu> menus = menuMapper.selectStructure();
         Set<Long> completed = new HashSet<>();
         for (Long id : selected) {
             // 2. 从选中的菜单往上找，同一条路径遇到重复 ID 就说明有循环。

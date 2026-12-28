@@ -9,19 +9,9 @@
         </foreach>
     </sql>
 
-    <!-- 所有授权修改都先锁同一批权限。这样即使改的是不同账号，也要等上一笔提交或回滚。 -->
-    <select id="lockRecoveryPermissions" resultType="java.lang.String" flushCache="true" useCache="false">
-        SELECT permission_code
-        FROM sys_permission
-        WHERE permission_code IN <include refid="permissionCodes"/>
-        ORDER BY permission_id
-        FOR UPDATE
-    </select>
-
-    <!-- 用 FOR UPDATE 读取最新授权，避免等锁后还看到旧数据。保留账号 ID，方便按人合并权限。 -->
-    <select id="listRecoveryGrantsForUpdate" resultType="com.xuan.security.model.GrantRow"
-            flushCache="true" useCache="false">
-        SELECT u.user_id, r.role_code, r.data_scope, p.permission_code
+    <!-- 保留账号 ID，供服务按账号合并多个启用角色的管理权限。 -->
+    <select id="listRecoveryGrants" resultType="com.xuan.security.model.GrantRow">
+        SELECT DISTINCT u.user_id, p.permission_code
         FROM sys_permission p
         JOIN sys_role_permission rp ON rp.permission_id = p.permission_id
         JOIN sys_role r ON r.role_id = rp.role_id AND r.status = 1 AND r.data_scope = 'ALL' AND r.role_code NOT LIKE '%*%'
@@ -29,21 +19,20 @@
         JOIN sys_user u ON u.user_id = ur.user_id AND u.status = 1
         WHERE p.status = 1 AND p.permission_code NOT LIKE '%*%'
           AND p.permission_code IN <include refid="permissionCodes"/>
-        FOR UPDATE
     </select>
 
     <!--
         1. 角色码和权限码都要检查长度，因为 ascii_bin 比较时会忽略末尾的空格。
-        2. 只要关联了菜单就不能选。两个子查询也要加锁，才能看到刚提交的改动。
+        2. 只要关联了菜单就不能选，菜单停用或已删除也不例外。
         3. 找不到权限，或权限不在允许清单里，都要拒绝。停用项以后可能恢复，也要查。
     -->
-    <select id="selectRegistrationRoleForUpdate" resultType="java.lang.Long" flushCache="true" useCache="false">
+    <select id="selectRegistrationRole" resultType="java.lang.Long" flushCache="true" useCache="false">
         SELECT r.role_id
         FROM sys_role r
         WHERE r.role_code = #{roleCode} AND CHAR_LENGTH(r.role_code) = CHAR_LENGTH(#{roleCode})
           AND r.status = 1 AND r.data_scope = 'SELF' AND r.role_code NOT LIKE '%*%'
           AND NOT EXISTS (
-              SELECT 1 FROM sys_role_menu rm WHERE rm.role_id = r.role_id FOR UPDATE
+              SELECT 1 FROM sys_role_menu rm WHERE rm.role_id = r.role_id
           )
           AND NOT EXISTS (
               SELECT 1
@@ -52,9 +41,7 @@
               WHERE rp.role_id = r.role_id
                 AND (p.permission_code IS NULL OR p.permission_code NOT IN <include refid="permissionCodes"/>
                      OR CHAR_LENGTH(p.permission_code) != CHAR_LENGTH(RTRIM(p.permission_code)))
-              FOR UPDATE
           )
-        FOR UPDATE
     </select>
 
     <!-- 重新启用权限也会影响登录，所以这里按角色找账号，不限制权限当前是否启用。 -->
@@ -68,15 +55,6 @@
         <foreach collection="ids" item="id" open="(" separator="," close=")">
             #{id}
         </foreach>
-    </select>
-
-    <!-- 修改前读取最新状态，防止并发写入沿用旧的角色范围或状态。 -->
-    <select id="selectForUpdate" resultType="com.xuan.entity.system.SysRole" flushCache="true">
-        SELECT role_id, role_code, data_scope, status
-        FROM sys_role
-        WHERE role_id IN <include refid="roleIds"/>
-        ORDER BY role_id ASC
-        FOR UPDATE
     </select>
 
     <!-- 批量启停时角色原状态可能不同，由服务层传入实际变更的角色。 -->

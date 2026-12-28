@@ -3,6 +3,7 @@ package com.xuan.controller.analytics;
 import cn.dev33.satoken.context.mock.SaTokenContextMockUtil;
 import cn.dev33.satoken.stp.StpUtil;
 import cn.dev33.satoken.stp.parameter.SaLoginParameter;
+import com.xuan.security.session.SessionCredentials;
 import com.xuan.service.stats.IOnlineService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -14,7 +15,8 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -24,6 +26,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.net.http.WebSocket;
 import java.net.http.WebSocketHandshakeException;
+import java.sql.Connection;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -39,6 +42,9 @@ import java.util.concurrent.TimeUnit;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 
 /**
  * 使用内存库和独立 Redis，从随机端口验证 HTTP 和 WebSocket 的实际协议。
@@ -73,6 +79,7 @@ class HomeApiTest {
     @Autowired private JsonMapper mapper;
     @Autowired private StringRedisTemplate redis;
     @Autowired private IOnlineService onlineService;
+    @MockitoSpyBean private SessionCredentials credentials;
     private final HttpClient http = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).build();
     private final List<Socket> sockets = new ArrayList<>();
 
@@ -243,6 +250,57 @@ class HomeApiTest {
                 .isGreaterThanOrEqualTo(400);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM blog_visitor", Integer.class)).isOne();
     }
+    /**
+     * 相同指纹的并发访问只产生一个访客，两条明细都要关联该访客。
+     */
+    @Test
+    void mergesConcurrentVisits() throws Exception {
+        try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
+            Future<HttpResponse<String>> first = executor.submit(() -> send(VIEWS, HOME, VISIT));
+            Future<HttpResponse<String>> second = executor.submit(() -> send(VIEWS, HOME, VISIT));
+            json(first.get(5, TimeUnit.SECONDS), 200);
+            json(second.get(5, TimeUnit.SECONDS), 200);
+        }
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM blog_visitor", Integer.class)).isOne();
+        assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM blog_page_view p JOIN blog_visitor v ON p.visitor_id=v.visitor_id
+                WHERE v.fingerprint='visitor-12345678'
+                """, Integer.class)).isEqualTo(2);
+    }
+
+    /**
+     * 登录请求先读账号，另一连接才提交同一访客。合并没有改动时也要读回已有 ID。
+     */
+    @Test
+    void readsVisitorCommittedAfterAccountQuery() throws Exception {
+        String token = login("blog");
+        String body = VISIT.replace("home", "blog").replace("/?token", "/posts/?token");
+        try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
+            doAnswer(call -> {
+                Long account = (Long) call.callRealMethod();
+                // 1. 显式核对事务隔离级别，避免 H2 的默认读已提交掩盖 MySQL 的旧快照问题。
+                assertThat(TransactionSynchronizationManager.getCurrentTransactionIsolationLevel())
+                        .isEqualTo(Connection.TRANSACTION_READ_COMMITTED);
+                assertThat(jdbc.queryForObject("SELECT status FROM sys_user WHERE user_id=?", Integer.class, account))
+                        .isOne();
+
+                // 2. 用较晚的时间模拟已经先入库的请求。
+                Future<Integer> insert = executor.submit(() -> jdbc.update("""
+                        INSERT INTO blog_visitor(visitor_id,fingerprint,ip_address,user_agent,country,province,city,
+                                                 first_visit_time,last_visit_time)
+                        VALUES(701,'visitor-12345678','127.0.0.1','SameBrowser','','','','2020-01-01','2099-01-01')
+                        """));
+                assertThat(insert.get(5, TimeUnit.SECONDS)).isOne();
+                return account;
+            }).when(credentials).trackingUserId(eq("blog"), any());
+
+            json(send(VIEWS, BLOG, body, "Cookie", COOKIE + token, "X-Expected-User-Id", "9021",
+                    "User-Agent", "SameBrowser"), 200);
+            assertThat(jdbc.queryForObject("""
+                    SELECT COUNT(*) FROM blog_page_view WHERE visitor_id=701 AND user_id=9021
+                    """, Integer.class)).isOne();
+        }
+    }
 
     /**
      * 延迟到达的访问记录不能覆盖已有封禁或较新的访问时间。
@@ -304,26 +362,20 @@ class HomeApiTest {
     }
 
     /**
-     * 浏览请求通过会话校验后若遇到账号删除，等待提交并按匿名历史落库。
-     *
-     * @param transaction 控制并发删号提交时机的事务模板
+     * 会话校验通过后，另一连接先提交删号，浏览记录应保留并按匿名处理。
      */
     @Test
-    void detachesInFlightVisit(@Autowired TransactionTemplate transaction) throws Exception {
+    void detachesInFlightVisit() throws Exception {
         String token = login("blog");
         String body = VISIT.replace("home", "blog").replace("/?token", "/posts/?token");
         try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
-            Future<HttpResponse<String>> pending = transaction.execute(status -> {
-                jdbc.update("DELETE FROM sys_user WHERE user_id=9021");
-                Future<HttpResponse<String>> future = executor.submit(() ->
-                        send(VIEWS, BLOG, body, "Cookie", COOKIE + token,
-                                "X-Expected-User-Id", "9021"));
-                // 等待采集事务确实阻塞在账号锁上，避免仅靠延时推测请求已经通过会话校验。
-                await().pollInSameThread().atMost(1500, TimeUnit.MILLISECONDS).until(() -> jdbc.queryForObject(
-                        "SELECT COUNT(*) FROM INFORMATION_SCHEMA.SESSIONS WHERE BLOCKER_ID IS NOT NULL", Integer.class) > 0);
-                return future;
-            });
-            json(pending.get(5, TimeUnit.SECONDS), 200);
+            doAnswer(call -> {
+                Long account = (Long) call.callRealMethod();
+                Future<Integer> deletion = executor.submit(() -> jdbc.update("DELETE FROM sys_user WHERE user_id=?", account));
+                assertThat(deletion.get(5, TimeUnit.SECONDS)).isOne();
+                return account;
+            }).when(credentials).trackingUserId(eq("blog"), any());
+            json(send(VIEWS, BLOG, body, "Cookie", COOKIE + token, "X-Expected-User-Id", "9021"), 200);
             assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM blog_page_view WHERE user_id IS NULL AND visitor_id IS NOT NULL",
                     Integer.class)).isOne();
         } finally {

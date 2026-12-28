@@ -15,7 +15,6 @@ import com.xuan.mapper.system.UserMapper;
 import com.xuan.properties.AliOssProperties;
 import com.xuan.properties.SiteProperties;
 import com.xuan.security.SecurityConst;
-import com.xuan.security.authorization.AdminGuard;
 import com.xuan.security.authorization.SaTokenAuthorization;
 import com.xuan.security.cache.SaTokenGrantCache;
 import com.xuan.security.model.DataScope;
@@ -62,7 +61,6 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, BlogFile> implement
 
     private final SaTokenAuthorization saTokenAuthorization;
     private final SaTokenGrantCache saTokenGrantCache;
-    private final AdminGuard adminGuard;
     private final TransactionTemplate transactionTemplate;
     private final IAudioMetadataService audioMetadataService;
     private final UserMapper userMapper;
@@ -127,7 +125,7 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, BlogFile> implement
     }
 
     /**
-     * 校验文件后写入存储，只在登记文件记录时占用授权锁。
+     * 校验文件后写入存储，登记时复核账号和上传权限。
      *
      * @param file 上传的文件
      * @param uploadDTO 文件用途和公开标记
@@ -157,23 +155,21 @@ public class FileServiceImpl extends ServiceImpl<FileMapper, BlogFile> implement
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "文件存储暂不可用");
         }
 
-        // 3. 标签提取和派生文件写入都放在锁外，解析失败仍保留有效原文件。
+        // 3. 标签提取和派生文件写入都放在事务外，解析失败仍保留有效原文件。
         ParsedAudio audio = record.getMimeType().startsWith("audio/")
                 ? audioMetadataService.parseUpload(record, file) : null;
 
-        // 4. 和删号保持相同的加锁顺序，先锁管理权限，再锁上传者，防止留下无主文件。
+        // 4. 写入存储后再次确认上传者存在且启用。
         try {
             transactionTemplate.executeWithoutResult(status -> {
-                adminGuard.lockRecoveryPermissions();
                 SysUser uploader = userMapper.selectOne(new LambdaQueryWrapper<SysUser>()
                         .select(SysUser::getUserId, SysUser::getStatus)
-                        .eq(SysUser::getUserId, userId)
-                        .last("FOR UPDATE"));
+                        .eq(SysUser::getUserId, userId));
                 if (uploader == null || !Integer.valueOf(1).equals(uploader.getStatus())) {
                     throw new NotPermissionException("account:enabled");
                 }
 
-                // 5. 等待写入时可能被撤权，不能沿用上传开始前的权限。
+                // 5. 存储或解析期间可能被撤权，不能沿用上传开始前的权限。
                 saTokenGrantCache.clearRequestGrants(userId);
                 saTokenAuthorization.dataScope(SecurityConst.ADMIN_ACCESS, "blog:file:upload");
                 if (!save(record)) {

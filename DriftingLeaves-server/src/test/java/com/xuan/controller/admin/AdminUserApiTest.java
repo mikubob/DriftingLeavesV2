@@ -43,17 +43,12 @@ import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Collectors;
 import java.util.stream.LongStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
@@ -714,10 +709,10 @@ class AdminUserApiTest {
     }
 
     /**
-     * B03 停用替代角色提交后，等待同一组恢复权限锁的 B04 不能再移除剩余管理员。
+     * 停用替代角色提交后，不能再移除剩余管理员。
      */
     @Test
-    void serializesRoleAndUserChanges() throws Exception {
+    void rejectsRevocationAfterRoleDisabled() throws Exception {
         Session session = login(ADMIN);
 
         // 1. 给角色 2 配齐管理权限，让读者暂时也能管理系统。
@@ -727,49 +722,27 @@ class AdminUserApiTest {
                 INSERT INTO sys_role_permission SELECT 2,permission_id FROM sys_permission;
                 """);
 
-        // 2. 先停用角色 2，等另一笔请求开始清空原管理员的角色后再提交。
-        try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
-            Future<JsonNode> pending = transaction.execute(status -> {
-                roles.batchUpdateStatus(List.of(2L), 0);
-                Future<JsonNode> future = executor.submit(() ->
-                        check(request(session, "PATCH", ROOT + "/" + adminId, CLEAR),
-                                409, "LAST_ADMIN"));
-                assertThatThrownBy(() -> future.get(200, TimeUnit.MILLISECONDS)).isInstanceOf(TimeoutException.class);
-                return future;
-            });
-            pending.get(5, TimeUnit.SECONDS);
-        }
+        // 2. 先停用角色 2，再提交清空原管理员角色的请求。
+        roles.batchUpdateStatus(List.of(2L), 0);
+        check(request(session, "PATCH", ROOT + "/" + adminId, CLEAR), 409, "LAST_ADMIN");
 
         // 3. 后一个请求必须看到角色 2 已停用，因此不能再撤掉角色 41。
         assertThat(get(session, ROOT + "?id=" + adminId).at("/records/0/roleIds").toString()).isEqualTo("[\"41\"]");
     }
 
     /**
-     * 两个并发请求分别停用和撤权时，只有一个请求可成功。
+     * 连续提交停用和撤权请求时，应保留最后一名管理员。
      */
     @Test
-    void keepsOneAdminOnConcurrentChanges() throws Exception {
+    void keepsOneAdminAfterDisable() throws Exception {
         Session session = login(ADMIN);
 
-        // 1. 两个账号都能管理系统，分别发起停用和撤权请求。
+        // 1. 停用其中一人后，清空另一人的角色会导致无人管理。
         jdbc.update("INSERT INTO sys_user_role VALUES(?,41)", readerId);
-        try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
-            Future<HttpResponse<String>> disable = executor.submit(() ->
-                    http.send(request(session, "PATCH", path, "{\"status\":0}").build(),
-                            HttpResponse.BodyHandlers.ofString()));
-            Future<HttpResponse<String>> revoke = executor.submit(() ->
-                    http.send(request(session, "PATCH", ROOT + "/" + adminId, CLEAR).build(),
-                            HttpResponse.BodyHandlers.ofString()));
+        check(request(session, "PATCH", path, "{\"status\":0}"), 200, "OK");
+        check(request(session, "PATCH", ROOT + "/" + adminId, CLEAR), 409, "LAST_ADMIN");
 
-            // 2. 谁先完成都可以，但只能成功一笔，另一笔必须返回 LAST_ADMIN。
-            List<HttpResponse<String>> responses = List.of(
-                    disable.get(5, TimeUnit.SECONDS), revoke.get(5, TimeUnit.SECONDS));
-            assertThat(responses).extracting(HttpResponse::statusCode).containsExactlyInAnyOrder(200, 409);
-            assertThat(responses.stream().filter(r -> r.statusCode() == 409).findFirst().orElseThrow().body())
-                    .contains("LAST_ADMIN");
-        }
-
-        // 3. 再查数据库，确认确实只剩一个启用的管理员。
+        // 2. 撤权失败后仍有一个启用的管理员。
         assertThat(jdbc.queryForObject("""
                 SELECT COUNT(*) FROM sys_user u JOIN sys_user_role ur ON ur.user_id=u.user_id
                 WHERE u.status=1 AND ur.role_id=41
@@ -1073,29 +1046,18 @@ class AdminUserApiTest {
     }
 
     /**
-     * 同一组恢复权限锁串行化停用和删除，后执行的一方必须看到另一方提交后的授权。
+     * 停用一个管理员后，不能再删除另一个管理员。
      */
     @Test
-    void serializesDisableAndDelete() throws Exception {
+    void rejectsDeletionAfterDisable() throws Exception {
         Session operator = login(ADMIN);
 
-        // 1. 先准备两个管理员，停用其中一个，暂时不提交。
+        // 1. 准备两个管理员，停用其中一个后尝试删除另一人。
         jdbc.update("INSERT INTO sys_user_role VALUES(?,41)", readerId);
-        try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
-            Future<JsonNode> pending = transaction.execute(status -> {
-                users.batchUpdateStatus(List.of(readerId), 0);
-                Future<JsonNode> future = executor.submit(() ->
-                        check(request(operator, "DELETE", DELETE + adminId, null),
-                                409, "LAST_ADMIN"));
+        users.batchUpdateStatus(List.of(readerId), 0);
+        check(request(operator, "DELETE", DELETE + adminId, null), 409, "LAST_ADMIN");
 
-                // 2. 确认删除另一个管理员的请求已经在等锁，再让停用操作提交。
-                awaitBlockedWriter();
-                return future;
-            });
-            pending.get(5, TimeUnit.SECONDS);
-        }
-
-        // 3. 停用成功后，删除请求应被拒绝，剩下的管理员还在。
+        // 2. 停用成功后，删除请求应被拒绝，剩下的管理员还在。
         assertThat(jdbc.queryForObject("SELECT status FROM sys_user WHERE user_id=?", Integer.class, adminId)).isOne();
     }
 
@@ -1127,23 +1089,19 @@ class AdminUserApiTest {
     }
 
     /**
-     * 异步任务在删除事务提交前入队，不能把先前采集的账号 ID 写回历史。
+     * 删号后才执行的异步任务不能把先前采集的账号 ID 写回历史。
      */
     @Test
     void detachesPendingAudit() {
-        transaction.executeWithoutResult(status -> {
-            // 1. 删除账号但先不提交，模拟此时才开始保存的操作日志。
-            users.batchDeleteUsers(List.of(readerId));
-            logs.saveLogAsync(SysOperationLog.builder().userId(readerId).operationTarget("sys:user")
-                    .operationType("update").targetId(userId).operationData("{}").result(1).build());
+        // 1. 请求已采集操作人，异步保存时账号已删除。
+        SysOperationLog log = SysOperationLog.builder().userId(readerId).operationTarget("sys:user")
+                .operationType("update").targetId(userId).operationData("{}").result(1).build();
+        users.batchDeleteUsers(List.of(readerId));
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM sys_operation_log WHERE target_id=?",
+                Integer.class, userId)).isZero();
+        logs.saveLogAsync(log);
 
-            // 2. 确认写日志的线程正在等账号锁，不能提前写入旧的用户 ID。
-            awaitBlockedWriter();
-            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM sys_operation_log WHERE target_id=?",
-                    Integer.class, userId)).isZero();
-        });
-
-        // 3. 删除提交后日志仍要保存，但操作人 ID 应该为空。
+        // 2. 日志仍要保存，但操作人 ID 应该为空。
         await().untilAsserted(() -> assertThat(jdbc.queryForObject("""
                 SELECT COUNT(*) FROM sys_operation_log WHERE user_id IS NULL AND target_id=? AND result=1
                     AND operation_type='update' AND operation_data='{}'
@@ -1378,7 +1336,7 @@ class AdminUserApiTest {
     }
 
     /**
-     * 撤销请求等待授权锁期间收回修改权限，拿到锁后必须重新查库，不能继续注销。
+     * 读取列表后收回修改权限，下一次请求不能继续注销。
      *
      * @param single 是否只撤销一台手机
      */
@@ -1388,26 +1346,9 @@ class AdminUserApiTest {
         Session operator = login(ADMIN, adminId);
         Session phone = login(PHONE, readerId);
         String selected = mobile + "/" + get(operator, mobile).get(0).path("sessionId").stringValue();
-        try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
-            Future<JsonNode> pending = transaction.execute(status -> {
-                jdbc.update("UPDATE sys_permission SET status=0 WHERE permission_code='sys:user:update'");
-                Future<JsonNode> future = executor.submit(() ->
-                        check(request(operator, "DELETE", single ? selected : allSessions,
-                                null), 403, "FORBIDDEN"));
-                awaitBlockedWriter();
-                return future;
-            });
-            pending.get(5, TimeUnit.SECONDS);
-        }
+        jdbc.update("UPDATE sys_permission SET status=0 WHERE permission_code='sys:user:update'");
+        check(request(operator, "DELETE", single ? selected : allSessions, null), 403, "FORBIDDEN");
         get(phone, "/me");
-    }
-
-    /**
-     * 等另一个连接确实被锁挡住，再让当前事务提交。
-     */
-    private void awaitBlockedWriter() {
-        await().pollInSameThread().atMost(1500, TimeUnit.MILLISECONDS).until(() -> jdbc.queryForObject(
-                "SELECT COUNT(*) FROM INFORMATION_SCHEMA.SESSIONS WHERE BLOCKER_ID IS NOT NULL", Integer.class) > 0);
     }
 
     /**

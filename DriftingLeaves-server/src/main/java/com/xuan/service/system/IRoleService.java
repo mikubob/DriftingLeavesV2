@@ -36,7 +36,7 @@ public interface IRoleService extends IService<SysRole> {
      *
      * @return 安全的候选角色 ID，未配置或校验不通过时为空
      */
-    Long selectRegistrationRoleForUpdate();
+    Long selectRegistrationRole();
 
     /**
      * 新增角色，不自动授权。

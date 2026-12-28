@@ -49,10 +49,7 @@
         SELECT ur.user_id, r.role_id, r.role_code, r.role_name, r.status
         FROM sys_user_role ur
         JOIN sys_role r ON r.role_id = ur.role_id
-        WHERE ur.user_id IN
-        <foreach collection="ids" item="id" open="(" separator="," close=")">
-            #{id}
-        </foreach>
+        WHERE ur.user_id IN <include refid="userIds"/>
         ORDER BY ur.user_id, ur.role_id
     </select>
 
@@ -62,18 +59,12 @@
         </foreach>
     </sql>
 
-    <!-- 与单条编辑共用恢复权限锁，按主键顺序读取整批账号的最新状态。 -->
-    <select id="lockUsers" resultType="com.xuan.entity.system.SysUser" flushCache="true" useCache="false">
-        SELECT user_id, status FROM sys_user WHERE user_id IN <include refid="userIds"/>
-        ORDER BY user_id FOR UPDATE
-    </select>
-
     <!-- 回收站文章、待审核评论和私密留言也属于账号。任一表查到记录，就不能删除这批账号。 -->
-    <select id="hasOwnedContent" resultType="boolean" flushCache="true" useCache="false">
-        SELECT EXISTS (SELECT 1 FROM blog_article WHERE author_id IN <include refid="userIds"/> FOR UPDATE)
-            OR EXISTS (SELECT 1 FROM blog_file WHERE uploader_id IN <include refid="userIds"/> FOR UPDATE)
-            OR EXISTS (SELECT 1 FROM blog_comment WHERE user_id IN <include refid="userIds"/> FOR UPDATE)
-            OR EXISTS (SELECT 1 FROM blog_message WHERE user_id IN <include refid="userIds"/> FOR UPDATE)
+    <select id="hasOwnedContent" resultType="boolean">
+        SELECT EXISTS (SELECT 1 FROM blog_article WHERE author_id IN <include refid="userIds"/>)
+            OR EXISTS (SELECT 1 FROM blog_file WHERE uploader_id IN <include refid="userIds"/>)
+            OR EXISTS (SELECT 1 FROM blog_comment WHERE user_id IN <include refid="userIds"/>)
+            OR EXISTS (SELECT 1 FROM blog_message WHERE user_id IN <include refid="userIds"/>)
     </select>
 
 </mapper>

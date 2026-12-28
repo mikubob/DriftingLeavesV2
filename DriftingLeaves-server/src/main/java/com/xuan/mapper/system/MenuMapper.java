@@ -1,14 +1,16 @@
 package com.xuan.mapper.system;
 
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.xuan.entity.system.SysMenu;
 import com.xuan.vo.system.MenuNodeVO;
-import org.apache.ibatis.annotations.MapKey;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 /**
  * 后台菜单 Mapper。
@@ -25,28 +27,16 @@ public interface MenuMapper extends BaseMapper<SysMenu> {
     List<MenuNodeVO> listMenus(@Param("id") Long id);
 
     /**
-     * 写入前按主键顺序读取最新的父子关系，供菜单维护和角色授权校验父链与权限引用。
+     * 维护菜单和分配角色时，按菜单 ID 查找父节点并核对权限引用。
      *
-     * @return 以菜单 ID 为键的节点结构
+     * @return 包含隐藏和停用节点的菜单结构
      */
-    @MapKey("menuId")
-    Map<Long, SysMenu> selectStructureForUpdate();
-
-    /**
-     * 按主键顺序锁定待启停、删除或用作排序父级的菜单。
-     *
-     * @param ids 菜单 ID 列表
-     * @return 实际存在的菜单 ID
-     */
-    List<Long> selectIdsForUpdate(@Param("ids") List<Long> ids);
-
-    /**
-     * 锁定指定父级下的所有直接子节点，包含隐藏和停用项。
-     *
-     * @param parentId 父节点 ID，根级为空
-     * @return 同级菜单 ID 列表
-     */
-    List<Long> selectSiblingIdsForUpdate(@Param("parentId") Long parentId);
+    default Map<Long, SysMenu> selectStructure() {
+        return selectList(new LambdaQueryWrapper<SysMenu>()
+                .select(SysMenu::getMenuId, SysMenu::getParentId, SysMenu::getMenuType,
+                        SysMenu::getPermissionId, SysMenu::getStatus))
+                .stream().collect(Collectors.toMap(SysMenu::getMenuId, Function.identity()));
+    }
 
     /**
      * 按提交顺序从 0 开始更新同级菜单排序值。

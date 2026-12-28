@@ -43,7 +43,7 @@ public interface IAudioMetadataService extends IService<BlogAudioMetadata> {
     ParsedAudio parseUpload(BlogFile source, MultipartFile upload);
 
     /**
-     * 在原文件登记或锁定它的事务中替换解析结果。
+     * 在登记或重新核对原文件的事务中替换解析结果。
      *
      * @param fileId 原音频 ID
      * @param audio 当前解析结果

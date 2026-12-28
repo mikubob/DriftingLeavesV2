@@ -1,5 +1,6 @@
 package com.xuan.controller.admin;
 
+import org.h2.api.Trigger;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -15,6 +16,10 @@ import tools.jackson.databind.node.ObjectNode;
 
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.SQLException;
+import java.sql.Statement;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
@@ -472,6 +477,8 @@ class AdminSiteApiTest extends AdminFileApiSupport {
             String form = form(path);
             String id = idField(path);
             String first = create(session, path, form).path(id).stringValue();
+            // 原值保存仍应返回同一条记录。
+            assertThat(put(session, path + "/" + first, form).path(id).asString()).isEqualTo(first);
             String last = create(session, path, form.replace("status\":1", "status\":0")).path(id).stringValue();
             boolean paged = path.equals(EXPERIENCE) || path.equals(LINK);
             String orderPath = paged ? path + "/order" : path;
@@ -504,7 +511,10 @@ class AdminSiteApiTest extends AdminFileApiSupport {
             JsonNode sorted = get(session, orderPath);
             assertThat(sorted.get(0).path(paged ? "id" : id).asString()).isEqualTo(last);
             assertThat(sorted.at("/1/sortOrder").asInt()).isOne();
-            put(session, path + "/status", mapper.writeValueAsString(Map.of("ids", List.of(first, last), "status", 1)));
+            String enable = mapper.writeValueAsString(Map.of("ids", List.of(first, last), "status", 1));
+            put(session, path + "/status", enable);
+            // 已全部启用时，更新零行也应成功。
+            put(session, path + "/status", enable);
             assertThat(get(session, path + "?status=0").toString()).doesNotContain("\"" + id + "\"");
             check(authenticated(session, path + "?ids=" + last + "," + first).header(EXPECTED, session.accountId())
                     .DELETE(), 200, "OK");
@@ -622,36 +632,28 @@ class AdminSiteApiTest extends AdminFileApiSupport {
     }
 
     /**
-     * 写请求通过入口后等待恢复权限锁，撤权提交则拒绝，撤权回滚则继续保存。
+     * 站点写入只检查本次操作的权限，撤权提交则拒绝，撤权回滚则继续保存。
      *
      * @param path 后台资源路径
      */
     @ParameterizedTest
     @ValueSource(strings = {CONFIG, PROFILE, SOCIAL, EXPERIENCE, SKILL, LINK})
-    void rechecksAfterLock(String path) throws Exception {
+    void checksGrantsAfterCommitAndRollback(String path) throws Exception {
         Session session = login(PHONE);
         boolean singleton = CONFIG.equals(path) || PROFILE.equals(path);
         String method = singleton ? "PUT" : "POST";
         String target = CONFIG.equals(path) ? path + "/site" : path;
         String code = permission(path) + (singleton ? ":update" : ":create");
-        try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
-            for (boolean rollback : List.of(true, false)) {
-                Future<?> pending = transaction.execute(status -> {
-                    jdbc.queryForList("SELECT permission_id FROM sys_permission WHERE permission_code='admin:access' FOR UPDATE");
-                    changeGrant(code, 0);
-                    Future<?> future = executor.submit(() -> check(write(session, method, target, form(path)),
-                            rollback ? (singleton ? 200 : 201) : 403, null));
-                    await().pollInSameThread().atMost(4, TimeUnit.SECONDS).until(() -> jdbc.queryForObject(
-                            "SELECT COUNT(*) FROM INFORMATION_SCHEMA.SESSIONS WHERE BLOCKER_ID IS NOT NULL",
-                            Integer.class) > 0);
-                    if (rollback) {
-                        status.setRollbackOnly();
-                    }
-                    return future;
-                });
-                pending.get(5, TimeUnit.SECONDS);
-            }
-        }
+        // 1. 撤权回滚后，原会话仍有权写入。
+        transaction.executeWithoutResult(status -> {
+            changeGrant(code, 0);
+            status.setRollbackOnly();
+        });
+        check(write(session, method, target, form(path)), singleton ? 200 : 201, "OK");
+
+        // 2. 撤权提交后，同一终端的下一次写入被拒绝。
+        transaction.executeWithoutResult(status -> changeGrant(code, 0));
+        check(write(session, method, target, form(path)), 403, "FORBIDDEN");
         JsonNode result = get(session, path);
         if (!singleton) {
             assertThat(result.isArray() ? result.size() : result.path("records").size()).isOne();
@@ -659,7 +661,22 @@ class AdminSiteApiTest extends AdminFileApiSupport {
     }
 
     /**
-     * 切换单个权限，模拟请求间或等锁期间的授权变化。
+     * 恢复权限缺项时，有权维护配置的账号仍可以保存站点设置。
+     */
+    @Test
+    void writesConfigWithoutRecoveryDictionary() throws Exception {
+        Session session = login(ADMIN);
+        assertThat(jdbc.update("DELETE FROM sys_permission WHERE permission_code='sys:role:grant'")).isOne();
+        try {
+            put(session, CONFIG + "/site", SITE_FORM);
+            assertThat(get(session, CONFIG).at("/0/configValue/title").asString()).isEqualTo("Leaves");
+        } finally {
+            jdbc.update("INSERT INTO sys_permission SELECT * FROM seed_permission WHERE permission_code='sys:role:grant'");
+        }
+    }
+
+    /**
+     * 切换单个权限，模拟请求间的授权变化。
      *
      * @param code 权限码
      * @param status 启用状态
@@ -735,19 +752,12 @@ class AdminSiteApiTest extends AdminFileApiSupport {
         String second = edit ? "/" + create(phone, LINK, LINK_FORM).path("linkId").asString() : "";
         String method = edit ? "PUT" : "POST";
         try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
-            // 1. 等两个请求都卡在授权锁上，再让它们竞争同一账号。
-            List<Future<Integer>> pending = transaction.execute(status -> {
-                jdbc.queryForList("SELECT permission_id FROM sys_permission WHERE permission_code='admin:access' FOR UPDATE");
-                Future<Integer> left = executor.submit(() -> http.send(write(web, method, LINK + first, target)
-                        .build(), HttpResponse.BodyHandlers.ofString()).statusCode());
-                Future<Integer> right = executor.submit(() -> http.send(write(phone, method, LINK + second, target)
-                        .build(), HttpResponse.BodyHandlers.ofString()).statusCode());
-                await().pollInSameThread().atMost(4, TimeUnit.SECONDS).until(() -> jdbc.queryForObject(
-                        "SELECT COUNT(*) FROM INFORMATION_SCHEMA.SESSIONS WHERE BLOCKER_ID IS NOT NULL",
-                        Integer.class) >= 2);
-                return List.of(left, right);
-            });
-            assertThat(List.of(pending.getFirst().get(5, TimeUnit.SECONDS), pending.getLast().get(5, TimeUnit.SECONDS)))
+            // 1. 两端同时提交，由唯一索引拒绝重复绑定。
+            Future<Integer> left = executor.submit(() -> http.send(write(web, method, LINK + first, target)
+                    .build(), HttpResponse.BodyHandlers.ofString()).statusCode());
+            Future<Integer> right = executor.submit(() -> http.send(write(phone, method, LINK + second, target)
+                    .build(), HttpResponse.BodyHandlers.ofString()).statusCode());
+            assertThat(List.of(left.get(5, TimeUnit.SECONDS), right.get(5, TimeUnit.SECONDS)))
                     .containsExactlyInAnyOrder(edit ? 200 : 201, 409);
         }
 
@@ -806,6 +816,44 @@ class AdminSiteApiTest extends AdminFileApiSupport {
         assertThat(get(session, path).toString()).contains(url + 71);
         check(write(session, "PUT", target, body.toString()), 404);
         assertThat(put(session, target, body.putNull(key).toString()).path(key).isNull()).isTrue();
+    }
+
+    /**
+     * 在服务核对完 ID、真正执行更新前，用另一个连接提交删除。
+     */
+    public static class DeleteSkillBeforeUpdate implements Trigger {
+        @Override
+        public void fire(Connection connection, Object[] oldRow, Object[] newRow) throws SQLException {
+            try (Connection other = DriverManager.getConnection("jdbc:h2:mem:admin_site;MODE=MySQL", "sa", "");
+                 Statement statement = other.createStatement()) {
+                statement.executeUpdate("DELETE FROM cv_skill WHERE skill_id=802");
+            }
+        }
+    }
+
+    /**
+     * 单条编辑不能返回已删除的记录，批量启停少一项时也要回滚其他项。
+     *
+     * @param batch 是否批量启停
+     */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void rejectsDeletionBetweenCheckAndUpdate(boolean batch) throws Exception {
+        Session session = login(ADMIN);
+        jdbc.update("INSERT INTO cv_skill(skill_id,name,status) VALUES(801,'保留',1),(802,'待删',1)");
+        jdbc.execute("CREATE TRIGGER delete_skill BEFORE UPDATE ON cv_skill CALL \""
+                + DeleteSkillBeforeUpdate.class.getName() + "\"");
+        try {
+            String path = batch ? SKILL + "/status" : SKILL + "/802";
+            String body = batch ? "{\"ids\":[\"801\",\"802\"],\"status\":0}" : SKILL_FORM;
+            check(write(session, "PUT", path, body), 404, "NOT_FOUND");
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM cv_skill WHERE skill_id=802", Integer.class))
+                    .isZero();
+            assertThat(jdbc.queryForObject("SELECT status FROM cv_skill WHERE skill_id=801", Integer.class))
+                    .isOne();
+        } finally {
+            jdbc.execute("DROP TRIGGER delete_skill");
+        }
     }
 
     /**
@@ -916,25 +964,16 @@ class AdminSiteApiTest extends AdminFileApiSupport {
     }
 
     /**
-     * 后台收到的排序列表在等锁期间过期，不能覆盖刚增加的隐藏项。
+     * 读取排序列表后新增隐藏项，再提交旧列表必须整批拒绝。
      */
     @Test
     void staleOrderAfterInsert() throws Exception {
         Session session = login(ADMIN);
         String id = create(session, SKILL, SKILL_FORM).path("skillId").asString();
         String order = mapper.writeValueAsString(Map.of("ids", List.of(id)));
-        try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
-            Future<?> pending = transaction.execute(status -> {
-                jdbc.queryForList("SELECT permission_id FROM sys_permission WHERE permission_code='admin:access' FOR UPDATE");
-                jdbc.update("INSERT INTO cv_skill(name,status,sort_order) VALUES('新增',0,8)");
-                Future<?> future = executor.submit(() -> check(write(session, "PUT", SKILL + "/order", order), 400, null));
-                await().pollInSameThread().atMost(4, TimeUnit.SECONDS).until(() -> jdbc.queryForObject(
-                        "SELECT COUNT(*) FROM INFORMATION_SCHEMA.SESSIONS WHERE BLOCKER_ID IS NOT NULL",
-                        Integer.class) > 0);
-                return future;
-            });
-            pending.get(5, TimeUnit.SECONDS);
-        }
+        transaction.executeWithoutResult(status ->
+                jdbc.update("INSERT INTO cv_skill(name,status,sort_order) VALUES('新增',0,8)"));
+        check(write(session, "PUT", SKILL + "/order", order), 400, "BAD_REQUEST");
         JsonNode rows = get(session, SKILL);
         assertThat(rows.at("/0/sortOrder").asInt()).isEqualTo(7);
         assertThat(rows.at("/1/sortOrder").asInt()).isEqualTo(8);

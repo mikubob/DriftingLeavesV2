@@ -46,24 +46,28 @@ X-Expected-User-Id: 12
 
 ## 分类与标签
 
-本节列出管理接口规划。前端联调请使用[已实现的分类和标签路径](../../README.md#taxonomy)。
-
-`blog:category` 和 `blog:tag`。列表包含编辑所需全部字段，管理表格和文章编辑器共用。分类表单同时保存名称、排序值和显隐。批量显隐与拖动排序仅用于分类。标签只维护名称和别名。
+管理表格和文章编辑器共用分页接口。分类使用 `blog:category`，标签使用 `blog:tag`。详情和列表需查询权限，读取排序还需编辑权限。成功统一返回 HTTP 200。路径区分大小写。
 
 | 操作 | 方法与路径 | 参数 | 返回内容 |
 | --- | --- | --- | --- |
-| 分类与当前顺序 | `GET /admin/categories` | `id?, keyword?, status?` | `Category[]` |
-| 新增分类 | `POST /admin/categories` | `CategoryForm` | 201 · `Category` |
-| 保存分类 | `PUT /admin/categories/{categoryId}` | `CategoryForm` | `Category` |
-| 批量显隐 | `PUT /admin/categories/status` | `ids, status` | `null` |
-| 拖动排序 | `PUT /admin/categories/order` | `ids` | `null` |
-| 删除分类 | `DELETE /admin/categories` | `ids` | `null` |
-| 标签列表 | `GET /admin/tags` | `id?, keyword?` | `Tag[]` |
-| 新增标签 | `POST /admin/tags` | `TagForm` | 201 · `Tag` |
-| 保存标签 | `PUT /admin/tags/{tagId}` | `TagForm` | `Tag` |
-| 删除标签 | `DELETE /admin/tags` | `ids` | `null` |
+| 分类分页 | `GET /admin/categories` | `page?, pageSize?, keyword?, status?` | `Page<BlogCategory>` |
+| 分类详情 | `GET /admin/categories/detail/{categoryId}` | `categoryId` | `BlogCategory` |
+| 新增分类 | `POST /admin/categories/add` | `categoryName, slug, description?, sortOrder, status?` | `BlogCategory` |
+| 修改分类 | `PUT /admin/categories/update/{categoryId}` | `categoryName, slug, description, sortOrder` | `BlogCategory` |
+| 批量删除分类 | `POST /admin/categories/BatchDelete` | `ids` | `null` |
+| 批量显隐 | `PUT /admin/categories/BatchUpdateStatus` | `ids, status` | `null` |
+| 读取完整顺序 | `GET /admin/categories/sort-order` | `—` | `CategorySortVO[]` |
+| 保存完整顺序 | `PUT /admin/categories/BatchUpdateSortOrder` | `ids` | `null` |
+| 标签分页 | `GET /admin/tags` | `page?, pageSize?, keyword?` | `Page<BlogTag>` |
+| 标签详情 | `GET /admin/tags/detail/{tagId}` | `tagId` | `BlogTag` |
+| 新增标签 | `POST /admin/tags/add` | `tagName, slug` | `BlogTag` |
+| 修改标签 | `PUT /admin/tags/update/{tagId}` | `tagName, slug` | `BlogTag` |
+| 批量删除标签 | `POST /admin/tags/BatchDelete` | `ids` | `null` |
 
-`CategoryForm` 为 `categoryName, slug, description, sortOrder, status`，说明可空、最多 255 字。`TagForm` 为 `tagName, slug`。名称 1～64 字，别名最多 100 位，各自在同类中唯一。响应另含 `categoryId` 或 `tagId` 和维护时间。隐藏分类不隐藏文章。删除分类使文章变为未分类，删除标签只解除关联。
+- 默认每页 10 条，最多 100 条。按名称进行字面包含匹配，分类按排序值、ID 升序，标签按 ID 升序。ID 和分页总数使用十进制字符串。
+- 分类和标签的名称为 1～64 字，别名最多 100 位，使用英文字母、数字和分隔用的连字符。名称、别名各自在同类中唯一，重复时返回 `409 UNIQUE_CONFLICT`。
+- 分类新增时默认展示。修改时须传 `description`，最多 255 字，传 `null` 清空。状态单独提交，0 隐藏、1 展示。隐藏分类不隐藏文章。
+- 显隐和删除每批 1～100 个不同 ID。排序项含 `id, label, sortOrder`。重排提交含隐藏项的完整 ID 列表，数量不限于 100，缺项或重复时整批拒绝。删除分类使文章变为未分类，删除标签只解除关联。
 
 <a id="review"></a>
 

@@ -8,7 +8,7 @@
 
 现行后台入口统一匹配 `/admin/**`，再检查操作权限。`GET /me` 由登录注解保护，三端均可恢复本端身份。`POST /auth/logout` 要求会话有效并核对预期账号。旧的系统管理前缀和嵌套的 `auth` 路径均无业务映射，回归测试要求返回 404。
 
-后台登录和 `GET /me` 由 `AccountServiceImpl` 调用 [IMenuService.grantedTree](system.md#adminmenucontroller)，每次按有效权限和角色菜单关系组树。`SaTokenAuthorization` 通过 `SaTokenGrantCache` 在请求内按账号复用 MySQL 授权，Redis 保留会话。[撤销会话](system.md#adminusercontroller)和[清理操作日志](system.md#adminlogcontroller)在写入前等授权锁并重新核权。博客仍返回空数组。
+后台登录和 `GET /me` 由 `AccountServiceImpl` 调用 [IMenuService.grantedTree](system.md#adminmenucontroller)，每次按有效权限和角色菜单关系组树。`SaTokenAuthorization` 通过 `SaTokenGrantCache` 在请求内按账号复用 MySQL 授权，Redis 保留会话。[撤销会话](system.md#adminusercontroller)和[清理操作日志](system.md#adminlogcontroller)按请求授权检查操作和数据范围。博客仍返回空数组。
 
 ## 登录和注册的分工
 
@@ -25,9 +25,9 @@ sequenceDiagram
     C->>A: register 或 login
     A->>V: 按用途验证一次性验证码
     alt 博客注册（规划）
-        A->>R: 事务内调用 selectRegistrationRoleForUpdate
+        A->>R: 事务内调用 selectRegistrationRole
         opt 已配置 REGISTRATION_ROLE_CODE
-            R->>M: 经 AdminGuard 锁定恢复权限，重验指定角色和全部关联
+            R->>M: 按配置核对角色、权限和菜单关联
         end
         R-->>A: 返回候选角色 ID 或空值
         alt 未配置或候选无效
@@ -63,7 +63,7 @@ flowchart LR
 
 - `SiteOriginResolver` 识别网页来源，`SessionCredentials` 解析凭据并核验终端。`SessionInterceptor` 绑定请求会话，写入前核对 `X-Expected-User-Id`。取图、发码和登录跳过旧会话，邮件码经 `lua/consume-code.lua` 原子消费。`IAuthService` 验证登录条件，`ISessionService` 创建和撤销会话。`IAccountService` 读取资料与权限，不反调登录。账户设置页单独读绑定。
 - 登录和后台新增共用 `PasswordHasher` 的码点数及 UTF-8 字节限制。后台发码由 [AdminUserController.sendEmailChangeCode](system.md#adminusercontroller) 调用 `IAccountService.adminEmailCode`，用途固定为 `ADMIN_CHANGE:操作者ID:目标ID`，再按归一化邮箱摘要分键。管理网页和 Android 可互用，与登录、注册及后续本人用途隔离。
-- `ICaptchaService` 复用邮箱发送、校验额度及邮件服务。新码仅在邮件受理后保存，5 分钟内由 Lua 原子比对并删除。后台换绑在目标行锁内重验邮箱占用，`AccountServiceImpl.replaceEmail` 同事务更新账号并终止原订阅。本人入口接入时独立核对本人用途，再复用写入逻辑。
+- `ICaptchaService` 复用邮箱发送、校验额度及邮件服务。新码仅在邮件受理后保存，5 分钟内由 Lua 原子比对并删除。后台换绑在事务内检查邮箱占用，`AccountServiceImpl.replaceEmail` 同事务更新账号并终止原订阅。本人入口接入时独立核对本人用途，再复用写入逻辑。
 - **验证**　注册中断没有孤立账号。两个 Web 站点不能串用会话。换号后写入被拒绝。重复兑换票据失败，解绑或清密后必须保留有效登录方式。
 
 ## 接口逐项定位

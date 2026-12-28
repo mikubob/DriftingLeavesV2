@@ -20,6 +20,7 @@ import com.xuan.vo.site.AdminLinkVO;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -76,8 +77,8 @@ public class FriendLinkServiceImpl extends ServiceImpl<FriendLinkMapper, BlogFri
     @Override
     @Transactional
     public AdminLinkVO create(AdminLinkDTO form) {
-        // 1. 锁后重查权限，再按当前账号的文件范围核对图片。
-        siteAccess.lockForWrite("blog:link:create", false);
+        // 1. 检查操作权限，再按当前账号的文件范围核对图片。
+        siteAccess.check("blog:link:create");
         checkLink(form, null);
 
         // 2. 后台创建的友链固定标记为 ADMIN，不占用博客申请次数。
@@ -95,19 +96,18 @@ public class FriendLinkServiceImpl extends ServiceImpl<FriendLinkMapper, BlogFri
      * @return 保存后的友链
      */
     @Override
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public AdminLinkVO update(Long linkId, AdminLinkDTO form) {
-        // 1. 先锁待绑定账号，再锁友链，与删除账号的顺序一致。
-        siteAccess.lockForWrite("blog:link:update", false);
+        // 1. 读取原申请人，只在换绑时核对新账号。
+        siteAccess.check("blog:link:update");
         BlogFriendLink current = getById(linkId);
         if (current == null) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "友链不存在");
         }
         checkLink(form, current.getApplicantId());
-        checkIds(List.of(linkId));
 
         // 2. 来源始终保留，申请人只有在表单明确指定时才更新。
-        baseMapper.update(new BlogFriendLink(), new LambdaUpdateWrapper<BlogFriendLink>()
+        int updated = baseMapper.update(new BlogFriendLink(), new LambdaUpdateWrapper<BlogFriendLink>()
                 .eq(BlogFriendLink::getLinkId, linkId)
                 .set(BlogFriendLink::getLinkName, form.getLinkName())
                 .set(BlogFriendLink::getUrl, form.getUrl())
@@ -116,6 +116,10 @@ public class FriendLinkServiceImpl extends ServiceImpl<FriendLinkMapper, BlogFri
                 .set(BlogFriendLink::getSortOrder, form.getSortOrder())
                 .set(BlogFriendLink::getStatus, form.getStatus())
                 .set(form.hasApplicantId(), BlogFriendLink::getApplicantId, form.getApplicantId()));
+        // 3. 驱动可能只返回变化行数。用最新提交的数据区分原值保存和记录已删除。
+        if (updated == 0) {
+            checkIds(List.of(linkId));
+        }
         return toLinks(List.of(getById(linkId))).getFirst();
     }
 
@@ -126,17 +130,21 @@ public class FriendLinkServiceImpl extends ServiceImpl<FriendLinkMapper, BlogFri
      * @param status 审核状态，允许重新待审
      */
     @Override
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void changeStatus(List<Long> ids, Integer status) {
         // 1. 任意一项不存在时整批拒绝。
-        siteAccess.lockForWrite("blog:link:update", false);
+        siteAccess.check("blog:link:update");
         checkIds(ids);
 
         // 2. 下架不解除账号绑定，也不改变来源。
-        baseMapper.update(new BlogFriendLink(), new LambdaUpdateWrapper<BlogFriendLink>()
+        int updated = baseMapper.update(new BlogFriendLink(), new LambdaUpdateWrapper<BlogFriendLink>()
                 .in(BlogFriendLink::getLinkId, ids)
                 .ne(BlogFriendLink::getStatus, status)
                 .set(BlogFriendLink::getStatus, status));
+        // 3. 状态相同的记录会被跳过。若少了目标，回滚这批已写入的状态。
+        if (updated < ids.size()) {
+            checkIds(ids);
+        }
     }
 
     /**
@@ -162,11 +170,9 @@ public class FriendLinkServiceImpl extends ServiceImpl<FriendLinkMapper, BlogFri
     @Transactional
     public void reorder(List<Long> ids) {
         // 1. 包含所有状态，拒绝过期的列表或分页结果。
-        siteAccess.lockForWrite("blog:link:update", false);
+        siteAccess.check("blog:link:update");
         List<Long> current = baseMapper.selectObjs(new LambdaQueryWrapper<BlogFriendLink>()
-                .select(BlogFriendLink::getLinkId)
-                .orderByAsc(BlogFriendLink::getLinkId)
-                .last("FOR UPDATE"));
+                .select(BlogFriendLink::getLinkId));
         if (ids.isEmpty() || current.size() != ids.size() || !new HashSet<>(ids).containsAll(current)) {
             throw new IllegalArgumentException("请提交全部友链的 ID，每项恰好一次");
         }
@@ -183,13 +189,13 @@ public class FriendLinkServiceImpl extends ServiceImpl<FriendLinkMapper, BlogFri
     @Override
     @Transactional
     public void delete(List<Long> ids) {
-        siteAccess.lockForWrite("blog:link:delete", false);
+        siteAccess.check("blog:link:delete");
         checkIds(ids);
         removeByIds(ids);
     }
 
     /**
-     * 按主键顺序锁定所选记录，缺少任一项时中止写入。
+     * 核对所选记录，缺少任一项时中止写入。
      *
      * @param ids 本次操作的友链 ID 列表
      */
@@ -197,12 +203,7 @@ public class FriendLinkServiceImpl extends ServiceImpl<FriendLinkMapper, BlogFri
         if (ids.isEmpty()) {
             throw new IllegalArgumentException("请选择要操作的记录");
         }
-        List<Long> lockedIds = baseMapper.selectObjs(new LambdaQueryWrapper<BlogFriendLink>()
-                .select(BlogFriendLink::getLinkId)
-                .in(BlogFriendLink::getLinkId, ids)
-                .orderByAsc(BlogFriendLink::getLinkId)
-                .last("FOR UPDATE"));
-        if (lockedIds.size() != ids.size()) {
+        if (lambdaQuery().in(BlogFriendLink::getLinkId, ids).count() != ids.size()) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "友链不存在");
         }
     }
@@ -217,8 +218,8 @@ public class FriendLinkServiceImpl extends ServiceImpl<FriendLinkMapper, BlogFri
         // 1. 只在实际换绑时检查账号。停用账号的原绑定可以保留或解除。
         Long applicantId = form.getApplicantId();
         if (applicantId != null && !applicantId.equals(currentId)) {
-            List<SysUser> accounts = userMapper.lockUsers(List.of(applicantId));
-            if (accounts.isEmpty() || accounts.getFirst().getStatus() != 1) {
+            if (!userMapper.exists(new LambdaQueryWrapper<SysUser>()
+                    .eq(SysUser::getUserId, applicantId).eq(SysUser::getStatus, 1))) {
                 throw new IllegalArgumentException("请选择启用的账号");
             }
         }

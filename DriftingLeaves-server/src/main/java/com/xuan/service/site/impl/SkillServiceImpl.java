@@ -18,6 +18,7 @@ import com.xuan.vo.site.SkillVO;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -94,8 +95,8 @@ public class SkillServiceImpl extends ServiceImpl<SkillMapper, CvSkill>
     @Override
     @Transactional
     public SkillVO create(SkillDTO form) {
-        // 1. 锁后重查权限，再按当前账号的文件范围核对图片。
-        siteAccess.lockForWrite("cv:skill:create", true);
+        // 1. 检查操作权限，再按当前账号的文件范围核对图片。
+        siteAccess.checkAll("cv:skill:create");
         siteIconValidator.check(form.getIcon());
 
         // 2. 保存后返回生成的主键和维护时间。
@@ -112,21 +113,25 @@ public class SkillServiceImpl extends ServiceImpl<SkillMapper, CvSkill>
      * @return 保存后的简历技能
      */
     @Override
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public SkillVO update(Long skillId, SkillDTO form) {
         // 1. 只更新已存在的记录，失效的 ID 不得创建新记录。
-        siteAccess.lockForWrite("cv:skill:update", true);
+        siteAccess.checkAll("cv:skill:update");
         checkIds(List.of(skillId));
         siteIconValidator.check(form.getIcon());
 
         // 2. 可空字段显式赋值，防止清空后仍显示旧内容。
-        baseMapper.update(new CvSkill(), new LambdaUpdateWrapper<CvSkill>()
+        int updated = baseMapper.update(new CvSkill(), new LambdaUpdateWrapper<CvSkill>()
                 .eq(CvSkill::getSkillId, skillId)
                 .set(CvSkill::getName, form.getName())
                 .set(CvSkill::getDescription, form.getDescription())
                 .set(CvSkill::getIcon, form.getIcon())
                 .set(CvSkill::getSortOrder, form.getSortOrder())
                 .set(CvSkill::getStatus, form.getStatus()));
+        // 3. 驱动可能只返回变化行数。用最新提交的数据区分原值保存和记录已删除。
+        if (updated == 0) {
+            checkIds(List.of(skillId));
+        }
         return BeanUtil.copyProperties(getById(skillId), SkillVO.class);
     }
 
@@ -137,17 +142,21 @@ public class SkillServiceImpl extends ServiceImpl<SkillMapper, CvSkill>
      * @param status 目标状态，0 隐藏、1 展示
      */
     @Override
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void changeStatus(List<Long> ids, Integer status) {
         // 1. 任意一项不存在时整批拒绝。
-        siteAccess.lockForWrite("cv:skill:update", true);
+        siteAccess.checkAll("cv:skill:update");
         checkIds(ids);
 
         // 2. 跳过状态相同的记录，保留原更新时间。
-        baseMapper.update(new CvSkill(), new LambdaUpdateWrapper<CvSkill>()
+        int updated = baseMapper.update(new CvSkill(), new LambdaUpdateWrapper<CvSkill>()
                 .in(CvSkill::getSkillId, ids)
                 .ne(CvSkill::getStatus, status)
                 .set(CvSkill::getStatus, status));
+        // 3. 状态相同的记录会被跳过。若少了目标，回滚这批已写入的状态。
+        if (updated < ids.size()) {
+            checkIds(ids);
+        }
     }
 
     /**
@@ -159,11 +168,9 @@ public class SkillServiceImpl extends ServiceImpl<SkillMapper, CvSkill>
     @Transactional
     public void reorder(List<Long> ids) {
         // 1. 包含所有状态，拒绝过期的列表或分页结果。
-        siteAccess.lockForWrite("cv:skill:update", true);
+        siteAccess.checkAll("cv:skill:update");
         List<Long> current = baseMapper.selectObjs(new LambdaQueryWrapper<CvSkill>()
-                .select(CvSkill::getSkillId)
-                .orderByAsc(CvSkill::getSkillId)
-                .last("FOR UPDATE"));
+                .select(CvSkill::getSkillId));
         if (ids.isEmpty() || current.size() != ids.size() || !new HashSet<>(ids).containsAll(current)) {
             throw new IllegalArgumentException("请提交全部简历技能的 ID，每项恰好一次");
         }
@@ -180,13 +187,13 @@ public class SkillServiceImpl extends ServiceImpl<SkillMapper, CvSkill>
     @Override
     @Transactional
     public void delete(List<Long> ids) {
-        siteAccess.lockForWrite("cv:skill:delete", true);
+        siteAccess.checkAll("cv:skill:delete");
         checkIds(ids);
         removeByIds(ids);
     }
 
     /**
-     * 按主键顺序锁定所选记录，缺少任一项时中止写入。
+     * 核对所选记录，缺少任一项时中止写入。
      *
      * @param ids 本次操作的简历技能 ID 列表
      */
@@ -194,12 +201,7 @@ public class SkillServiceImpl extends ServiceImpl<SkillMapper, CvSkill>
         if (ids.isEmpty()) {
             throw new IllegalArgumentException("请选择要操作的记录");
         }
-        List<Long> lockedIds = baseMapper.selectObjs(new LambdaQueryWrapper<CvSkill>()
-                .select(CvSkill::getSkillId)
-                .in(CvSkill::getSkillId, ids)
-                .orderByAsc(CvSkill::getSkillId)
-                .last("FOR UPDATE"));
-        if (lockedIds.size() != ids.size()) {
+        if (lambdaQuery().in(CvSkill::getSkillId, ids).count() != ids.size()) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "简历技能不存在");
         }
     }

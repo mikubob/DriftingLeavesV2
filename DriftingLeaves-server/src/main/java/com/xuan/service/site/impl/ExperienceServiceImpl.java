@@ -25,6 +25,7 @@ import org.jsoup.nodes.Document;
 import org.jsoup.safety.Safelist;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -131,8 +132,8 @@ public class ExperienceServiceImpl extends ServiceImpl<ExperienceMapper, CvExper
     @Override
     @Transactional
     public ExperienceVO create(ExperienceDTO form) {
-        // 1. 锁后重查权限，再按当前账号的文件范围核对图片。
-        siteAccess.lockForWrite("cv:experience:create", true);
+        // 1. 检查操作权限，再按当前账号的文件范围核对图片。
+        siteAccess.checkAll("cv:experience:create");
         checkExperience(form);
 
         // 2. 保存后返回生成的主键和维护时间。
@@ -149,15 +150,15 @@ public class ExperienceServiceImpl extends ServiceImpl<ExperienceMapper, CvExper
      * @return 保存后的简历经历
      */
     @Override
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public ExperienceVO update(Long experienceId, ExperienceDTO form) {
         // 1. 只更新已存在的记录，失效的 ID 不得创建新记录。
-        siteAccess.lockForWrite("cv:experience:update", true);
+        siteAccess.checkAll("cv:experience:update");
         checkIds(List.of(experienceId));
         checkExperience(form);
 
         // 2. 可空字段显式赋值，防止清空后仍显示旧内容。
-        baseMapper.update(new CvExperience(), new LambdaUpdateWrapper<CvExperience>()
+        int updated = baseMapper.update(new CvExperience(), new LambdaUpdateWrapper<CvExperience>()
                 .eq(CvExperience::getExperienceId, experienceId)
                 .set(CvExperience::getExperienceType, form.getExperienceType())
                 .set(CvExperience::getTitle, form.getTitle())
@@ -168,6 +169,10 @@ public class ExperienceServiceImpl extends ServiceImpl<ExperienceMapper, CvExper
                 .set(CvExperience::getEndDate, form.getEndDate())
                 .set(CvExperience::getSortOrder, form.getSortOrder())
                 .set(CvExperience::getStatus, form.getStatus()));
+        // 3. 驱动可能只返回变化行数。用最新提交的数据区分原值保存和记录已删除。
+        if (updated == 0) {
+            checkIds(List.of(experienceId));
+        }
         return BeanUtil.copyProperties(getById(experienceId), ExperienceVO.class);
     }
 
@@ -178,17 +183,21 @@ public class ExperienceServiceImpl extends ServiceImpl<ExperienceMapper, CvExper
      * @param status 目标状态，0 隐藏、1 展示
      */
     @Override
-    @Transactional
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public void changeStatus(List<Long> ids, Integer status) {
         // 1. 任意一项不存在时整批拒绝。
-        siteAccess.lockForWrite("cv:experience:update", true);
+        siteAccess.checkAll("cv:experience:update");
         checkIds(ids);
 
         // 2. 跳过状态相同的记录，保留原更新时间。
-        baseMapper.update(new CvExperience(), new LambdaUpdateWrapper<CvExperience>()
+        int updated = baseMapper.update(new CvExperience(), new LambdaUpdateWrapper<CvExperience>()
                 .in(CvExperience::getExperienceId, ids)
                 .ne(CvExperience::getStatus, status)
                 .set(CvExperience::getStatus, status));
+        // 3. 状态相同的记录会被跳过。若少了目标，回滚这批已写入的状态。
+        if (updated < ids.size()) {
+            checkIds(ids);
+        }
     }
 
     /**
@@ -215,11 +224,9 @@ public class ExperienceServiceImpl extends ServiceImpl<ExperienceMapper, CvExper
     @Transactional
     public void reorder(List<Long> ids) {
         // 1. 包含所有状态，拒绝过期的列表或分页结果。
-        siteAccess.lockForWrite("cv:experience:update", true);
+        siteAccess.checkAll("cv:experience:update");
         List<Long> current = baseMapper.selectObjs(new LambdaQueryWrapper<CvExperience>()
-                .select(CvExperience::getExperienceId)
-                .orderByAsc(CvExperience::getExperienceId)
-                .last("FOR UPDATE"));
+                .select(CvExperience::getExperienceId));
         if (ids.isEmpty() || current.size() != ids.size() || !new HashSet<>(ids).containsAll(current)) {
             throw new IllegalArgumentException("请提交全部简历经历的 ID，每项恰好一次");
         }
@@ -236,13 +243,13 @@ public class ExperienceServiceImpl extends ServiceImpl<ExperienceMapper, CvExper
     @Override
     @Transactional
     public void delete(List<Long> ids) {
-        siteAccess.lockForWrite("cv:experience:delete", true);
+        siteAccess.checkAll("cv:experience:delete");
         checkIds(ids);
         removeByIds(ids);
     }
 
     /**
-     * 按主键顺序锁定所选记录，缺少任一项时中止写入。
+     * 核对所选记录，缺少任一项时中止写入。
      *
      * @param ids 本次操作的简历经历 ID 列表
      */
@@ -250,12 +257,7 @@ public class ExperienceServiceImpl extends ServiceImpl<ExperienceMapper, CvExper
         if (ids.isEmpty()) {
             throw new IllegalArgumentException("请选择要操作的记录");
         }
-        List<Long> lockedIds = baseMapper.selectObjs(new LambdaQueryWrapper<CvExperience>()
-                .select(CvExperience::getExperienceId)
-                .in(CvExperience::getExperienceId, ids)
-                .orderByAsc(CvExperience::getExperienceId)
-                .last("FOR UPDATE"));
-        if (lockedIds.size() != ids.size()) {
+        if (lambdaQuery().in(CvExperience::getExperienceId, ids).count() != ids.size()) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "简历经历不存在");
         }
     }

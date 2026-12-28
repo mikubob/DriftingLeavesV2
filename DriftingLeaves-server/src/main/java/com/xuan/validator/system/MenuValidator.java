@@ -67,7 +67,7 @@ public class MenuValidator {
     }
 
     /**
-     * 在已锁定的菜单树上检查新上级和现有子节点。
+     * 在当前菜单树上检查新上级和现有子节点。
      *
      * @param menuId 编辑的菜单 ID，新增时为空
      * @param form 本次提交的菜单资料

@@ -11,7 +11,6 @@ import com.xuan.entity.system.SysUser;
 import com.xuan.integration.geo.IpRegionResolver;
 import com.xuan.mapper.system.UserMapper;
 import com.xuan.security.SecurityConst;
-import com.xuan.security.authorization.AdminGuard;
 import com.xuan.security.authorization.SaTokenAuthorization;
 import com.xuan.security.cache.SaTokenGrantCache;
 import com.xuan.security.model.DataScope;
@@ -47,7 +46,6 @@ public class SessionServiceImpl implements ISessionService {
     private final IAccountService accountService;
     private final SessionCredentials sessionCredentials;
     private final UserMapper userMapper;
-    private final AdminGuard adminGuard;
     private final SaTokenAuthorization saTokenAuthorization;
     private final SaTokenGrantCache saTokenGrantCache;
     private final IpRegionResolver ipRegionResolver;
@@ -114,7 +112,7 @@ public class SessionServiceImpl implements ISessionService {
     @Override
     public List<MobileSessionVO> mobileSessions(Long userId) {
         // 1. 先核对账号范围，再从该账号的手机终端中排除已失效的会话。
-        SysUser user = sessionUser(userId, false);
+        SysUser user = sessionUser(userId);
 
         // 2. 按每次签发的时间戳排序，展示时再转成配置时区的本地时间。
         return mobileTerminals(user).stream()
@@ -140,7 +138,7 @@ public class SessionServiceImpl implements ISessionService {
     @Transactional
     public void revokeMobile(Long userId, String sessionId) {
         // 1. 只比较服务端算出的摘要，不能把请求里的值当作令牌注销。
-        SysUser user = sessionUser(userId, true);
+        SysUser user = sessionUser(userId);
         for (SaTerminalInfo terminal : mobileTerminals(user)) {
             String token = terminal.getTokenValue();
             if (sessionId.equals(DigestUtil.sha256Hex(token)) && isActiveMobile(userId, terminal)) {
@@ -161,35 +159,27 @@ public class SessionServiceImpl implements ISessionService {
     @Override
     @Transactional
     public void revokeAll(Long userId) {
-        sessionUser(userId, true);
+        sessionUser(userId);
         saTokenGrantCache.revokeAfterCommit(List.of(userId));
     }
 
     /**
-     * 检查设备管理权限及账号范围，撤销时与账号、角色修改保持相同的加锁顺序。
+     * 查看和撤销会话都要检查设备管理权限及账号范围。
      *
      * @param userId 目标账号 ID
-     * @param revoke 是否准备撤销会话
      * @return 目标账号及当前状态
      */
-    private SysUser sessionUser(Long userId, boolean revoke) {
-        // 1. 等锁期间操作者的权限可能已被收回，不能沿用进入接口时的授权。
-        if (revoke) {
-            adminGuard.lockRecoveryPermissions();
-            saTokenGrantCache.clearRequestGrants(StpUtil.getLoginIdAsLong());
-        }
-
-        // 2. 仅限本人的授权不能用来判断其他账号是否存在。
+    private SysUser sessionUser(Long userId) {
+        // 1. 仅限本人的授权不能用来判断其他账号是否存在。
         DataScope scope = saTokenAuthorization.dataScope(SecurityConst.ADMIN_ACCESS, "sys:user:update");
         if (scope == DataScope.SELF && userId != StpUtil.getLoginIdAsLong()) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "账号不存在");
         }
 
-        // 3. 撤销前锁定目标，避免与停用、删除账号交错执行。普通查看不加锁。
+        // 2. 只读取核对会话所需的账号 ID 和状态。
         SysUser user = userMapper.selectOne(new LambdaQueryWrapper<SysUser>()
                 .select(SysUser::getUserId, SysUser::getStatus)
-                .eq(SysUser::getUserId, userId)
-                .last(revoke, "FOR UPDATE"));
+                .eq(SysUser::getUserId, userId));
         if (user == null) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "账号不存在");
         }

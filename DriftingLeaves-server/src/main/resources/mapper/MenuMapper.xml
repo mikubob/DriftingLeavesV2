@@ -54,38 +54,6 @@
         ORDER BY m.sort_order ASC, m.menu_id ASC
     </select>
 
-    <!-- 在恢复权限锁之后进行当前读，供菜单维护和角色授权校验父链、状态及所需权限。 -->
-    <select id="selectStructureForUpdate" resultType="com.xuan.entity.system.SysMenu" flushCache="true">
-        SELECT menu_id, parent_id, menu_type, permission_id, status
-        FROM sys_menu
-        ORDER BY menu_id ASC
-        FOR UPDATE
-    </select>
-
-    <!-- 普通批量操作只锁定所选记录。 -->
-    <select id="selectIdsForUpdate" resultType="java.lang.Long" flushCache="true">
-        SELECT menu_id
-        FROM sys_menu
-        WHERE menu_id IN
-        <foreach collection="ids" item="id" open="(" separator="," close=")">
-            #{id}
-        </foreach>
-        ORDER BY menu_id ASC
-        FOR UPDATE
-    </select>
-
-    <!-- 根级用 IS NULL，子级按父节点索引读取完整集合。 -->
-    <select id="selectSiblingIdsForUpdate" resultType="java.lang.Long" flushCache="true">
-        SELECT menu_id
-        FROM sys_menu
-        <choose>
-            <when test="parentId == null">WHERE parent_id IS NULL</when>
-            <otherwise>WHERE parent_id = #{parentId}</otherwise>
-        </choose>
-        ORDER BY sort_order ASC, menu_id ASC
-        FOR UPDATE
-    </select>
-
     <!-- 以列表下标为排序值，整组一次更新，保持与分类排序相同的起点。 -->
     <update id="updateOrder">
         UPDATE sys_menu

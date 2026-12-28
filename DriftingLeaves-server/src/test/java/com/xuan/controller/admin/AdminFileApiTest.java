@@ -1,12 +1,12 @@
 package com.xuan.controller.admin;
 
+import com.xuan.service.media.IFileStorageService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.ClassPathResource;
-import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import tools.jackson.databind.JsonNode;
 
 import javax.imageio.ImageIO;
@@ -27,6 +27,10 @@ import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 
 /**
  * 通过真实 HTTP 登录管理网页和 Android，验证文件库权限、上传和异步审计。
@@ -34,7 +38,7 @@ import static org.awaitility.Awaitility.await;
 @EnabledIfEnvironmentVariable(named = "TEST_REDIS_PORT", matches = "[0-9]+")
 class AdminFileApiTest extends AdminFileApiSupport {
 
-    @Autowired private TransactionTemplate transaction;
+    @MockitoSpyBean private IFileStorageService storage;
 
     /**
      * 两端上传后均可查列表和详情，公开图片可直接用作本人头像。
@@ -304,7 +308,7 @@ class AdminFileApiTest extends AdminFileApiSupport {
     }
 
     /**
-     * 等待授权锁时撤权或等待账号锁时删号，均须拒绝登记并清理已经写入的文件。
+     * 文件落盘后撤权或删号，均须拒绝登记并清理已经写入的文件。
      *
      * @param deleteUser 为 true 时模拟删号提交，否则撤回上传权限
      */
@@ -313,22 +317,18 @@ class AdminFileApiTest extends AdminFileApiSupport {
     void checksGrantsAfterStorage(boolean deleteUser) throws Exception {
         Session session = login(ADMIN);
         List<Path> before = storedFiles();
-        try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
-            Future<?> pending = transaction.execute(status -> {
-                if (deleteUser) {
-                    jdbc.update("DELETE FROM sys_user WHERE user_id=?", userId);
-                } else {
-                    jdbc.update("UPDATE sys_permission SET status=0 WHERE permission_code='blog:file:upload'");
-                    jdbc.queryForList("SELECT permission_id FROM sys_permission WHERE permission_code='admin:access' FOR UPDATE");
-                }
-                Future<?> future = executor.submit(() ->
-                        check(upload(session, "a.txt", new byte[]{65}, Map.of()), 403, "FORBIDDEN"));
-                await().pollInSameThread().atMost(3, TimeUnit.SECONDS).until(() -> jdbc.queryForObject(
-                        "SELECT COUNT(*) FROM INFORMATION_SCHEMA.SESSIONS WHERE BLOCKER_ID IS NOT NULL", Integer.class) > 0);
-                return future;
-            });
-            pending.get(5, TimeUnit.SECONDS);
-        }
+        // 真实落盘后再提交删号或撤权，确保命中登记失败的补偿路径。
+        doAnswer(call -> {
+            call.callRealMethod();
+            if (deleteUser) {
+                jdbc.update("DELETE FROM sys_user WHERE user_id=?", userId);
+            } else {
+                jdbc.update("UPDATE sys_permission SET status=0 WHERE permission_code='blog:file:upload'");
+            }
+            return null;
+        }).when(storage).storeFile(any(), any());
+        check(upload(session, "a.txt", new byte[]{65}, Map.of()), 403, "FORBIDDEN");
+        verify(storage).discard(any());
         assertThat(storedFiles()).containsExactlyInAnyOrderElementsOf(before);
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM blog_file", Integer.class)).isZero();
     }
@@ -601,24 +601,20 @@ class AdminFileApiTest extends AdminFileApiSupport {
      * 新附件写好后若撤回查询权限，重解析必须放弃写入并只清理新对象。
      */
     @Test
-    void rechecksReparseGrantsAfterWaiting() throws Exception {
+    void rechecksReparseGrantsAfterStorage() throws Exception {
         Session session = login(ADMIN);
         String id = check(upload(session, "a.mp3", taggedAudio("测试"), Map.of()), 201, "OK")
                 .at("/data/fileId").stringValue();
         List<Path> files = storedFiles();
         String query = "SELECT * FROM blog_audio_metadata WHERE audio_file_id=?";
         Map<String, Object> before = jdbc.queryForMap(query, id);
-        try (ExecutorService executor = Executors.newSingleThreadExecutor()) {
-            Future<?> pending = transaction.execute(status -> {
-                jdbc.update("UPDATE sys_permission SET status=0 WHERE permission_code='blog:file:query'");
-                jdbc.queryForList("SELECT permission_id FROM sys_permission WHERE permission_code='admin:access' FOR UPDATE");
-                Future<?> future = executor.submit(() -> check(reparse(session, id), 403, "FORBIDDEN"));
-                await().pollInSameThread().atMost(5, TimeUnit.SECONDS).until(() -> jdbc.queryForObject(
-                        "SELECT COUNT(*) FROM INFORMATION_SCHEMA.SESSIONS WHERE BLOCKER_ID IS NOT NULL", Integer.class) > 0);
-                return future;
-            });
-            pending.get(5, TimeUnit.SECONDS);
-        }
+        doAnswer(call -> {
+            call.callRealMethod();
+            jdbc.update("UPDATE sys_permission SET status=0 WHERE permission_code='blog:file:query'");
+            return null;
+        }).when(storage).storeFile(any(), any());
+        check(reparse(session, id), 403, "FORBIDDEN");
+        verify(storage, times(2)).discard(any());
         assertThat(storedFiles()).containsExactlyInAnyOrderElementsOf(files);
         check(authenticated(session, ROOT + "/" + id), 403, "FORBIDDEN");
         assertThat(jdbc.queryForMap(query, id)).isEqualTo(before);
@@ -785,23 +781,16 @@ class AdminFileApiTest extends AdminFileApiSupport {
      * 两端同时解析同一音频，最终的封面、歌词必须来自同一轮解析。
      */
     @Test
-    void serializesAudioReplacement() throws Exception {
+    void keepsConcurrentAudioResultsIntact() throws Exception {
         Session admin = login(ADMIN);
         Session phone = login(PHONE);
         String id = check(upload(admin, "a.mp3", taggedAudio("测试"), Map.of()), 201, "OK")
                 .at("/data/fileId").stringValue();
         try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
-            List<Future<JsonNode>> pending = transaction.execute(status -> {
-                jdbc.queryForList("SELECT file_id FROM blog_file WHERE file_id=? FOR UPDATE", id);
-                List<Future<JsonNode>> requests = List.of(
-                        executor.submit(() -> check(reparse(admin, id), 200, "OK").path("data")),
-                        executor.submit(() -> check(reparse(phone, id), 200, "OK").path("data")));
-                await().pollInSameThread().atMost(5, TimeUnit.SECONDS).until(() -> jdbc.queryForObject(
-                        "SELECT COUNT(*) FROM INFORMATION_SCHEMA.SESSIONS WHERE BLOCKER_ID IS NOT NULL", Integer.class) >= 2);
-                return requests;
-            });
-            JsonNode first = pending.getFirst().get(5, TimeUnit.SECONDS);
-            JsonNode second = pending.getLast().get(5, TimeUnit.SECONDS);
+            Future<JsonNode> webResult = executor.submit(() -> check(reparse(admin, id), 200, "OK").path("data"));
+            Future<JsonNode> phoneResult = executor.submit(() -> check(reparse(phone, id), 200, "OK").path("data"));
+            JsonNode first = webResult.get(5, TimeUnit.SECONDS);
+            JsonNode second = phoneResult.get(5, TimeUnit.SECONDS);
             JsonNode current = get(admin, ROOT + "/" + id).path("metadata");
             assertThat(first).isNotEqualTo(second);
             assertThat(current).isIn(first, second);
