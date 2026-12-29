@@ -11,9 +11,9 @@ import com.xuan.handler.FileUploadHandler;
 import com.xuan.integration.AudioParser;
 import com.xuan.mapper.media.AudioMetadataMapper;
 import com.xuan.mapper.media.FileMapper;
-import com.xuan.model.media.AudioAttachment;
 import com.xuan.model.media.AudioTags;
 import com.xuan.model.media.ParsedAudio;
+import com.xuan.model.media.ValidatedFile;
 import com.xuan.security.SaTokenAuthorization;
 import com.xuan.service.media.IAudioMetadataService;
 import com.xuan.service.media.IFileStorageService;
@@ -35,7 +35,8 @@ import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.UUID;
+import java.util.Objects;
+import java.util.stream.Stream;
 
 /**
  * 音频解析服务实现类，解析结果和新附件在同一事务中登记。
@@ -130,8 +131,8 @@ public class AudioMetadataServiceImpl implements IAudioMetadataService {
         // 1. 封面写入失败时保留音频标签，继续处理歌词。
         if (tags.getCover() != null) {
             try {
-                AudioAttachment cover = fileUploadHandler.validateCover(tags.getCover());
-                attachments.add(storeAudioAttachment(source, cover, true));
+                ValidatedFile cover = fileUploadHandler.validateCover(tags.getCover());
+                attachments.add(storeAudioAttachment(source, cover));
             } catch (IOException | RuntimeException ex) {
                 row.setParseStatus("PARTIAL");
                 row.setErrorCode("COVER_FAILED");
@@ -141,8 +142,8 @@ public class AudioMetadataServiceImpl implements IAudioMetadataService {
         // 2. 歌词保存成功后才登记格式，失败时保留已保存的封面。
         if (tags.getLyric() != null) {
             try {
-                AudioAttachment lyric = fileUploadHandler.validateLyric(tags.getLyric());
-                attachments.add(storeAudioAttachment(source, lyric, false));
+                ValidatedFile lyric = fileUploadHandler.validateLyric(tags.getLyric());
+                attachments.add(storeAudioAttachment(source, lyric));
                 row.setLyricType(lyric.getExtension());
             } catch (IOException | RuntimeException ex) {
                 row.setParseStatus("PARTIAL");
@@ -157,33 +158,12 @@ public class AudioMetadataServiceImpl implements IAudioMetadataService {
      *
      * @param source 原音频
      * @param attachment 已通过上传规则的附件
-     * @param cover 是否为封面
      * @return 新写入的对象信息
      * @throws IOException 附件写入失败
      */
-    private BlogFile storeAudioAttachment(BlogFile source, AudioAttachment attachment, boolean cover)
-            throws IOException {
-        // 1. 派生文件沿用原音频的上传者，按用途分开保存。
-        String suffix = "." + attachment.getExtension();
-        String key = (cover ? "private/images/" : "private/lyrics/") + UUID.randomUUID() + suffix;
-        BlogFile file = BlogFile.builder()
-                .uploaderId(source.getUploaderId())
-                .objectKey(key)
-                .originalName((cover ? "cover" : "lyrics") + suffix)
-                .uploadUsage(cover ? "MUSIC_COVER" : "LYRIC")
-                .mimeType(attachment.getMimeType())
-                .sizeBytes(BigInteger.valueOf(attachment.getBytes().length))
-                .build();
-
-        // 2. OSS 写入异常时尝试清理本次生成的对象，不影响原音频。
-        try (InputStream input = new ByteArrayInputStream(attachment.getBytes())) {
-            fileStorageService.storeFile(file, input);
-        } catch (IOException | RuntimeException ex) {
-            if ("oss".equals(file.getStorageType())) {
-                fileStorageService.discardFile(file);
-            }
-            throw ex;
-        }
+    private BlogFile storeAudioAttachment(BlogFile source, ValidatedFile attachment) throws IOException {
+        BlogFile file = attachment.toFile(source.getUploaderId());
+        fileStorageService.storeFile(file, new ByteArrayInputStream(attachment.getBytes()));
         return file;
     }
 
@@ -234,29 +214,24 @@ public class AudioMetadataServiceImpl implements IAudioMetadataService {
             result.setDurationSeconds(row.getDurationMs().divide(BigInteger.valueOf(1000)));
         }
 
-        // 2. 已删除或超出查询范围的附件，不返回 ID 和访问地址。
-        if (isFileVisible(row.getCoverFileId(), self)) {
+        // 2. 一次核对两个派生附件的上传者范围，无附件时不查文件表。
+        List<Long> ids = Stream.of(row.getCoverFileId(), row.getLyricFileId()).filter(Objects::nonNull).toList();
+        if (ids.isEmpty()) {
+            return result;
+        }
+        List<Long> visible = fileMapper.selectObjs(new LambdaQueryWrapper<BlogFile>()
+                .select(BlogFile::getFileId)
+                .in(BlogFile::getFileId, ids)
+                .eq(self, BlogFile::getUploaderId, StpUtil.getLoginIdAsLong()));
+        if (visible.contains(row.getCoverFileId())) {
             result.setCoverFileId(row.getCoverFileId());
             result.setCoverUrl("/api/blog/music/files/" + row.getCoverFileId() + "/content");
         }
-        if (isFileVisible(row.getLyricFileId(), self)) {
+        if (visible.contains(row.getLyricFileId())) {
             result.setLyricFileId(row.getLyricFileId());
             result.setLyricUrl("/api/blog/music/files/" + row.getLyricFileId() + "/content");
             result.setLyricType(row.getLyricType());
         }
         return result;
-    }
-
-    /**
-     * 派生附件也要按上传者限制，避免通过音频详情读到范围外的文件 ID。
-     *
-     * @param fileId 派生附件 ID
-     * @param self 是否只查本人文件
-     * @return 附件存在且可见时返回 true
-     */
-    private boolean isFileVisible(Long fileId, boolean self) {
-        return fileId != null && fileMapper.exists(new LambdaQueryWrapper<BlogFile>()
-                .eq(BlogFile::getFileId, fileId)
-                .eq(self, BlogFile::getUploaderId, StpUtil.getLoginIdAsLong()));
     }
 }

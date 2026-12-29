@@ -85,10 +85,11 @@
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-aspectj</artifactId>
         </dependency>
-        <!-- 自动配置同步 HTTP 客户端，支持注入 RestClient.Builder。 -->
+        <!-- 随机端口健康检查测试使用 RestClient.Builder。 -->
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-restclient</artifactId>
+            <scope>test</scope>
         </dependency>
         <!-- 集成 MyBatis-Plus 与 Spring Boot 4，自动配置 SQL 会话工厂和 Mapper 扫描。 -->
         <dependency>

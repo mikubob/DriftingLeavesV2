@@ -3,6 +3,7 @@ package com.xuan.controller.analytics;
 import cn.dev33.satoken.context.mock.SaTokenContextMockUtil;
 import cn.dev33.satoken.stp.StpUtil;
 import cn.dev33.satoken.stp.parameter.SaLoginParameter;
+import com.xuan.mapper.system.UserMapper;
 import com.xuan.security.SessionCredentials;
 import com.xuan.service.stats.IOnlineService;
 import org.junit.jupiter.api.AfterEach;
@@ -44,7 +45,10 @@ import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 
 /**
  * 使用内存库和独立 Redis，从随机端口验证 HTTP 和 WebSocket 的实际协议。
@@ -80,6 +84,7 @@ class HomeApiTest {
     @Autowired private StringRedisTemplate redis;
     @Autowired private IOnlineService onlineService;
     @MockitoSpyBean private SessionCredentials credentials;
+    @MockitoSpyBean private UserMapper userMapper;
     private final HttpClient http = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).build();
     private final List<Socket> sockets = new ArrayList<>();
 
@@ -618,6 +623,26 @@ class HomeApiTest {
         socket.count(0, 1);
         socket.send("{\"type\":\"ping\"}");
         socket.close();
+    }
+
+    /** 签发票据、入场和心跳只核对启用状态，已停用账号在下次心跳断开。 */
+    @Test
+    void checksAccountWithoutLoadingGrants() throws Exception {
+        String token = login("blog");
+        clearInvocations(userMapper);
+        Socket socket = open(BLOG, token);
+        socket.join(ticket(BLOG, BROWSER, token));
+        socket.count(1, 0);
+        socket.send("{\"type\":\"ping\"}");
+        assertThat(socket.next().path("type").asString()).isEqualTo("pong");
+        jdbc.update("UPDATE sys_user SET status=0 WHERE user_id=9021");
+        try {
+            socket.send("{\"type\":\"ping\"}");
+            socket.expectClosed();
+            verify(userMapper, never()).listGrants(9021L);
+        } finally {
+            jdbc.update("UPDATE sys_user SET status=1 WHERE user_id=9021");
+        }
     }
 
     /**

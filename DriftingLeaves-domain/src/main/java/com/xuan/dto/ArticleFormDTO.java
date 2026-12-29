@@ -23,6 +23,9 @@ import java.util.List;
 @Setter
 public class ArticleFormDTO {
 
+    /** 单篇文章允许关联的标签上限，编辑和批量发布共用。 */
+    public static final int MAX_TAGS = 20;
+
     /**
      * 文章标题
      */
@@ -65,7 +68,7 @@ public class ArticleFormDTO {
     /**
      * 标签 ID 列表，空数组清空关联
      */
-    @Size(max = 20)
+    @Size(max = MAX_TAGS)
     private final List<Long> tagIds;
 
     /**

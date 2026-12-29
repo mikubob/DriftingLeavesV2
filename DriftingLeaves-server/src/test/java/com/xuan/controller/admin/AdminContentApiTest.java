@@ -1,17 +1,23 @@
 package com.xuan.controller.admin;
 
+import com.xuan.entity.article.BlogArticleContent;
+import com.xuan.mapper.article.ArticleContentMapper;
+import com.xuan.mapper.article.ArticleMapper;
+import org.apache.ibatis.session.ResultHandler;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentMatchers;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.cache.Cache;
 import org.springframework.cache.CacheManager;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 
@@ -32,6 +38,8 @@ import java.util.concurrent.TimeUnit;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -61,6 +69,9 @@ class AdminContentApiTest extends AdminFileApiSupport {
 
     @Autowired
     private TransactionTemplate transactionTemplate;
+
+    @MockitoSpyBean private ArticleMapper articleMapper;
+    @MockitoSpyBean private ArticleContentMapper articleContentMapper;
 
     /**
      * 在文件用例的最小表基础上补齐文章、订阅与曲库字段。
@@ -414,6 +425,77 @@ class AdminContentApiTest extends AdminFileApiSupport {
         assertThat(get(session, ARTICLES + "?trash=1").path("records").size()).isOne();
     }
 
+    /** 一批中混入另一位作者的文章时，SELF 不能发布其中任何一篇。 */
+    @Test
+    void rejectsMixedAuthorsBeforePublication() throws Exception {
+        AdminTestSession session = login(ADMIN);
+        String own = addArticleOrTrack(session, ARTICLES, POST);
+        String other = addArticleOrTrack(session, ARTICLES, POST.replace("post", "other"));
+        jdbc.update("UPDATE blog_article SET author_id=41 WHERE article_id=?", other);
+        restrictToSelf("blog:article:publish");
+
+        check(buildWriteRequest(session, ARTICLES + "/status", "PUT", buildStatusBody(own + "," + other, 1)), 404);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM blog_article WHERE status=0 AND publish_time IS NULL",
+                Integer.class)).isEqualTo(2);
+        check(buildWriteRequest(session, ARTICLES + "/status", "PUT", buildStatusBody(own, 1)), 200);
+        assertThat(get(session, ARTICLES + "/" + other).path("status").intValue()).isZero();
+    }
+
+    /** 跨批读取原文，整批只更新一次主表、核对一次分类与标签，保留既有首发时间。 */
+    @Test
+    void batchesPublicationReads() throws Exception {
+        AdminTestSession session = login(ADMIN);
+        jdbc.update("""
+                INSERT INTO blog_article(article_id,author_id,status,article_type,visibility)
+                SELECT x,?,0,1,2 FROM SYSTEM_RANGE(1,9)
+                """, userId);
+        jdbc.execute("""
+                UPDATE blog_article SET category_id=3 WHERE article_id<9;
+                UPDATE blog_article SET status=2, publish_time='2022-01-01 01:02:03' WHERE article_id=2;
+                UPDATE blog_article SET status=1, publish_time='2022-01-01 01:02:03',
+                    update_time='2022-01-01 01:02:03' WHERE article_id=3;
+                INSERT INTO blog_article_tag SELECT article_id,5 FROM blog_article WHERE article_id<9;
+                INSERT INTO blog_article_content(article_id,markdown_content) SELECT article_id,'正文' FROM blog_article
+                """);
+        String body = buildStatusBody("1,2,3,4,5,6,7,8,9", 1);
+        check(buildWriteRequest(session, ARTICLES + "/status", "PUT", body), 200);
+        verify(articleContentMapper, times(2)).selectList(any(),
+                ArgumentMatchers.<ResultHandler<BlogArticleContent>>any());
+        verify(articleMapper).selectList(any());
+        verify(articleMapper).update(any(), any());
+        verify(articleMapper).countValidArticleLinks(any(), eq(20));
+        assertThat(jdbc.queryForObject("""
+                SELECT COUNT(*) FROM blog_article WHERE publish_time='2022-01-01 01:02:03'
+                    AND (article_id=2 OR (article_id=3 AND update_time='2022-01-01 01:02:03'))
+                """, Integer.class)).isEqualTo(2);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM blog_article WHERE status=1", Integer.class)).isEqualTo(9);
+    }
+
+    /** 悬空分类、已删除标签和单篇超限均须回滚整批，不能被其他文章的有效关联抵消。 */
+    @Test
+    void rejectsInvalidPublicationLinks() throws Exception {
+        AdminTestSession session = login(ADMIN);
+        String first = addArticleOrTrack(session, ARTICLES, POST);
+        String second = addArticleOrTrack(session, ARTICLES, POST.replace("post", "another"));
+        String body = buildStatusBody(first + "," + second, 1);
+        jdbc.update("UPDATE blog_article SET category_id=999 WHERE article_id=?", second);
+        check(buildWriteRequest(session, ARTICLES + "/status", "PUT", body), 409);
+        jdbc.update("UPDATE blog_article SET category_id=3 WHERE article_id=?", second);
+        jdbc.update("INSERT INTO blog_article_tag VALUES(?,999)", second);
+        check(buildWriteRequest(session, ARTICLES + "/status", "PUT", body), 409);
+        jdbc.update("DELETE FROM blog_article_tag WHERE tag_id=999");
+        jdbc.update("INSERT INTO blog_tag(tag_id) SELECT x FROM SYSTEM_RANGE(101,119)");
+        try {
+            jdbc.update("INSERT INTO blog_article_tag SELECT ?,x FROM SYSTEM_RANGE(101,119)", second);
+            check(buildWriteRequest(session, ARTICLES + "/status", "PUT", body), 409);
+            assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM blog_article WHERE publish_time IS NOT NULL",
+                    Integer.class)).isZero();
+            verifyNoInteractions(sender);
+        } finally {
+            jdbc.update("DELETE FROM blog_tag WHERE tag_id BETWEEN 101 AND 119");
+        }
+    }
+
     /**
      * 批次后项失败必须回滚首篇状态、缓存和通知，成功后仅向有效地址发一封。
      */
@@ -748,13 +830,17 @@ class AdminContentApiTest extends AdminFileApiSupport {
         String articleForm = POST.replace("\"coverUrl\":null", "\"coverUrl\":\"" + coverUrl + "\"");
         String articleId = addArticleOrTrack(session, ARTICLES, articleForm);
         String previewPath = ARTICLES + "/" + articleId + "/files/" + file.path("fileId").stringValue() + "/content";
+        clearInvocations(articleContentMapper);
         readFile(authenticated(session, previewPath), 200);
+        verifyNoInteractions(articleContentMapper);
         check(buildWriteRequest(session, ARTICLES + "/" + articleId, "PUT", POST.replace("正文", "![图](" + coverUrl + ")")), 404);
         check(buildWriteRequest(session, ARTICLES + "/" + articleId, "PUT", POST), 200);
         check(authenticated(session, previewPath), 404);
         check(buildWriteRequest(session, ARTICLES + "/" + articleId, "PUT", articleForm), 200);
         check(buildWriteRequest(session, ARTICLES + "?ids=" + articleId, "DELETE", null), 200);
+        readFile(authenticated(session, previewPath), 200);
         check(buildWriteRequest(session, ARTICLES + "/trash?ids=" + articleId, "DELETE", null), 200);
+        check(authenticated(session, previewPath), 404);
         readFile(authenticated(session, file.path("previewUrl").stringValue().substring(4)), 200);
     }
 

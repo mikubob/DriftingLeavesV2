@@ -355,6 +355,7 @@ class PersonalCenterApiTest {
         String phone = login(PHONE, 801);
         String admin = login(ADMIN, 801);
         String original = "{\"email\":\" READER@example.test \"}";
+        json(me("POST", CHANGE, blog, EMAIL.replace("}", ",\"purpose\":\"LOGIN\"}")), 400);
         json(me("POST", CHANGE, blog, original), 400);
         json(me("PATCH", "/me", blog, original), 200);
         jdbc.update("UPDATE sys_user SET email='next@example.test' WHERE user_id=802");

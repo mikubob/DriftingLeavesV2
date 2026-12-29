@@ -308,20 +308,22 @@ class AdminFileApiTest extends AdminFileApiSupport {
     }
 
     /**
-     * 文件落盘后撤权或删号，均须拒绝登记并清理已经写入的文件。
+     * 文件落盘后撤权、停用或删号，均须拒绝登记并清理已经写入的文件。
      *
-     * @param deleteUser 为 true 时模拟删号提交，否则撤回上传权限
+     * @param change 落盘后提交的账号或授权变更
      */
     @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void checksGrantsAfterStorage(boolean deleteUser) throws Exception {
+    @ValueSource(strings = {"delete", "disable", "revoke"})
+    void checksGrantsAfterStorage(String change) throws Exception {
         AdminTestSession session = login(ADMIN);
         List<Path> before = storedFiles();
         // 真实落盘后再提交删号或撤权，确保命中登记失败的补偿路径。
         doAnswer(call -> {
             call.callRealMethod();
-            if (deleteUser) {
+            if ("delete".equals(change)) {
                 jdbc.update("DELETE FROM sys_user WHERE user_id=?", userId);
+            } else if ("disable".equals(change)) {
+                jdbc.update("UPDATE sys_user SET status=0 WHERE user_id=?", userId);
             } else {
                 jdbc.update("UPDATE sys_permission SET status=0 WHERE permission_code='blog:file:upload'");
             }

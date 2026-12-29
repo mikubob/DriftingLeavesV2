@@ -1,7 +1,6 @@
 package com.xuan.service.media;
 
 import com.xuan.entity.media.BlogFile;
-import com.xuan.vo.article.ArticleDetailVO;
 
 /**
  * 核对文章、曲目对本站文件的引用及使用权限，外链仅检查地址格式。
@@ -20,11 +19,11 @@ public interface IMediaReferenceService {
     /**
      * 只核对本次预览的引用，其他图片已删除不妨碍打开仍有效的附件。
      *
-     * @param article 按作者授权读取的文章
+     * @param articleId 待核对作者范围和实际引用的文章 ID
      * @param fileId 要预览的文件
      * @return 匹配用途且可查询的原文件
      */
-    BlogFile getArticleFile(ArticleDetailVO article, Long fileId);
+    BlogFile getArticleFile(Long articleId, Long fileId);
 
     /**
      * 识别本站文章、曲目、展示图或配置桶的地址，核对存储对象。

@@ -535,6 +535,26 @@ class AdminPermissionApiTest {
                 """, Integer.class, userId, id)).isOne());
     }
 
+    /** 重复保存原值应回显同一权限，若在更新前已被另一事务删除则返回 404。 */
+    @Test
+    void distinguishesUnchangedPermissionFromConcurrentDeletion() throws Exception {
+        AdminTestSession operator = login(ADMIN);
+        jdbc.update("""
+                INSERT INTO sys_permission(permission_id,permission_code,permission_name,module)
+                VALUES(802,'ext:note:other','并发删除','ext')
+                """);
+        String path = ROOT + "/802";
+        write(operator, "PUT", path, EDIT);
+        assertThat(write(operator, "PUT", path, EDIT).path("permissionId").stringValue()).isEqualTo("802");
+        jdbc.execute("CREATE TRIGGER delete_permission_before_update BEFORE UPDATE ON sys_permission CALL \""
+                + ConcurrentDeleteTrigger.class.getName() + "\"");
+        try {
+            check(request(operator, "PUT", path, EDIT), 404, "NOT_FOUND");
+        } finally {
+            jdbc.execute("DROP TRIGGER delete_permission_before_update");
+        }
+    }
+
     /**
      * 核对后另一个事务先删除第二个权限，当前请求返回 404，保留第一项及其关联和会话。
      */

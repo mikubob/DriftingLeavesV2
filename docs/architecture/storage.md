@@ -61,7 +61,7 @@ flowchart TB
 | `sys_user_oauth`<br>`oauth_id` | `SysUserOAuth` | `OAuthMapper` | `IAccountService`。平台与稳定身份唯一，账号与平台也唯一。删除账号时通过 OAuthMapper 按账号清除所有第三方绑定。 |
 | `sys_operation_log`<br>`log_id` | `SysOperationLog` | `OperationLogMapper` | `IOperationLogService` 通过 `saveLogAsync` 异步写入脱敏参数，保留请求时采集的操作时间。删号只清空 user_id，保留目标及快照。异步保存前核对账号，查不到则存空关联。分页和详情按 ALL 范围读取，选中数量取有效字符串 ID 数组的长度。清理只按所选主键删除并核对影响行数。 |
 | `blog_article`<br>`article_id` | `BlogArticle` | `ArticleMapper` | `IArticleService`。按作者限制后台查询，按原状态和首发时间条件更新。后台不增加阅读量，点赞数按关系聚合。`IArticleService` 按公开条件和别名原子递增阅读量并回读，事务失败回滚，保留修改时间。 |
-| `blog_article_content`<br>`article_id` | `BlogArticleContent` | `ArticleContentMapper` | `IArticleService`。与文章同 ID，同一事务保存原文和关联。编辑清空旧 HTML 缓存，列表不返回正文。`IArticleService` 在详情读取时调用 `MarkdownUtil` 统计字数并换算阅读时长，两项都不落库。 |
+| `blog_article_content`<br>`article_id` | `BlogArticleContent` | `ArticleContentMapper` | `IArticleService`。与文章同 ID，同一事务保存原文和关联。文章详情与附件预览共用 `ArticleContentMapper.selectMarkdown`，只读原文。编辑清空旧 HTML 缓存，列表不返回正文。`IArticleService` 在详情读取时调用 `MarkdownUtil` 统计字数并换算阅读时长，两项都不落库。 |
 | `blog_article_tag`<br>`article_id, tag_id` | `BlogArticleTag` | `ArticleTagMapper` | `IArticleService`。按文章完整替换标签，用两列定位。标签删除时清理对应关系。`IArticleService` 复用批量查询，只保留公开字段。 |
 | `blog_article_like`<br>`article_id, user_id` | `BlogArticleLike` | `ArticleLikeMapper` | `IArticleService` 永久删除时按文章清理。前台 `IArticleLikeService` 待开发。按账户与文章唯一，计数按关系聚合。删除账号时通过 ArticleLikeMapper 只清除被删账号的点赞。公开列表和详情只读点赞总数。 |
 | `blog_category`<br>`category_id` | `BlogCategory` | `CategoryMapper` | `ICategoryService`。隐藏时保留文章归属，公开文章的分类返回空，导航和分类筛选排除隐藏项。删除时先核对所有目标，再通过 `ArticleMapper.update` 批量清空文章的 category_id，最后删除分类。 |
@@ -110,7 +110,7 @@ flowchart TB
 
 文章、曲库和订阅的跨表查询与批量操作分布在四份 XML 中。
 
-- [ArticleMapper.xml](../../DriftingLeaves-server/src/main/resources/mapper/ArticleMapper.xml) 后台按作者范围查询文章，联查昵称和隐藏分类。前台 `selectPublicArticles` 和 `incrementPublicArticleViewCount` 共用 `publicArticle` 条件，`publicArticleRow` 投影只关联展示分类。两端按文章聚合点赞，正文、标签用存在性条件过滤，分页后批量回填标签。导航在左连接中限制文章可见性。公开列表、详情和导航直接查库，不新增缓存。
+- [ArticleMapper.xml](../../DriftingLeaves-server/src/main/resources/mapper/ArticleMapper.xml) 后台按作者范围查询文章，联查昵称和隐藏分类。`countValidArticleLinks` 按文章分组，允许未分类、隐藏分类和空标签。分类缺失、关联数与有效标签数不符或超过 `ArticleFormDTO.MAX_TAGS` 时，该文章不计入合格数。前台 `selectPublicArticles` 和 `incrementPublicArticleViewCount` 共用 `publicArticle` 条件，`publicArticleRow` 投影只关联展示分类。两端按文章聚合点赞，正文、标签用存在性条件过滤，分页后批量回填标签。导航在左连接中限制文章可见性。公开列表、详情和导航直接查库，不新增缓存。
 - [ArticleTagMapper.xml](../../DriftingLeaves-server/src/main/resources/mapper/ArticleTagMapper.xml) 将当前页的文章 ID 与标签联表，按文章分组回显。整篇替换标签时，非空列表一次插入所有关联。永久删除不动分类和标签字典。
 - [SubscriptionMapper.xml](../../DriftingLeaves-server/src/main/resources/mapper/SubscriptionMapper.xml) 按当前账号和邮箱核对激活资格及有效订阅。邮箱占用由 `uk_rss_email` 约束。
 - [MusicMapper.xml](../../DriftingLeaves-server/src/main/resources/mapper/MusicMapper.xml) 在完整集合核对后一次重排曲目。表中保存合并后的字段，重新解析不触碰曲目。

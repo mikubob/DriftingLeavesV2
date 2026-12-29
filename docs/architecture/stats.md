@@ -50,13 +50,14 @@ sequenceDiagram
     S-->>X: 在线人数快照
     X-->>W: online.count
     W->>X: 每 25 秒 ping
+    X->>S: 登录博客用户复查会话、终端和账号状态后续期
     X-->>W: pong
     X->>S: 关闭或 75 秒无心跳时移除连接
 ```
 
 - `IStatisticsService` 只查汇总和预览，缺权限的提醒返回空值。查询与审核范围分开判断，提交审核时调用[写作与审核](admin.md)中的服务。私密通知不含原文。
 - 工作台用 `PageViewMapper.selectCount` 统计当日浏览量。概览和趋势等报表在 `StatisticsMapper.xml` 中共用 `viewRange`。[StatsRange](../../DriftingLeaves-domain/src/main/java/com/xuan/model/stats/StatsRange.java) 根据应用时钟把首日和末日次日的 UTC 零点分别换算到数据库时区。报表日期共用全局格式，趋势按周期左联浏览与首次访问，空期也返回一行。全站新增读访客首次访问，单站新增按该站历史最早明细。报表直接读库。
-- `IAnalyticsService` 复用 `ArticleMapper.publicArticles` 核对文章别名和公开范围，按页面记 PV，不增加文章阅读量。`IOnlineService` 管理在线身份，不写浏览记录。`AccessBlockInterceptor` 统一设置 `no-store`，对非预检请求检查自动封禁，公开站点另查手动封禁。仅静态资源处理器返回的 404 计入未知路由。握手独立检查两种限制。两处均使用容器提供的客户端地址，采集时才用 `IpUtil` 查询地域。`SiteOriginResolver` 校验站点和页面路径。博客和管理网页上报复用 `resolveSession` 核对来源，跳过会话读取。博客另查手动封禁。`model.stats.OnlineConnection` 保存连接身份，`OnlineCounts` 保存去重结果。WebSocket 和 Redis 共用 `OnlineConstants.HEARTBEAT_TIMEOUT`，票据内容由 `OnlineServiceImpl` 管理。
+- `IAnalyticsService` 复用 `ArticleMapper.publicArticles` 核对文章别名和公开范围，按页面记 PV，不增加文章阅读量。`IOnlineService` 管理在线身份，不写浏览记录。带博客登录身份的浏览采集、签票、加入和心跳由 `SessionCredentials.userId` 核对博客会话及终端，只查账号是否启用，跳过角色和权限联表。写入浏览记录前仍通过 `findHistoryUserId` 处理账号已删除的情况。`AccessBlockInterceptor` 统一设置 `no-store`，对非预检请求检查自动封禁，公开站点另查手动封禁。仅静态资源处理器返回的 404 计入未知路由。握手独立检查两种限制。两处均使用容器提供的客户端地址，采集时才用 `IpUtil` 查询地域。`SiteOriginResolver` 校验站点和页面路径。博客和管理网页上报复用 `resolveSession` 核对来源，跳过会话读取。博客另查手动封禁。`model.stats.OnlineConnection` 保存连接身份，`OnlineCounts` 保存去重结果。WebSocket 和 Redis 共用 `OnlineConstants.HEARTBEAT_TIMEOUT`，票据内容由 `OnlineServiceImpl` 管理。
 - **验证**　同账号多站只计一次。重新连接使用新票据。只读用户看不到审核动作。访客删除保留 PV。越权站点无法上报。
 
 ## 接口逐项定位
@@ -156,7 +157,7 @@ sequenceDiagram
 
 | 接口与用途 | 入口方法与输入 | 服务调用与数据源 | 输出 | 权限与限制 |
 | --- | --- | --- | --- | --- |
-| `POST /analytics/online-tickets`<br>申请一次性入场票据 | `issueOnlineTicket`<br>`OnlineTicketDTO` | `IOnlineService.issueOnlineTicket`<br>Redis | `OnlineTicketVO` | 仅三站，校验来源 |
+| `POST /analytics/online-tickets`<br>申请一次性入场票据 | `issueOnlineTicket`<br>`OnlineTicketDTO` | `IOnlineService.issueOnlineTicket`<br>User · Redis | `OnlineTicketVO` | 仅三站，校验来源 |
 
 <a id="onlinewebsockethandler"></a>
 
@@ -168,4 +169,4 @@ sequenceDiagram
 
 | 接口与用途 | 入口方法与输入 | 服务调用与数据源 | 输出 | 权限与限制 |
 | --- | --- | --- | --- | --- |
-| `WS /ws/online`<br>加入、保活和断开 | `handleTextMessage`<br>`join / ping` | `IOnlineService.join / ping / leave / counts`<br>Redis | `online.count / pong` | 连接来源、票据与身份匹配 |
+| `WS /ws/online`<br>加入、保活和断开 | `handleTextMessage`<br>`join / ping` | `IOnlineService.join / ping / leave / counts`<br>User · Redis | `online.count / pong` | 连接来源、票据与身份匹配 |

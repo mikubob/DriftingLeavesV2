@@ -202,6 +202,15 @@ class AuthApiTest {
         }
     }
 
+    /** 发码表单同时校验继承的邮箱和独立的用途，非法请求不触发投递。 */
+    @Test
+    void validatesEmailAndPurpose() throws Exception {
+        for (String body : List.of(SEND.replace("Reader@EXAMPLE.test", ""),
+                SEND.replace("Reader@EXAMPLE.test", "bad"), SEND.replace("LOGIN", "CHANGE"))) {
+            json(post("/auth/email-codes", BLOG, body, image(BLOG)), 400);
+        }
+    }
+
     /**
      * 手机邮箱登录后可以执行授权的后台写入，并留下操作审计。
      */

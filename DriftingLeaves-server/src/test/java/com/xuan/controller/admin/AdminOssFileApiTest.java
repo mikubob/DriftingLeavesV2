@@ -30,6 +30,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 /**
@@ -293,7 +294,17 @@ class AdminOssFileApiTest extends AdminFileApiSupport {
                 {"title":"手填","overrideFields":["TITLE"],"audioUrl":"https://cdn.test/private/audio/track.mp3",
                  "status":1,"sortOrder":0}
                 """;
-        for (String audioName : new String[]{"track", "missing"}) {
+        // 3. 其他上传者和其他桶中的同名对象都不可见，也不能发起存储探测。
+        jdbc.update("""
+                INSERT INTO blog_file(file_id,uploader_id,storage_type,bucket,object_key,mime_type,upload_usage,size_bytes)
+                VALUES(52,41,'oss','test-bucket','private/audio/other.mp3','audio/mpeg','SONG',512),
+                      (53,?,'oss','other-bucket','private/audio/wrong.mp3','audio/mpeg','SONG',512)
+                """, userId);
+        jdbc.update("""
+                UPDATE sys_role_permission SET role_id=2 WHERE permission_id=(
+                    SELECT permission_id FROM sys_permission WHERE permission_code='blog:file:query')
+                """);
+        for (String audioName : new String[]{"track", "missing", "other", "wrong"}) {
             HttpRequest.Builder request = authenticated(session, "/admin/music")
                     .header(EXPECTED, session.getAccountId())
                     .header("Content-Type", "application/json")
@@ -305,5 +316,6 @@ class AdminOssFileApiTest extends AdminFileApiSupport {
             }
         }
         verify(client).getObjectMetadata("test-bucket", "private/audio/track.mp3");
+        verifyNoMoreInteractions(client);
     }
 }

@@ -86,19 +86,20 @@ public class PermissionServiceImpl implements IPermissionService {
         }
 
         // 3. 权限码要和接口上的注解保持一致，不能改。说明传 null 可以清空。
-        int updated = permissionMapper.update(new SysPermission(), new LambdaUpdateWrapper<SysPermission>()
+        permissionMapper.update(new SysPermission(), new LambdaUpdateWrapper<SysPermission>()
                 .eq(SysPermission::getPermissionId, permissionId)
                 .set(SysPermission::getPermissionName, permissionUpdateDTO.getPermissionName())
                 .set(SysPermission::getModule, permissionUpdateDTO.getModule())
                 .set(SysPermission::getDescription, permissionUpdateDTO.getDescription())
                 .set(SysPermission::getStatus, permissionUpdateDTO.getStatus()));
-        if (updated == 0) {
-            requirePermissions(permissionIds);
-        }
 
-        // 4. 如果停用了管理必需的权限，资料和状态一起回滚。
+        // 4. 原值保存也可能影响零行，回读时一并检查权限是否仍存在。
+        SysPermission saved = permissionMapper.selectById(permissionId);
+        if (saved == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "权限不存在");
+        }
         saTokenAuthorization.checkLastAdmin();
-        return BeanUtil.copyProperties(permissionMapper.selectById(permissionId), PermissionVO.class);
+        return BeanUtil.copyProperties(saved, PermissionVO.class);
     }
 
     @Override

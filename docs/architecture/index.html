@@ -77,10 +77,10 @@
 ["BLOG","POST /blog/subscriptions/confirm","页面提交确认","controller.blog.SubscriptionController","confirm","dto.TicketDTO","service.subscription.ISubscriptionService","confirm","Subscription User","vo.subscription.SubscriptionVO","与 GET 共用确认方法","Subscription","ticket","subscription"],
 ["BLOG","POST /blog/subscriptions/unsubscribe","凭邮件票据退订","controller.blog.SubscriptionController","unsubscribe","dto.TicketDTO","service.subscription.ISubscriptionService","unsubscribe","Subscription","-","有效退订票据，可重复","null","ticket","subscription"],
 ["ADMIN","GET /admin/articles","列表与回收站","controller.admin.AdminArticleController","pageArticles","dto.AdminArticleQueryDTO","service.article.IArticleService","pageArticles","Article ArticleTag Category Tag User ArticleLike","vo.article.ArticleRowVO","blog:article:query，按作者","Page<ArticleRow>","分页，keyword?, categoryId?, tagId?, authorId?, status?, visibility?, trash?","articles"],
-["ADMIN","GET /admin/articles/{articleId}","打开编辑器","controller.admin.AdminArticleController","getArticleById","-","service.article.IArticleService","getArticleById","Article ArticleTag Category Tag User ArticleLike ArticleContent","vo.article.ArticleDetailVO","blog:article:query，按作者","ArticleDetail","—","articles"],
-["ADMIN","POST /admin/articles","新建草稿或直接发布","controller.admin.AdminArticleController","addArticle","dto.ArticleFormDTO","service.article.IArticleService","addArticle","Article ArticleContent ArticleTag Category Tag File User","vo.article.ArticleDetailVO","blog:article:create，直接发布另查 publish","201 · ArticleDetail","ArticleForm","articles"],
-["ADMIN","PUT /admin/articles/{articleId}","编辑，可同时发布或下架","controller.admin.AdminArticleController","updateArticle","dto.ArticleFormDTO","service.article.IArticleService","updateArticle","Article ArticleContent ArticleTag Category Tag File User","vo.article.ArticleDetailVO","blog:article:update，已发布或切换状态另查 publish","ArticleDetail","ArticleForm","articles"],
-["ADMIN","PUT /admin/articles/status","列表批量发布或下架","controller.admin.AdminArticleController","batchUpdateArticleStatus","dto.BatchStatusDTO","service.article.IArticleService","batchUpdateArticleStatus","Article ArticleContent ArticleTag Category Tag File User","-","blog:article:publish","null","ids，status 仅 1 或 2","articles"],
+["ADMIN","GET /admin/articles/{articleId}","打开编辑器","controller.admin.AdminArticleController","getArticleById","-","service.article.IArticleService","getArticleById","Article ArticleContent ArticleTag","vo.article.ArticleDetailVO","blog:article:query，按作者","ArticleDetail","—","articles"],
+["ADMIN","POST /admin/articles","新建草稿或直接发布","controller.admin.AdminArticleController","addArticle","dto.ArticleFormDTO","service.article.IArticleService","addArticle","Article ArticleContent ArticleTag File User","vo.article.ArticleDetailVO","blog:article:create，直接发布另查 publish","201 · ArticleDetail","ArticleForm","articles"],
+["ADMIN","PUT /admin/articles/{articleId}","编辑，可同时发布或下架","controller.admin.AdminArticleController","updateArticle","dto.ArticleFormDTO","service.article.IArticleService","updateArticle","Article ArticleContent ArticleTag File","vo.article.ArticleDetailVO","blog:article:update，已发布或切换状态另查 publish","ArticleDetail","ArticleForm","articles"],
+["ADMIN","PUT /admin/articles/status","列表批量发布或下架","controller.admin.AdminArticleController","batchUpdateArticleStatus","dto.BatchStatusDTO","service.article.IArticleService","batchUpdateArticleStatus","Article ArticleContent File","-","blog:article:publish","null","ids，status 仅 1 或 2","articles"],
 ["ADMIN","DELETE /admin/articles","移入回收站","controller.admin.AdminArticleController","batchRecycleArticles","ids","service.article.IArticleService","batchRecycleArticles","Article","-","blog:article:delete","null","ids","articles"],
 ["ADMIN","PUT /admin/articles/restore","恢复为下架状态","controller.admin.AdminArticleController","batchRestoreArticles","dto.BatchIdsDTO","service.article.IArticleService","batchRestoreArticles","Article","-","blog:article:restore","null","ids","articles"],
 ["ADMIN","DELETE /admin/articles/trash","永久删除","controller.admin.AdminArticleController","batchPurgeArticles","ids","service.article.IArticleService","batchPurgeArticles","Article ArticleContent ArticleTag ArticleLike Comment PageView","-","blog:article:delete + purge，仅回收站","null","ids","articles"],
@@ -112,7 +112,7 @@
 ["MEDIA","POST /admin/files/{fileId}/reparse","重新解析音频","controller.admin.AdminFileController","reparseAudio","-","service.media.IAudioMetadataService","reparseAudio","File AudioMetadata","vo.media.AudioMetadataVO","blog:file:query + upload，按范围交集","AudioMetadata","—","files"],
 ["MEDIA","DELETE /admin/files","删除文件","controller.admin.AdminFileController","batchDeleteFiles","ids","service.media.IFileService","batchDeleteFiles","File AudioMetadata","vo.media.BatchFileResultsVO","blog:file:delete，逐项事务","results 数组，每项 {id,httpStatus,code,msg}","ids","files"],
 ["MEDIA","GET /admin/files/{fileId}/content","原文件","controller.admin.AdminFileController","readOriginalFile","Range","service.media.IFileService","readOriginalFile","File","STREAM","blog:file:query","文件流","Range? 请求头","read","adminfilecontentcontroller"],
-["MEDIA","GET /admin/articles/{articleId}/files/{fileId}/content","后台文章","controller.admin.AdminFileController","readArticleFile","Range","service.media.IFileService","readArticleFile","Article ArticleTag Category Tag User ArticleLike ArticleContent File","STREAM","blog:article:query + blog:file:query","文件流","Range? 请求头","read","adminfilecontentcontroller"],
+["MEDIA","GET /admin/articles/{articleId}/files/{fileId}/content","后台文章","controller.admin.AdminFileController","readArticleFile","Range","service.media.IFileService","readArticleFile","Article ArticleContent File","STREAM","blog:article:query + blog:file:query","文件流","Range? 请求头","read","adminfilecontentcontroller"],
 ["MEDIA","GET /blog/articles/{articleId}/files/{fileId}/content","博客文章","controller.blog.FileContentController","article","Range","service.media.IFileService","publicArticle","Article File","STREAM","公开文章且实际引用","文件流","Range? 请求头","read"],
 ["MEDIA","GET /blog/music/files/{fileId}/content","公开曲目","controller.blog.FileContentController","music","Range","service.media.IFileService","music","Music File","STREAM302","展示中曲目引用","文件流或 302","Range? 请求头","read"],
 ["MEDIA","GET /blog/display-images/{fileId}","展示图","controller.blog.FileContentController","readDisplayImage","Range","service.media.IFileService","readDisplayImage","File","STREAM","仅公开展示图，支持 HEAD","文件流","Range? 请求头","read"],
@@ -176,8 +176,8 @@
 ["STATS","DELETE /admin/visitors","删除访客","controller.admin.AdminVisitorController","batchDeleteVisitors","查询串 ids","service.stats.IVisitorService","batchDeleteVisitors","Visitor PageView","-","blog:visitor:delete ALL，先解封","null","ids","visitors"],
 ["STATS","GET /admin/page-views","浏览明细","controller.admin.AdminVisitorController","pageViews","dto.PageViewQueryDTO","service.stats.IVisitorService","pageViews","PageView","vo.stats.ViewVO","blog:view:query ALL","Page<View>","分页，visitorId?, userId?, articleId?, siteCode?, pagePath?, referer?, begin?, end?","visitors","adminpageviewcontroller"],
 ["STATS","DELETE /admin/page-views","删除浏览记录","controller.admin.AdminVisitorController","batchDeletePageViews","查询串 ids","service.stats.IVisitorService","batchDeletePageViews","PageView","-","blog:view:delete ALL","null","ids","visitors","adminpageviewcontroller"],
-["STATS","POST /analytics/online-tickets","申请一次性入场票据","controller.analytics.AnalyticsController","issueOnlineTicket","dto.OnlineTicketDTO","service.stats.IOnlineService","issueOnlineTicket","Redis","vo.stats.OnlineTicketVO","仅三站，校验来源","ticket, expiresIn","siteCode, fingerprint, pagePath, browserId?","online","onlinecontroller"],
-["STATS","WS /ws/online","加入、保活和断开","handler.OnlineWebSocketHandler","handleTextMessage","FRAME","service.stats.IOnlineService","join / ping / leave / counts","Redis","SNAPSHOT","连接来源、票据与身份匹配","online.count, pong","join, ping, close","online"],
+["STATS","POST /analytics/online-tickets","申请一次性入场票据","controller.analytics.AnalyticsController","issueOnlineTicket","dto.OnlineTicketDTO","service.stats.IOnlineService","issueOnlineTicket","User Redis","vo.stats.OnlineTicketVO","仅三站，校验来源","ticket, expiresIn","siteCode, fingerprint, pagePath, browserId?","online","onlinecontroller"],
+["STATS","WS /ws/online","加入、保活和断开","handler.OnlineWebSocketHandler","handleTextMessage","FRAME","service.stats.IOnlineService","join / ping / leave / counts","User Redis","SNAPSHOT","连接来源、票据与身份匹配","online.count, pong","join, ping, close","online"],
 ["SYSTEM","GET /admin/users","列表或指定账号","controller.admin.AdminUserController","pageUsers","dto.UserQueryDTO","service.system.IUserService","pageUsers","User","vo.system.UserRowVO","sys:user:query","Page<UserRow>","分页，id?, keyword?, roleId?, status?","users"],
 ["SYSTEM","POST /admin/users","新增账号","controller.admin.AdminUserController","addUser","dto.UserCreateDTO","service.system.IUserService","addUser","User UserRole Role File","vo.system.UserRowVO","sys:user:create，带角色另查 assignRole","201 · UserRow","username, password, nickname, email?, avatar?, intro?, status?, roleIds?","users"],
 ["SYSTEM","PATCH /admin/users/{userId}","保存资料、状态或角色","controller.admin.AdminUserController","updateUser","dto.UserPatchDTO","service.system.IUserService","updateUser","User UserRole Role Subscription File","vo.system.UserRowVO","按字段查 sys:user:update 或 assignRole，混合提交两者都查","UserRow","nickname?, email?, emailCode?, avatar?, intro?, status?, roleIds?","users"],
@@ -615,8 +615,8 @@
   "blog_article_content",
   "article_id",
   "ArticleContent",
-  "IArticleService",
-  "与文章同 ID，一次提交 Markdown 和标签，编辑清除旧 HTML 缓存，列表不返回正文。公开详情从原文统计字数和阅读时长，不落库。"
+  "IArticleService / IMediaReferenceService",
+  "编辑与附件预览共用 selectMarkdown。批量发布每次最多取 8 篇原文。与文章同 ID，一次提交 Markdown 和标签，编辑清除旧 HTML 缓存，列表不返回正文。公开详情从原文统计字数和阅读时长，不落库。"
  ],
  "BlogArticleLike": [
   "blog_article_like",
@@ -637,7 +637,7 @@
   "audio_file_id",
   "AudioMetadata",
   "IFileService / IAudioMetadataService",
-  "文件详情按音频 ID 读取最近结果。解析音频时提取封面和歌词并保存附件 ID，重解析不改曲目。"
+  "文件详情按音频 ID 读取最近结果，封面与歌词一次查询可见 ID。解析音频时提取封面和歌词并保存附件 ID，重解析不改曲目。"
  ],
  "BlogCategory": [
   "blog_category",
@@ -658,7 +658,7 @@
   "file_id",
   "File",
   "IFileService",
-  "文件登记前复核上传权限和上传者状态，记录实际上传者、分区键和写入字节数。仅 public/images/ 下的合规图片标记为公开。删除文件时先删除实际对象，再按文件 ID 删除记录，原音频与解析结果同事务删除。"
+  "文件登记前刷新请求授权，一次复核上传权限和上传者状态，记录实际上传者、分区键和写入字节数。仅 public/images/ 下的合规图片标记为公开。删除文件时先删除实际对象，再按文件 ID 删除记录，原音频与解析结果同事务删除。"
  ],
  "BlogFriendLink": [
   "blog_friend_link",
@@ -863,7 +863,7 @@
  "Message": "DiscussionTree ReviewAssembler ISiteService MessageRepliedEvent NotificationListener ISubscriptionService",
  "Subscription": "SaTokenAuthorization ArticleMapper IMessageService DiscussionTree",
  "Feed": "ArticleMapper",
- "File": "FileUploadHandler SaTokenAuthorization IFileStorageService ValidatedFile AudioUtil IMediaReferenceService IArticleService",
+ "File": "FileUploadHandler SaTokenAuthorization IFileStorageService ValidatedFile AudioUtil IMediaReferenceService",
  "AudioMetadata": "AudioParser IFileStorageService AudioTags FileUploadHandler ParsedAudio AudioAttachment",
  "Music": "IAudioMetadataService IMediaReferenceService IFileStorageService SaTokenAuthorization",
  "Statistics": "SaTokenAuthorization",
@@ -881,7 +881,7 @@
  ],
  "SessionCredentials": [
   "SessionCredentials",
-  "处理两站 Cookie、移动 Bearer 和统计身份，复用预期账号校验。"
+  "处理两站 Cookie、移动 Bearer 和统计身份，复用预期账号校验。博客统计和心跳通过 UserMapper 核对账号启用状态，不加载角色和权限。"
  ],
  "SecurityConst": [
   "SecurityConst",
@@ -925,7 +925,7 @@
  ],
  "OAuthClient": [
   "OAuthClient",
-  "对接已启用平台，兑换授权信息。站点、state、账号和票据归 IOAuthService。"
+  "用 JDK HttpClient 对接已启用平台，兑换授权信息。站点、state、账号和票据归 IOAuthService。"
  ],
  "interceptor": [
   "SessionInterceptor AccessBlockInterceptor OnlineHandshakeInterceptor",
@@ -1001,7 +1001,7 @@
  ],
  "ArticleMapper": [
   "ArticleMapper",
-  "公开读取、浏览采集与首发通知复用单表公开条件。联表查询与阅读量更新共用 ArticleMapper.xml 的 publicArticle 片段。"
+  "单篇保存和批量发布用 countValidArticleLinks 一次核对分类与标签。公开读取、浏览采集与首发通知复用单表公开条件。联表查询与阅读量更新共用 ArticleMapper.xml 的 publicArticle 片段。"
  ],
  "StatsRange": [
   "StatsRange",
@@ -1017,7 +1017,7 @@
  ],
  "media.reference": [
   "IMediaReferenceService MediaReferenceServiceImpl",
-  "检查文章和曲目的文件地址、归属、用途与可读性，外链只校验格式。"
+  "检查文章和曲目的文件地址、归属、用途与可读性，外链只校验格式。getArticleFile 分别检查作者和上传者，封面命中时跳过正文。OSS、CDN 直链按桶、对象键和上传者范围一次定位文件。"
  ],
  "AudioTags": [
   "AudioTags FileUploadHandler AudioAttachment ValidatedFile ParsedAudio",
@@ -1036,12 +1036,12 @@
   "分类和标签管理接口与后台文章嵌套字段复用响应模型，公开阅读另用 PublicCategoryVO 和 PublicTagVO。"
  ],
  "utils.email": [
-  "EmailUtil",
-  "发码、登录和资料修改使用一致的邮箱归一化规则。"
+  "EmailUtil EmailDTO EmailCodeDTO",
+  "发码、登录和资料修改使用一致的邮箱归一化规则。EmailCodeDTO 继承 EmailDTO 并校验用途，换绑由服务端指定用途。"
  ],
  "SaTokenAuthorization": [
   "UserMapper GrantRow Grants SaTokenAuthorization",
-  "UserMapper.xml 保留无角色的启用账号和无权限的角色。每请求按账号查 MySQL，按权限码合并范围。提交后注销单台手机或全部终端。 账号、角色和权限字典写入后，按事务可见的整批结果检查同一启用账号能否通过 ALL 角色获得全部 18 项恢复权限。操作权限由 Sa-Token 检查。"
+  "UserMapper.xml 保留无角色的启用账号和无权限的角色。每请求按账号查 MySQL，按权限码合并范围。提交后注销单台手机或全部终端。 账号、角色和权限字典写入后，按事务可见的整批结果检查同一启用账号能否通过 ALL 角色获得全部 18 项恢复权限。操作权限由 Sa-Token 检查。编辑账号资料和分配角色按操作授权，会话管理另取入口与修改范围的交集。权限修改后回读一次，记录已删除则返回 404。"
  ],
  "MarkdownUtil": [
   "MarkdownUtil",
@@ -1121,6 +1121,7 @@ function infrastructure(method,url,k,key,db,args,ret){
  if(k==='ACCESS'&&url==='/me'&&method==='PATCH')add('ProfileFieldsDTO FileUploadHandler AliOssProperties ICaptchaService')
  if(k==='ACCESS'&&url==='/me/email-change-code')add('ICaptchaService MailSender')
  if(k==='ACCESS'&&method!=='GET'&&(url.startsWith('/me')||url==='/auth/oauth/exchange'))add('OperationLog OperationLogAspect IOperationLogService OperationType')
+ if(url==='/auth/email-codes')add('EmailDTO EmailUtil')
  if(url==='/auth/register')add('IRoleService RoleServiceImpl RoleMapper')
  if(method!=='GET'&&k==='SYSTEM'&&['User','Role','Permission'].includes(key))add('SaTokenAuthorization')
  if(db.some(m=>D.owners[m])){
@@ -1144,7 +1145,7 @@ function infrastructure(method,url,k,key,db,args,ret){
  if(k==='SYSTEM'&&db.includes('File')&&method!=='DELETE')add('ProfileFieldsDTO UserFormDTO IdListDTO AliOssProperties FileUploadHandler')
  if((url==='/admin/files'||url==='/admin/files/{fileId}')&&method!=='DELETE')add('SiteProperties UrlUtil')
  if(url==='/admin/files'&&method==='GET')add('KeywordPageQueryDTO PageQueryDTO')
- if(url==='/admin/files'&&method==='POST')add('UserMapper IFileStorageService StorageProperties AudioUtil')
+ if(url==='/admin/files'&&method==='POST')add('IFileStorageService StorageProperties AudioUtil')
  if(url==='/admin/files/{fileId}'||url==='/admin/files'&&method!=='GET')add('IAudioMetadataService')
  if(url==='/admin/files'&&method==='POST')add('AudioParser AudioTags FileUploadHandler AudioAttachment ParsedAudio')
  if(url==='/admin/files'&&method==='DELETE')add('IFileStorageService AudioMetadataMapper')
@@ -1185,8 +1186,14 @@ const R=D.routes.map(([k,path,title,ctrl,fn,dto,svc,call,db,vo,rule,ret,args,anc
  const more=withImpl([...(D.extra[key]||'').split(' '),...(ms.includes('File')&&['SYSTEM','SITE','ACCESS'].includes(k)?['IFileService']:[])].map(x=>cid[x]).filter(n=>n!==undefined&&!main.includes(n)))
  const parts=componentTypes(words(vo)).filter(n=>!main.includes(n))
  const infra=withImpl(infrastructure(method,url,k,key,ms,args,ret)).filter(n=>!more.includes(n)&&!main.includes(n))
- // 删号时检查内容归属。文件删除只涉及文件记录和音频解析结果。
- const tbl=T.filter(t=>ms.some(m=>D.owners[m]&&words(m==='User'&&path!=='DELETE /admin/users'?'SysUser SysUserRole':D.owners[m]).includes(t.entity)))
+ // 预览只读文章主表和原文。统计只核对账号，删号还需检查内容归属。
+ const tables=ms.flatMap(m=>{
+  if(m==='Article'&&call==='readArticleFile')return ['BlogArticle']
+  if(m==='User'&&k==='STATS')return ['SysUser']
+  if(m==='User'&&path!=='DELETE /admin/users')return ['SysUser','SysUserRole']
+  return D.owners[m]?words(D.owners[m]):[]
+ })
+ const tbl=T.filter(t=>tables.includes(t.entity))
  return {k,path,title,ctrl,fn,dto,svc,call,ms,vo,rule,ret,args,anchor,section,i,method,url,key,main,more,tbl,parts,infra}
 })
 const refRoutes=c=>R.filter(r=>r.main.includes(c.i)||r.parts.includes(c.i)||r.more.includes(c.i)||r.infra.includes(c.i)||r.tbl.some(t=>t.entity===c.base))

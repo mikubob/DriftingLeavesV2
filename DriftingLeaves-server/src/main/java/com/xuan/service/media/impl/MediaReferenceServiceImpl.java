@@ -5,8 +5,11 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.xuan.config.properties.AliOssProperties;
 import com.xuan.config.properties.SiteProperties;
 import com.xuan.constant.SecurityConst;
+import com.xuan.entity.article.BlogArticle;
 import com.xuan.entity.media.BlogFile;
 import com.xuan.enumeration.DataScope;
+import com.xuan.mapper.article.ArticleContentMapper;
+import com.xuan.mapper.article.ArticleMapper;
 import com.xuan.mapper.media.FileMapper;
 import com.xuan.security.SaTokenAuthorization;
 import com.xuan.service.media.IFileStorageService;
@@ -14,7 +17,6 @@ import com.xuan.service.media.IMediaReferenceService;
 import com.xuan.utils.IdUtil;
 import com.xuan.utils.MarkdownUtil;
 import com.xuan.utils.UrlUtil;
-import com.xuan.vo.article.ArticleDetailVO;
 import lombok.RequiredArgsConstructor;
 import org.jsoup.nodes.Element;
 import org.springframework.beans.factory.ObjectProvider;
@@ -45,6 +47,8 @@ public class MediaReferenceServiceImpl implements IMediaReferenceService {
 
     private final SiteProperties siteProperties;
     private final ObjectProvider<AliOssProperties> aliOssPropertiesProvider;
+    private final ArticleMapper articleMapper;
+    private final ArticleContentMapper articleContentMapper;
     private final FileMapper fileMapper;
     private final SaTokenAuthorization saTokenAuthorization;
     private final IFileStorageService fileStorageService;
@@ -81,17 +85,27 @@ public class MediaReferenceServiceImpl implements IMediaReferenceService {
     }
 
     @Override
-    public BlogFile getArticleFile(ArticleDetailVO article, Long fileId) {
-        // 1. 文件必须在当前账号的查询范围内，封面单独核对用途。
-        BlogFile file = getVisibleFile(fileId);
-        if (matchesArticleFile(article.getCoverUrl(), article.getArticleId(), file)) {
+    public BlogFile getArticleFile(Long articleId, Long fileId) {
+        // 1. 沿用后台详情的作者范围，回收站也允许预览。保留主键以区分无封面与文章不存在。
+        Long authorId = saTokenAuthorization.getAllowedAuthorId("blog:article:query");
+        BlogArticle article = articleMapper.selectOne(new LambdaQueryWrapper<BlogArticle>()
+                .select(BlogArticle::getArticleId, BlogArticle::getCoverUrl)
+                .eq(BlogArticle::getArticleId, articleId)
+                .eq(authorId != null, BlogArticle::getAuthorId, authorId));
+        if (article == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "文章不存在");
+        }
+
+        // 2. 文件另按上传者核对，命中封面时无需读取正文。
+        BlogFile file = getVisibleFile(new LambdaQueryWrapper<BlogFile>().eq(BlogFile::getFileId, fileId));
+        if (matchesArticleFile(article.getCoverUrl(), articleId, file)) {
             checkFileUsage(file, "ARTICLE_COVER", null);
             return file;
         }
 
-        // 2. 只接受正文实际引用的附件，忽略代码块里的示例地址。
-        for (String url : extractArticleUrls(article.getMarkdownContent())) {
-            if (matchesArticleFile(url, article.getArticleId(), file)) {
+        // 3. 只接受正文实际引用的附件，忽略代码块里的示例地址。
+        for (String url : extractArticleUrls(articleContentMapper.selectMarkdown(articleId))) {
+            if (matchesArticleFile(url, articleId, file)) {
                 checkFileUsage(file, "ARTICLE_IMAGE", null);
                 return file;
             }
@@ -169,32 +183,30 @@ public class MediaReferenceServiceImpl implements IMediaReferenceService {
         Matcher articleMatcher = ARTICLE_FILE_PATH.matcher(path);
         Matcher musicMatcher = MUSIC_FILE_PATH.matcher(path);
         Matcher displayImageMatcher = DISPLAY_IMAGE_PATH.matcher(path);
-        Long fileId;
+        LambdaQueryWrapper<BlogFile> query = new LambdaQueryWrapper<>();
         boolean requiresDisplayImage = false;
         if (storageUrl && path.length() > 1) {
-            BlogFile storedFile = fileMapper.selectOne(new LambdaQueryWrapper<BlogFile>()
-                    .eq(BlogFile::getStorageType, "oss")
+            query.eq(BlogFile::getStorageType, "oss")
                     .eq(BlogFile::getBucket, aliOssProperties.getBucketName())
-                    .eq(BlogFile::getObjectKey, path.substring(1)));
-            if (storedFile == null || !storedFile.getObjectKey().equals(path.substring(1))) {
-                throw fileNotFound();
-            }
+                    .eq(BlogFile::getObjectKey, path.substring(1));
             requiresDisplayImage = article;
-            fileId = storedFile.getFileId();
         } else if (displayImageMatcher.matches() && uri.isAbsolute()) {
             requiresDisplayImage = true;
-            fileId = Long.valueOf(displayImageMatcher.group(1));
+            query.eq(BlogFile::getFileId, Long.valueOf(displayImageMatcher.group(1)));
         } else if (article && articleMatcher.matches() && articleId != null
                 && articleMatcher.group(1).equals(articleId.toString())) {
-            fileId = Long.valueOf(articleMatcher.group(2));
+            query.eq(BlogFile::getFileId, Long.valueOf(articleMatcher.group(2)));
         } else if (!article && musicMatcher.matches()) {
-            fileId = Long.valueOf(musicMatcher.group(1));
+            query.eq(BlogFile::getFileId, Long.valueOf(musicMatcher.group(1)));
         } else {
             throw new IllegalArgumentException("附件路径与用途或文章不符");
         }
 
         // 3. 通过范围和用途检查后才探测真实对象，外链不会走到这里。
-        BlogFile file = getVisibleFile(fileId);
+        BlogFile file = getVisibleFile(query);
+        if (storageUrl && !file.getObjectKey().equals(path.substring(1))) {
+            throw fileNotFound();
+        }
         checkFileUsage(file, usage, lyricType);
         if (requiresDisplayImage && !file.isDisplayImage()) {
             throw fileNotFound();
@@ -210,14 +222,13 @@ public class MediaReferenceServiceImpl implements IMediaReferenceService {
     /**
      * 按上传者范围查询，越权时不暴露文件属性。
      *
-     * @param fileId 本站文件 ID
+     * @param query 按文件 ID 或存储位置定位的条件
      * @return 当前账号可用的文件
      */
-    private BlogFile getVisibleFile(Long fileId) {
+    private BlogFile getVisibleFile(LambdaQueryWrapper<BlogFile> query) {
         DataScope scope = saTokenAuthorization.dataScope(SecurityConst.ADMIN_ACCESS, "blog:file:query");
-        BlogFile file = fileMapper.selectOne(new LambdaQueryWrapper<BlogFile>()
-                .eq(BlogFile::getFileId, fileId)
-                .eq(scope == DataScope.SELF, BlogFile::getUploaderId, StpUtil.getLoginIdAsLong()));
+        BlogFile file = fileMapper.selectOne(query.eq(scope == DataScope.SELF,
+                BlogFile::getUploaderId, StpUtil.getLoginIdAsLong()));
         if (file == null) {
             throw fileNotFound();
         }

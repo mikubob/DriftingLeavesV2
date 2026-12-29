@@ -1275,7 +1275,7 @@ class AdminUserApiTest {
     }
 
     /**
-     * 入口和修改权限取交集，任一项仅限本人时，持有其他账号的有效摘要也不能扩大范围。
+     * 资料和角色按操作授权。会话另取入口和修改范围的交集，任一项仅限本人时不能管理他人的会话。
      *
      * @param permission 由另一个 ALL 角色额外授予的权限
      */
@@ -1293,6 +1293,12 @@ class AdminUserApiTest {
         check(request(operator, "DELETE", selected, null), 404);
         check(request(operator, "DELETE", allSessions, null), 404);
         get(phone, "/me");
+
+        JsonNode edited = write(operator, "PATCH", path, """
+                {"nickname":"已修改","roleIds":[]}
+                """);
+        assertThat(edited.path("nickname").asString()).isEqualTo("已修改");
+        assertThat(edited.path("roleIds").toString()).isEqualTo("[]");
     }
 
     /**

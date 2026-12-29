@@ -1,8 +1,11 @@
 package com.xuan.security;
 
 import cn.dev33.satoken.stp.StpUtil;
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.xuan.entity.system.SysUser;
 import com.xuan.enumeration.SessionClient;
 import com.xuan.exception.AuthException;
+import com.xuan.mapper.system.UserMapper;
 import com.xuan.utils.IdUtil;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
@@ -26,7 +29,7 @@ public class SessionCredentials {
 
     private static final String EXPECTED_USER = "X-Expected-User-Id";
 
-    private final SaTokenAuthorization saTokenAuthorization;
+    private final UserMapper userMapper;
     private final SiteOriginResolver siteOriginResolver;
 
     /**
@@ -213,9 +216,11 @@ public class SessionCredentials {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "博客会话无效");
         }
 
-        // 2. 会话仍在有效期内也要检查账号是否已停用。
+        // 2. 统计和心跳只需确认账号仍启用，无需加载角色和操作权限。
         long userId = Long.parseLong(loginId.toString());
-        if (!saTokenAuthorization.getGrants(userId).isEnabled()) {
+        if (!userMapper.exists(new LambdaQueryWrapper<SysUser>()
+                .eq(SysUser::getUserId, userId)
+                .eq(SysUser::getStatus, 1))) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "账号已停用");
         }
         return userId;

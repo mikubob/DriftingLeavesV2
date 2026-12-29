@@ -109,7 +109,7 @@ sequenceDiagram
 
 **九项均已接入**　两端均先查后台入口，写请求核对预期账号。
 
-1. [UserMapper.xml](../../DriftingLeaves-server/src/main/resources/mapper/UserMapper.xml) 用 `EXISTS` 筛选角色，直接按账号分页映射为 `UserRowVO`，再批量填充角色。密码字段只查询是否已设置。修改时不依赖查询权限，按本次提交字段独立检查资料与角色权限。
+1. [UserMapper.xml](../../DriftingLeaves-server/src/main/resources/mapper/UserMapper.xml) 用 `EXISTS` 筛选角色，直接按账号分页映射为 `UserRowVO`，再批量填充角色。密码字段只查询是否已设置。修改时不依赖查询权限，按本次提交字段独立检查资料与角色权限。资料编辑、角色分配、角色维护和权限字典维护按操作授权，`SELF` 不限制这些操作的目标账号或条目。会话管理还要取入口和修改权限的范围交集，见第 6 项。
 2. [UserServiceImpl](../../DriftingLeaves-server/src/main/java/com/xuan/service/system/impl/UserServiceImpl.java) 编辑前查询目标账号，提交角色时核验所有角色是否存在且启用。角色、资料、头像地址、邮箱和旧订阅在同一事务提交。[本人换绑](access.md#mecontroller)共用资料校验和旧地址退订规则，验证码与后台隔离。核对最后管理员后才消费换绑码。
 3. 账号状态或有效角色集合改变，提交后注销目标账号全部终端。操作前保留操作者 ID，审计仅取状态、角色 ID 和必要权限。新增同时分配角色仍记 `create`，PATCH 分配角色记 `grant`。发码只记目标与结果。
 4. 批量启停和删除先核齐整批账号。缺失返回 404。启停仅写变化项。删除前按归属查所有文章、文件、评论、留言，含回收站、私密内容和回复。任一命中返回 `409 CONFLICT`。两项均按最终授权验证，保护失败返回 `409 LAST_ADMIN`，整批回滚。
@@ -161,7 +161,7 @@ sequenceDiagram
 服务　`service.system.IPermissionService`　模型　`dto`、`vo.system`、`dto`
 
 1. `WebMvcConfig` 注册的入口拦截器和方法注解分别校验入口与操作权限。权限字典无个人归属字段。`OperationLogAspect` 在写入前保留操作者 ID，自己的会话被撤销时也能记录审计。
-2. [PermissionServiceImpl](../../DriftingLeaves-server/src/main/java/com/xuan/service/system/impl/PermissionServiceImpl.java) 在修改和删除前核对整批权限。删除另查内置权限码清单和菜单引用。
+2. [PermissionServiceImpl](../../DriftingLeaves-server/src/main/java/com/xuan/service/system/impl/PermissionServiceImpl.java) 在修改和删除前核对整批权限。修改后只回读一次，原值保存也返回当前记录。若记录已删除则返回 404，否则检查最后管理员，再组装响应。删除另查内置权限码清单和菜单引用。
 3. 在启停或清理关联前，`RoleMapper` 只取有效授权会变化的账号。`SaTokenAuthorization.revokeAfterCommit` 在提交后注销受影响账号所有终端。核对本事务可见的有效授权，按单个启用账号合并启用且为 `ALL` 的角色，须覆盖所有恢复权限。任一必需项缺失、最终仍停用或无人满足都返回 `409 LAST_ADMIN` 并回滚。
 
 | 接口与用途 | 入口方法与输入 | 服务调用与数据源 | 输出 | 权限与限制 |

@@ -20,8 +20,19 @@ sequenceDiagram
     C->>A: addArticle / updateArticle / batchUpdateArticleStatus
     A->>G: 按实际操作取权限范围交集
     A->>M: 读取目标与原状态，核对作者
-    A->>F: 检查文件、可读范围及用途
-    A->>M: 保存主表、正文和标签
+    alt 新建或编辑
+        A->>F: 校验封面和正文附件
+        A->>M: 保存主表、正文和标签
+    else 批量切换状态
+        A->>M: 按原状态更新，回读整批主表
+        opt 发布
+            A->>M: 每批最多读取 8 篇原文
+            A->>F: 逐篇校验封面和正文附件
+        end
+    end
+    opt 新建、编辑或批量发布
+        A->>M: countValidArticleLinks 核对分类和标签
+    end
     A->>A: 发布 ArticleChangedEvent，登记提交后处理
     alt 失败
         A-->>C: 整体回滚，不发邮件
@@ -52,7 +63,7 @@ stateDiagram-v2
 
 `Draft / Published / Offline` 对应 0 / 1 / 2。`Trash` 表示 `deleted_at` 有值，保留原状态。`visibility` 独立。批量发布复用同一校验。回收不释放附件，永久删除才清理关系并保留浏览和审计历史。
 
-[ArticleServiceImpl](../../DriftingLeaves-server/src/main/java/com/xuan/service/article/impl/ArticleServiceImpl.java) 按作者、原状态、回收标记和首发时间是否为空做条件更新。批量发布一次回读整批主表，按最新状态校验正文和关联。回收和恢复直接按作者与回收状态更新，数量不足时区分目标缺失和状态冲突，并回滚整批。首次发布只能由写入首发时间的一方触发通知。回滚时不清缓存、不发邮件。`NotificationListener` 先清缓存再提交首发通知，每次清理和投递的失败分别处理。后台详情按请求范围读取，不复用其他作者的结果。永久删除按文章 ID 清除正文、全部评论、点赞和标签关系，浏览明细只清空文章 ID。
+[ArticleServiceImpl](../../DriftingLeaves-server/src/main/java/com/xuan/service/article/impl/ArticleServiceImpl.java) 按作者、原状态、回收标记和首发时间是否为空做条件更新。批量发布一次回读整批主表，每批最多读取 8 篇原文，用结果处理器避免一级缓存保留前几批正文。逐篇校验正文和附件后，整批执行一次 `countValidArticleLinks`。单篇保存也在写入后核对实际分类和标签关联，任一不合格即回滚。回收和恢复直接按作者与回收状态更新，数量不足时区分目标缺失和状态冲突，并回滚整批。首次发布只能由写入首发时间的一方触发通知。回滚时不清缓存、不发邮件。`NotificationListener` 先清缓存再提交首发通知，每次清理和投递的失败分别处理。后台详情按请求范围读取，不复用其他作者的结果。永久删除按文章 ID 清除正文、全部评论、点赞和标签关系，浏览明细只清空文章 ID。
 
 [SubscriptionServiceImpl](../../DriftingLeaves-server/src/main/java/com/xuan/service/subscription/impl/SubscriptionServiceImpl.java) 在激活前后对照账号当前邮箱，邮箱占用冲突由唯一索引处理。[SubscriptionServiceImpl](../../DriftingLeaves-server/src/main/java/com/xuan/service/subscription/impl/SubscriptionServiceImpl.java) 在独立线程检查公开状态和订阅有效性，逐个尝试投递。没有持久化队列或自动重试。
 
@@ -101,10 +112,10 @@ flowchart LR
 | 接口与用途 | 入口方法与输入 | 服务调用与数据源 | 输出 | 权限与限制 |
 | --- | --- | --- | --- | --- |
 | `GET /admin/articles`<br>列表与回收站 | `pageArticles`<br>`AdminArticleQueryDTO` | `IArticleService.pageArticles`<br>Article | `Page<ArticleRowVO>` | blog:article:query，按作者 |
-| `GET /admin/articles/{articleId}`<br>打开编辑器 | `getArticleById`<br>— | `IArticleService.getArticleById`<br>Article | `ArticleDetailVO` | blog:article:query，按作者 |
-| `POST /admin/articles`<br>新建草稿或直接发布 | `addArticle`<br>`ArticleFormDTO` | `IArticleService.addArticle`<br>Article · Category · Tag · File | `ArticleDetailVO` | blog:article:create，直接发布另查 publish |
-| `PUT /admin/articles/{articleId}`<br>编辑，可同时发布或下架 | `updateArticle`<br>`ArticleFormDTO` | `IArticleService.updateArticle`<br>Article · Category · Tag · File | `ArticleDetailVO` | blog:article:update，已发布或切换状态另查 publish |
-| `PUT /admin/articles/status`<br>列表批量发布或下架 | `batchUpdateArticleStatus`<br>`BatchStatusDTO` | `IArticleService.batchUpdateArticleStatus`<br>Article · File | `Void` | blog:article:publish |
+| `GET /admin/articles/{articleId}`<br>打开编辑器 | `getArticleById`<br>— | `IArticleService.getArticleById`<br>Article · ArticleContent · ArticleTag | `ArticleDetailVO` | blog:article:query，按作者 |
+| `POST /admin/articles`<br>新建草稿或直接发布 | `addArticle`<br>`ArticleFormDTO` | `IArticleService.addArticle`<br>Article · ArticleContent · ArticleTag · File · User | `ArticleDetailVO` | blog:article:create，直接发布另查 publish |
+| `PUT /admin/articles/{articleId}`<br>编辑，可同时发布或下架 | `updateArticle`<br>`ArticleFormDTO` | `IArticleService.updateArticle`<br>Article · ArticleContent · ArticleTag · File | `ArticleDetailVO` | blog:article:update，已发布或切换状态另查 publish |
+| `PUT /admin/articles/status`<br>列表批量发布或下架 | `batchUpdateArticleStatus`<br>`BatchStatusDTO` | `IArticleService.batchUpdateArticleStatus`<br>Article · ArticleContent · File | `Void` | blog:article:publish |
 | `DELETE /admin/articles`<br>移入回收站 | `batchRecycleArticles`<br>`ids` | `IArticleService.batchRecycleArticles`<br>Article | `Void` | blog:article:delete |
 | `PUT /admin/articles/restore`<br>恢复为下架状态 | `batchRestoreArticles`<br>`BatchIdsDTO` | `IArticleService.batchRestoreArticles`<br>Article | `Void` | blog:article:restore |
 | `DELETE /admin/articles/trash`<br>永久删除 | `batchPurgeArticles`<br>`ids` | `IArticleService.batchPurgeArticles`<br>Article · ArticleContent · ArticleTag · ArticleLike · Comment · PageView | `Void` | blog:article:delete + purge，仅回收站 |

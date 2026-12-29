@@ -13,16 +13,13 @@ import com.xuan.constant.SecurityConst;
 import com.xuan.dto.FileQueryDTO;
 import com.xuan.dto.FileUploadDTO;
 import com.xuan.entity.media.BlogFile;
-import com.xuan.entity.system.SysUser;
 import com.xuan.enumeration.DataScope;
 import com.xuan.handler.FileUploadHandler;
 import com.xuan.mapper.media.AudioMetadataMapper;
 import com.xuan.mapper.media.FileMapper;
-import com.xuan.mapper.system.UserMapper;
 import com.xuan.model.media.ParsedAudio;
 import com.xuan.model.media.ValidatedFile;
 import com.xuan.security.SaTokenAuthorization;
-import com.xuan.service.article.IArticleService;
 import com.xuan.service.media.IAudioMetadataService;
 import com.xuan.service.media.IFileService;
 import com.xuan.service.media.IFileStorageService;
@@ -30,7 +27,6 @@ import com.xuan.service.media.IMediaReferenceService;
 import com.xuan.utils.IdUtil;
 import com.xuan.utils.LikeUtil;
 import com.xuan.utils.UrlUtil;
-import com.xuan.vo.article.ArticleDetailVO;
 import com.xuan.vo.media.BatchFileResultsVO.Item;
 import com.xuan.vo.media.BatchFileResultsVO;
 import com.xuan.vo.media.FileDetailVO;
@@ -55,14 +51,12 @@ import org.springframework.web.server.ResponseStatusException;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.math.BigInteger;
 import java.net.URI;
 import java.util.ArrayList;
 import java.util.Enumeration;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
-import java.util.UUID;
 
 /**
  * 文件库管理、受控预览与公开展示图。
@@ -74,14 +68,12 @@ public class FileServiceImpl implements IFileService {
 
     private static final String DISPLAY_PATH = "/api/blog/display-images/";
 
-    private final IArticleService articleService;
     private final IMediaReferenceService mediaReferenceService;
     private final FileMapper fileMapper;
     private final AudioMetadataMapper audioMetadataMapper;
     private final SaTokenAuthorization saTokenAuthorization;
     private final TransactionTemplate transactionTemplate;
     private final IAudioMetadataService audioMetadataService;
-    private final UserMapper userMapper;
     private final FileUploadHandler fileUploadHandler;
     private final IFileStorageService fileStorageService;
     private final ObjectProvider<AliOssProperties> aliOssPropertiesProvider;
@@ -137,24 +129,16 @@ public class FileServiceImpl implements IFileService {
         saTokenAuthorization.dataScope(SecurityConst.ADMIN_ACCESS, "blog:file:upload");
         long userId = StpUtil.getLoginIdAsLong();
         ValidatedFile upload = fileUploadHandler.validate(file, uploadDTO);
-        String key = upload.getDirectory() + UUID.randomUUID() + "." + upload.getExtension();
-        BlogFile record = BlogFile.builder()
-                .uploaderId(userId)
-                .originalName(file.getOriginalFilename())
-                .objectKey(key)
-                .mimeType(upload.getMimeType())
-                .uploadUsage(upload.getUsage())
-                .sizeBytes(BigInteger.valueOf(upload.getSizeBytes()))
-                .build();
+        BlogFile record = upload.toFile(userId);
 
         // 2. 存储失败时不登记文件。异常只记类别，避免泄露本地路径和云端请求信息。
         boolean stored = false;
-        byte[] compressed = upload.getCompressed();
-        try (InputStream input = compressed == null ? file.getInputStream() : new ByteArrayInputStream(compressed)) {
+        byte[] bytes = upload.getBytes();
+        try (InputStream input = bytes == null ? file.getInputStream() : new ByteArrayInputStream(bytes)) {
             fileStorageService.storeFile(record, input);
             stored = true;
         } catch (IOException | RuntimeException ex) {
-            if (stored || "oss".equals(record.getStorageType())) {
+            if (stored) {
                 fileStorageService.discardFile(record);
             }
             log.warn("文件写入失败，异常={}", ex.getClass().getSimpleName());
@@ -165,17 +149,9 @@ public class FileServiceImpl implements IFileService {
         ParsedAudio audio = record.getMimeType().startsWith("audio/")
                 ? audioMetadataService.parseUploadedAudio(record, file) : null;
 
-        // 4. 写入存储后再次确认上传者存在且启用。
+        // 4. 存储或解析期间可能删号、停用或撤权，用最新授权一次核对账号和上传权限。
         try {
             transactionTemplate.executeWithoutResult(status -> {
-                SysUser uploader = userMapper.selectOne(new LambdaQueryWrapper<SysUser>()
-                        .select(SysUser::getUserId, SysUser::getStatus)
-                        .eq(SysUser::getUserId, userId));
-                if (uploader == null || !Integer.valueOf(1).equals(uploader.getStatus())) {
-                    throw new NotPermissionException("account:enabled");
-                }
-
-                // 5. 存储或解析期间可能被撤权，不能沿用上传开始前的权限。
                 saTokenAuthorization.clearRequestGrants(userId);
                 saTokenAuthorization.dataScope(SecurityConst.ADMIN_ACCESS, "blog:file:upload");
                 if (fileMapper.insert(record) == 0) {
@@ -375,8 +351,7 @@ public class FileServiceImpl implements IFileService {
             Long articleId, Long fileId,
             HttpServletRequest request, HttpServletResponse response) {
         // 1. 分别核对作者、上传者和实际引用，避免跨文章预览附件。
-        ArticleDetailVO article = articleService.getArticleById(articleId);
-        BlogFile file = mediaReferenceService.getArticleFile(article, fileId);
+        BlogFile file = mediaReferenceService.getArticleFile(articleId, fileId);
 
         // 2. 授权通过后再处理 Range，避免向无权访问者透露文件长度。
         writeContent(file, request, response);

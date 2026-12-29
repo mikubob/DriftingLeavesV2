@@ -57,9 +57,10 @@ flowchart LR
     G -->|BIND| I["再验本人、预期账号和近期身份<br/>AccountServiceImpl 写入关联"]
 ```
 
-- [OAuthServiceImpl](../../DriftingLeaves-server/src/main/java/com/xuan/service/auth/impl/OAuthServiceImpl.java) 只从已验证的发起记录选取站点基址。跨站回调没有正式会话时也能处理。状态和票据以随机值及浏览器凭据的摘要分键，各用一次 GETDEL。平台令牌在 [OAuthClient](../../DriftingLeaves-server/src/main/java/com/xuan/integration/OAuthClient.java) 内用完丢弃。回调参数和跳转地址不入审计。
+- [OAuthServiceImpl](../../DriftingLeaves-server/src/main/java/com/xuan/service/auth/impl/OAuthServiceImpl.java) 只从已验证的发起记录选取站点基址。跨站回调没有正式会话时也能处理。状态和票据以随机值及浏览器凭据的摘要分键，各用一次 GETDEL。平台令牌在 [OAuthClient](../../DriftingLeaves-server/src/main/java/com/xuan/integration/OAuthClient.java) 内用完丢弃。平台请求使用 JDK `HttpClient`，`spring-boot-starter-restclient` 仅供测试。回调参数和跳转地址不入审计。
 - `SessionInterceptor` 跳过普通登录前接口和四个网页授权入口。本人设置走 `@SaCheckLogin`，写入核对 `X-Expected-User-Id`。网页绑定发起和兑换各自核验来源、令牌、预期账号及后台入口。`AccountServiceImpl` 只按当前 Sa-Token 终端的签发时刻和平台登录标记判断，别处登录不能延长窗口。
 - `PasswordHasher` 统一验证登录、创建账号和改密时的字符数和字节数。改密按原哈希写入。解除绑定按本人和平台找到原记录，按主键删除。清密和解绑在写入账号后核对密码和启用平台，检查失败整笔回滚，提交才注销各端。见[存储规则](storage.md#account-credentials)。
+- `EmailDTO` 统一校验邮箱，通过 `EmailUtil` 归一化。注册和登录的 `EmailCodeDTO` 继承它并校验 `purpose`，换绑用途由服务端指定。
 - `IAccountService` 共用本人和后台换绑逻辑。换绑用途为 `SELF_CHANGE:操作者ID:目标ID` 或 `ADMIN_CHANGE:操作者ID:目标ID`，再按归一化邮箱摘要分键。邮箱限额共用，交付成功后才替换旧码，`lua/consume-code.lua` 原子核对和删除。账号和旧订阅同事务写入，回滚不恢复已消费的码。
 
 ## 接口逐项定位

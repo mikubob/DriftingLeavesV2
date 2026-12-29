@@ -3,6 +3,24 @@
         "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.xuan.mapper.article.ArticleMapper">
 
+    <!-- 左连接保留未分类和无标签的文章。逐篇比对原始关联数与命中字典的数量，避免漏掉已删除的标签。 -->
+    <select id="countValidArticleLinks" resultType="int">
+        SELECT COUNT(*) FROM (
+            SELECT a.article_id
+            FROM blog_article a
+            LEFT JOIN blog_category c ON c.category_id = a.category_id
+            LEFT JOIN blog_article_tag r ON r.article_id = a.article_id
+            LEFT JOIN blog_tag t ON t.tag_id = r.tag_id
+            WHERE a.article_id IN
+            <foreach collection="articleIds" item="id" open="(" separator="," close=")">
+                #{id}
+            </foreach>
+              AND (a.category_id IS NULL OR c.category_id IS NOT NULL)
+            GROUP BY a.article_id
+            HAVING COUNT(r.tag_id) = COUNT(t.tag_id) AND COUNT(r.tag_id) &lt;= #{maxTags}
+        ) valid_articles
+    </select>
+
     <!-- 公开查询与阅读量更新统一使用别名 a，与 ArticleMapper.publicArticles 保持相同的公开边界。 -->
     <sql id="publicArticle">
         a.status = 1 AND a.visibility = 1 AND a.deleted_at IS NULL AND a.publish_time &lt;= #{now}
@@ -32,57 +50,72 @@
         </association>
     </resultMap>
 
-    <!-- 标签和正文仅用于判断匹配，点赞数单独聚合，避免一篇多标签放大分页总数。 -->
-    <select id="selectPublicArticles" resultMap="publicArticleRow">
-        SELECT a.article_id, a.title, a.slug, a.summary, a.cover_url, a.article_type, a.original_url,
-               a.is_top, a.allow_comment, a.view_count, a.comment_count, a.publish_time, a.create_time, a.update_time,
-               a.author_id, u.nickname, u.avatar,
-               c.category_id, c.category_name, c.slug AS category_slug, c.description, c.sort_order,
-               (SELECT COUNT(*) FROM blog_article_like l WHERE l.article_id = a.article_id) AS like_count
+    <!-- 文章列表和详情只取公共的展示字段。用子查询计赞，避免放大分页总数。 -->
+    <sql id="articleFields">
+        a.article_id, a.title, a.slug, a.summary, a.cover_url, a.article_type, a.original_url,
+        a.is_top, a.allow_comment, a.view_count, a.comment_count, a.publish_time, a.create_time, a.update_time,
+        a.author_id, u.nickname, c.category_id, c.category_name, c.slug AS category_slug, c.description, c.sort_order,
+        (SELECT COUNT(*) FROM blog_article_like l WHERE l.article_id = a.article_id) AS like_count
+    </sql>
+
+    <sql id="articleTables">
         FROM blog_article a
         LEFT JOIN sys_user u ON u.user_id = a.author_id
-        LEFT JOIN blog_category c ON c.category_id = a.category_id AND c.status = 1
+        LEFT JOIN blog_category c ON c.category_id = a.category_id
+    </sql>
+
+    <!-- 标题、摘要和正文按同一关键词匹配，列表不传输正文。 -->
+    <sql id="articleKeyword">
+        <if test="keyword != null">
+            AND (a.title LIKE #{keyword} OR a.summary LIKE #{keyword} OR EXISTS (
+                SELECT 1 FROM blog_article_content b
+                WHERE b.article_id = a.article_id AND b.markdown_content LIKE #{keyword}
+            ))
+        </if>
+    </sql>
+
+    <!-- 公开查询在左连接中过滤隐藏分类，仍可读取其下的公开文章。 -->
+    <select id="selectPublicArticles" resultMap="publicArticleRow">
+        SELECT <include refid="articleFields"/>, u.avatar
+        <include refid="articleTables"/> AND c.status = 1
         WHERE <include refid="publicArticle"/>
-        <choose>
-            <when test="slug != null">
-                AND a.slug = #{slug}
-            </when>
-            <otherwise>
-                <if test="articleQueryDTO.authorId != null">
-                    AND a.author_id = #{articleQueryDTO.authorId}
+        <if test="query.authorId != null">
+            AND a.author_id = #{query.authorId}
+        </if>
+        <if test="query.categoryId != null">
+            AND c.category_id = #{query.categoryId}
+        </if>
+        <if test="query.category != null">
+            AND c.slug = #{query.category}
+        </if>
+        <if test="query.tagId != null or query.tag != null">
+            AND EXISTS (
+                SELECT 1
+                FROM blog_article_tag r
+                JOIN blog_tag t ON t.tag_id = r.tag_id
+                WHERE r.article_id = a.article_id
+                <if test="query.tagId != null">
+                    AND t.tag_id = #{query.tagId}
                 </if>
-                <if test="articleQueryDTO.categoryId != null">
-                    AND c.category_id = #{articleQueryDTO.categoryId}
+                <if test="query.tag != null">
+                    AND t.slug = #{query.tag}
                 </if>
-                <if test="articleQueryDTO.category != null">
-                    AND c.slug = #{articleQueryDTO.category}
-                </if>
-                <if test="articleQueryDTO.tagId != null or articleQueryDTO.tag != null">
-                    AND EXISTS (
-                        SELECT 1
-                        FROM blog_article_tag r
-                        JOIN blog_tag t ON t.tag_id = r.tag_id
-                        WHERE r.article_id = a.article_id
-                        <if test="articleQueryDTO.tagId != null">
-                            AND t.tag_id = #{articleQueryDTO.tagId}
-                        </if>
-                        <if test="articleQueryDTO.tag != null">
-                            AND t.slug = #{articleQueryDTO.tag}
-                        </if>
-                    )
-                </if>
-                <if test="monthStart != null">
-                    AND a.publish_time >= #{monthStart} AND a.publish_time &lt; #{monthEnd}
-                </if>
-                <if test="keyword != null">
-                    AND (a.title LIKE #{keyword} OR a.summary LIKE #{keyword} OR EXISTS (
-                        SELECT 1 FROM blog_article_content b
-                        WHERE b.article_id = a.article_id AND b.markdown_content LIKE #{keyword}
-                    ))
-                </if>
-                ORDER BY a.is_top DESC, a.publish_time DESC, a.article_id DESC
-            </otherwise>
-        </choose>
+            )
+        </if>
+        <if test="monthStart != null">
+            AND a.publish_time >= #{monthStart} AND a.publish_time &lt; #{monthEnd}
+        </if>
+        <include refid="articleKeyword"/>
+        ORDER BY a.is_top DESC, a.publish_time DESC, a.article_id DESC
+    </select>
+
+    <resultMap id="publicDetail" type="com.xuan.vo.article.PublicDetailVO" extends="publicArticleRow" autoMapping="true"/>
+
+    <select id="selectPublicDetail" resultMap="publicDetail">
+        SELECT <include refid="articleFields"/>, u.avatar, COALESCE(b.markdown_content, '') AS markdown_content
+        <include refid="articleTables"/> AND c.status = 1
+        LEFT JOIN blog_article_content b ON b.article_id = a.article_id
+        WHERE a.slug = #{slug} AND <include refid="publicArticle"/>
     </select>
 
     <!-- 公开条件放在左连接中，分类没有公开文章时仍在导航显示零篇。 -->
@@ -124,109 +157,68 @@
         </association>
     </resultMap>
 
-    <!-- 作者只取昵称，分类不按展示状态过滤。按文章统计点赞，避免多标签放大计数。 -->
+    <!-- 后台不过滤隐藏分类。作者权限与请求筛选取交集。 -->
+    <sql id="adminFields">
+        <include refid="articleFields"/>, a.status, a.visibility, a.deleted_at,
+        c.status AS category_status, c.create_time AS category_created, c.update_time AS category_updated
+    </sql>
+
+    <sql id="authorScope">
+        <if test="authorId != null">
+            AND a.author_id = #{authorId}
+        </if>
+    </sql>
+
     <select id="selectArticleRows" resultMap="articleRow">
-        SELECT
-            a.article_id,
-            a.author_id,
-            a.category_id,
-            a.title,
-            a.slug,
-            a.summary,
-            a.cover_url,
-            a.article_type,
-            a.original_url,
-            a.status,
-            a.visibility,
-            a.is_top,
-            a.allow_comment,
-            a.view_count,
-            a.comment_count,
-            a.publish_time,
-            a.deleted_at,
-            a.create_time,
-            a.update_time,
-            u.nickname,
-            c.category_name,
-            c.slug AS category_slug,
-            c.description,
-            c.sort_order,
-            c.status AS category_status,
-            c.create_time AS category_created,
-            c.update_time AS category_updated,
-            (
-                SELECT COUNT(*)
-                FROM blog_article_like l
-                WHERE l.article_id = a.article_id
-            ) AS like_count
-        FROM blog_article a
-        LEFT JOIN sys_user u
-            ON u.user_id = a.author_id
-        LEFT JOIN blog_category c
-            ON c.category_id = a.category_id
+        SELECT <include refid="adminFields"/>
+        <include refid="articleTables"/>
         <where>
-            <!-- 本人范围同时限制列表和详情，不能被请求中的作者条件覆盖。 -->
-            <if test="authorId != null">
-                AND a.author_id = #{authorId}
-            </if>
+            <include refid="authorScope"/>
             <choose>
-                <when test="articleId != null">
-                    AND a.article_id = #{articleId}
+                <when test="query.trash == 1">
+                    AND a.deleted_at IS NOT NULL
                 </when>
                 <otherwise>
-                    <!-- 单篇详情允许查看已删除文章，只有列表按回收站状态分开查询。 -->
-                    <choose>
-                        <when test="adminArticleQueryDTO.trash == 1">
-                            AND a.deleted_at IS NOT NULL
-                        </when>
-                        <otherwise>
-                            AND a.deleted_at IS NULL
-                        </otherwise>
-                    </choose>
-
-                    <!-- 列表筛选使用已校验的 Long 主键，不改变索引列的类型。 -->
-                    <if test="adminArticleQueryDTO.authorId != null">
-                        AND a.author_id = #{adminArticleQueryDTO.authorId}
-                    </if>
-                    <if test="adminArticleQueryDTO.categoryId != null">
-                        AND a.category_id = #{adminArticleQueryDTO.categoryId}
-                    </if>
-                    <if test="adminArticleQueryDTO.status != null">
-                        AND a.status = #{adminArticleQueryDTO.status}
-                    </if>
-                    <if test="adminArticleQueryDTO.visibility != null">
-                        AND a.visibility = #{adminArticleQueryDTO.visibility}
-                    </if>
-
-                    <!-- 标签和正文只参与筛选，保持每篇文章在当前页只占一行。 -->
-                    <if test="adminArticleQueryDTO.tagId != null">
-                        AND EXISTS (
-                            SELECT 1
-                            FROM blog_article_tag t
-                            WHERE t.article_id = a.article_id
-                              AND t.tag_id = #{adminArticleQueryDTO.tagId}
-                        )
-                    </if>
-                    <if test="keyword != null">
-                        AND (
-                            a.title LIKE #{keyword}
-                            OR a.summary LIKE #{keyword}
-                            OR EXISTS (
-                                SELECT 1
-                                FROM blog_article_content b
-                                WHERE b.article_id = a.article_id
-                                  AND b.markdown_content LIKE #{keyword}
-                            )
-                        )
-                    </if>
+                    AND a.deleted_at IS NULL
                 </otherwise>
             </choose>
+
+            <!-- 列表筛选使用已校验的 Long 主键，不改变索引列的类型。 -->
+            <if test="query.authorId != null">
+                AND a.author_id = #{query.authorId}
+            </if>
+            <if test="query.categoryId != null">
+                AND a.category_id = #{query.categoryId}
+            </if>
+            <if test="query.status != null">
+                AND a.status = #{query.status}
+            </if>
+            <if test="query.visibility != null">
+                AND a.visibility = #{query.visibility}
+            </if>
+
+            <!-- 标签和正文只参与筛选，保持每篇文章在当前页只占一行。 -->
+            <if test="query.tagId != null">
+                AND EXISTS (
+                    SELECT 1
+                    FROM blog_article_tag t
+                    WHERE t.article_id = a.article_id
+                      AND t.tag_id = #{query.tagId}
+                )
+            </if>
+            <include refid="articleKeyword"/>
         </where>
-        <if test="articleId == null">
-            ORDER BY
-                a.is_top DESC,
-                a.update_time DESC,
-                a.article_id DESC
-        </if>
+        ORDER BY a.is_top DESC, a.update_time DESC, a.article_id DESC
+    </select>
+
+    <resultMap id="articleDetail" type="com.xuan.vo.article.ArticleDetailVO" extends="articleRow" autoMapping="true"/>
+
+    <!-- 详情允许查看回收站。正文缺失时保留文章，返回空串。 -->
+    <select id="selectArticleDetail" resultMap="articleDetail">
+        SELECT <include refid="adminFields"/>, COALESCE(b.markdown_content, '') AS markdown_content
+        <include refid="articleTables"/>
+        LEFT JOIN blog_article_content b ON b.article_id = a.article_id
+        WHERE a.article_id = #{articleId}
+        <include refid="authorScope"/>
     </select>
 </mapper>
