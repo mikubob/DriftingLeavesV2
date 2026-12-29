@@ -1,6 +1,6 @@
 package com.xuan.controller.blog;
 
-import com.xuan.service.media.IFileReadService;
+import com.xuan.service.media.IFileService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
@@ -17,7 +17,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RequiredArgsConstructor
 public class FileContentController {
 
-    private final IFileReadService fileReadService;
+    private final IFileService fileService;
 
     /**
      * 读取已公开的展示图，支持 HEAD 探测
@@ -31,6 +31,6 @@ public class FileContentController {
             @PathVariable Long fileId,
             HttpServletRequest request, HttpServletResponse response) {
         log.debug("读取公开展示图，文件 ID={}", fileId);
-        fileReadService.readDisplayImage(fileId, request, response);
+        fileService.readDisplayImage(fileId, request, response);
     }
 }

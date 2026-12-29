@@ -5,16 +5,17 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
-import com.xuan.dto.site.ExperienceDTO;
-import com.xuan.dto.site.ExperienceQueryDTO;
-import com.xuan.dto.site.PublicExperienceQueryDTO;
+import com.xuan.dto.ExperienceDTO;
+import com.xuan.dto.ExperienceQueryDTO;
+import com.xuan.dto.PublicExperienceQueryDTO;
 import com.xuan.entity.site.CvExperience;
 import com.xuan.mapper.site.ExperienceMapper;
-import com.xuan.processor.markdown.MarkdownProcessor;
-import com.xuan.security.authorization.SaTokenAuthorization;
+import com.xuan.security.SaTokenAuthorization;
 import com.xuan.service.media.IFileService;
 import com.xuan.service.site.IExperienceService;
+import com.xuan.utils.IdUtil;
 import com.xuan.utils.LikeUtil;
+import com.xuan.utils.MarkdownUtil;
 import com.xuan.utils.UrlUtil;
 import com.xuan.vo.OrderItemVO;
 import com.xuan.vo.site.ExperienceVO;
@@ -27,7 +28,6 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.nio.charset.StandardCharsets;
-import java.util.HashSet;
 import java.util.List;
 
 /**
@@ -39,19 +39,10 @@ public class ExperienceServiceImpl implements IExperienceService {
 
     private static final int MAX_CONTENT_BYTES = 65535;
 
-    /** 按简历白名单渲染公开经历。 */
-    private final MarkdownProcessor markdownProcessor;
-
     private final ExperienceMapper experienceMapper;
     private final SaTokenAuthorization saTokenAuthorization;
     private final IFileService fileService;
 
-    /**
-     * 分页查询简历站可展示的经历。
-     *
-     * @param publicExperienceQueryDTO 经历类型和分页参数
-     * @return 仅含公开字段的经历分页结果
-     */
     @Override
     public IPage<PublicExperienceVO> pagePublicExperiences(PublicExperienceQueryDTO publicExperienceQueryDTO) {
         // 1. 分页插件按相同的展示状态和经历类型统计总数、查询当前页。
@@ -77,25 +68,12 @@ public class ExperienceServiceImpl implements IExperienceService {
      * @return 不含原文和维护信息的公开经历
      */
     private PublicExperienceVO toPublicExperience(CvExperience experience) {
-        return PublicExperienceVO.builder()
-                .experienceId(experience.getExperienceId())
-                .experienceType(experience.getExperienceType())
-                .title(experience.getTitle())
-                .subtitle(experience.getSubtitle())
-                .logoUrl(UrlUtil.publicImageUrl(experience.getLogoUrl()))
-                .htmlContent(markdownProcessor.renderExperience(experience.getContent()))
-                .startDate(experience.getStartDate())
-                .endDate(experience.getEndDate())
-                .sortOrder(experience.getSortOrder())
-                .build();
+        PublicExperienceVO item = BeanUtil.copyProperties(experience, PublicExperienceVO.class);
+        item.setLogoUrl(UrlUtil.publicImageUrl(experience.getLogoUrl()));
+        item.setHtmlContent(MarkdownUtil.renderExperience(experience.getContent()));
+        return item;
     }
 
-    /**
-     * 按展示顺序查找后台简历经历。
-     *
-     * @param experienceQueryDTO 简历经历筛选条件和分页参数
-     * @return 当前页的记录和总数
-     */
     @Override
     public IPage<ExperienceVO> pageExperiences(ExperienceQueryDTO experienceQueryDTO) {
         // 1. 关键词按字面匹配，避免把百分号和下划线解释为通配符。
@@ -116,12 +94,6 @@ public class ExperienceServiceImpl implements IExperienceService {
         return page.convert(experience -> BeanUtil.copyProperties(experience, ExperienceVO.class));
     }
 
-    /**
-     * 校验后新增简历经历。
-     *
-     * @param experienceDTO 简历经历表单
-     * @return 含 ID 和维护时间的简历经历
-     */
     @Override
     @Transactional
     public ExperienceVO addExperience(ExperienceDTO experienceDTO) {
@@ -135,53 +107,35 @@ public class ExperienceServiceImpl implements IExperienceService {
         return BeanUtil.copyProperties(experience, ExperienceVO.class);
     }
 
-    /**
-     * 按完整表单更新简历经历，允许清空可选字段。
-     *
-     * @param experienceId 简历经历 ID
-     * @param experienceDTO 简历经历表单
-     * @return 保存后的简历经历
-     */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public ExperienceVO updateExperience(Long experienceId, ExperienceDTO experienceDTO) {
-        // 1. 只更新已存在的记录，失效的 ID 不得创建新记录。
+        // 1. 先检查权限和表单，目标是否存在由更新后回读判断。
         saTokenAuthorization.requireAdminAll("cv:experience:update");
-        checkExperienceIds(List.of(experienceId));
         checkExperience(experienceDTO);
 
         // 2. 可空字段显式赋值，防止清空后仍显示旧内容。
-        int updated = experienceMapper.update(new CvExperience(), new LambdaUpdateWrapper<CvExperience>()
+        CvExperience changes = BeanUtil.copyProperties(experienceDTO, CvExperience.class);
+        experienceMapper.update(changes, new LambdaUpdateWrapper<CvExperience>()
                 .eq(CvExperience::getExperienceId, experienceId)
-                .set(CvExperience::getExperienceType, experienceDTO.getExperienceType())
-                .set(CvExperience::getTitle, experienceDTO.getTitle())
-                .set(CvExperience::getSubtitle, experienceDTO.getSubtitle())
-                .set(CvExperience::getLogoUrl, experienceDTO.getLogoUrl())
-                .set(CvExperience::getContent, experienceDTO.getContent())
-                .set(CvExperience::getStartDate, experienceDTO.getStartDate())
-                .set(CvExperience::getEndDate, experienceDTO.getEndDate())
-                .set(CvExperience::getSortOrder, experienceDTO.getSortOrder())
-                .set(CvExperience::getStatus, experienceDTO.getStatus()));
+                .set(changes.getSubtitle() == null, CvExperience::getSubtitle, null)
+                .set(changes.getLogoUrl() == null, CvExperience::getLogoUrl, null)
+                .set(changes.getEndDate() == null, CvExperience::getEndDate, null));
 
-        // 3. 驱动可能只返回变化行数。用最新提交的数据区分原值保存和记录已删除。
-        if (updated == 0) {
-            checkExperienceIds(List.of(experienceId));
+        // 3. 原值保存也可能影响零行，直接用回读结果判断记录是否还在。
+        CvExperience experience = experienceMapper.selectById(experienceId);
+        if (experience == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "简历经历不存在");
         }
-        return BeanUtil.copyProperties(experienceMapper.selectById(experienceId), ExperienceVO.class);
+        return BeanUtil.copyProperties(experience, ExperienceVO.class);
     }
 
-    /**
-     * 核齐整批目标后只更新状态有变化的记录。
-     *
-     * @param experienceIds 简历经历 ID 列表
-     * @param status 目标状态，0 隐藏、1 展示
-     */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public void batchUpdateExperienceStatus(List<Long> experienceIds, Integer status) {
-        // 1. 任意一项不存在时整批拒绝。
+        // 1. 核对操作权限，空列表不执行更新。
         saTokenAuthorization.requireAdminAll("cv:experience:update");
-        checkExperienceIds(experienceIds);
+        IdUtil.requireIds(experienceIds);
 
         // 2. 跳过状态相同的记录，保留原更新时间。
         int updated = experienceMapper.update(new CvExperience(), new LambdaUpdateWrapper<CvExperience>()
@@ -190,16 +144,12 @@ public class ExperienceServiceImpl implements IExperienceService {
                 .set(CvExperience::getStatus, status));
 
         // 3. 状态相同的记录会被跳过。若少了目标，回滚这批已写入的状态。
-        if (updated < experienceIds.size()) {
-            checkExperienceIds(experienceIds);
+        if (updated < experienceIds.size() && experienceMapper.selectCount(new LambdaQueryWrapper<CvExperience>()
+                .in(CvExperience::getExperienceId, experienceIds)) != experienceIds.size()) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "简历经历不存在");
         }
     }
 
-    /**
-     * 独立查询全部简历经历的顺序，避免返回正文。
-     *
-     * @return 按排序值和 ID 升序排列的全部记录
-     */
     @Override
     public List<OrderItemVO> getExperienceOrder() {
         saTokenAuthorization.requireAdminAll("cv:experience:query", "cv:experience:update");
@@ -211,11 +161,6 @@ public class ExperienceServiceImpl implements IExperienceService {
                 .toList();
     }
 
-    /**
-     * 核对完整集合，再按提交顺序从 0 重排。
-     *
-     * @param experienceIds 全部简历经历的目标顺序
-     */
     @Override
     @Transactional
     public void updateExperienceOrder(List<Long> experienceIds) {
@@ -223,8 +168,7 @@ public class ExperienceServiceImpl implements IExperienceService {
         saTokenAuthorization.requireAdminAll("cv:experience:update");
         List<Long> currentExperienceIds = experienceMapper.selectObjs(new LambdaQueryWrapper<CvExperience>()
                 .select(CvExperience::getExperienceId));
-        if (experienceIds.isEmpty() || currentExperienceIds.size() != experienceIds.size()
-                || !new HashSet<>(experienceIds).containsAll(currentExperienceIds)) {
+        if (!IdUtil.isCompleteOrder(experienceIds, currentExperienceIds)) {
             throw new IllegalArgumentException("请提交全部简历经历的 ID，每项恰好一次");
         }
 
@@ -232,35 +176,15 @@ public class ExperienceServiceImpl implements IExperienceService {
         experienceMapper.updateExperienceOrder(experienceIds);
     }
 
-    /**
-     * 整批删除简历经历，保留文件库中的原图。
-     *
-     * @param experienceIds 所选简历经历 ID 列表
-     */
     @Override
     @Transactional
     public void batchDeleteExperiences(List<Long> experienceIds) {
-        // 1. 检查删除权限，确认所选简历经历全部存在。
+        // 1. 先核对删除权限，空列表不执行删除。
         saTokenAuthorization.requireAdminAll("cv:experience:delete");
-        checkExperienceIds(experienceIds);
+        IdUtil.requireIds(experienceIds);
 
-        // 2. 核对后若有简历经历被其他请求删除，回滚本次已删除的记录。
+        // 2. 用实际删除行数核齐整批，缺少任一项时回滚。
         if (experienceMapper.deleteByIds(experienceIds) != experienceIds.size()) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "简历经历不存在");
-        }
-    }
-
-    /**
-     * 核对所选记录，缺少任一项时中止写入。
-     *
-     * @param experienceIds 本次操作的简历经历 ID 列表
-     */
-    private void checkExperienceIds(List<Long> experienceIds) {
-        if (experienceIds.isEmpty()) {
-            throw new IllegalArgumentException("请选择要操作的记录");
-        }
-        if (experienceMapper.selectCount(new LambdaQueryWrapper<CvExperience>()
-                .in(CvExperience::getExperienceId, experienceIds)) != experienceIds.size()) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "简历经历不存在");
         }
     }

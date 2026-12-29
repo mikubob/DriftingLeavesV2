@@ -1,8 +1,8 @@
 package com.xuan.service.discussion;
 
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
-import com.xuan.dto.discussion.AdminCommentQueryDTO;
-import com.xuan.dto.discussion.ConversationQueryDTO;
+import com.xuan.dto.AdminCommentQueryDTO;
+import com.xuan.dto.ConversationQueryDTO;
 import com.xuan.vo.discussion.CommentReviewVO;
 import com.xuan.vo.discussion.ConversationVO;
 

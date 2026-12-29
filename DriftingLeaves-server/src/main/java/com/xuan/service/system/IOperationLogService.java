@@ -1,7 +1,7 @@
 package com.xuan.service.system;
 
 import com.baomidou.mybatisplus.core.metadata.IPage;
-import com.xuan.dto.system.LogQueryDTO;
+import com.xuan.dto.LogQueryDTO;
 import com.xuan.entity.system.SysOperationLog;
 import com.xuan.vo.system.LogDetailVO;
 import com.xuan.vo.system.LogTypeVO;

@@ -2,14 +2,13 @@ package com.xuan.controller.auth;
 
 import cn.dev33.satoken.stp.StpUtil;
 import com.xuan.annotation.RateLimit;
-import com.xuan.dto.auth.EmailCodeDTO;
-import com.xuan.dto.auth.LoginDTO;
+import com.xuan.dto.EmailCodeDTO;
+import com.xuan.dto.LoginDTO;
+import com.xuan.enumeration.SessionClient;
 import com.xuan.result.Result;
-import com.xuan.security.session.SessionClient;
-import com.xuan.security.session.SessionCredentials;
+import com.xuan.security.SessionCredentials;
 import com.xuan.service.auth.IAuthService;
 import com.xuan.service.auth.ICaptchaService;
-import com.xuan.service.auth.ISessionService;
 import com.xuan.vo.auth.CaptchaVO;
 import com.xuan.vo.auth.SessionVO;
 import jakarta.servlet.http.HttpServletRequest;
@@ -37,7 +36,6 @@ public class AuthController {
     private final SessionCredentials sessionCredentials;
     private final ICaptchaService captchaService;
     private final IAuthService authService;
-    private final ISessionService sessionService;
 
     /**
      * 获取一次性验证码。
@@ -102,7 +100,7 @@ public class AuthController {
     @PostMapping("/logout")
     public Result<Void> logout(HttpServletResponse response) {
         long userId = StpUtil.getLoginIdAsLong();
-        sessionService.logout(response);
+        authService.logout(response);
         log.info("退出登录成功，用户 ID={}", userId);
         return Result.ok(null);
     }

@@ -1,8 +1,8 @@
 package com.xuan.controller.admin;
 
-import com.xuan.dto.stats.ReviewQueueQueryDTO;
+import com.xuan.dto.ReviewQueueQueryDTO;
 import com.xuan.result.Result;
-import com.xuan.service.stats.IDashboardService;
+import com.xuan.service.stats.IStatisticsService;
 import com.xuan.vo.stats.DashboardVO;
 import com.xuan.vo.stats.ReviewQueueVO;
 import jakarta.validation.Valid;
@@ -22,7 +22,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RequiredArgsConstructor
 public class AdminDashboardController {
 
-    private final IDashboardService dashboardService;
+    private final IStatisticsService statisticsService;
 
     /**
      * 查询工作台摘要和提醒窗口。
@@ -32,7 +32,7 @@ public class AdminDashboardController {
     @GetMapping("/dashboard")
     public Result<DashboardVO> getDashboard() {
         log.debug("查询工作台摘要");
-        return Result.ok(dashboardService.getDashboard());
+        return Result.ok(statisticsService.getDashboard());
     }
 
     /**
@@ -44,6 +44,6 @@ public class AdminDashboardController {
     @GetMapping("/review-queue")
     public Result<ReviewQueueVO> pageReviewQueue(@Valid @ModelAttribute ReviewQueueQueryDTO reviewQueueQueryDTO) {
         log.debug("查询待审队列，页码={}，每页条数={}", reviewQueueQueryDTO.getPage(), reviewQueueQueryDTO.getPageSize());
-        return Result.ok(dashboardService.pageReviewQueue(reviewQueueQueryDTO));
+        return Result.ok(statisticsService.pageReviewQueue(reviewQueueQueryDTO));
     }
 }

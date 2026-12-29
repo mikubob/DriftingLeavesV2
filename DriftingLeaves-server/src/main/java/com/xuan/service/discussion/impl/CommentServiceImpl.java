@@ -4,20 +4,18 @@ import cn.dev33.satoken.stp.StpUtil;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
-import com.xuan.assembler.discussion.ConversationAssembler;
-import com.xuan.assembler.discussion.ReviewAssembler;
-import com.xuan.dto.discussion.AdminCommentQueryDTO;
-import com.xuan.dto.discussion.ConversationQueryDTO;
+import com.xuan.assembler.ReviewAssembler;
+import com.xuan.dto.AdminCommentQueryDTO;
+import com.xuan.dto.ConversationQueryDTO;
 import com.xuan.entity.article.BlogArticle;
 import com.xuan.entity.interaction.BlogComment;
-import com.xuan.event.article.ArticleChangedEvent;
 import com.xuan.mapper.article.ArticleMapper;
 import com.xuan.mapper.interaction.CommentMapper;
+import com.xuan.model.article.ArticleChangedEvent;
 import com.xuan.model.discussion.DiscussionTree;
-import com.xuan.security.SecurityConst;
-import com.xuan.security.authorization.SaTokenAuthorization;
-import com.xuan.security.model.DataScope;
+import com.xuan.security.SaTokenAuthorization;
 import com.xuan.service.discussion.ICommentService;
+import com.xuan.utils.IdUtil;
 import com.xuan.vo.discussion.CommentReviewVO;
 import com.xuan.vo.discussion.ConversationVO;
 import lombok.RequiredArgsConstructor;
@@ -51,16 +49,10 @@ public class CommentServiceImpl implements ICommentService {
     private final ReviewAssembler reviewAssembler;
     private final ApplicationEventPublisher eventPublisher;
 
-    /**
-     * 先按文章作者和筛选条件分页，再批量补齐发言人的展示权限。
-     *
-     * @param commentQueryDTO 评论筛选条件和分页参数
-     * @return 包含各层回复的评论分页
-     */
     @Override
     public Page<CommentReviewVO> pageComments(AdminCommentQueryDTO commentQueryDTO) {
         // 1. 先按文章归属限制分页范围，避免总数包含无权查看的评论。
-        Long authorId = getAllowedAuthorId(QUERY);
+        Long authorId = saTokenAuthorization.getAllowedAuthorId(QUERY);
         Page<CommentReviewVO> page = new Page<>(commentQueryDTO.getPage(), commentQueryDTO.getPageSize());
         page.setRecords(commentMapper.selectCommentReviews(page, commentQueryDTO, null, authorId));
 
@@ -69,19 +61,12 @@ public class CommentServiceImpl implements ICommentService {
         return page;
     }
 
-    /**
-     * 先核对目标的归属，再在同一文章内定位根和全部回复。
-     *
-     * @param commentId 要定位的评论 ID
-     * @param conversationQueryDTO 回复分页参数
-     * @return 根评论和按时间、ID 升序排列的回复页
-     */
     @Override
     @Transactional(readOnly = true)
     public ConversationVO<CommentReviewVO> getCommentConversation(
             Long commentId, ConversationQueryDTO conversationQueryDTO) {
         // 1. 根引用不能代替文章归属判断。
-        Long authorId = getAllowedAuthorId(QUERY);
+        Long authorId = saTokenAuthorization.getAllowedAuthorId(QUERY);
         BlogComment target = requireComments(List.of(commentId), authorId).getFirst();
         Long rootId = target.getRootId() == null ? commentId : target.getRootId();
         List<BlogComment> nodes = commentMapper.selectList(new LambdaQueryWrapper<BlogComment>()
@@ -96,25 +81,19 @@ public class CommentServiceImpl implements ICommentService {
         // 2. 只对根和本页记录查询正文、署名及直接回复对象。
         DiscussionTree<BlogComment> tree = new DiscussionTree<>(nodes,
                 BlogComment::getCommentId, BlogComment::getParentId);
-        return ConversationAssembler.pageConversation(tree, commentId, rootId, conversationQueryDTO, commentIds -> {
+        return reviewAssembler.pageConversation(tree, commentId, rootId, conversationQueryDTO, commentIds -> {
             List<CommentReviewVO> reviews = commentMapper.selectCommentReviews(null, null, commentIds, authorId);
             reviewAssembler.fillReviews(reviews, REVIEW);
             return reviews;
         }, CommentReviewVO::getCommentId);
     }
 
-    /**
-     * 只更新所选评论。父项未通过时，已通过的回复仍不计入文章评论数。
-     *
-     * @param commentIds 所选评论 ID 列表
-     * @param status 目标状态，1 通过、2 驳回
-     */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public void batchReviewComments(List<Long> commentIds, Integer status) {
         // 1. 移动审核还要有查询权，按两项权限允许的文章交集核对整批。
         Long authorId = "android".equals(StpUtil.getLoginDeviceType())
-                ? getAllowedAuthorId(QUERY, REVIEW) : getAllowedAuthorId(REVIEW);
+                ? saTokenAuthorization.getAllowedAuthorId(QUERY, REVIEW) : saTokenAuthorization.getAllowedAuthorId(REVIEW);
         List<BlogComment> comments = requireComments(commentIds, authorId);
 
         // 2. 条件更新不能覆盖并发审核的结果。相同状态重试不改时间。
@@ -144,16 +123,11 @@ public class CommentServiceImpl implements ICommentService {
         }
     }
 
-    /**
-     * 按文章合并重叠的评论分支，保留祖先和同级评论。
-     *
-     * @param commentIds 所选评论 ID 列表
-     */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public void batchDeleteComments(List<Long> commentIds) {
         // 1. 先核对全部目标，再逐篇处理，避免删除跨文章引用的记录。
-        Long authorId = getAllowedAuthorId("blog:comment:moderate");
+        Long authorId = saTokenAuthorization.getAllowedAuthorId("blog:comment:moderate");
         Map<Long, List<Long>> commentIdsByArticle = requireComments(commentIds, authorId).stream()
                 .collect(Collectors.groupingBy(BlogComment::getArticleId,
                         Collectors.mapping(BlogComment::getCommentId, Collectors.toList())));
@@ -176,17 +150,6 @@ public class CommentServiceImpl implements ICommentService {
     }
 
     /**
-     * 后台入口和操作中任一项只限本人时，按文章作者过滤。
-     *
-     * @param permissions 当前操作所需的权限码
-     * @return 本人账号 ID，全部范围返回空
-     */
-    private Long getAllowedAuthorId(String... permissions) {
-        return saTokenAuthorization.dataScope(SecurityConst.ADMIN_ACCESS, permissions) == DataScope.SELF
-                ? StpUtil.getLoginIdAsLong() : null;
-    }
-
-    /**
      * 在当前范围内核齐全部目标，不区分无权和不存在。
      *
      * @param commentIds 所选评论 ID
@@ -194,6 +157,7 @@ public class CommentServiceImpl implements ICommentService {
      * @return 文章归属和原审核状态
      */
     private List<BlogComment> requireComments(List<Long> commentIds, Long authorId) {
+        IdUtil.requireIds(commentIds);
         List<BlogComment> comments = commentMapper.selectScopedComments(commentIds, authorId);
         if (comments.size() != commentIds.size()) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "评论不存在");

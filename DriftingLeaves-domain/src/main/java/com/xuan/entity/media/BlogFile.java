@@ -6,14 +6,13 @@ import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
-import java.io.Serial;
-import java.io.Serializable;
-import java.math.BigInteger;
-import java.time.LocalDateTime;
-import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 import lombok.experimental.SuperBuilder;
+
+import java.math.BigInteger;
+import java.time.LocalDateTime;
+import java.util.Set;
 
 /**
  * 记录上传文件的存储位置、大小、类型和上传人。
@@ -22,12 +21,10 @@ import lombok.experimental.SuperBuilder;
 @Data
 @SuperBuilder
 @NoArgsConstructor
-@AllArgsConstructor
 @TableName("blog_file")
-public class BlogFile implements Serializable {
+public class BlogFile {
 
-    @Serial
-    private static final long serialVersionUID = 1L;
+    private static final Set<String> IMAGE_TYPES = Set.of("image/png", "image/jpeg", "image/webp");
 
     /**
      * 主键，文件 ID
@@ -38,49 +35,41 @@ public class BlogFile implements Serializable {
     /**
      * 上传者用户 ID，关联sys_user.user_id
      */
-    @TableField("uploader_id")
     private Long uploaderId;
 
     /**
      * 上传时的原始文件名，仅用于展示
      */
-    @TableField("original_name")
     private String originalName;
 
     /**
      * 存储类型，如local本地存储、oss对象存储
      */
-    @TableField("storage_type")
     private String storageType;
 
     /**
      * 对象存储桶名称，本地存储时为空字符串
      */
-    @TableField("bucket")
     private String bucket;
 
     /**
      * 服务端生成的存储键，不使用用户文件名作为路径
      */
-    @TableField("object_key")
     private String objectKey;
 
     /**
      * 文件MIME类型，如image/png
      */
-    @TableField("mime_type")
     private String mimeType;
 
     /**
      * 上传时指定的单一用途
      */
-    @TableField("upload_usage")
     private String uploadUsage;
 
     /**
      * 文件大小，单位字节
      */
-    @TableField("size_bytes")
     private BigInteger sizeBytes;
 
     /**
@@ -88,4 +77,14 @@ public class BlogFile implements Serializable {
      */
     @TableField(value = "create_time", fill = FieldFill.INSERT, updateStrategy = FieldStrategy.NEVER)
     private LocalDateTime createTime;
+
+    /**
+     * 文件用途不授予公开访问权限，展示图必须同时满足公开分区、文件名和类型要求。
+     *
+     * @return 是否允许作为公开图片展示
+     */
+    public boolean isDisplayImage() {
+        return objectKey.matches("public/images/[a-zA-Z0-9_-]+[.](png|jpe?g|webp)")
+                && IMAGE_TYPES.contains(mimeType);
+    }
 }

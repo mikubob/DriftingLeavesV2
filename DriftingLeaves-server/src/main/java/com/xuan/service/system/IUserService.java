@@ -1,9 +1,9 @@
 package com.xuan.service.system;
 
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
-import com.xuan.dto.system.UserCreateDTO;
-import com.xuan.dto.system.UserPatchDTO;
-import com.xuan.dto.system.UserQueryDTO;
+import com.xuan.dto.UserCreateDTO;
+import com.xuan.dto.UserPatchDTO;
+import com.xuan.dto.UserQueryDTO;
 import com.xuan.vo.system.UserRowVO;
 
 import java.util.List;

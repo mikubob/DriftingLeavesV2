@@ -2,8 +2,6 @@ package com.xuan.vo.media;
 
 import lombok.AllArgsConstructor;
 import lombok.Data;
-import lombok.NoArgsConstructor;
-import lombok.experimental.SuperBuilder;
 
 import java.util.List;
 
@@ -11,8 +9,6 @@ import java.util.List;
  * 按请求中的文件 ID 顺序返回各项结果。
  */
 @Data
-@SuperBuilder
-@NoArgsConstructor
 @AllArgsConstructor
 public class BatchFileResultsVO {
 
@@ -25,8 +21,6 @@ public class BatchFileResultsVO {
      * 返回文件 ID、状态码和处理提示。
      */
     @Data
-    @SuperBuilder
-    @NoArgsConstructor
     @AllArgsConstructor
     public static class Item {
 

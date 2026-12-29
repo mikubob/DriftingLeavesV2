@@ -1,9 +1,10 @@
 package com.xuan.mapper.article;
 
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
-import com.xuan.dto.article.AdminArticleQueryDTO;
-import com.xuan.dto.article.ArticleQueryDTO;
+import com.xuan.dto.AdminArticleQueryDTO;
+import com.xuan.dto.ArticleQueryDTO;
 import com.xuan.entity.article.BlogArticle;
 import com.xuan.vo.article.ArticleRowVO;
 import com.xuan.vo.article.ArticleVO;
@@ -19,6 +20,20 @@ import java.util.List;
  */
 @Mapper
 public interface ArticleMapper extends BaseMapper<BlogArticle> {
+
+    /**
+     * 创建单表查询的公开条件，筛选规则与 XML 的 publicArticle 片段一致。
+     *
+     * @param now 本次请求的截止时刻
+     * @return 可继续追加主键、别名或排序的查询条件
+     */
+    static LambdaQueryWrapper<BlogArticle> publicArticles(LocalDateTime now) {
+        return new LambdaQueryWrapper<BlogArticle>()
+                .eq(BlogArticle::getStatus, 1)
+                .eq(BlogArticle::getVisibility, 1)
+                .isNull(BlogArticle::getDeletedAt)
+                .le(BlogArticle::getPublishTime, now);
+    }
 
     /**
      * 分页和详情共用公开投影，不加载正文或标签集合。
@@ -75,7 +90,7 @@ public interface ArticleMapper extends BaseMapper<BlogArticle> {
      * @param keyword 已转义并添加通配符的关键词
      * @return 含作者、分类和点赞数的文章
      */
-    List<ArticleRowVO> selectArticleRows(Page<ArticleRowVO> page,
+    List<ArticleRowVO> selectArticleRows(@Param("page") Page<ArticleRowVO> page,
                                          @Param("adminArticleQueryDTO") AdminArticleQueryDTO adminArticleQueryDTO,
                                          @Param("authorId") Long authorId,
                                          @Param("articleId") Long articleId,

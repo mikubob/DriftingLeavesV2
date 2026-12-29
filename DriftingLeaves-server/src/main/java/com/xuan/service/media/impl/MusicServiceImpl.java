@@ -1,20 +1,22 @@
 package com.xuan.service.media.impl;
 
 import cn.hutool.core.bean.BeanUtil;
+import cn.hutool.core.bean.copier.CopyOptions;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
-import com.xuan.dto.media.MusicFormDTO;
-import com.xuan.dto.media.MusicQueryDTO;
+import com.xuan.dto.CatalogPageQueryDTO;
+import com.xuan.dto.MusicFormDTO;
 import com.xuan.entity.media.BlogFile;
 import com.xuan.entity.media.BlogMusic;
+import com.xuan.enumeration.DataScope;
 import com.xuan.mapper.media.MusicMapper;
-import com.xuan.security.authorization.SaTokenAuthorization;
-import com.xuan.security.model.DataScope;
+import com.xuan.security.SaTokenAuthorization;
 import com.xuan.service.media.IAudioMetadataService;
 import com.xuan.service.media.IMediaReferenceService;
 import com.xuan.service.media.IMusicService;
+import com.xuan.utils.IdUtil;
 import com.xuan.utils.LikeUtil;
 import com.xuan.vo.OrderItemVO;
 import com.xuan.vo.media.AdminTrackVO;
@@ -28,7 +30,6 @@ import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.util.Arrays;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -46,14 +47,8 @@ public class MusicServiceImpl implements IMusicService {
     private final IAudioMetadataService audioMetadataService;
     private final JsonMapper jsonMapper;
 
-    /**
-     * 后台按保存的曲目资料搜索，包含隐藏项。
-     *
-     * @param musicQueryDTO 曲库筛选条件
-     * @return 当前页的曲目
-     */
     @Override
-    public IPage<AdminTrackVO> pageMusicTracks(MusicQueryDTO musicQueryDTO) {
+    public IPage<AdminTrackVO> pageMusicTracks(CatalogPageQueryDTO musicQueryDTO) {
         // 1. 按已保存的曲名、歌手和专辑查询，保留隐藏曲目。
         saTokenAuthorization.requireAdminAll("blog:music:query");
         String keyword = LikeUtil.escape(musicQueryDTO.getKeyword());
@@ -75,12 +70,6 @@ public class MusicServiceImpl implements IMusicService {
         return page.convert(this::toAdminTrackVO);
     }
 
-    /**
-     * 新增独立曲目，可以和其他曲目共用音频。
-     *
-     * @param musicFormDTO 曲目表单
-     * @return 含新 ID 和覆盖项的生效值
-     */
     @Override
     @Transactional
     public AdminTrackVO addMusicTrack(MusicFormDTO musicFormDTO) {
@@ -93,13 +82,6 @@ public class MusicServiceImpl implements IMusicService {
         return toAdminTrackVO(music);
     }
 
-    /**
-     * 修改曲目，显式写入可空字段，音频切换为外链时解除原文件关联。
-     *
-     * @param musicId 曲目 ID
-     * @param musicFormDTO 曲目表单
-     * @return 当前曲目的生效值
-     */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public AdminTrackVO updateMusicTrack(Long musicId, MusicFormDTO musicFormDTO) {
@@ -135,16 +117,8 @@ public class MusicServiceImpl implements IMusicService {
      * @return 已校验的生效值
      */
     private BlogMusic mergeMusicFields(MusicFormDTO musicFormDTO, BlogMusic originalMusic) {
-        // 1. 校验原音频，读取解析结果。未解析或解析失败的音频也可以手填。
+        // 1. 校验音频，未提交覆盖项时沿用原曲目配置。
         BlogFile audioFile = mediaReferenceService.resolveMediaFile(musicFormDTO.getAudioUrl(), null, "SONG", null);
-        AudioMetadataVO audioMetadata = null;
-        if (audioFile != null) {
-            boolean selfOnly = saTokenAuthorization.dataScope("blog:file:query") == DataScope.SELF;
-            audioMetadata = audioMetadataService.getAudioMetadata(audioFile.getFileId(), selfOnly);
-        }
-        if (audioMetadata == null) {
-            audioMetadata = new AudioMetadataVO();
-        }
         List<String> overrideFields = musicFormDTO.getOverrideFields() == null
                 ? getOverrideFields(originalMusic) : musicFormDTO.getOverrideFields();
 
@@ -159,7 +133,9 @@ public class MusicServiceImpl implements IMusicService {
 
         // 3. 只有本站音频才有解析结果，外链沿用手填值。
         if (audioFile != null) {
-            applyAudioDefaults(music, audioFile, audioMetadata, overrideFields);
+            boolean selfOnly = saTokenAuthorization.dataScope("blog:file:query") == DataScope.SELF;
+            AudioMetadataVO metadata = audioMetadataService.getAudioMetadata(audioFile.getFileId(), selfOnly);
+            applyAudioDefaults(music, audioFile, metadata == null ? new AudioMetadataVO() : metadata, overrideFields);
         }
 
         // 4. 最终值也受表字段限制，派生封面和歌词按当前文件权限复核。
@@ -188,26 +164,9 @@ public class MusicServiceImpl implements IMusicService {
             throw new IllegalArgumentException("请同时填写或清空歌词地址和格式");
         }
 
-        // 2. 区分未提交和显式清空，不能用非空判断代替字段检查。
-        if (suppliedFields.contains("title")) {
-            music.setTitle(musicFormDTO.getTitle());
-        }
-        if (suppliedFields.contains("artist")) {
-            music.setArtist(musicFormDTO.getArtist());
-        }
-        if (suppliedFields.contains("album")) {
-            music.setAlbum(musicFormDTO.getAlbum());
-        }
-        if (suppliedFields.contains("durationSeconds")) {
-            music.setDurationSeconds(musicFormDTO.getDurationSeconds());
-        }
-        if (suppliedFields.contains("coverUrl")) {
-            music.setCoverUrl(musicFormDTO.getCoverUrl());
-        }
-        if (suppliedFields.contains("lyricUrl")) {
-            music.setLyricUrl(musicFormDTO.getLyricUrl());
-            music.setLyricType(musicFormDTO.getLyricType());
-        }
+        // 2. 仅拷贝表单实际提交的手动字段，显式 null 会清空原值。
+        BeanUtil.copyProperties(musicFormDTO, music, CopyOptions.create()
+                .setPropertiesFilter((field, value) -> suppliedFields.contains(field.getName())));
     }
 
     /**
@@ -301,25 +260,25 @@ public class MusicServiceImpl implements IMusicService {
         return music;
     }
 
-    /**
-     * 批量显隐，展示时按保存的地址复核原文件及附件。
-     *
-     * @param musicIds 所选曲目
-     * @param status 0 隐藏，1 展示
-     */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public void batchUpdateMusicStatus(List<Long> musicIds, Integer status) {
         // 1. 只改状态，保留所有手动值和解析快照。
         saTokenAuthorization.requireAdminAll("blog:music:update");
-        requireMusicTracks(musicIds);
+        if (musicIds.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "曲目不存在");
+        }
         musicMapper.update(new BlogMusic(), new LambdaUpdateWrapper<BlogMusic>()
                 .in(BlogMusic::getMusicId, musicIds)
                 .ne(BlogMusic::getStatus, status)
                 .set(BlogMusic::getStatus, status));
 
         // 2. 检查本事务看到的实际版本。任一文件失效，整批状态变化回滚。
-        for (BlogMusic music : requireMusicTracks(musicIds)) {
+        List<BlogMusic> musicTracks = musicMapper.selectByIds(musicIds);
+        if (musicTracks.size() != musicIds.size()) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "曲目不存在");
+        }
+        for (BlogMusic music : musicTracks) {
             if (!status.equals(music.getStatus())) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "曲目状态已变化");
             }
@@ -333,25 +292,6 @@ public class MusicServiceImpl implements IMusicService {
         }
     }
 
-    /**
-     * 核齐当前批次，不允许部分成功。
-     *
-     * @param musicIds 所选曲目
-     * @return 整批曲目
-     */
-    private List<BlogMusic> requireMusicTracks(List<Long> musicIds) {
-        List<BlogMusic> musicTracks = musicIds.isEmpty() ? List.of() : musicMapper.selectByIds(musicIds);
-        if (musicTracks.isEmpty() || musicTracks.size() != musicIds.size()) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "曲目不存在");
-        }
-        return musicTracks;
-    }
-
-    /**
-     * 完整排序独立于搜索条件和分页。
-     *
-     * @return 包含隐藏项的当前顺序
-     */
     @Override
     public List<OrderItemVO> getMusicOrder() {
         saTokenAuthorization.requireAdminAll("blog:music:query", "blog:music:update");
@@ -363,11 +303,6 @@ public class MusicServiceImpl implements IMusicService {
                 .toList();
     }
 
-    /**
-     * 按提交顺序从零重排，写入前后核对全量集合。
-     *
-     * @param musicIds 含隐藏曲目的完整顺序
-     */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public void updateMusicOrder(List<Long> musicIds) {
@@ -389,26 +324,17 @@ public class MusicServiceImpl implements IMusicService {
     private void checkMusicOrder(List<Long> musicIds) {
         List<Long> currentMusicIds = musicMapper.selectObjs(new LambdaQueryWrapper<BlogMusic>()
                 .select(BlogMusic::getMusicId));
-        if (musicIds.isEmpty() || musicIds.size() != currentMusicIds.size()
-                || !new HashSet<>(musicIds).containsAll(currentMusicIds)) {
+        if (!IdUtil.isCompleteOrder(musicIds, currentMusicIds)) {
             throw new IllegalArgumentException("请提交全部曲目 ID，每项恰好一次");
         }
     }
 
-    /**
-     * 只移出曲库，保留音频、解析记录和派生附件。
-     *
-     * @param musicIds 曲目 ID 列表
-     */
     @Override
     @Transactional
     public void batchDeleteMusicTracks(List<Long> musicIds) {
-        // 1. 先核对曲库权限和整批曲目。
         saTokenAuthorization.requireAdminAll("blog:music:delete");
-        requireMusicTracks(musicIds);
 
-        // 2. 仅删除曲库记录，保留共用的源文件和解析结果。
-        if (musicMapper.deleteByIds(musicIds) != musicIds.size()) {
+        if (musicIds.isEmpty() || musicMapper.deleteByIds(musicIds) != musicIds.size()) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "曲目不存在");
         }
     }

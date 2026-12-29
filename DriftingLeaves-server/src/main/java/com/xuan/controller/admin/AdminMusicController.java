@@ -5,9 +5,9 @@ import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.xuan.annotation.OperationLog;
 import com.xuan.dto.BatchIdsDTO;
 import com.xuan.dto.BinaryStatusDTO;
+import com.xuan.dto.CatalogPageQueryDTO;
 import com.xuan.dto.IdListDTO;
-import com.xuan.dto.media.MusicFormDTO;
-import com.xuan.dto.media.MusicQueryDTO;
+import com.xuan.dto.MusicFormDTO;
 import com.xuan.enumeration.OperationType;
 import com.xuan.result.Result;
 import com.xuan.service.media.IMusicService;
@@ -51,7 +51,7 @@ public class AdminMusicController {
      */
     @GetMapping
     @SaCheckPermission("blog:music:query")
-    public Result<IPage<AdminTrackVO>> pageMusicTracks(@Valid @ModelAttribute MusicQueryDTO musicQueryDTO) {
+    public Result<IPage<AdminTrackVO>> pageMusicTracks(@Valid @ModelAttribute CatalogPageQueryDTO musicQueryDTO) {
         log.debug("分页查询后台曲目，页码={}，每页条数={}", musicQueryDTO.getPage(), musicQueryDTO.getPageSize());
         return Result.ok(musicService.pageMusicTracks(musicQueryDTO));
     }

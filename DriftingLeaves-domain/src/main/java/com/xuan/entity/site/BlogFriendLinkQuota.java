@@ -1,30 +1,19 @@
 package com.xuan.entity.site;
 
 import com.baomidou.mybatisplus.annotation.IdType;
-import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
-import java.io.Serial;
-import java.io.Serializable;
-import java.time.LocalDate;
-import lombok.AllArgsConstructor;
 import lombok.Data;
-import lombok.NoArgsConstructor;
-import lombok.experimental.SuperBuilder;
+
+import java.time.LocalDate;
 
 /**
  * 按用户记录申请日期和提交次数。
  * 删除友链不会返还申请次数。
  */
 @Data
-@SuperBuilder
-@NoArgsConstructor
-@AllArgsConstructor
 @TableName("blog_friend_link_quota")
-public class BlogFriendLinkQuota implements Serializable {
-
-    @Serial
-    private static final long serialVersionUID = 1L;
+public class BlogFriendLinkQuota {
 
     /**
      * 主键，提交友链申请的账号 ID
@@ -35,12 +24,10 @@ public class BlogFriendLinkQuota implements Serializable {
     /**
      * 最近一次成功提交的上海自然日
      */
-    @TableField("submission_date")
     private LocalDate submissionDate;
 
     /**
      * 该日成功提交次数
      */
-    @TableField("submission_count")
     private Integer submissionCount;
 }

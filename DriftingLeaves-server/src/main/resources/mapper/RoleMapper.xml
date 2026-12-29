@@ -10,27 +10,31 @@
         </foreach>
     </sql>
 
-    <!-- 保留账号 ID，供服务按账号合并多个启用角色的管理权限。 -->
-    <select id="listRecoveryGrants" resultType="com.xuan.model.system.GrantRow">
-        SELECT DISTINCT
-            u.user_id,
-            p.permission_code
-        FROM sys_permission p
-        JOIN sys_role_permission rp
-            ON rp.permission_id = p.permission_id
-        JOIN sys_role r
-            ON r.role_id = rp.role_id
-           AND r.status = 1
-           AND r.data_scope = 'ALL'
-           AND r.role_code NOT LIKE '%*%'
-        JOIN sys_user_role ur
-            ON ur.role_id = r.role_id
-        JOIN sys_user u
-            ON u.user_id = ur.user_id
-           AND u.status = 1
-        WHERE p.status = 1
-          AND p.permission_code NOT LIKE '%*%'
-          AND p.permission_code IN <include refid="permissionCodes"/>
+    <!-- 同一账号可通过多个全站角色取得权限，重复授权只计一次。 -->
+    <select id="hasRecoveryAdmin" resultType="boolean">
+        <bind name="requiredCount" value="permissionCodes.size()"/>
+        SELECT EXISTS (
+            SELECT 1
+            FROM sys_permission p
+            JOIN sys_role_permission rp
+                ON rp.permission_id = p.permission_id
+            JOIN sys_role r
+                ON r.role_id = rp.role_id
+               AND r.status = 1
+               AND r.data_scope = 'ALL'
+               AND r.role_code NOT LIKE '%*%'
+            JOIN sys_user_role ur
+                ON ur.role_id = r.role_id
+            JOIN sys_user u
+                ON u.user_id = ur.user_id
+               AND u.status = 1
+            WHERE p.status = 1
+              AND p.permission_code NOT LIKE '%*%'
+              AND CHAR_LENGTH(p.permission_code) = CHAR_LENGTH(RTRIM(p.permission_code))
+              AND p.permission_code IN <include refid="permissionCodes"/>
+            GROUP BY u.user_id
+            HAVING COUNT(DISTINCT p.permission_code) = #{requiredCount}
+        )
     </select>
 
     <!--

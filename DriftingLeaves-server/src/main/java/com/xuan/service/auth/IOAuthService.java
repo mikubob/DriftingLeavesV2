@@ -1,7 +1,6 @@
 package com.xuan.service.auth;
 
-import com.xuan.dto.auth.OAuthCallbackDTO;
-import com.xuan.vo.auth.BindingVO;
+import com.xuan.dto.OAuthCallbackDTO;
 import com.xuan.vo.auth.OAuthAuthorizeVO;
 import com.xuan.vo.auth.OAuthExchangeVO;
 import com.xuan.vo.auth.ProviderVO;
@@ -12,7 +11,7 @@ import java.net.URI;
 import java.util.List;
 
 /**
- * 网页第三方登录和三端本人绑定管理接口。
+ * 第三方授权、平台回调和票据兑换接口。
  */
 public interface IOAuthService {
 
@@ -55,18 +54,4 @@ public interface IOAuthService {
      * @return 会话或绑定摘要
      */
     OAuthExchangeVO exchange(String ticket, HttpServletRequest request, HttpServletResponse response);
-
-    /**
-     * 三端均可查询本人绑定。
-     *
-     * @return 绑定摘要列表
-     */
-    List<BindingVO> listBindings();
-
-    /**
-     * 近期认证后解除本人绑定，保留至少一种登录方式。
-     *
-     * @param source 平台编码
-     */
-    void unbindPlatform(String source);
 }

@@ -1,8 +1,8 @@
 package com.xuan.service.article;
 
 import com.baomidou.mybatisplus.core.metadata.IPage;
-import com.xuan.dto.article.TagDTO;
-import com.xuan.dto.article.TagPageQueryDTO;
+import com.xuan.dto.KeywordPageQueryDTO;
+import com.xuan.dto.TagDTO;
 import com.xuan.vo.article.TagVO;
 
 import java.util.List;
@@ -15,10 +15,10 @@ public interface ITagService {
     /**
      * 分页查询后台标签。
      *
-     * @param tagPageQueryDTO 标签分页查询参数
+     * @param keywordPageQueryDTO 标签分页查询参数
      * @return 标签分页结果
      */
-    IPage<TagVO> pageTags(TagPageQueryDTO tagPageQueryDTO);
+    IPage<TagVO> pageTags(KeywordPageQueryDTO keywordPageQueryDTO);
 
     /**
      * 查询标签详情。

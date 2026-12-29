@@ -11,30 +11,29 @@
 ```mermaid
 flowchart TD
     U["AdminFileController.uploadFile"] --> S["IFileService<br/>大小、用途和上传者"]
-    S --> V["validator.media.FileUploadValidator"]
-    V --> AV["AudioFormatValidator"]
-    V --> IP["ImageProcessor"]
+    S --> V["handler.FileUploadHandler"]
+    V --> AV["AudioUtil"]
+    V --> VF["model.media.ValidatedFile"]
     S --> FS["IFileStorageService"]
     FS --> FI{"FileStorageServiceImpl"}
-    FI --> O["integration.oss.AliOssClient"]
+    FI --> O["integration.AliOssClient"]
     FI --> L["本地存储目录"]
     S --> M["FileMapper"]
     S -->|入库前核对上传者| UM["UserMapper"]
     S -->|上传与详情| A["IAudioMetadataService"]
     A --> FS
-    A --> P["integration.audio.AudioTagReader"]
-    A --> AP["AudioAttachmentProcessor"]
-    AP --> IP
+    A --> P["integration.AudioParser"]
+    P --> AT["model.media.AudioTags"]
+    A -->|内嵌封面和歌词| V
     A --> AM["AudioMetadataMapper"]
     A --> M
     T["IMusicService<br/>默认值与覆盖项"] --> A
     T --> R["IMediaReferenceService<br/>地址、上传者和用途"]
-    S --> R
+    AS -->|保存文章时检查引用| R
     R --> FS
     R --> M
-    Q["IFileReadService.readArticleFile"] --> R
-    Q --> AS["IArticleService.getArticleById<br/>作者范围"]
-    Q --> FS
+    S -->|预览时核验实际引用| R
+    S --> AS["IArticleService<br/>预览时检查作者范围"]
     T --> TM["MusicMapper"]
     B["账号与展示资料服务"] -->|校验站内图片| S
 ```
@@ -70,14 +69,14 @@ sequenceDiagram
     S-->>C: BatchFileResultsVO.results
 ```
 
-- [IFileReadService](../../DriftingLeaves-server/src/main/java/com/xuan/service/media/IFileReadService.java) 已接入原文件和展示图。后台按上传者核验，展示图检查公开分区和图片类型。授权后处理单段 Range，输出 200、206 或 416。HEAD 只检查可用性。后台文章预览先按作者读取，再按上传者核对文件，检查实际引用与用途后复用区间输出。公开文章和曲目文件读取待接入。
+- [IFileService](../../DriftingLeaves-server/src/main/java/com/xuan/service/media/IFileService.java) 已接入原文件和展示图。后台按上传者核验，展示图检查公开分区和图片类型。授权后处理单段 Range，输出 200、206 或 416。HEAD 只检查可用性。后台文章预览先按作者读取，再按上传者核对文件，检查实际引用与用途后复用区间输出。公开文章和曲目文件读取待接入。
 - 后台账号、站点展示资料与[本人资料](access.md#mecontroller)调用 `IFileService.checkPublicImage`，按展示图地址或配置的 OSS、CDN 直链校验文件，限 `public/images/` 下的 PNG、JPEG、WebP。使用他人的图片需要 `blog:file:query` 的 `ALL` 范围。账号和展示资料只保存地址，更换图片不会删除原文件。本站展示图只接受博客来源下的标准地址，不带查询串和片段。
-- 上传时用 `FileUploadValidator` 校验表单与歌词结构，`ImageProcessor` 负责图片解码与压缩，`AudioAttachmentProcessor` 处理内嵌封面和歌词，`AudioFormatValidator` 核对音频容器或帧。只写服务端生成的随机文件名，展示图放 `public/images/`，受限文件放 `private/`。本地目录不做静态映射。仅当前 OSS 桶的展示图可用配置的 CDN，其他展示图使用博客来源下的绝对地址。
+- 上传时用 `FileUploadHandler` 校验上传表单、内嵌封面和歌词，并按存储配置解码和压缩图片，`AudioUtil` 核对音频容器或帧。只写服务端生成的随机文件名，展示图放 `public/images/`，受限文件放 `private/`。本地目录不做静态映射。仅当前 OSS 桶的展示图可用配置的 CDN，其他展示图使用博客来源下的绝对地址。
 - 上传先校验并写存储，再用短事务核实上传者账号存在且启用，清除本次请求的授权副本并复查上传权限。撤权、删号或登记失败时尝试移除本次对象。上传审计使用 `create` 和 `blog:file`，不采集表单。详情按原音频 ID 读解析结果，再检查派生文件的查询范围。上传和重解析在事务外读取音频临时副本。Ogg 先区分编码，Opus 标记为不支持，FLAC 按流编号取出数据并用页内采样位置换算时长。派生文件先写受限分区。重解析写回前复核授权、原文件、上传者和对象键。新附件与解析结果在同一事务登记，回滚时仅回收本轮新对象。
-- `IAudioMetadataService` 通过存储服务和 Mapper 登记派生附件。`ParsedAudio` 汇总元数据与附件记录，`AudioAttachment` 保存附件字节和格式。`ValidatedFile` 依赖上传框架，留在 server。重解析保留旧附件和已保存曲目，查询时隐藏已删除或不可见的封面、歌词。
+- `IAudioMetadataService` 通过存储服务和 Mapper 登记派生附件。`ParsedAudio` 汇总元数据与附件记录，`AudioAttachment` 保存附件字节和格式。`ValidatedFile` 只保存存储信息和可选的压缩图片，原始文件流由上传服务按需打开。重解析保留旧附件和已保存曲目，查询时隐藏已删除或不可见的封面、歌词。
 - `FileServiceImpl.batchDeleteFiles` 先核验整批范围，再按项复核会话和权限。中途 401、403 停止并标记剩余项。删除不查使用关系，不对文件加显式行锁。原地址可能失效，业务资料保持原样。
 - 实际对象删除后，数据库异常只回滚当前项的记录，返回单项 500。存储失败返回单项 503。两者都可按原 ID 重新删除，无需后台任务。重复请求按实际删除行数判断是否已删除。
-- [MediaReferenceServiceImpl](../../DriftingLeaves-server/src/main/java/com/xuan/service/media/impl/MediaReferenceServiceImpl.java) 通过 `MarkdownProcessor.articleReferences` 提取图片和链接，保存与预览共用同一规则。附件解析不启用表格、任务或自动链接扩展。代码示例和裸地址不授权。依据 CommonMark 源码位置排除尖括号邮箱，显式协议和原生 HTML 引用仍要校验。按完整路径核对文章及文件 ID。配置的 OSS 和 CDN 按桶和对象键查库。本站附件以存储服务检查可读性和长度，外链不联网。
+- [MediaReferenceServiceImpl](../../DriftingLeaves-server/src/main/java/com/xuan/service/media/impl/MediaReferenceServiceImpl.java) 通过 `MarkdownUtil.articleReferences` 提取图片和链接，保存与预览共用同一规则。附件解析只使用 CommonMark 基础语法。代码示例和裸地址不授权。依据 CommonMark 源码位置排除尖括号邮箱，显式协议和原生 HTML 引用仍要校验。按完整路径核对文章及文件 ID。配置的 OSS 和 CDN 按桶和对象键查库。本站附件以存储服务检查可读性和长度，外链不联网。
 - [MusicServiceImpl](../../DriftingLeaves-server/src/main/java/com/xuan/service/media/impl/MusicServiceImpl.java) 保存时按字段合并，手动清空也算覆盖。未传覆盖列表时保留原列表，空数组恢复本站音频的默认值。重新展示只校验保存的地址。重排在写入前后核对含隐藏曲目的 ID 集合，移出仅删曲目。
 - **验证**　上传成功但解析失败仍可手填。重新解析保留人工覆盖。非公开文章不能用展示图路径绕过。删除部分失败仅重试失败项。
 
@@ -91,7 +90,7 @@ sequenceDiagram
 
 `com.xuan.controller.admin.AdminFileController` · [接口字段](../api/API_MEDIA.md#files)
 
-服务　`service.media.IFileService`、`service.media.IAudioMetadataService`　模型　`dto.media`、`vo.media`
+服务　`service.media.IFileService`、`service.media.IAudioMetadataService`　模型　`dto`、`vo.media`
 
 | 接口与用途 | 入口方法与输入 | 服务调用与数据源 | 输出 | 权限与限制 |
 | --- | --- | --- | --- | --- |
@@ -105,14 +104,14 @@ sequenceDiagram
 
 ### 管理端预览
 
-`com.xuan.controller.admin.AdminFileContentController` · [接口字段](../api/API_MEDIA.md#read)
+`com.xuan.controller.admin.AdminFileController` · [接口字段](../api/API_MEDIA.md#read)
 
-服务　`service.media.IFileReadService`
+服务　`service.media.IFileService`
 
 | 接口与用途 | 入口方法与输入 | 服务调用与数据源 | 输出 | 权限与限制 |
 | --- | --- | --- | --- | --- |
-| `GET /admin/files/{fileId}/content`<br>原文件 | `readOriginalFile`<br>`Range` | `IFileReadService.readOriginalFile`<br>File | `文件流` | blog:file:query |
-| `GET /admin/articles/{articleId}/files/{fileId}/content`<br>后台文章 | `readArticleFile`<br>`Range` | `IFileReadService.readArticleFile`<br>Article · File | `文件流` | blog:article:query + blog:file:query |
+| `GET /admin/files/{fileId}/content`<br>原文件 | `readOriginalFile`<br>`Range` | `IFileService.readOriginalFile`<br>File | `文件流` | blog:file:query |
+| `GET /admin/articles/{articleId}/files/{fileId}/content`<br>后台文章 | `readArticleFile`<br>`Range` | `IFileService.readArticleFile`<br>Article · File | `文件流` | blog:article:query + blog:file:query |
 
 <a id="filecontentcontroller"></a>
 
@@ -120,13 +119,13 @@ sequenceDiagram
 
 `com.xuan.controller.blog.FileContentController` · [接口字段](../api/API_MEDIA.md#read)
 
-服务　`service.media.IFileReadService`
+服务　`service.media.IFileService`
 
 | 接口与用途 | 入口方法与输入 | 服务调用与数据源 | 输出 | 权限与限制 |
 | --- | --- | --- | --- | --- |
-| `GET /blog/articles/{articleId}/files/{fileId}/content`<br>博客文章 | `article`<br>`Range` | `IFileReadService.publicArticle`<br>Article · File | `文件流` | 公开文章且实际引用 |
-| `GET /blog/music/files/{fileId}/content`<br>公开曲目 | `music`<br>`Range` | `IFileReadService.music`<br>Music · File | `文件流或 302` | 展示中曲目引用 |
-| `GET /blog/display-images/{fileId}`<br>展示图 | `readDisplayImage`<br>`Range` | `IFileReadService.readDisplayImage`<br>File | `文件流` | 仅公开展示图，支持 HEAD |
+| `GET /blog/articles/{articleId}/files/{fileId}/content`<br>博客文章 | `article`<br>`Range` | `IFileService.publicArticle`<br>Article · File | `文件流` | 公开文章且实际引用 |
+| `GET /blog/music/files/{fileId}/content`<br>公开曲目 | `music`<br>`Range` | `IFileService.music`<br>Music · File | `文件流或 302` | 展示中曲目引用 |
+| `GET /blog/display-images/{fileId}`<br>展示图 | `readDisplayImage`<br>`Range` | `IFileService.readDisplayImage`<br>File | `文件流` | 仅公开展示图，支持 HEAD |
 
 <a id="musiccontroller"></a>
 
@@ -134,7 +133,7 @@ sequenceDiagram
 
 `com.xuan.controller.blog.MusicController` · [接口字段](../api/API_MEDIA.md#music)
 
-服务　`service.media.IMusicService`　模型　`dto.page`、`vo.media`
+服务　`service.media.IMusicService`　模型　`dto`、`vo.media`
 
 | 接口与用途 | 入口方法与输入 | 服务调用与数据源 | 输出 | 权限与限制 |
 | --- | --- | --- | --- | --- |
@@ -146,11 +145,11 @@ sequenceDiagram
 
 `com.xuan.controller.admin.AdminMusicController` · [接口字段](../api/API_MEDIA.md#music)
 
-服务　`service.media.IMusicService`　模型　`dto.media`、`vo.media`、`vo`
+服务　`service.media.IMusicService`　模型　`dto`、`vo.media`、`vo`
 
 | 接口与用途 | 入口方法与输入 | 服务调用与数据源 | 输出 | 权限与限制 |
 | --- | --- | --- | --- | --- |
-| `GET /admin/music`<br>曲库 | `pageMusicTracks`<br>`MusicQueryDTO` | `IMusicService.pageMusicTracks`<br>Music | `Page<AdminTrackVO>` | blog:music:query ALL |
+| `GET /admin/music`<br>曲库 | `pageMusicTracks`<br>`CatalogPageQueryDTO` | `IMusicService.pageMusicTracks`<br>Music | `Page<AdminTrackVO>` | blog:music:query ALL |
 | `POST /admin/music`<br>添加曲目 | `addMusicTrack`<br>`MusicFormDTO` | `IMusicService.addMusicTrack`<br>Music · AudioMetadata · File | `AdminTrackVO` | blog:music:create ALL，校验文件范围 |
 | `PUT /admin/music/{musicId}`<br>保存曲目 | `updateMusicTrack`<br>`MusicFormDTO` | `IMusicService.updateMusicTrack`<br>Music · AudioMetadata · File | `AdminTrackVO` | blog:music:update ALL，校验文件范围 |
 | `PUT /admin/music/status`<br>批量显隐 | `batchUpdateMusicStatus`<br>`BinaryStatusDTO` | `IMusicService.batchUpdateMusicStatus`<br>Music · File | `Void` | blog:music:update ALL，展示时复查 |

@@ -12,10 +12,10 @@
 <text x="58" y="188" fill="#142f39" font-family="Consolas, monospace" font-size="27" font-weight="700">DriftingLeaves-server</text>
 <text x="621" y="186" fill="#425f6a" font-family="Segoe UI, Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="20" font-weight="400">接入、业务处理与数据读写</text>
 <rect x="58" y="211" width="864" height="96" rx="14" fill="#eef4f5" stroke="none" stroke-width="1.4"/>
-<text x="79" y="244" fill="#142f39" font-family="Segoe UI, Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="20" font-weight="700">01   请求接入与身份    ·    interceptor.SessionInterceptor    ·    resolver.SiteOriginResolver</text>
-<text x="79" y="280" fill="#142f39" font-family="Consolas, monospace" font-size="19" font-weight="500">config.SaTokenConfig</text>
-<text x="343" y="280" fill="#142f39" font-family="Consolas, monospace" font-size="19" font-weight="500">security.session</text>
-<text x="603" y="280" fill="#142f39" font-family="Consolas, monospace" font-size="19" font-weight="500">security.authorization</text>
+<text x="79" y="244" fill="#142f39" font-family="Segoe UI, Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="20" font-weight="700">01   请求接入与身份    ·    interceptor.SessionInterceptor    ·    security.SiteOriginResolver</text>
+<text x="79" y="280" fill="#142f39" font-family="Consolas, monospace" font-size="19" font-weight="500">config.WebMvcConfig</text>
+<text x="343" y="280" fill="#142f39" font-family="Consolas, monospace" font-size="19" font-weight="500">SessionCredentials</text>
+<text x="603" y="280" fill="#142f39" font-family="Consolas, monospace" font-size="19" font-weight="500">SaTokenAuthorization</text>
 <path d="M489 308 V336" stroke="#52757d" fill="none" stroke-width="2.2" marker-end="url(#head)"/>
 <rect x="58" y="340" width="864" height="118" rx="14" fill="#eef5fe" stroke="#c4d8ee" stroke-width="1.4"/>
 <text x="79" y="374" fill="#215587" font-family="Segoe UI, Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="20" font-weight="700">02   Controller 与 WebSocket</text>
@@ -57,8 +57,8 @@
 <text x="79" y="879" fill="#142f39" font-family="Segoe UI, Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="18" font-weight="400">MyBatis-Plus 单表操作与复杂 SQL 映射</text>
 <text x="79" y="906" fill="#425f6a" font-family="Consolas, monospace" font-size="17" font-weight="500">resources/mapper/*.xml</text>
 <text x="522" y="845" fill="#142f39" font-family="Segoe UI, Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="20" font-weight="700">04   外部能力</text>
-<text x="522" y="879" fill="#142f39" font-family="Consolas, monospace" font-size="18" font-weight="500">integration.geo / audio / mail / oss</text>
-<text x="522" y="906" fill="#425f6a" font-family="Segoe UI, Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="17" font-weight="400">IFileStorageService 与会话、缓存</text>
+<text x="522" y="879" fill="#142f39" font-family="Consolas, monospace" font-size="18" font-weight="500">integration / handler</text>
+<text x="522" y="906" fill="#425f6a" font-family="Segoe UI, Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="17" font-weight="400">外部服务、上传和音频标签解析</text>
 <path d="M272 926 V955" stroke="#52757d" fill="none" stroke-width="2.2" marker-end="url(#head)"/>
 <path d="M708 926 V955" stroke="#52757d" fill="none" stroke-width="2.2" marker-end="url(#head)"/>
 <rect x="58" y="959" width="421" height="70" rx="14" fill="#142f39" stroke="none" stroke-width="1.4"/>
@@ -70,7 +70,7 @@
 <rect x="1015" y="161" width="415" height="60" rx="10" fill="#eef5fe" stroke="none" stroke-width="1.4"/>
 <text x="1030" y="200" fill="#215587" font-family="Consolas, monospace" font-size="24" font-weight="700">DriftingLeaves-domain</text>
 <text x="1025" y="258" fill="#215587" font-family="Segoe UI, Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="19" font-weight="700">请求模型</text>
-<text x="1025" y="293" fill="#142f39" font-family="Segoe UI, Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="18" font-weight="400">dto / dto.page / dto.业务包</text>
+<text x="1025" y="293" fill="#142f39" font-family="Segoe UI, Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="18" font-weight="400">dto / 请求与筛选条件</text>
 <text x="1025" y="323" fill="#425f6a" font-family="Segoe UI, Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="17" font-weight="400">按字段约束输入，文件流留在 server。</text>
 <text x="1025" y="373" fill="#215587" font-family="Segoe UI, Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="19" font-weight="700">数据库实体</text>
 <text x="1025" y="408" fill="#142f39" font-family="Consolas, monospace" font-size="19" font-weight="500">entity.业务包 / entity.base</text>
@@ -86,13 +86,13 @@
 <text x="1025" y="817" fill="#142f39" font-family="Segoe UI, Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="17" font-weight="400">Result 和 FieldError</text>
 <text x="1025" y="866" fill="#604580" font-family="Consolas, monospace" font-size="19" font-weight="700">exception</text>
 <text x="1025" y="896" fill="#142f39" font-family="Segoe UI, Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="17" font-weight="400">业务异常、认证错误码和限流信息</text>
-<text x="1025" y="945" fill="#604580" font-family="Consolas, monospace" font-size="19" font-weight="700">enumeration</text>
-<text x="1025" y="975" fill="#142f39" font-family="Segoe UI, Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="17" font-weight="400">操作日志类型</text>
+<text x="1025" y="945" fill="#604580" font-family="Consolas, monospace" font-size="19" font-weight="700">annotation / enumeration / constant</text>
+<text x="1025" y="975" fill="#142f39" font-family="Segoe UI, Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="17" font-weight="400">校验与审计、登录终端、数据范围和缓存名</text>
 <text x="1025" y="1024" fill="#604580" font-family="Consolas, monospace" font-size="19" font-weight="700">utils</text>
-<text x="1025" y="1054" fill="#142f39" font-family="Segoe UI, Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="17" font-weight="400">ID 与邮箱处理、URL 处理、SQL LIKE 转义</text>
+<text x="1025" y="1054" fill="#142f39" font-family="Segoe UI, Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="17" font-weight="400">ID、邮箱、网址、LIKE、Markdown、音频和 IP</text>
 <path d="M1223 638 V666" stroke="#52757d" fill="none" stroke-width="2.2" marker-end="url(#head)"/>
 <path d="M946 385 H994" stroke="#52757d" fill="none" stroke-width="2.2" marker-end="url(#head)"/>
 <path d="M946 851 H994" stroke="#52757d" fill="none" stroke-width="2.2" marker-end="url(#head)"/>
-<text x="42" y="1151" fill="#425f6a" font-family="Segoe UI, Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="18" font-weight="400">竖向箭头表示请求处理顺序。模块间箭头表示 Maven 依赖。domain 复用 common 的 ID 和邮箱工具。</text>
-<text x="1258" y="1150" fill="#006656" font-family="Segoe UI, Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="18" font-weight="600">目标设计  ·  01</text>
+<text x="42" y="1151" fill="#425f6a" font-family="Segoe UI, Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="18" font-weight="400">竖向箭头表示请求处理顺序。模块间箭头表示 Maven 依赖。domain 复用 common 的注解、枚举和工具。</text>
+<text x="1258" y="1150" fill="#006656" font-family="Segoe UI, Microsoft YaHei, Noto Sans CJK SC, sans-serif" font-size="18" font-weight="600">模块与分层</text>
 </svg>

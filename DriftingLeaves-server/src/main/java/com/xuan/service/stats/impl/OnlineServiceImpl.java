@@ -1,13 +1,13 @@
 package com.xuan.service.stats.impl;
 
 import cn.hutool.crypto.digest.DigestUtil;
+import com.xuan.config.properties.SiteProperties;
 import com.xuan.constant.OnlineConstants;
-import com.xuan.dto.stats.OnlineTicketDTO;
+import com.xuan.dto.OnlineTicketDTO;
 import com.xuan.model.stats.OnlineConnection;
 import com.xuan.model.stats.OnlineCounts;
-import com.xuan.properties.SiteProperties;
-import com.xuan.resolver.SiteOriginResolver;
-import com.xuan.security.session.SessionCredentials;
+import com.xuan.security.SessionCredentials;
+import com.xuan.security.SiteOriginResolver;
 import com.xuan.service.stats.IOnlineService;
 import com.xuan.service.system.IRateLimitService;
 import com.xuan.vo.stats.OnlineTicketVO;
@@ -50,9 +50,6 @@ public class OnlineServiceImpl implements IOnlineService {
     private final JsonMapper jsonMapper;
     private final Clock databaseClock;
 
-    /**
-     * 票据仅保留身份摘要，不保存浏览器标识或登录令牌原文。
-     */
     @Getter
     @Setter
     @NoArgsConstructor
@@ -112,14 +109,6 @@ public class OnlineServiceImpl implements IOnlineService {
         return new OnlineTicketVO(ticket, TICKET_SECONDS);
     }
 
-    /**
-     * 核对握手来源和会话，原子消费有效票据。
-     *
-     * @param ticket 客户端 join 消息中的票据
-     * @param origin 握手时核验的站点来源
-     * @param token 握手时的博客会话令牌，匿名票据忽略该值
-     * @return 本次连接的在线身份
-     */
     @Override
     public OnlineConnection join(String ticket, String origin, String token) {
         // 1. 先读取票据，核对连接身份前不消耗入场机会。
@@ -137,7 +126,7 @@ public class OnlineServiceImpl implements IOnlineService {
         if (binding.getUserId() == null) {
             token = null;
         }
-        if (!binding.getOrigin().equals(origin) || !binding.getSite().equals(siteProperties.origins().get(origin))
+        if (!binding.getOrigin().equals(origin) || !binding.getSite().equals(siteProperties.getOrigins().get(origin))
                 || !Objects.equals(binding.getSessionHash(), hashSessionToken(token))
                 || !Objects.equals(binding.getUserId(), sessionCredentials.userId(token))) {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "票据与当前连接不匹配");
@@ -152,12 +141,6 @@ public class OnlineServiceImpl implements IOnlineService {
         return connection;
     }
 
-    /**
-     * 复核原会话并延长在线时间。
-     *
-     * @param connection 已加入的连接
-     * @param token 握手时的博客会话令牌，匿名连接无需校验
-     */
     @Override
     public void ping(OnlineConnection connection, String token) {
         if (connection.getUserId() != null && !connection.getUserId().equals(sessionCredentials.userId(token))) {
@@ -166,21 +149,11 @@ public class OnlineServiceImpl implements IOnlineService {
         renewConnection(connection);
     }
 
-    /**
-     * 移除断开的连接，同一浏览器的其他标签页继续在线。
-     *
-     * @param connection 已加入的连接
-     */
     @Override
     public void leave(OnlineConnection connection) {
         stringRedisTemplate.opsForZSet().remove(CONNECTIONS, jsonMapper.writeValueAsString(connection));
     }
 
-    /**
-     * 清理失效连接并统计所有实例的在线人数。
-     *
-     * @return 登录与匿名人数
-     */
     @Override
     public OnlineCounts counts() {
         // 1. 先清理过期连接，避免异常断开的客户端继续计入人数。

@@ -1,7 +1,7 @@
 package com.xuan.service.auth;
 
-import com.xuan.dto.auth.EmailCodeDTO;
-import com.xuan.security.session.SessionClient;
+import com.xuan.dto.EmailCodeDTO;
+import com.xuan.enumeration.SessionClient;
 import com.xuan.vo.auth.CaptchaVO;
 import jakarta.servlet.http.HttpServletRequest;
 

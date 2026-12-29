@@ -2,19 +2,18 @@ package com.xuan.service.media.impl;
 
 import cn.dev33.satoken.stp.StpUtil;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.xuan.config.properties.AliOssProperties;
+import com.xuan.config.properties.SiteProperties;
+import com.xuan.constant.SecurityConst;
 import com.xuan.entity.media.BlogFile;
+import com.xuan.enumeration.DataScope;
 import com.xuan.mapper.media.FileMapper;
-import com.xuan.processor.markdown.MarkdownProcessor;
-import com.xuan.properties.AliOssProperties;
-import com.xuan.properties.SiteProperties;
-import com.xuan.security.SecurityConst;
-import com.xuan.security.authorization.SaTokenAuthorization;
-import com.xuan.security.model.DataScope;
+import com.xuan.security.SaTokenAuthorization;
 import com.xuan.service.media.IFileStorageService;
 import com.xuan.service.media.IMediaReferenceService;
+import com.xuan.utils.IdUtil;
+import com.xuan.utils.MarkdownUtil;
 import com.xuan.utils.UrlUtil;
-import com.xuan.validation.DecimalId;
-import com.xuan.validator.media.FileUploadValidator;
 import com.xuan.vo.article.ArticleDetailVO;
 import lombok.RequiredArgsConstructor;
 import org.jsoup.nodes.Element;
@@ -38,14 +37,11 @@ import java.util.regex.Pattern;
 @RequiredArgsConstructor
 public class MediaReferenceServiceImpl implements IMediaReferenceService {
 
-    private static final String ID_GROUP = "(" + DecimalId.REGEXP + ")";
+    private static final String ID_GROUP = "(" + IdUtil.REGEXP + ")";
     private static final Pattern ARTICLE_FILE_PATH = Pattern.compile(
             "/api/blog/articles/" + ID_GROUP + "/files/" + ID_GROUP + "/content");
     private static final Pattern MUSIC_FILE_PATH = Pattern.compile("/api/blog/music/files/" + ID_GROUP + "/content");
     private static final Pattern DISPLAY_IMAGE_PATH = Pattern.compile("/api/blog/display-images/" + ID_GROUP);
-
-    /** 提取用于附件校验与预览的显式引用。 */
-    private final MarkdownProcessor markdownProcessor;
 
     private final SiteProperties siteProperties;
     private final ObjectProvider<AliOssProperties> aliOssPropertiesProvider;
@@ -61,7 +57,7 @@ public class MediaReferenceServiceImpl implements IMediaReferenceService {
      */
     private Set<String> extractArticleUrls(String markdownContent) {
         Set<String> urls = new LinkedHashSet<>();
-        for (Element element : markdownProcessor.articleReferences(markdownContent)) {
+        for (Element element : MarkdownUtil.articleReferences(markdownContent)) {
             String url = element.attr(element.normalName().equals("img") ? "src" : "href").strip();
             if (element.normalName().equals("img") || url.startsWith("//")
                     || url.contains(":") || url.contains("/api/")) {
@@ -71,13 +67,6 @@ public class MediaReferenceServiceImpl implements IMediaReferenceService {
         return urls;
     }
 
-    /**
-     * 校验封面和正文的实际附件，首次创建时不能借用其他文章的路径。
-     *
-     * @param articleId 已保存的文章 ID，新建为空
-     * @param coverUrl 封面地址
-     * @param markdownContent 正文
-     */
     @Override
     public void checkArticleFiles(Long articleId, String coverUrl, String markdownContent) {
         // 1. 封面和插图的用途不同，先按封面规则检查。
@@ -91,13 +80,6 @@ public class MediaReferenceServiceImpl implements IMediaReferenceService {
         }
     }
 
-    /**
-     * 只核对本次预览的引用，其他图片已删除不妨碍打开仍有效的附件。
-     *
-     * @param article 按作者授权读取的文章
-     * @param fileId 要预览的文件
-     * @return 匹配用途且可查询的原文件
-     */
     @Override
     public BlogFile getArticleFile(ArticleDetailVO article, Long fileId) {
         // 1. 文件必须在当前账号的查询范围内，封面单独核对用途。
@@ -137,7 +119,7 @@ public class MediaReferenceServiceImpl implements IMediaReferenceService {
         }
 
         // 2. 只有公开图片可以用展示图地址或当前桶的直链。
-        if (!FileUploadValidator.isDisplayImage(file)) {
+        if (!file.isDisplayImage()) {
             return false;
         }
         if (url.equals(origin + "/api/blog/display-images/" + file.getFileId())) {
@@ -150,7 +132,7 @@ public class MediaReferenceServiceImpl implements IMediaReferenceService {
         }
         try {
             URI uri = URI.create(url);
-            return UrlUtil.isWebUrl(uri) && isStorageHost(uri, aliOssProperties) && uri.getPort() == -1
+            return UrlUtil.isWebUrl(uri) && aliOssProperties.isStorageHost(uri) && uri.getPort() == -1
                     && uri.getQuery() == null && uri.getFragment() == null
                     && uri.getRawPath().equals("/" + file.getObjectKey());
         } catch (IllegalArgumentException ex) {
@@ -158,28 +140,6 @@ public class MediaReferenceServiceImpl implements IMediaReferenceService {
         }
     }
 
-    /**
-     * 只按当前配置的直链域名定位对象。
-     *
-     * @param uri 已校验的绝对地址
-     * @param aliOssProperties 当前桶的配置
-     * @return 地址是否指向当前桶或其 CDN
-     */
-    private boolean isStorageHost(URI uri, AliOssProperties aliOssProperties) {
-        String bucketHost = aliOssProperties.getBucketName() + "." + aliOssProperties.getEndpoint();
-        return uri.getHost().equalsIgnoreCase(aliOssProperties.getCdnDomain())
-                || uri.getHost().equalsIgnoreCase(bucketHost);
-    }
-
-    /**
-     * 识别本站文章、曲目、展示图或配置桶的地址，核对存储对象。
-     *
-     * @param url 附件地址
-     * @param articleId 文章 ID，音乐或新建文章为空
-     * @param usage 表单位置要求的文件用途
-     * @param lyricType 歌词格式，其他文件为空
-     * @return 本站文件，普通外链返回空
-     */
     @Override
     public BlogFile resolveMediaFile(String url, Long articleId, String usage, String lyricType) {
         // 1. 接口路径必须原样提交，拒绝预览地址和经解码后改变路径含义的写法。
@@ -190,7 +150,7 @@ public class MediaReferenceServiceImpl implements IMediaReferenceService {
         }
         String path = uri.getPath();
         AliOssProperties aliOssProperties = aliOssPropertiesProvider.getIfAvailable();
-        boolean storageUrl = aliOssProperties != null && uri.isAbsolute() && isStorageHost(uri, aliOssProperties);
+        boolean storageUrl = aliOssProperties != null && uri.isAbsolute() && aliOssProperties.isStorageHost(uri);
         if (!storageUrl && uri.isAbsolute() && !path.startsWith("/api/")) {
             if (path.contains("/../") || path.contains("/./") || path.contains("\\")) {
                 throw new IllegalArgumentException("附件路径不合法");
@@ -236,7 +196,7 @@ public class MediaReferenceServiceImpl implements IMediaReferenceService {
         // 3. 通过范围和用途检查后才探测真实对象，外链不会走到这里。
         BlogFile file = getVisibleFile(fileId);
         checkFileUsage(file, usage, lyricType);
-        if (requiresDisplayImage && !FileUploadValidator.isDisplayImage(file)) {
+        if (requiresDisplayImage && !file.isDisplayImage()) {
             throw fileNotFound();
         }
         try (InputStream ignored = fileStorageService.openFile(

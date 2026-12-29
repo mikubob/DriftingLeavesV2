@@ -3,7 +3,7 @@ package com.xuan.controller.analytics;
 import cn.dev33.satoken.context.mock.SaTokenContextMockUtil;
 import cn.dev33.satoken.stp.StpUtil;
 import cn.dev33.satoken.stp.parameter.SaLoginParameter;
-import com.xuan.security.session.SessionCredentials;
+import com.xuan.security.SessionCredentials;
 import com.xuan.service.stats.IOnlineService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;

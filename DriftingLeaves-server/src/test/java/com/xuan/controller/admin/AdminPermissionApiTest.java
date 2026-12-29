@@ -1,8 +1,8 @@
 package com.xuan.controller.admin;
 
+import com.xuan.constant.SecurityConst;
 import com.xuan.exception.AuthException;
-import com.xuan.security.SecurityConst;
-import com.xuan.security.authorization.AdminGuard;
+import com.xuan.security.SaTokenAuthorization;
 import com.xuan.service.system.IPermissionService;
 import com.xuan.service.system.IRoleService;
 import org.junit.jupiter.api.AfterEach;
@@ -76,7 +76,7 @@ class AdminPermissionApiTest {
 
     @LocalServerPort private int port;
     @Autowired private JdbcTemplate jdbc;
-    @Autowired private AdminGuard adminGuard;
+    @Autowired private SaTokenAuthorization saTokenAuthorization;
     @Autowired private StringRedisTemplate redis;
     @Autowired private IPermissionService permissions;
     @Autowired private TransactionTemplate transaction;
@@ -235,7 +235,7 @@ class AdminPermissionApiTest {
             } else {
                 jdbc.update("DELETE FROM sys_permission WHERE permission_code='admin:access'");
             }
-            assertThatThrownBy(adminGuard::checkLastAdmin)
+            assertThatThrownBy(saTokenAuthorization::checkLastAdmin)
                     .isInstanceOfSatisfying(AuthException.class,
                             error -> assertThat(error.getCode()).isEqualTo(AuthException.Code.LAST_ADMIN));
             status.setRollbackOnly();

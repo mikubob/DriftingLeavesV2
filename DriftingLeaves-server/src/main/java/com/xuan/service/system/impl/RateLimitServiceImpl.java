@@ -4,6 +4,7 @@ import com.xuan.annotation.RateLimit;
 import com.xuan.exception.RateLimitException;
 import com.xuan.service.system.IRateLimitService;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.dao.DataAccessException;
 import org.springframework.data.redis.core.StringRedisTemplate;
@@ -15,6 +16,7 @@ import java.util.List;
 /**
  * 请求限流服务实现类。
  */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class RateLimitServiceImpl implements IRateLimitService {
@@ -25,31 +27,15 @@ public class RateLimitServiceImpl implements IRateLimitService {
 
     private final StringRedisTemplate stringRedisTemplate;
 
-    /**
-     * 按控制器方法上的限流配置扣减令牌。
-     *
-     * @param bucket 限流键
-     * @param rateLimit 接口限流配置
-     */
     @Override
     public void consumeTokens(String bucket, RateLimit rateLimit) {
         consumeTokens(bucket, rateLimit.timeUnit().toMillis(rateLimit.timeWindow()), rateLimit.burstCapacity(),
                 rateLimit.tokens(), rateLimit.message());
     }
 
-    /**
-     * 按指定的限流键设置每分钟的请求额度。
-     *
-     * @param bucket 限流键
-     * @param limit 每分钟补充的令牌数及桶容量
-     */
     @Override
     public void consumeTokensPerMinute(String bucket, int limit) {
-        try {
-            consumeTokens(bucket, 60_000L, limit, limit, "请求过于频繁，请稍后再试");
-        } catch (DataAccessException ex) {
-            throw RateLimitException.unavailable();
-        }
+        consumeTokens(bucket, 60_000L, limit, limit, "请求过于频繁，请稍后再试");
     }
 
     /**
@@ -71,8 +57,14 @@ public class RateLimitServiceImpl implements IRateLimitService {
         }
 
         // 2. 只有脚本明确返回 0 才放行，等待时间向上取整为秒。
-        Long waitMs = stringRedisTemplate.execute(TOKEN_BUCKET_SCRIPT, List.of(KEY_PREFIX + bucket),
-                Integer.toString(capacity), Double.toString(tokens), Long.toString(windowMs));
+        Long waitMs;
+        try {
+            waitMs = stringRedisTemplate.execute(TOKEN_BUCKET_SCRIPT, List.of(KEY_PREFIX + bucket),
+                    Integer.toString(capacity), Double.toString(tokens), Long.toString(windowMs));
+        } catch (DataAccessException ex) {
+            log.error("Redis 限流执行失败", ex);
+            throw RateLimitException.unavailable();
+        }
         if (waitMs == null || waitMs < 0) {
             throw RateLimitException.unavailable();
         }

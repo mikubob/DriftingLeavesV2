@@ -3,11 +3,11 @@ package com.xuan.controller.admin;
 import cn.dev33.satoken.annotation.SaCheckPermission;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.xuan.annotation.OperationLog;
+import com.xuan.dto.AdminMessageQueryDTO;
 import com.xuan.dto.BatchIdsDTO;
-import com.xuan.dto.discussion.AdminMessageQueryDTO;
-import com.xuan.dto.discussion.ConversationQueryDTO;
-import com.xuan.dto.discussion.MessageReplyDTO;
-import com.xuan.dto.discussion.ReviewStatusDTO;
+import com.xuan.dto.BatchStatusDTO;
+import com.xuan.dto.ConversationQueryDTO;
+import com.xuan.dto.MessageReplyDTO;
 import com.xuan.enumeration.OperationType;
 import com.xuan.result.Result;
 import com.xuan.service.discussion.IMessageService;
@@ -83,7 +83,7 @@ public class AdminMessageController {
     @SaCheckPermission("blog:message:review")
     @OperationLog(value = OperationType.STATUS, target = "blog:message", targetId = "#reviewStatusDTO.ids",
             fieldsKey = "reviewStatusDTO", fields = {"status"})
-    public Result<Void> batchReviewMessages(@Valid @RequestBody ReviewStatusDTO reviewStatusDTO) {
+    public Result<Void> batchReviewMessages(@Valid @RequestBody BatchStatusDTO reviewStatusDTO) {
         messageService.batchReviewMessages(reviewStatusDTO.getIds(), reviewStatusDTO.getStatus());
         log.info("审核留言成功，数量={}，状态={}", reviewStatusDTO.getIds().size(), reviewStatusDTO.getStatus());
         return Result.ok(null);

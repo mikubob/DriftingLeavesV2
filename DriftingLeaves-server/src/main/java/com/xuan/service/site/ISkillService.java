@@ -2,8 +2,8 @@ package com.xuan.service.site;
 
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.xuan.dto.CatalogQueryDTO;
-import com.xuan.dto.page.PageQueryDTO;
-import com.xuan.dto.site.SkillDTO;
+import com.xuan.dto.PageQueryDTO;
+import com.xuan.dto.SkillDTO;
 import com.xuan.vo.site.PublicSkillVO;
 import com.xuan.vo.site.SkillVO;
 

@@ -4,8 +4,8 @@ import cn.dev33.satoken.annotation.SaCheckPermission;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.xuan.annotation.OperationLog;
 import com.xuan.dto.BatchIdsDTO;
-import com.xuan.dto.media.FileQueryDTO;
-import com.xuan.dto.media.FileUploadDTO;
+import com.xuan.dto.FileQueryDTO;
+import com.xuan.dto.FileUploadDTO;
 import com.xuan.enumeration.OperationType;
 import com.xuan.result.Result;
 import com.xuan.service.media.IAudioMetadataService;
@@ -14,6 +14,8 @@ import com.xuan.vo.media.AudioMetadataVO;
 import com.xuan.vo.media.BatchFileResultsVO;
 import com.xuan.vo.media.FileDetailVO;
 import com.xuan.vo.media.FileVO;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Size;
 import lombok.RequiredArgsConstructor;
@@ -39,7 +41,7 @@ import java.util.List;
  */
 @Slf4j
 @RestController
-@RequestMapping("/admin/files")
+@RequestMapping("/admin")
 @RequiredArgsConstructor
 public class AdminFileController {
 
@@ -52,7 +54,7 @@ public class AdminFileController {
      * @param fileQueryDTO 文件筛选和分页参数
      * @return 文件分页结果
      */
-    @GetMapping
+    @GetMapping("/files")
     @SaCheckPermission("blog:file:query")
     public Result<IPage<FileVO>> pageFiles(@Valid @ModelAttribute FileQueryDTO fileQueryDTO) {
         log.debug("分页查询文件，页码={}，每页条数={}", fileQueryDTO.getPage(), fileQueryDTO.getPageSize());
@@ -65,7 +67,7 @@ public class AdminFileController {
      * @param fileId 文件 ID
      * @return 文件详情
      */
-    @GetMapping("/{fileId}")
+    @GetMapping("/files/{fileId}")
     @SaCheckPermission("blog:file:query")
     public Result<FileDetailVO> getFileById(
             @PathVariable Long fileId) {
@@ -80,7 +82,7 @@ public class AdminFileController {
      * @param uploadDTO 文件用途和公开标记
      * @return 已保存的文件信息
      */
-    @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PostMapping(value = "/files", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @ResponseStatus(HttpStatus.CREATED)
     @SaCheckPermission("blog:file:upload")
     @OperationLog(value = OperationType.CREATE, target = "blog:file", targetId = "#result.data.fileId")
@@ -102,7 +104,7 @@ public class AdminFileController {
      * @param fileId 原音频 ID
      * @return 最新解析结果
      */
-    @PostMapping("/{fileId}/reparse")
+    @PostMapping("/files/{fileId}/reparse")
     @SaCheckPermission({"blog:file:upload", "blog:file:query"})
     @OperationLog(value = OperationType.UPDATE, target = "blog:file", targetId = "#fileId")
     public Result<AudioMetadataVO> reparseAudio(
@@ -118,7 +120,7 @@ public class AdminFileController {
      * @param fileIds 以逗号分隔的文件 ID
      * @return 按输入顺序排列的删除结果
      */
-    @DeleteMapping
+    @DeleteMapping("/files")
     @SaCheckPermission("blog:file:delete")
     @OperationLog(value = OperationType.DELETE, target = "blog:file", targetId = "#fileIds")
     public Result<BatchFileResultsVO> batchDeleteFiles(
@@ -126,5 +128,39 @@ public class AdminFileController {
         BatchFileResultsVO results = fileService.batchDeleteFiles(fileIds);
         log.info("批量删除文件处理结束，数量={}", fileIds.size());
         return new Result<>("OK", "批次已处理", results, List.of());
+    }
+
+    /**
+     * 按上传者范围预览原文件
+     *
+     * @param fileId 文件 ID
+     * @param request 含可选 Range 头的读取请求
+     * @param response 文件流或无响应体的区间错误
+     */
+    @GetMapping("/files/{fileId}/content")
+    @SaCheckPermission("blog:file:query")
+    public void readOriginalFile(
+            @PathVariable Long fileId,
+            HttpServletRequest request, HttpServletResponse response) {
+        log.debug("预览原文件，文件 ID={}", fileId);
+        fileService.readOriginalFile(fileId, request, response);
+    }
+
+    /**
+     * 预览文章实际引用的附件
+     *
+     * @param articleId 文章 ID
+     * @param fileId 文件 ID
+     * @param request 含可选 Range 头的请求
+     * @param response 文件流或区间错误
+     */
+    @GetMapping("/articles/{articleId}/files/{fileId}/content")
+    @SaCheckPermission({"blog:article:query", "blog:file:query"})
+    public void readArticleFile(
+            @PathVariable Long articleId,
+            @PathVariable Long fileId,
+            HttpServletRequest request, HttpServletResponse response) {
+        log.debug("预览文章附件，文章 ID={}，文件 ID={}", articleId, fileId);
+        fileService.readArticleFile(articleId, fileId, request, response);
     }
 }

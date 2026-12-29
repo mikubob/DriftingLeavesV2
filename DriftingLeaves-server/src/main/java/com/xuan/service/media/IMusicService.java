@@ -1,8 +1,8 @@
 package com.xuan.service.media;
 
 import com.baomidou.mybatisplus.core.metadata.IPage;
-import com.xuan.dto.media.MusicFormDTO;
-import com.xuan.dto.media.MusicQueryDTO;
+import com.xuan.dto.CatalogPageQueryDTO;
+import com.xuan.dto.MusicFormDTO;
 import com.xuan.vo.OrderItemVO;
 import com.xuan.vo.media.AdminTrackVO;
 
@@ -19,7 +19,7 @@ public interface IMusicService {
      * @param musicQueryDTO 曲库筛选条件
      * @return 当前页的曲目
      */
-    IPage<AdminTrackVO> pageMusicTracks(MusicQueryDTO musicQueryDTO);
+    IPage<AdminTrackVO> pageMusicTracks(CatalogPageQueryDTO musicQueryDTO);
 
     /**
      * 新增独立曲目，可以和其他曲目共用音频。

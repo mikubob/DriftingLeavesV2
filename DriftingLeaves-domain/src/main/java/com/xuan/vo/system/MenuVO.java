@@ -1,9 +1,6 @@
 package com.xuan.vo.system;
 
-import lombok.AllArgsConstructor;
-import lombok.Builder;
 import lombok.Data;
-import lombok.NoArgsConstructor;
 
 import java.time.LocalDateTime;
 
@@ -11,9 +8,6 @@ import java.time.LocalDateTime;
  * 返回新增或修改后的菜单配置和关联权限。
  */
 @Data
-@Builder
-@NoArgsConstructor
-@AllArgsConstructor
 public class MenuVO {
 
     /**

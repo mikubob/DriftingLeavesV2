@@ -72,7 +72,6 @@ spring:
       time: "HH:mm:ss"
   jackson:
     time-zone: ${app.database-zone}
-    date-format: ${spring.mvc.format.date-time}
   application:
     name: drifting-leaves-backend
   # MySQL 连接信息，部署时通过环境变量提供账号和密码。

@@ -1,6 +1,6 @@
 package com.xuan.service.stats;
 
-import com.xuan.dto.stats.OnlineTicketDTO;
+import com.xuan.dto.OnlineTicketDTO;
 import com.xuan.model.stats.OnlineConnection;
 import com.xuan.model.stats.OnlineCounts;
 import com.xuan.vo.stats.OnlineTicketVO;

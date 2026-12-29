@@ -1,20 +1,20 @@
 package com.xuan.service.media.impl;
 
 import cn.dev33.satoken.stp.StpUtil;
+import cn.hutool.core.bean.BeanUtil;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.xuan.constant.SecurityConst;
 import com.xuan.entity.media.BlogAudioMetadata;
 import com.xuan.entity.media.BlogFile;
-import com.xuan.integration.audio.AudioTagReader.Tags;
-import com.xuan.integration.audio.AudioTagReader;
+import com.xuan.enumeration.DataScope;
+import com.xuan.handler.FileUploadHandler;
+import com.xuan.integration.AudioParser;
 import com.xuan.mapper.media.AudioMetadataMapper;
 import com.xuan.mapper.media.FileMapper;
 import com.xuan.model.media.AudioAttachment;
+import com.xuan.model.media.AudioTags;
 import com.xuan.model.media.ParsedAudio;
-import com.xuan.processor.media.AudioAttachmentProcessor;
-import com.xuan.security.SecurityConst;
-import com.xuan.security.authorization.SaTokenAuthorization;
-import com.xuan.security.cache.SaTokenGrantCache;
-import com.xuan.security.model.DataScope;
+import com.xuan.security.SaTokenAuthorization;
 import com.xuan.service.media.IAudioMetadataService;
 import com.xuan.service.media.IFileStorageService;
 import com.xuan.vo.media.AudioMetadataVO;
@@ -45,47 +45,32 @@ import java.util.UUID;
 public class AudioMetadataServiceImpl implements IAudioMetadataService {
 
     private final AudioMetadataMapper audioMetadataMapper;
-    private final AudioTagReader audioTagReader;
-    private final AudioAttachmentProcessor audioAttachmentProcessor;
+    private final FileUploadHandler fileUploadHandler;
     private final FileMapper fileMapper;
     private final IFileStorageService fileStorageService;
     private final SaTokenAuthorization saTokenAuthorization;
-    private final SaTokenGrantCache saTokenGrantCache;
     private final TransactionTemplate transactionTemplate;
     private final Clock databaseClock;
 
-    /**
-     * 复用上传内容，避免从 OSS 再下载一次。解析失败不撤销已验证的原文件。
-     *
-     * @param source 原音频记录
-     * @param upload 原始上传文件
-     * @return 待登记的标签和附件
-     */
     @Override
     public ParsedAudio parseUploadedAudio(BlogFile source, MultipartFile upload) {
-        Tags tags;
+        AudioTags tags;
         try (InputStream input = upload.getInputStream()) {
-            tags = readTags(source, input);
+            tags = AudioParser.read(source, input);
         } catch (IOException | RuntimeException ex) {
-            tags = audioTagReader.failure("FAILED", "TAG_READ_FAILED");
+            tags = AudioParser.failure("FAILED", "TAG_READ_FAILED");
         }
         return prepareAudioAttachments(source, tags);
     }
 
-    /**
-     * 先检查两项权限的交集，读取结束后再核对原文件和权限。
-     *
-     * @param fileId 原音频 ID
-     * @return 本次提交的解析结果
-     */
     @Override
     public AudioMetadataVO reparseAudio(Long fileId) {
         // 1. 越权时不读存储，也不暴露文件类型。
         BlogFile source = findAudioFile(fileId);
-        Tags tags;
+        AudioTags tags;
         try (InputStream input = fileStorageService.openFile(source, 0,
                 source.getSizeBytes().longValueExact() - 1, false)) {
-            tags = readTags(source, input);
+            tags = AudioParser.read(source, input);
         } catch (IOException | RuntimeException ex) {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "音频暂不可读");
         }
@@ -94,7 +79,7 @@ public class AudioMetadataServiceImpl implements IAudioMetadataService {
         ParsedAudio audio = prepareAudioAttachments(source, tags);
         try {
             return transactionTemplate.execute(status -> {
-                saTokenGrantCache.clearRequestGrants(StpUtil.getLoginIdAsLong());
+                saTokenAuthorization.clearRequestGrants(StpUtil.getLoginIdAsLong());
                 BlogFile current = findAudioFile(fileId);
                 if (!source.getUploaderId().equals(current.getUploaderId())
                         || !source.getObjectKey().equals(current.getObjectKey())) {
@@ -132,32 +117,21 @@ public class AudioMetadataServiceImpl implements IAudioMetadataService {
     }
 
     /**
-     * 只信任校验后生成的存储名。
-     *
-     * @param source 音频记录
-     * @param input 原音频流
-     * @return 原始解析结果
-     * @throws IOException 音频读取失败
-     */
-    private Tags readTags(BlogFile source, InputStream input) throws IOException {
-        String key = source.getObjectKey();
-        return audioTagReader.read(input, key.substring(key.lastIndexOf('.') + 1), source.getSizeBytes().longValueExact());
-    }
-
-    /**
      * 封面和歌词独立校验，单个附件失败时仍保留其余识别结果。
      *
      * @param source 原文件，派生文件沿用它的上传者
      * @param tags 读取到的标签
      * @return 待入库的解析结果
      */
-    private ParsedAudio prepareAudioAttachments(BlogFile source, Tags tags) {
+    private ParsedAudio prepareAudioAttachments(BlogFile source, AudioTags tags) {
         BlogAudioMetadata row = tags.getMetadata();
         List<BlogFile> attachments = new ArrayList<>(2);
+
         // 1. 封面写入失败时保留音频标签，继续处理歌词。
         if (tags.getCover() != null) {
             try {
-                attachments.add(storeAudioAttachment(source, audioAttachmentProcessor.cover(tags.getCover()), true));
+                AudioAttachment cover = fileUploadHandler.validateCover(tags.getCover());
+                attachments.add(storeAudioAttachment(source, cover, true));
             } catch (IOException | RuntimeException ex) {
                 row.setParseStatus("PARTIAL");
                 row.setErrorCode("COVER_FAILED");
@@ -167,7 +141,7 @@ public class AudioMetadataServiceImpl implements IAudioMetadataService {
         // 2. 歌词保存成功后才登记格式，失败时保留已保存的封面。
         if (tags.getLyric() != null) {
             try {
-                AudioAttachment lyric = audioAttachmentProcessor.lyric(tags.getLyric());
+                AudioAttachment lyric = fileUploadHandler.validateLyric(tags.getLyric());
                 attachments.add(storeAudioAttachment(source, lyric, false));
                 row.setLyricType(lyric.getExtension());
             } catch (IOException | RuntimeException ex) {
@@ -213,12 +187,6 @@ public class AudioMetadataServiceImpl implements IAudioMetadataService {
         return file;
     }
 
-    /**
-     * 在原音频事务中保存本次解析结果，不修改曲目和已入库的附件。
-     *
-     * @param fileId 原音频 ID
-     * @param audio 新的解析结果
-     */
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public void replaceAudioMetadata(Long fileId, ParsedAudio audio) {
@@ -245,13 +213,6 @@ public class AudioMetadataServiceImpl implements IAudioMetadataService {
         }
     }
 
-    /**
-     * 文件详情只读最近一次结果。
-     *
-     * @param fileId 已核验的音频 ID
-     * @param self 是否仅查看本人上传的附件
-     * @return 未解析时返回 null
-     */
     @Override
     public AudioMetadataVO getAudioMetadata(Long fileId, boolean self) {
         BlogAudioMetadata row = audioMetadataMapper.selectById(fileId);
@@ -268,15 +229,7 @@ public class AudioMetadataServiceImpl implements IAudioMetadataService {
     private AudioMetadataVO buildAudioMetadata(BlogAudioMetadata row, boolean self) {
         // 1. 保留最近一次解析的状态和原始时长，未识别的时长仍为空。
         AudioMetadataVO result = new AudioMetadataVO();
-        result.setAudioFileId(row.getAudioFileId());
-        result.setParseStatus(row.getParseStatus());
-        result.setParserVersion(row.getParserVersion());
-        result.setParsedAt(row.getParsedAt());
-        result.setErrorCode(row.getErrorCode());
-        result.setTitle(row.getTitle());
-        result.setArtist(row.getArtist());
-        result.setAlbum(row.getAlbum());
-        result.setDurationMs(row.getDurationMs());
+        BeanUtil.copyProperties(row, result, "coverFileId", "lyricFileId", "lyricType");
         if (row.getDurationMs() != null) {
             result.setDurationSeconds(row.getDurationMs().divide(BigInteger.valueOf(1000)));
         }

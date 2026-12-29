@@ -1,8 +1,8 @@
 package com.xuan.service.system;
 
-import com.xuan.dto.system.RoleCreateDTO;
-import com.xuan.dto.system.RolePatchDTO;
-import com.xuan.dto.system.RoleQueryDTO;
+import com.xuan.dto.RoleCreateDTO;
+import com.xuan.dto.RolePatchDTO;
+import com.xuan.dto.RoleQueryDTO;
 import com.xuan.vo.system.RoleSummaryVO;
 import com.xuan.vo.system.RoleVO;
 

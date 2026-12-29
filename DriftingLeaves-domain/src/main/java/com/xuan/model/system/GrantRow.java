@@ -1,17 +1,11 @@
 package com.xuan.model.system;
 
-import lombok.AllArgsConstructor;
 import lombok.Data;
-import lombok.NoArgsConstructor;
-import lombok.experimental.SuperBuilder;
 
 /**
  * 授权查询的一行。保留非空的账号 ID，避免无角色时整行空值被 MyBatis 映射为 null。
  */
 @Data
-@SuperBuilder
-@NoArgsConstructor
-@AllArgsConstructor
 public class GrantRow {
 
     /**

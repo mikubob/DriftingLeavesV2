@@ -15,6 +15,28 @@ public final class IdUtil {
     }
 
     /**
+     * 批量写入前拒绝空集合，避免生成无目标的更新或删除条件。
+     *
+     * @param ids 本次操作的主键列表
+     */
+    public static void requireIds(List<Long> ids) {
+        if (ids.isEmpty()) {
+            throw new IllegalArgumentException("请选择要操作的记录");
+        }
+    }
+
+    /**
+     * 完整排序必须覆盖当前范围内的全部主键，每项恰好一次。
+     *
+     * @param ids 按目标顺序提交的主键
+     * @param currentIds 数据库中同一范围内的唯一主键
+     * @return 非空且没有重复、遗漏或多余项时返回 true
+     */
+    public static boolean isCompleteOrder(List<Long> ids, List<Long> currentIds) {
+        return !ids.isEmpty() && ids.size() == currentIds.size() && new HashSet<>(ids).containsAll(currentIds);
+    }
+
+    /**
      * 按原顺序读取 ID。排序至少要有一项，清空授权却要用空数组，所以数量交给各自的表单检查。
      *
      * @param ids 原始 ID 字符串列表

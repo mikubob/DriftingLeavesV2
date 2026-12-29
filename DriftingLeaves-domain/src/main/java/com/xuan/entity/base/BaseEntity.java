@@ -3,13 +3,11 @@ package com.xuan.entity.base;
 import com.baomidou.mybatisplus.annotation.FieldFill;
 import com.baomidou.mybatisplus.annotation.FieldStrategy;
 import com.baomidou.mybatisplus.annotation.TableField;
-import java.io.Serial;
-import java.io.Serializable;
-import java.time.LocalDateTime;
-import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 import lombok.experimental.SuperBuilder;
+
+import java.time.LocalDateTime;
 
 /**
  * 为同时记录创建时间和更新时间的实体提供统一的时间字段。
@@ -18,11 +16,7 @@ import lombok.experimental.SuperBuilder;
 @Data
 @SuperBuilder
 @NoArgsConstructor
-@AllArgsConstructor
-public abstract class BaseEntity implements Serializable {
-
-    @Serial
-    private static final long serialVersionUID = 1L;
+public abstract class BaseEntity {
 
     /**
      * 创建时间，插入时自动填充，后续更新保留原值

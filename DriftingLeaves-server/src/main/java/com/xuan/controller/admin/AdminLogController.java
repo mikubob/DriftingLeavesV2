@@ -4,7 +4,7 @@ import cn.dev33.satoken.annotation.SaCheckPermission;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.xuan.annotation.OperationLog;
 import com.xuan.dto.BatchIdsDTO;
-import com.xuan.dto.system.LogQueryDTO;
+import com.xuan.dto.LogQueryDTO;
 import com.xuan.enumeration.OperationType;
 import com.xuan.result.Result;
 import com.xuan.service.system.IOperationLogService;

@@ -1,17 +1,19 @@
 package com.xuan.service.media;
 
 import com.baomidou.mybatisplus.core.metadata.IPage;
-import com.xuan.dto.media.FileQueryDTO;
-import com.xuan.dto.media.FileUploadDTO;
+import com.xuan.dto.FileQueryDTO;
+import com.xuan.dto.FileUploadDTO;
 import com.xuan.vo.media.BatchFileResultsVO;
 import com.xuan.vo.media.FileDetailVO;
 import com.xuan.vo.media.FileVO;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
 
 /**
- * 后台文件库服务。
+ * 文件库管理、受控预览与公开展示图。
  */
 public interface IFileService {
 
@@ -41,6 +43,13 @@ public interface IFileService {
     FileVO uploadFile(MultipartFile file, FileUploadDTO uploadDTO);
 
     /**
+     * 技能和社交链接可使用已注册图标或公开图片。
+     *
+     * @param icon 图标键、图片地址或 null
+     */
+    void checkIcon(String icon);
+
+    /**
      * 检查展示图地址，站内图片必须公开且在允许的查询范围内。
      *
      * @param url 展示图地址，清空展示图时为 null
@@ -56,11 +65,30 @@ public interface IFileService {
     BatchFileResultsVO batchDeleteFiles(List<Long> fileIds);
 
     /**
-     * 检查正文和封面，本站附件须在查询范围内且实际可读。
+     * 按上传者范围预览原文件。
      *
-     * @param articleId 编辑的文章 ID，新建时为空
-     * @param coverUrl 封面地址
-     * @param markdownContent 正文原文
+     * @param fileId 文件 ID
+     * @param request 含可选 Range 头的读取请求
+     * @param response 文件流或无响应体的区间错误
      */
-    void checkArticleFiles(Long articleId, String coverUrl, String markdownContent);
+    void readOriginalFile(Long fileId, HttpServletRequest request, HttpServletResponse response);
+
+    /**
+     * 读取已公开的展示图，支持 HEAD 探测。
+     *
+     * @param fileId 文件 ID
+     * @param request 含可选 Range 头的读取请求
+     * @param response 文件流或无响应体的区间错误
+     */
+    void readDisplayImage(Long fileId, HttpServletRequest request, HttpServletResponse response);
+
+    /**
+     * 校验文章范围、文件范围和当前引用后才处理 Range。
+     *
+     * @param articleId 文章 ID
+     * @param fileId 文件 ID
+     * @param request 原始请求
+     * @param response 文件响应
+     */
+    void readArticleFile(Long articleId, Long fileId, HttpServletRequest request, HttpServletResponse response);
 }

@@ -4,16 +4,17 @@ import cn.hutool.core.bean.BeanUtil;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
-import com.xuan.dto.site.AdminLinkDTO;
-import com.xuan.dto.site.LinkQueryDTO;
+import com.xuan.constant.SecurityConst;
+import com.xuan.dto.AdminLinkDTO;
+import com.xuan.dto.LinkQueryDTO;
 import com.xuan.entity.site.BlogFriendLink;
 import com.xuan.entity.system.SysUser;
 import com.xuan.mapper.site.FriendLinkMapper;
 import com.xuan.mapper.system.UserMapper;
-import com.xuan.security.SecurityConst;
-import com.xuan.security.authorization.SaTokenAuthorization;
+import com.xuan.security.SaTokenAuthorization;
 import com.xuan.service.media.IFileService;
 import com.xuan.service.site.IFriendLinkService;
+import com.xuan.utils.IdUtil;
 import com.xuan.utils.LikeUtil;
 import com.xuan.utils.UrlUtil;
 import com.xuan.vo.OrderItemVO;
@@ -26,7 +27,6 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.net.URI;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -44,12 +44,6 @@ public class FriendLinkServiceImpl implements IFriendLinkService {
     private final IFileService fileService;
     private final UserMapper userMapper;
 
-    /**
-     * 按展示顺序查找后台友链。
-     *
-     * @param linkQueryDTO 友链筛选条件和分页参数
-     * @return 当前页的记录和总数
-     */
     @Override
     public Page<AdminLinkVO> pageFriendLinks(LinkQueryDTO linkQueryDTO) {
         // 1. 关键词按字面匹配，避免把百分号和下划线解释为通配符。
@@ -72,12 +66,6 @@ public class FriendLinkServiceImpl implements IFriendLinkService {
         return result;
     }
 
-    /**
-     * 校验后新增友链。
-     *
-     * @param adminLinkDTO 友链表单
-     * @return 含 ID 和维护时间的友链
-     */
     @Override
     @Transactional
     public AdminLinkVO addFriendLink(AdminLinkDTO adminLinkDTO) {
@@ -92,13 +80,6 @@ public class FriendLinkServiceImpl implements IFriendLinkService {
         return toLinks(List.of(link)).getFirst();
     }
 
-    /**
-     * 按完整表单更新友链，允许清空可选字段。
-     *
-     * @param linkId 友链 ID
-     * @param adminLinkDTO 友链表单
-     * @return 保存后的友链
-     */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public AdminLinkVO updateFriendLink(Long linkId, AdminLinkDTO adminLinkDTO) {
@@ -111,35 +92,27 @@ public class FriendLinkServiceImpl implements IFriendLinkService {
         checkLink(adminLinkDTO, current.getApplicantId());
 
         // 2. 来源始终保留，申请人只有在表单明确指定时才更新。
-        int updated = friendLinkMapper.update(new BlogFriendLink(), new LambdaUpdateWrapper<BlogFriendLink>()
+        BlogFriendLink changes = BeanUtil.copyProperties(adminLinkDTO, BlogFriendLink.class);
+        friendLinkMapper.update(changes, new LambdaUpdateWrapper<BlogFriendLink>()
                 .eq(BlogFriendLink::getLinkId, linkId)
-                .set(BlogFriendLink::getLinkName, adminLinkDTO.getLinkName())
-                .set(BlogFriendLink::getUrl, adminLinkDTO.getUrl())
-                .set(BlogFriendLink::getAvatar, adminLinkDTO.getAvatar())
-                .set(BlogFriendLink::getDescription, adminLinkDTO.getDescription())
-                .set(BlogFriendLink::getSortOrder, adminLinkDTO.getSortOrder())
-                .set(BlogFriendLink::getStatus, adminLinkDTO.getStatus())
-                .set(adminLinkDTO.hasApplicantId(), BlogFriendLink::getApplicantId, adminLinkDTO.getApplicantId()));
+                .set(changes.getAvatar() == null, BlogFriendLink::getAvatar, null)
+                .set(changes.getDescription() == null, BlogFriendLink::getDescription, null)
+                .set(adminLinkDTO.hasApplicantId() && changes.getApplicantId() == null, BlogFriendLink::getApplicantId, null));
 
-        // 3. 驱动可能只返回变化行数。用最新提交的数据区分原值保存和记录已删除。
-        if (updated == 0) {
-            checkFriendLinkIds(List.of(linkId));
+        // 3. 原值保存也可能影响零行，直接用回读结果判断记录是否还在。
+        BlogFriendLink friendLink = friendLinkMapper.selectById(linkId);
+        if (friendLink == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "友链不存在");
         }
-        return toLinks(List.of(friendLinkMapper.selectById(linkId))).getFirst();
+        return toLinks(List.of(friendLink)).getFirst();
     }
 
-    /**
-     * 核齐整批目标后只更新状态有变化的记录。
-     *
-     * @param linkIds 友链 ID 列表
-     * @param status 审核状态，允许重新待审
-     */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public void batchUpdateFriendLinkStatus(List<Long> linkIds, Integer status) {
-        // 1. 任意一项不存在时整批拒绝。
+        // 1. 核对操作权限，空列表不执行更新。
         saTokenAuthorization.dataScope(SecurityConst.ADMIN_ACCESS, "blog:link:update");
-        checkFriendLinkIds(linkIds);
+        IdUtil.requireIds(linkIds);
 
         // 2. 下架不解除账号绑定，也不改变来源。
         int updated = friendLinkMapper.update(new BlogFriendLink(), new LambdaUpdateWrapper<BlogFriendLink>()
@@ -148,16 +121,12 @@ public class FriendLinkServiceImpl implements IFriendLinkService {
                 .set(BlogFriendLink::getStatus, status));
 
         // 3. 状态相同的记录会被跳过。若少了目标，回滚这批已写入的状态。
-        if (updated < linkIds.size()) {
-            checkFriendLinkIds(linkIds);
+        if (updated < linkIds.size() && friendLinkMapper.selectCount(new LambdaQueryWrapper<BlogFriendLink>()
+                .in(BlogFriendLink::getLinkId, linkIds)) != linkIds.size()) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "友链不存在");
         }
     }
 
-    /**
-     * 独立查询全部友链的顺序，避免返回账号资料。
-     *
-     * @return 按排序值和 ID 升序排列的全部记录
-     */
     @Override
     public List<OrderItemVO> getFriendLinkOrder() {
         return friendLinkMapper.selectList(new LambdaQueryWrapper<BlogFriendLink>()
@@ -168,11 +137,6 @@ public class FriendLinkServiceImpl implements IFriendLinkService {
                 .toList();
     }
 
-    /**
-     * 核对完整集合，再按提交顺序从 0 重排。
-     *
-     * @param linkIds 全部友链的目标顺序
-     */
     @Override
     @Transactional
     public void updateFriendLinkOrder(List<Long> linkIds) {
@@ -180,8 +144,7 @@ public class FriendLinkServiceImpl implements IFriendLinkService {
         saTokenAuthorization.dataScope(SecurityConst.ADMIN_ACCESS, "blog:link:update");
         List<Long> currentLinkIds = friendLinkMapper.selectObjs(new LambdaQueryWrapper<BlogFriendLink>()
                 .select(BlogFriendLink::getLinkId));
-        if (linkIds.isEmpty() || currentLinkIds.size() != linkIds.size()
-                || !new HashSet<>(linkIds).containsAll(currentLinkIds)) {
+        if (!IdUtil.isCompleteOrder(linkIds, currentLinkIds)) {
             throw new IllegalArgumentException("请提交全部友链的 ID，每项恰好一次");
         }
 
@@ -189,35 +152,15 @@ public class FriendLinkServiceImpl implements IFriendLinkService {
         friendLinkMapper.updateFriendLinkOrder(linkIds);
     }
 
-    /**
-     * 整批删除友链，不返还博客申请次数。
-     *
-     * @param linkIds 所选友链 ID 列表
-     */
     @Override
     @Transactional
     public void batchDeleteFriendLinks(List<Long> linkIds) {
-        // 1. 检查删除权限，确认所选友链全部存在。
+        // 1. 先核对删除权限，空列表不执行删除。
         saTokenAuthorization.dataScope(SecurityConst.ADMIN_ACCESS, "blog:link:delete");
-        checkFriendLinkIds(linkIds);
+        IdUtil.requireIds(linkIds);
 
-        // 2. 核对后若有友链被其他请求删除，回滚本次已删除的记录。
+        // 2. 用实际删除行数核齐整批，缺少任一项时回滚。
         if (friendLinkMapper.deleteByIds(linkIds) != linkIds.size()) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "友链不存在");
-        }
-    }
-
-    /**
-     * 核对所选记录，缺少任一项时中止写入。
-     *
-     * @param linkIds 本次操作的友链 ID 列表
-     */
-    private void checkFriendLinkIds(List<Long> linkIds) {
-        if (linkIds.isEmpty()) {
-            throw new IllegalArgumentException("请选择要操作的记录");
-        }
-        if (friendLinkMapper.selectCount(new LambdaQueryWrapper<BlogFriendLink>()
-                .in(BlogFriendLink::getLinkId, linkIds)) != linkIds.size()) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "友链不存在");
         }
     }

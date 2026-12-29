@@ -4,13 +4,13 @@
 
 项目使用 Java 21、Maven 和 Spring Boot 4.1.2。默认启动无需数据库或 Redis。
 
-- `DriftingLeaves-common` 提供统一响应类型、业务异常、操作类型和公共工具。
-- `DriftingLeaves-domain` 存放 `com.xuan.entity` 下的 MyBatis-Plus 实体和接口数据模型。
-- `DriftingLeaves-server` 提供 Spring MVC 接口和应用入口。`com.xuan.handler` 统一放置全局异常处理器、MyBatis-Plus 字段填充处理器和 WebSocket 消息处理器。服务端直接声明 OSS SDK、Hutool 摘要和验证码依赖。`integration.geo` 使用服务端直接引入的 `hutool-core` 和 `ip2region` 解析 IP 归属地。
+- `DriftingLeaves-common` 提供注解、常量、枚举、异常、响应封装和公共工具。`com.xuan.utils` 统一放在此模块，包括 ID、邮箱、网址、LIKE 转义、Markdown、音频格式和 IP 归属地处理。
+- `DriftingLeaves-domain` 按 `dto`、`entity`、`model`、`vo` 存放请求、表实体、内部模型和响应。授权快照、音频标签、统计区间和事务事件都在 `model.<业务>`。
+- `DriftingLeaves-server` 提供应用入口、Controller、Service、Mapper 和框架接入。鉴权在 `security`，上传请求在 `handler`，外部服务和音频标签解析在 `integration`，文件与音乐业务在 `service.media`。
 
-server 依赖 domain 和 common。domain 复用 common 的 ID 与邮箱工具。实体放在 `entity.<业务包>`，对应的 Mapper 接口放在 `mapper.<业务包>`，详见[包树与类清单](docs/architecture/packages.md)。
+server 依赖 domain 和 common。domain 复用 common 的注解、枚举和工具。表实体与 Mapper 按业务对应，详见[包树与类清单](docs/architecture/packages.md)。
 
-分类、标签的入口在 `controller.admin`，请求和响应分别放在 `dto.article`、`vo.article`。`dto.BatchIdsDTO` 限制批量操作数量，完整排序使用 `dto.IdListDTO`。测试按被测包组织，整体验证保留在根包的 `InfrastructureTest`。
+分类、标签的入口在 `controller.admin`，标签分页直接复用 `dto.KeywordPageQueryDTO`，其他表单与响应在 `dto`、`vo.article`。`dto.BatchIdsDTO` 限制批量操作数量，完整排序使用 `dto.IdListDTO`。测试按被测包组织，整体验证保留在根包的 `InfrastructureTest`。
 
 ## Service 组织方式
 
@@ -307,19 +307,19 @@ mvn test "-Dtest=CvControllerTest,HomeApiTest,OnlineWebSocketHandlerTest" "-Dsur
 
 ## 时间处理
 
-`TimeConfig` 按 `app.database-zone` 提供共享的 `Clock`，按 `spring.mvc.format` 的 `date`、`time`、`date-time` 分别创建严格的格式化器。`WebMvcConfig` 与 `JacksonConfig` 共用这组格式化器，避免无效日期被自动调整。例如 `2026-02-29 00:00` 会被拒绝。
+`AppConfig` 按 `app.database-zone` 提供共享的 `Clock`，按 `spring.mvc.format` 的 `date`、`time`、`date-time` 分别创建严格的格式化器。`WebMvcConfig` 与 `JacksonConfig` 共用这组格式化器，避免无效日期被自动调整。例如 `2026-02-29 00:00` 会被拒绝。
 
 [业务写入与并发处理指南](docs/write-concurrency.md)说明了请求鉴权、普通查询、条件更新和唯一约束的适用范围。多步写入需要一起成功时放在同一事务中。访客合并和后台先查后改的相关事务使用读已提交，数据库全局隔离级别保持原设置。
 
-服务接口只公开业务方法，实现类通过构造器注入具体 Mapper。逐条转换分页记录用 `IPage.convert`，需要整页补齐关联信息时先批量加载，避免逐行查询。单表读写用 MyBatis-Plus 和 Lambda 条件，例如 `categoryMapper.selectPage(...)`。站点配置和站长名片按固定主键调用 `insertOrUpdate`，完整表单中的可选字段传 `null` 时清空。批量排序和联表查询见[数据访问说明](docs/architecture/storage.md)。[校验器按业务分包](docs/architecture/packages.md)，文件上传与音频格式放在 `validator.media`，菜单编辑和角色授权共用 `validator.system.MenuValidator`。简单字段约束写在 DTO 上，权限、数据范围和事务由服务负责。
+服务接口只公开业务方法，实现类通过构造器注入具体 Mapper。逐条转换分页记录用 `IPage.convert`，需要整页补齐关联信息时先批量加载，避免逐行查询。单表读写用 MyBatis-Plus 和 Lambda 条件，例如 `categoryMapper.selectPage(...)`。站点配置和站长名片按固定主键调用 `insertOrUpdate`，完整表单中的可选字段传 `null` 时清空。批量排序和联表查询见[数据访问说明](docs/architecture/storage.md)。上传由 `handler.FileUploadHandler` 处理，音频格式校验复用 `utils.AudioUtil`。菜单编辑和角色授权共用 `SysMenu.canContain`。简单字段约束写在 DTO 上，权限、数据范围和事务由服务负责。
 
 MyBatis-Plus 插入实体时自动补齐空的 `createTime` 和 `updateTime`。调用 `updateById(entity)` 或 `update(entity, wrapper)` 时，数据库中的创建时间保持不变，更新时间自动刷新。时间精确到毫秒。
 
 数据库时区由 `DB_TIME_ZONE` 统一指定，默认 `Asia/Shanghai`。自定义 `DB_URL` 时请保持连接时区与已有数据一致。`LocalDateTime` 默认使用本地时间，格式为 `yyyy-MM-dd HH:mm`（如 `2026-10-29 10:00`）。`LocalDate` 默认使用 `yyyy-MM-dd`，`LocalTime` 默认使用 `HH:mm:ss`。格式集中在 `application.yml` 的 `spring.mvc.format` 中配置。账号、角色、菜单、权限字典、手机会话、操作日志和 WebSocket 的 `serverTime` 均复用此配置。日志查询的 `begin`、`end` 按相同格式传入。会话有效期按实际签发时间计算，展示精度不影响过期判断。
 
-控制台、生产日志文件和按日归档使用同一数据库时区，日志保留毫秒。工作台和报表使用 UTC 自然日，[StatisticsCalendar](DriftingLeaves-server/src/main/java/com/xuan/time/stats/StatisticsCalendar.java) 分别换算起点与终点。建站日期按 ISO 日期保存在配置表中，修改展示格式不需要重写原数据。
+控制台、生产日志文件和按日归档使用同一数据库时区，日志保留毫秒。工作台和报表使用 UTC 自然日，[StatsRange](DriftingLeaves-domain/src/main/java/com/xuan/model/stats/StatsRange.java) 分别换算起点与终点。建站日期按 ISO 日期保存在配置表中，修改展示格式不需要重写原数据。
 
-[DecimalIdBinder](DriftingLeaves-server/src/main/java/com/xuan/binder/DecimalIdBinder.java) 将路径和查询中的主键直接绑定为 `Long`。批量参数 `ids` 与表单通过 `IdUtil` 和 [IdListDTO](DriftingLeaves-domain/src/main/java/com/xuan/dto/IdListDTO.java) 校验十进制写法、范围和重复项。保留字符串的 ID 字段用 [DecimalId](DriftingLeaves-domain/src/main/java/com/xuan/validation/DecimalId.java) 校验。响应 ID、ID 列表、计数和字节数的格式见 [JacksonConfig](DriftingLeaves-server/src/main/java/com/xuan/config/JacksonConfig.java)，页码和音频时长仍为数值。
+[DecimalIdBinder](DriftingLeaves-server/src/main/java/com/xuan/handler/DecimalIdBinder.java) 将路径和查询中的主键直接绑定为 `Long`。批量参数 `ids` 与表单通过 `IdUtil` 和 [IdListDTO](DriftingLeaves-domain/src/main/java/com/xuan/dto/IdListDTO.java) 校验十进制写法、范围和重复项。保留字符串的 ID 字段用 [DecimalId](DriftingLeaves-common/src/main/java/com/xuan/annotation/DecimalId.java) 校验。响应 ID、ID 列表、计数和字节数的格式见 [JacksonConfig](DriftingLeaves-server/src/main/java/com/xuan/config/JacksonConfig.java)，页码和音频时长仍为数值。
 
 仅使用 Wrapper 且不传实体时不会触发实体填充。对于直接执行的 SQL，建表脚本中的 MySQL 默认值和 `ON UPDATE` 规则仍然有效。
 
@@ -353,19 +353,19 @@ Spring MVC 通过 [GlobalExceptionHandler](DriftingLeaves-server/src/main/java/c
 
 - 四个站点来源必须互不相同。Web 写请求须传匹配的 `Origin`，GET 缺少来源时可用 `Referer`。网页会话 Cookie 使用 `Secure, HttpOnly, SameSite=Strict, Path=/`，不设置 Domain。浏览器联调请使用 HTTPS 同站代理，保留来源并开启凭据传递。网页 JSON 无令牌。
 - 使用会话的写操作，包括后台写入和退出，传当前 `account.user.userId` 到 `X-Expected-User-Id`。缺失返回 400，换号返回 `409 SESSION_ACCOUNT_CHANGED`，应刷新身份，避免自动重放。登录、取图和公开发码无需此头。本人和后台换绑发码均须传。
-- `SiteOriginResolver` 核验网页来源，`SessionCredentials` 解析凭据并校验终端。`SessionInterceptor` 在路径和注解鉴权前绑定本次会话并核对写请求账号。路径常量位于 server 的 `security.SecurityConst`。博客令牌不能进入后台。退出允许权限已撤销但会话仍有效的用户操作。身份响应设置 `Cache-Control: no-store`。
-- 每次登录生成独立的 64 位令牌，不随访问续期。`SA_TOKEN_MAX_LOGIN_COUNT` 默认 -1，表示不限数量。令牌、网页 Cookie 和登录响应的有效期统一取自 [SessionClient](DriftingLeaves-server/src/main/java/com/xuan/security/session/SessionClient.java)。
+- `SiteOriginResolver` 核验网页来源，`SessionCredentials` 解析凭据并校验终端。`SessionInterceptor` 在路径和注解鉴权前绑定本次会话并核对写请求账号。路径常量位于 common 的 `constant.SecurityConst`。博客令牌不能进入后台。退出允许权限已撤销但会话仍有效的用户操作。身份响应设置 `Cache-Control: no-store`。
+- 每次登录生成独立的 64 位令牌，不随访问续期。`SA_TOKEN_MAX_LOGIN_COUNT` 默认 -1，表示不限数量。令牌、网页 Cookie 和登录响应的有效期统一取自 [SessionClient](DriftingLeaves-common/src/main/java/com/xuan/enumeration/SessionClient.java)。
 - 使用 Redis 7 及以上版本。通过 `TEST_REDIS_PORT` 指向本机独立、无密码的测试实例后运行 `mvn verify`。账号接口测试使用 H2 和模拟的 JavaMailSender，不发送真实邮件。未设置端口时跳过依赖 Redis 的集成测试。
 
 ### 授权数据来源
 
-1. Redis 管会话、验证码和限流。登录和后续每个需要鉴权的请求由 `SaTokenGrantCache` 按账号调用 [UserMapper.listGrants](DriftingLeaves-server/src/main/resources/mapper/UserMapper.xml)。入口、操作注解、数据范围和本人资料复用请求内结果。撤销会话和清理日志按本次请求的权限与范围执行。数据库提交后下个请求重新查询，直接改库不触发应用注销或审计，也绕过写入保护。
+1. Redis 管会话、验证码和限流。登录和后续每个需要鉴权的请求由 `SaTokenAuthorization` 按账号调用 [UserMapper.listGrants](DriftingLeaves-server/src/main/resources/mapper/UserMapper.xml)。入口、操作注解、数据范围和本人资料复用请求内结果。撤销会话和清理日志按本次请求的权限与范围执行。数据库提交后下个请求重新查询，直接改库不触发应用注销或审计，也绕过写入保护。
 2. 任意合法角色码都可使用。角色码创建后不可改，名称、主键、终端和菜单均不授予操作权限。初装种子 `admin`、`author`、`member` 与其他角色一样可编辑、启停和删除。角色之间无继承，新增权限需显式授权。
 3. [管理能力保护](docs/architecture/system.md)按同一启用账号汇总启用角色的权限。必须有一个账号对每项恢复权限都有有效的 `ALL`。替换管理角色时，先把新授权交给有效账号并验证登录，再撤销旧授权。检查只覆盖本事务可见的整批结果，同时撤销不同管理员的权限可能导致无人可管理。
 
 ### 授权变更的接入方式
 
-- 权限、角色和账号变更在事务内登记 `SaTokenGrantCache.revokeAfterCommit`，提交后注销已删除、状态或有效授权变化的账号的全部终端。重复保存、仅改显示资料、菜单维护和回滚保留会话。
+- 权限、角色和账号变更在事务内登记 `SaTokenAuthorization.revokeAfterCommit`，提交后注销已删除、状态或有效授权变化的账号的全部终端。重复保存、仅改显示资料、菜单维护和回滚保留会话。
 - 注册尚未开放。`REGISTRATION_ROLE_CODE` 对应 `app.registration-role-code`，默认留空。显式指定角色码后仅启用[候选校验](docs/api/API_ACCESS.md#roles)，不会开放注册接口。后台新增账号默认无角色。
 
 涉及数据归属时，调用 `saTokenAuthorization.dataScope("blog:article:update")`。只有明确授予该操作的角色具有 `ALL` 范围时，才可操作全部数据。返回 `SELF` 时，业务查询和写入条件还需按当前用户 ID 限制数据。同时需要多项权限时用 `saTokenAuthorization.dataScope("blog:article:update", "blog:article:publish")` 取交集，任一项未授权则拒绝。此配置不会自动改写 SQL。
@@ -410,14 +410,14 @@ public Result<Page<ArticleRowVO>> pageArticles(@Valid @ModelAttribute AdminArtic
 
 默认容量为 20，每秒均匀补充 10 个令牌。可通过 `tokens`、`timeWindow` 和 `timeUnit` 指定补充速率，时间窗口至少为 1 毫秒。每次放行消耗一个令牌。超限返回 HTTP 429 和以秒为单位的 `Retry-After`，可用 `message` 自定义提示。Redis 不可用时受限接口返回 HTTP 503。
 
-应用复用 `spring.data.redis` 连接。同一 Redis 库中的实例共享 `drifting-leaves:rate-limit:` 前缀的桶，桶回满后自动过期。运行 `RateLimitTest` 时将环境变量 `TEST_REDIS_PORT` 设为本机独立、空白、无密码的测试 Redis 端口，未设置时跳过这些测试。
+应用复用 `spring.data.redis` 连接。同一 Redis 库中的实例共享 `drifting-leaves:rate-limit:` 前缀的桶，桶回满后自动过期。按接口分桶时，键包含控制器的完整方法签名。控制器改名或 DTO 换包会让相关接口重新计数，滚动部署期间新旧实例各用自己的额度。运行 `RateLimitTest` 时将环境变量 `TEST_REDIS_PORT` 设为本机独立、空白、无密码的测试 Redis 端口，未设置时跳过这些测试。
 
 ## 离线 IP 归属地
 
-server 的 `Ip2RegionConfig` 注册共享地址库和 `IpRegionResolver`，使用方通过构造器注入 `com.xuan.integration.geo.IpRegionResolver`。调用 `ipRegionResolver.getClientIp(request)` 获取容器识别的客户端 IP。部署在代理后时，需要在可信代理及容器端配置转发头处理。
+server 的 `AppConfig` 注册共享地址库，并装配 common 模块的 `com.xuan.utils.IpUtil`。登录、留言和访问采集服务通过构造器注入该工具。调用 `request.getRemoteAddr()` 获取容器识别的客户端 IP。部署在代理后时，需要在可信代理及容器端配置转发头处理。
 
-- `ipRegionResolver.getIpLocation("223.5.5.5")` 返回 `浙江省 杭州市`，缺少省市时回退到国家。
-- `ipRegionResolver.getGeoInfo(ip)` 返回包含 `country`、`province`、`city` 的 Map，缺失字段为空字符串。
+- `ipUtil.getIpLocation("223.5.5.5")` 返回 `浙江省 杭州市`，缺少省市时回退到国家。
+- `ipUtil.getGeoInfo(ip)` 返回包含 `country`、`province`、`city` 的 Map，缺失字段为空字符串。
 
 默认将 server 模块 `src/main/resources/geo/` 中的 IPv4、IPv6 地址库加载到内存。可用环境变量 `IP2REGION_IPV4` 和 `IP2REGION_IPV6` 指定相同格式的外部库，例如 `file:D:/data/ip2region_v4.xdb`，替换后重启服务。归属地是地址库中的近似区域，无法定位到街道或门牌号。
 

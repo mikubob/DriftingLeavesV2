@@ -1,10 +1,13 @@
 package com.xuan.controller.analytics;
 
 import com.xuan.annotation.RateLimit;
-import com.xuan.dto.stats.PageViewCreateDTO;
+import com.xuan.dto.OnlineTicketDTO;
+import com.xuan.dto.PageViewCreateDTO;
 import com.xuan.result.Result;
 import com.xuan.service.stats.IAnalyticsService;
-import com.xuan.service.stats.IBlockService;
+import com.xuan.service.stats.IOnlineService;
+import com.xuan.service.stats.IVisitorService;
+import com.xuan.vo.stats.OnlineTicketVO;
 import com.xuan.vo.stats.TrackingVO;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
@@ -24,8 +27,9 @@ import java.util.concurrent.TimeUnit;
 @RequiredArgsConstructor
 public class AnalyticsController {
 
+    private final IOnlineService onlineService;
     private final IAnalyticsService analyticsService;
-    private final IBlockService blockService;
+    private final IVisitorService visitorService;
 
     /**
      * 上报博客或管理网页遇到的未知路由。
@@ -35,7 +39,7 @@ public class AnalyticsController {
      */
     @PostMapping("/security/not-found")
     public Result<Void> reportMissingPath(HttpServletRequest request) {
-        blockService.reportMissingPath(request);
+        visitorService.reportMissingPath(request);
         log.info("已记录网页未知路由");
         return Result.ok(null);
     }
@@ -54,5 +58,21 @@ public class AnalyticsController {
             HttpServletRequest request) {
         log.debug("记录页面浏览，站点={}", pageViewCreateDTO.getSiteCode());
         return Result.ok(analyticsService.recordPageView(pageViewCreateDTO, request));
+    }
+
+    /**
+     * 签发一次性在线票据。
+     *
+     * @param onlineTicketDTO 在线票据申请参数
+     * @param request 当前请求
+     * @return 票据和有效秒数
+     */
+    @PostMapping("/analytics/online-tickets")
+    @RateLimit(tokens = 120, burstCapacity = 120, timeUnit = TimeUnit.MINUTES)
+    public Result<OnlineTicketVO> issueOnlineTicket(
+            @Valid @RequestBody OnlineTicketDTO onlineTicketDTO,
+            HttpServletRequest request) {
+        log.debug("签发一次性在线票据，站点={}", onlineTicketDTO.getSiteCode());
+        return Result.ok(onlineService.issueOnlineTicket(onlineTicketDTO, request));
     }
 }

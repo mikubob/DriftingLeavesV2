@@ -4,8 +4,8 @@ import cn.dev33.satoken.annotation.SaCheckPermission;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.xuan.annotation.OperationLog;
 import com.xuan.dto.BatchIdsDTO;
-import com.xuan.dto.article.TagDTO;
-import com.xuan.dto.article.TagPageQueryDTO;
+import com.xuan.dto.KeywordPageQueryDTO;
+import com.xuan.dto.TagDTO;
 import com.xuan.enumeration.OperationType;
 import com.xuan.result.Result;
 import com.xuan.service.article.ITagService;
@@ -36,14 +36,15 @@ public class AdminTagController {
     /**
      * 分页查询后台标签
      *
-     * @param tagPageQueryDTO 标签分页查询参数
+     * @param keywordPageQueryDTO 标签分页查询参数
      * @return 标签分页结果
      */
     @GetMapping
     @SaCheckPermission("blog:tag:query")
-    public Result<IPage<TagVO>> pageTags(@Valid @ModelAttribute TagPageQueryDTO tagPageQueryDTO) {
-        log.debug("分页查询后台标签，页码={}，每页条数={}", tagPageQueryDTO.getPage(), tagPageQueryDTO.getPageSize());
-        return Result.ok(tagService.pageTags(tagPageQueryDTO));
+    public Result<IPage<TagVO>> pageTags(@Valid @ModelAttribute KeywordPageQueryDTO keywordPageQueryDTO) {
+        log.debug("分页查询后台标签，页码={}，每页条数={}",
+                keywordPageQueryDTO.getPage(), keywordPageQueryDTO.getPageSize());
+        return Result.ok(tagService.pageTags(keywordPageQueryDTO));
     }
 
     /**

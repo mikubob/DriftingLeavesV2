@@ -4,13 +4,9 @@ import com.baomidou.mybatisplus.annotation.FieldFill;
 import com.baomidou.mybatisplus.annotation.FieldStrategy;
 import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableName;
-import java.io.Serial;
-import java.io.Serializable;
-import java.time.LocalDateTime;
-import lombok.AllArgsConstructor;
 import lombok.Data;
-import lombok.NoArgsConstructor;
-import lombok.experimental.SuperBuilder;
+
+import java.time.LocalDateTime;
 
 /**
  * 记录登录用户与文章之间的点赞关系。
@@ -18,25 +14,17 @@ import lombok.experimental.SuperBuilder;
  * 复合主键为 article_id、user_id，按主键操作时须同时指定全部键列。
  */
 @Data
-@SuperBuilder
-@NoArgsConstructor
-@AllArgsConstructor
 @TableName("blog_article_like")
-public class BlogArticleLike implements Serializable {
-
-    @Serial
-    private static final long serialVersionUID = 1L;
+public class BlogArticleLike {
 
     /**
      * 被点赞的文章 ID
      */
-    @TableField("article_id")
     private Long articleId;
 
     /**
      * 点赞用户 ID
      */
-    @TableField("user_id")
     private Long userId;
 
     /**

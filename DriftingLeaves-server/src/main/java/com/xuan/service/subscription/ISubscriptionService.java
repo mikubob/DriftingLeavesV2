@@ -1,13 +1,13 @@
 package com.xuan.service.subscription;
 
 import com.baomidou.mybatisplus.core.metadata.IPage;
-import com.xuan.dto.subscription.SubscriptionQueryDTO;
+import com.xuan.dto.SubscriptionQueryDTO;
 import com.xuan.vo.subscription.SubscriptionRowVO;
 
 import java.util.List;
 
 /**
- * 后台全站订阅管理。
+ * 订阅管理以及文章发布、留言回复的异步通知。
  */
 public interface ISubscriptionService {
 
@@ -33,4 +33,18 @@ public interface ISubscriptionService {
      * @param subscriptionIds 订阅 ID 列表
      */
     void batchDeleteSubscriptions(List<Long> subscriptionIds);
+
+    /**
+     * 首发时公开的文章在投递前还要满足公开条件。
+     *
+     * @param articleId 本次首次发布的文章 ID
+     */
+    void notifyArticlePublished(Long articleId);
+
+    /**
+     * 回复提交后，只通知有权查看整条分支且愿意接收邮件的直接父留言作者。
+     *
+     * @param replyIds 本次实际通过的回复 ID
+     */
+    void notifyMessageReplies(List<Long> replyIds);
 }

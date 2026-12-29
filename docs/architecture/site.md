@@ -10,8 +10,8 @@
 
 ```mermaid
 flowchart LR
-    S["SiteController"] --> A["ISiteService<br/>只读组合"]
-    A --> C["ConfigMapper<br/>公开 site 键"]
+    S["SiteController"] --> A["ISiteService"]
+    A --> C["ConfigMapper<br/>前台只读公开 site 键"]
     A --> P["OwnerProfileMapper<br/>站长名片"]
     A --> L["SocialMapper<br/>展示中的社交链接"]
     E["CvController"] --> X["IExperienceService"]
@@ -20,8 +20,7 @@ flowchart LR
     K --> KM["SkillMapper<br/>仅查询公开字段"]
     U["MeController"] --> B["IAccountService"]
     B --> D["UserMapper<br/>登录邮箱和账号资料"]
-    T["AdminProfileController"] --> O["IOwnerProfileService"]
-    O --> P
+    F["AdminSiteController"] --> A
 ```
 
 ```mermaid
@@ -37,11 +36,11 @@ flowchart TD
 ```
 
 - `GET /site` 只组合允许公开的字段，简历站不返回 site 设置。后台单项写入调用各自的服务。公开邮箱与账号绑定邮箱独立。
-- 简历列表由 `SiteOriginResolver.checkSource` 核验简历站来源，复用公开接口的封禁和限流。`UrlUtil.publicImageUrl` 过滤无效的技能图标和经历图片。两个 Mapper 按排序值、主键升序分页。`IExperienceService` 仅渲染当前页的 Markdown，由 `MarkdownProcessor.renderExperience` 保留表格、只读任务和自动网页链接，使用独立的 jsoup 白名单过滤后写入 `htmlContent`。简历允许 HTTP(S) 图片和链接，留言禁止图片。
+- 简历列表由 `SiteOriginResolver.checkSource` 核验简历站来源，复用公开接口的封禁和限流。`UrlUtil.publicImageUrl` 过滤无效的技能图标和经历图片。两个 Mapper 按排序值、主键升序分页。`IExperienceService` 仅渲染当前页的 Markdown，由 `MarkdownUtil.renderExperience` 保留表格、只读任务和自动网页链接，使用独立的 jsoup 白名单过滤后写入 `htmlContent`。简历允许 HTTP(S) 图片和链接，留言禁止图片。
 - 为了避免排序覆盖分页以外的记录，经历和友链的排序读取只返回 `OrderItemVO`。技能与社交链接复用未过滤的完整列表。排序时检查完整 ID 集合。
-- **并发删除**　社交链接、经历、技能和友链的编辑与批量改状态使用读已提交。编辑更新 0 行或批量更新少于所选数量时复查目标，允许原值保存。发现目标已删除则返回 404，整批回滚。
+- **并发删除**　社交链接、经历、技能和友链的编辑与批量改状态使用读已提交。社交链接、经历和技能编辑用更新后的回读结果判断存在性，允许原值保存。友链换绑还要读取原申请人。批量更新少于所选数量时复查目标。发现目标已删除则返回 404，整批回滚。
 - **后台授权**　`SaTokenAuthorization` 复用本次请求的授权，按入口和操作核对写入范围。名片、社交、经历、技能均要求入口和相应操作为 `ALL`。配置和友链按操作码授权。专用顺序读取需要查询和编辑两项权限。
-- **读取和存储**　三站公开资料和简历分页直接查库，响应为 `no-store`。配置只允许三种键。后台保存名片、标志图和头像时调用 `IFileService.checkPublicImage`，社交和技能的图标先经过 `SiteIconValidator`。删除文件保留展示资料中的地址。
+- **读取和存储**　三站公开资料和简历分页直接查库，响应为 `no-store`。配置只允许三种键。后台保存名片、标志图和头像时调用 `IFileService.checkPublicImage`，社交和技能的图标共用 `IFileService.checkIcon`。删除文件保留展示资料中的地址。
 - **友链**　`IFriendLinkService` 按当前页批量查询申请人的 ID 和昵称。新绑定先核对账号是否启用，唯一索引防止重复。下架不解绑，编辑省略申请人保留原值，显式 `null` 解绑。换绑和删号保留来源。后台操作不占用或返还申请次数。
 - **回归**　[AdminSiteApiTest](../../DriftingLeaves-server/src/test/java/com/xuan/controller/admin/AdminSiteApiTest.java) 通过双端真实 HTTP 验证 30 项操作、撤权提交与回滚、并发换绑、整批回滚、审计与三站连续读取。
 
@@ -67,7 +66,7 @@ flowchart TD
 
 `com.xuan.controller.site.CvController` · [接口字段](../api/API_SITE.md#public)
 
-服务　`service.site.IExperienceService`、`service.site.ISkillService`　模型　`dto.site`、`vo.site`、`dto.page`
+服务　`service.site.IExperienceService`、`service.site.ISkillService`　模型　`dto`、`vo.site`、`dto`
 
 | 接口与用途 | 入口方法与输入 | 服务调用与数据源 | 输出 | 权限与限制 |
 | --- | --- | --- | --- | --- |
@@ -78,27 +77,27 @@ flowchart TD
 
 ### 设置
 
-`com.xuan.controller.admin.AdminConfigController` · [接口字段](../api/API_SITE.md#site)
+`com.xuan.controller.admin.AdminSiteController` · [接口字段](../api/API_SITE.md#site)
 
-服务　`service.site.IConfigService`　模型　`vo.site`、`dto.site`
+服务　`service.site.ISiteService`　模型　`vo.site`、`dto`
 
 | 接口与用途 | 入口方法与输入 | 服务调用与数据源 | 输出 | 权限与限制 |
 | --- | --- | --- | --- | --- |
-| `GET /admin/configs`<br>配置列表或指定键 | `listSiteConfigs`<br>`configKey` | `IConfigService.listSiteConfigs`<br>Config | `ConfigVO[]` | blog:config:query |
-| `PUT /admin/configs/{configKey}`<br>保存配置 | `updateSiteConfig`<br>`ConfigDTO` | `IConfigService.updateSiteConfig`<br>Config | `ConfigVO` | blog:config:update |
+| `GET /admin/configs`<br>配置列表或指定键 | `listSiteConfigs`<br>`configKey` | `ISiteService.listSiteConfigs`<br>Config | `ConfigVO[]` | blog:config:query |
+| `PUT /admin/configs/{configKey}`<br>保存配置 | `updateSiteConfig`<br>`ConfigDTO` | `ISiteService.updateSiteConfig`<br>Config | `ConfigVO` | blog:config:update |
 
 <a id="adminprofilecontroller"></a>
 
 ### 站长名片
 
-`com.xuan.controller.admin.AdminProfileController` · [接口字段](../api/API_SITE.md#site)
+`com.xuan.controller.admin.AdminSiteController` · [接口字段](../api/API_SITE.md#site)
 
-服务　`service.site.IOwnerProfileService`　模型　`vo.site`、`dto.site`
+服务　`service.site.ISiteService`　模型　`vo.site`、`dto`
 
 | 接口与用途 | 入口方法与输入 | 服务调用与数据源 | 输出 | 权限与限制 |
 | --- | --- | --- | --- | --- |
-| `GET /admin/profile`<br>查看名片 | `getOwnerProfile`<br>— | `IOwnerProfileService.getOwnerProfile`<br>OwnerProfile | `AdminProfileVO` | site:ownerProfile:query ALL |
-| `PUT /admin/profile`<br>保存名片 | `saveOwnerProfile`<br>`OwnerProfileDTO` | `IOwnerProfileService.saveOwnerProfile`<br>OwnerProfile · File | `AdminProfileVO` | site:ownerProfile:update ALL |
+| `GET /admin/profile`<br>查看名片 | `getOwnerProfile`<br>— | `ISiteService.getOwnerProfile`<br>OwnerProfile | `AdminProfileVO` | site:ownerProfile:query ALL |
+| `PUT /admin/profile`<br>保存名片 | `saveOwnerProfile`<br>`OwnerProfileDTO` | `ISiteService.saveOwnerProfile`<br>OwnerProfile · File | `AdminProfileVO` | site:ownerProfile:update ALL |
 
 <a id="adminsocialcontroller"></a>
 
@@ -106,7 +105,7 @@ flowchart TD
 
 `com.xuan.controller.admin.AdminSocialController` · [接口字段](../api/API_SITE.md#socials)
 
-服务　`service.site.ISocialService`　模型　`dto`、`vo.site`、`dto.site`
+服务　`service.site.ISocialService`　模型　`dto`、`vo.site`、`dto`
 
 | 接口与用途 | 入口方法与输入 | 服务调用与数据源 | 输出 | 权限与限制 |
 | --- | --- | --- | --- | --- |
@@ -123,7 +122,7 @@ flowchart TD
 
 `com.xuan.controller.admin.AdminExperienceController` · [接口字段](../api/API_SITE.md#experiences)
 
-服务　`service.site.IExperienceService`　模型　`dto.site`、`vo.site`、`dto`、`vo`
+服务　`service.site.IExperienceService`　模型　`dto`、`vo.site`、`dto`、`vo`
 
 | 接口与用途 | 入口方法与输入 | 服务调用与数据源 | 输出 | 权限与限制 |
 | --- | --- | --- | --- | --- |
@@ -141,7 +140,7 @@ flowchart TD
 
 `com.xuan.controller.admin.AdminSkillController` · [接口字段](../api/API_SITE.md#skills)
 
-服务　`service.site.ISkillService`　模型　`dto`、`vo.site`、`dto.site`
+服务　`service.site.ISkillService`　模型　`dto`、`vo.site`、`dto`
 
 | 接口与用途 | 入口方法与输入 | 服务调用与数据源 | 输出 | 权限与限制 |
 | --- | --- | --- | --- | --- |
@@ -158,7 +157,7 @@ flowchart TD
 
 `com.xuan.controller.blog.LinkController` · [接口字段](../api/API_SITE.md#links)
 
-服务　`service.site.IFriendLinkService`　模型　`dto.page`、`vo.site`
+服务　`service.site.IFriendLinkService`　模型　`dto`、`vo.site`
 
 | 接口与用途 | 入口方法与输入 | 服务调用与数据源 | 输出 | 权限与限制 |
 | --- | --- | --- | --- | --- |
@@ -170,7 +169,7 @@ flowchart TD
 
 `com.xuan.controller.me.LinkApplicationController` · [接口字段](../api/API_SITE.md#links)
 
-服务　`service.site.IFriendLinkService`　模型　`vo.site`、`dto.site`
+服务　`service.site.IFriendLinkService`　模型　`vo.site`、`dto`
 
 | 接口与用途 | 入口方法与输入 | 服务调用与数据源 | 输出 | 权限与限制 |
 | --- | --- | --- | --- | --- |
@@ -184,7 +183,7 @@ flowchart TD
 
 `com.xuan.controller.admin.AdminLinkController` · [接口字段](../api/API_SITE.md#links)
 
-服务　`service.site.IFriendLinkService`　模型　`dto.site`、`vo.site`、`vo`、`dto`
+服务　`service.site.IFriendLinkService`　模型　`dto`、`vo.site`、`vo`、`dto`
 
 | 接口与用途 | 入口方法与输入 | 服务调用与数据源 | 输出 | 权限与限制 |
 | --- | --- | --- | --- | --- |

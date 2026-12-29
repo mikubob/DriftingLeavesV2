@@ -4,21 +4,20 @@ import cn.dev33.satoken.stp.StpUtil;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
-import com.xuan.assembler.discussion.ConversationAssembler;
-import com.xuan.assembler.discussion.ReviewAssembler;
-import com.xuan.dto.discussion.AdminMessageQueryDTO;
-import com.xuan.dto.discussion.ConversationQueryDTO;
-import com.xuan.dto.discussion.MessageReplyDTO;
+import com.xuan.assembler.ReviewAssembler;
+import com.xuan.dto.AdminMessageQueryDTO;
+import com.xuan.dto.ConversationQueryDTO;
+import com.xuan.dto.MessageReplyDTO;
 import com.xuan.entity.interaction.BlogMessage;
-import com.xuan.event.discussion.MessageRepliedEvent;
-import com.xuan.integration.geo.IpRegionResolver;
 import com.xuan.mapper.interaction.MessageMapper;
 import com.xuan.model.discussion.DiscussionTree;
-import com.xuan.processor.markdown.MarkdownProcessor;
-import com.xuan.security.authorization.SaTokenAuthorization;
+import com.xuan.model.discussion.MessageRepliedEvent;
+import com.xuan.security.SaTokenAuthorization;
 import com.xuan.service.discussion.IMessageService;
-import com.xuan.service.discussion.IMessageThreadService;
-import com.xuan.service.site.IConfigService;
+import com.xuan.service.site.ISiteService;
+import com.xuan.utils.IdUtil;
+import com.xuan.utils.IpUtil;
+import com.xuan.utils.MarkdownUtil;
 import com.xuan.vo.discussion.ConversationVO;
 import com.xuan.vo.discussion.OwnMessageVO;
 import jakarta.servlet.http.HttpServletRequest;
@@ -50,24 +49,14 @@ public class MessageServiceImpl implements IMessageService {
     private static final Pattern OS = Pattern.compile("Android|iPhone|iPad|Windows|Mac OS X|Linux");
     private static final Pattern BROWSER = Pattern.compile("Edg|Firefox|Chrome|Safari|okhttp");
 
-    /** 按留言白名单渲染 Markdown 回复。 */
-    private final MarkdownProcessor markdownProcessor;
-
     private final SaTokenAuthorization saTokenAuthorization;
     private final MessageMapper messageMapper;
-    private final IMessageThreadService messageThreadService;
     private final ReviewAssembler reviewAssembler;
-    private final IConfigService configService;
+    private final ISiteService siteService;
     private final ApplicationEventPublisher eventPublisher;
-    private final IpRegionResolver ipRegionResolver;
+    private final IpUtil ipUtil;
     private final HttpServletRequest httpServletRequest;
 
-    /**
-     * 按创建时间左闭右开筛选留言，保留各层私密和审核信息。
-     *
-     * @param messageQueryDTO 留言筛选条件和分页参数
-     * @return 最新留言在前的分页结果
-     */
     @Override
     public Page<OwnMessageVO> pageMessages(AdminMessageQueryDTO messageQueryDTO) {
         // 1. 留言板没有文章归属，只有全站查询权才能查看。
@@ -84,13 +73,6 @@ public class MessageServiceImpl implements IMessageService {
         return page;
     }
 
-    /**
-     * 按完整留言关系定位目标，根不占回复页名额。
-     *
-     * @param messageId 目标留言 ID
-     * @param conversationQueryDTO 回复分页参数
-     * @return 根留言及当前页回复
-     */
     @Override
     @Transactional(readOnly = true)
     public ConversationVO<OwnMessageVO> getMessageConversation(
@@ -98,23 +80,17 @@ public class MessageServiceImpl implements IMessageService {
         // 1. 核对全站查询权和目标，再读取所属会话的父子关系。
         saTokenAuthorization.requireAdminAll(QUERY);
         List<BlogMessage> targets = requireMessages(List.of(messageId));
-        DiscussionTree<BlogMessage> tree = messageThreadService.loadThreads(targets);
+        DiscussionTree<BlogMessage> tree = loadMessageThreads(targets);
 
         // 2. 根和本页回复共用列表的署名与正文处理规则。
-        return ConversationAssembler.pageConversation(tree, messageId,
-                messageThreadService.getRootId(targets.getFirst()), conversationQueryDTO, messageIds -> {
+        return reviewAssembler.pageConversation(tree, messageId,
+                targets.getFirst().resolveRootId(), conversationQueryDTO, messageIds -> {
                     List<OwnMessageVO> reviews = messageMapper.selectMessageReviews(null, null, messageIds);
                     fillMessageReviews(reviews);
                     return reviews;
                 }, OwnMessageVO::getMessageId);
     }
 
-    /**
-     * 按整批写入后的结果核对父链，父子同时通过时不依赖请求顺序。
-     *
-     * @param messageIds 所选留言 ID 列表
-     * @param status 审核结果，1 通过、2 驳回
-     */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public void batchReviewMessages(List<Long> messageIds, Integer status) {
@@ -136,9 +112,9 @@ public class MessageServiceImpl implements IMessageService {
         }
 
         // 2. 并发删除或状态冲突都要回滚。通过时还要逐层检查未选中的祖先。
-        DiscussionTree<BlogMessage> tree = messageThreadService.loadThreads(messages);
+        DiscussionTree<BlogMessage> tree = loadMessageThreads(messages);
         for (BlogMessage message : messages) {
-            Long rootId = messageThreadService.getRootId(message);
+            Long rootId = message.resolveRootId();
             List<BlogMessage> branch = requireBranch(tree, message.getMessageId(), rootId);
             if (!status.equals(branch.getFirst().getStatus())) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "留言状态已变化");
@@ -154,18 +130,13 @@ public class MessageServiceImpl implements IMessageService {
         }
     }
 
-    /**
-     * 同一分支只删除一次，保留未选中的祖先和同级留言。
-     *
-     * @param messageIds 所选留言 ID 列表
-     */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public void batchDeleteMessages(List<Long> messageIds) {
         // 1. 所有显式目标都存在时才展开分支。
         saTokenAuthorization.requireAdminAll("blog:message:moderate");
         List<BlogMessage> messages = requireMessages(messageIds);
-        Set<Long> branchIds = messageThreadService.loadThreads(messages).collectBranches(messageIds, message -> true);
+        Set<Long> branchIds = loadMessageThreads(messages).collectBranches(messageIds, message -> true);
         if (!branchIds.containsAll(messageIds) || messageMapper.deleteByIds(branchIds) != branchIds.size()) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "留言不存在");
         }
@@ -177,29 +148,22 @@ public class MessageServiceImpl implements IMessageService {
         }
     }
 
-    /**
-     * 以当前账号直接回复已通过的留言，沿用父链的私密范围。
-     *
-     * @param messageId 直接回复的留言 ID
-     * @param messageReplyDTO 正文、格式和通知选择
-     * @return 已通过的新留言
-     */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public OwnMessageVO replyMessage(Long messageId, MessageReplyDTO messageReplyDTO) {
         // 1. 后台无需答题，但不能绕过留言板关闭和父链审核限制。
         checkReviewPermission();
-        if (configService.listSiteConfigs("message").stream()
+        if (siteService.listSiteConfigs("message").stream()
                 .noneMatch(config -> Boolean.TRUE.equals(config.getConfigValue().get("enabled")))) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "留言板已关闭");
         }
         List<BlogMessage> parents = requireMessages(List.of(messageId));
-        Long rootId = messageThreadService.getRootId(parents.getFirst());
-        List<BlogMessage> branch = requireBranch(messageThreadService.loadThreads(parents), messageId, rootId);
+        Long rootId = parents.getFirst().resolveRootId();
+        List<BlogMessage> branch = requireBranch(loadMessageThreads(parents), messageId, rootId);
         checkApprovedBranch(branch);
 
         // 2. 保留直接父项，首个私密节点的作者仍是接收人。只保存概略位置和终端类型。
-        String ip = ipRegionResolver.getClientIp(httpServletRequest);
+        String ip = httpServletRequest.getRemoteAddr();
         String agent = httpServletRequest.getHeader(HttpHeaders.USER_AGENT);
         BlogMessage reply = BlogMessage.builder()
                 .userId(StpUtil.getLoginIdAsLong())
@@ -209,7 +173,7 @@ public class MessageServiceImpl implements IMessageService {
                 .contentFormat(messageReplyDTO.getContentFormat())
                 .notifyReply(messageReplyDTO.getNotifyReply())
                 .isSecret(branch.stream().anyMatch(message -> message.getIsSecret() == 1) ? 1 : 0)
-                .location(ipRegionResolver.getIpLocation(ip))
+                .location(ipUtil.getIpLocation(ip))
                 .userAgentOs(getAgentName(agent, OS))
                 .userAgentBrowser(getAgentName(agent, BROWSER))
                 .status(1)
@@ -217,12 +181,29 @@ public class MessageServiceImpl implements IMessageService {
         messageMapper.insert(reply);
 
         // 3. 写入后再核对一次父链，防止给已删除或已驳回的留言留下回复。
-        checkApprovedBranch(requireBranch(messageThreadService.loadThreads(parents), reply.getMessageId(), rootId));
+        checkApprovedBranch(requireBranch(loadMessageThreads(parents), reply.getMessageId(), rootId));
         List<Long> replyIds = List.of(reply.getMessageId());
         List<OwnMessageVO> reviews = messageMapper.selectMessageReviews(null, null, replyIds);
         fillMessageReviews(reviews);
         eventPublisher.publishEvent(new MessageRepliedEvent(replyIds));
         return reviews.getFirst();
+    }
+
+    @Override
+    public DiscussionTree<BlogMessage> loadMessageThreads(List<BlogMessage> messages) {
+        if (messages.isEmpty()) {
+            return new DiscussionTree<>(List.of(), BlogMessage::getMessageId, BlogMessage::getParentId);
+        }
+        List<Long> rootIds = messages.stream().map(BlogMessage::resolveRootId).distinct().toList();
+        List<BlogMessage> nodes = messageMapper.selectList(new LambdaQueryWrapper<BlogMessage>()
+                .select(BlogMessage::getMessageId, BlogMessage::getUserId, BlogMessage::getParentId,
+                        BlogMessage::getRootId, BlogMessage::getStatus, BlogMessage::getIsSecret,
+                        BlogMessage::getNotifyReply)
+                .in(BlogMessage::getMessageId, rootIds)
+                .or()
+                .in(BlogMessage::getRootId, rootIds)
+                .orderByAsc(BlogMessage::getCreateTime, BlogMessage::getMessageId));
+        return new DiscussionTree<>(nodes, BlogMessage::getMessageId, BlogMessage::getParentId);
     }
 
     /**
@@ -255,6 +236,7 @@ public class MessageServiceImpl implements IMessageService {
      * @return 用于定位会话和条件更新的留言
      */
     private List<BlogMessage> requireMessages(List<Long> messageIds) {
+        IdUtil.requireIds(messageIds);
         List<BlogMessage> messages = messageMapper.selectList(new LambdaQueryWrapper<BlogMessage>()
                 .select(BlogMessage::getMessageId, BlogMessage::getParentId, BlogMessage::getRootId, BlogMessage::getStatus)
                 .in(BlogMessage::getMessageId, messageIds)
@@ -306,7 +288,7 @@ public class MessageServiceImpl implements IMessageService {
 
             // 2. Markdown 渲染后清理标签，纯文本先转义再保留换行。
             if (review.getContentFormat() == 1) {
-                review.setHtmlContent(markdownProcessor.renderMessage(review.getContent()));
+                review.setHtmlContent(MarkdownUtil.renderMessage(review.getContent()));
             } else {
                 review.setHtmlContent(HtmlUtils.htmlEscape(review.getContent()).replace("\n", "<br>"));
             }

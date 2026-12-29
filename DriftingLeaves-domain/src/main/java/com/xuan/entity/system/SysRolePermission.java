@@ -4,13 +4,9 @@ import com.baomidou.mybatisplus.annotation.FieldFill;
 import com.baomidou.mybatisplus.annotation.FieldStrategy;
 import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableName;
-import java.io.Serial;
-import java.io.Serializable;
-import java.time.LocalDateTime;
-import lombok.AllArgsConstructor;
 import lombok.Data;
-import lombok.NoArgsConstructor;
-import lombok.experimental.SuperBuilder;
+
+import java.time.LocalDateTime;
 
 /**
  * 记录明确授予角色的后端操作权限。
@@ -18,25 +14,17 @@ import lombok.experimental.SuperBuilder;
  * 复合主键为 role_id、permission_id，按主键操作时须同时指定全部键列。
  */
 @Data
-@SuperBuilder
-@NoArgsConstructor
-@AllArgsConstructor
 @TableName("sys_role_permission")
-public class SysRolePermission implements Serializable {
-
-    @Serial
-    private static final long serialVersionUID = 1L;
+public class SysRolePermission {
 
     /**
      * 角色 ID
      */
-    @TableField("role_id")
     private Long roleId;
 
     /**
      * 权限 ID
      */
-    @TableField("permission_id")
     private Long permissionId;
 
     /**

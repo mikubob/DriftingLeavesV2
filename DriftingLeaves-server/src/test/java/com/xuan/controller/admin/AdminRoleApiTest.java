@@ -1,6 +1,6 @@
 package com.xuan.controller.admin;
 
-import com.xuan.security.SecurityConst;
+import com.xuan.constant.SecurityConst;
 import com.xuan.service.system.IMenuService;
 import com.xuan.service.system.IPermissionService;
 import com.xuan.service.system.IRoleService;

@@ -2,8 +2,8 @@ package com.xuan.config;
 
 import com.aliyun.oss.OSS;
 import com.aliyun.oss.OSSException;
-import com.xuan.integration.oss.AliOssClient;
-import com.xuan.properties.AliOssProperties;
+import com.xuan.config.properties.AliOssProperties;
+import com.xuan.integration.AliOssClient;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 

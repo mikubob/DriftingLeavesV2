@@ -4,7 +4,7 @@
 
 **先查哪里**　[离线检索图](index.html) 可按路由、类名、权限码、表名筛选。用浏览器打开同目录的 `index.html` 即可，不需要服务。直接阅读源码时用下面的分册。每份图下面都有文字索引，Markdown 阅读器不支持 Mermaid 时仍可查找。
 
-**如何使用这份规划**　先选一个业务用例，再按分册落实所需类型。清单给每个类型预留了查找位置，无需提前建空类或目录。只改查询条件时，通常只涉及请求类型、查询方法和测试。只有读写范围、返回字段或事务也变了，才继续检查相应层。
+**查找实现**　包树列出现有源码。分册中未接入的接口用于说明业务规划，新增功能时优先复用已有类，按实际需要决定放置位置。
 
 **反查示例**　修改留言回复摘要时，在离线图的“包与类”中搜 `ReplyTargetVO`，可看到使用该摘要的评论和留言入口。再搜索 `blog_message` 检查表关系。图中把签名直接引用与按共享模型、组件推算的影响范围分开，后者供回归排查。
 
@@ -12,7 +12,7 @@
 | --- | --- |
 | 一个类属于哪个 Maven 模块、Java 包，哪些可以直接复用 | [完整包树与类清单](packages.md) |
 | 要改接口、加字段或查权限 | 下方按业务选分册，用 HTTP 方法和路径查 Controller、DTO、Service、Mapper、VO |
-| 调整时区、日期格式与 ID 校验 | [ID 绑定](../../DriftingLeaves-server/src/main/java/com/xuan/binder/DecimalIdBinder.java) · [时间处理](../../README.md#时间处理) · [统计日界](stats.md) |
+| 调整时区、日期格式与 ID 校验 | [ID 绑定](../../DriftingLeaves-server/src/main/java/com/xuan/handler/DecimalIdBinder.java) · [时间处理](../../README.md#时间处理) · [统计日界](stats.md) |
 | 定义数据类、检查 JSON 输出和日志展示 | [模型位置](packages.md) · [日志详情](../api/API_SYSTEM.md#logs) |
 | 核对批量删除回滚、完整排序和大整数 ID 筛选 | [数据访问](storage.md) · [并发处理](../write-concurrency.md) · [回归测试](changes.md) |
 | 改表、主键、关联删除或查询投影 | [表 → 实体 → Mapper → XML](storage.md) |
@@ -25,14 +25,14 @@
 ```mermaid
 flowchart TB
     Boot["DriftingLeaves-server<br/>com.xuan.DriftingLeavesApplication"]
-    Common["DriftingLeaves-common<br/>响应、异常和通用工具"]
+    Common["DriftingLeaves-common<br/>注解、常量、枚举、异常、响应和工具"]
     Domain["DriftingLeaves-domain<br/>DTO、VO、实体、内部模型"]
     Boot -->|编译依赖| Common
     Boot -->|编译依赖| Domain
-    Domain -->|ID 与邮箱工具| Common
+    Domain -->|注解、枚举和工具| Common
     Boot --> HTTP["controller / interceptor / handler"]
     HTTP --> S["service 按业务分包"]
-    HTTP --> O["resolver.SiteOriginResolver<br/>站点来源与路径校验"]
+    HTTP --> O["security.SiteOriginResolver<br/>站点来源与路径校验"]
     S -.访问统计.-> O
     S --> M["mapper 按主实体分包"]
     M -->|MyBatis-Plus| DB
@@ -48,7 +48,7 @@ flowchart TB
 
 [业务写入与并发处理指南](../write-concurrency.md)说明请求鉴权、批量核对、事务回滚和并发覆盖的边界。[浏览采集](stats.md#analyticscontroller)和[站点资料编辑](site.md)展示了如何在读已提交的事务内回读结果。
 
-**依赖方向**　domain 通过 common 复用 ID 解析和邮箱归一化，二者均不引用 server。common 定义异常和响应结构，server 负责 HTTP 状态映射、Spring Bean 装配和框架回调。Controller 只处理接入和输出。Service 负责事务、权限范围和用例。Mapper 负责数据读写。读模型可以跨表，写入要找到负责该数据的服务。三个站点、管理 Web 和 Android 共用一套业务服务。
+**依赖方向**　domain 复用 common 的校验注解、枚举、ID 解析和邮箱归一化，二者均不引用 server。`com.xuan.utils` 统一放在 common，不依赖 Spring Web 和业务模型。common 定义异常和响应结构，server 负责 HTTP 状态映射、Spring Bean 装配和框架回调。Controller 只处理接入和输出。Service 负责事务、权限范围和用例。Mapper 负责数据读写。读模型可以跨表，写入要找到负责该数据的服务。三个站点、管理 Web 和 Android 共用一套业务服务。
 
 ## 2　按功能定位
 
@@ -67,19 +67,18 @@ flowchart TB
 ```mermaid
 flowchart TD
     W["Web 或 Android"] --> B["interceptor.SessionInterceptor<br/>会话绑定与写请求账号核对"]
-    B -.网页会话.-> Cred["security.session.SessionCredentials"]
-    Cred --> Origin["resolver.SiteOriginResolver<br/>识别博客或管理站"]
-    B --> Gate["config.SaTokenConfig<br/>路径和注解鉴权"]
-    Gate --> A["security.authorization.SaTokenAuthorization"]
-    A --> G["security.cache.SaTokenGrantCache<br/>仅请求内复用授权"]
-    G --> Q["UserMapper.listGrants<br/>mapper/UserMapper.xml"]
+    B -.网页会话.-> Cred["security.SessionCredentials"]
+    Cred --> Origin["security.SiteOriginResolver<br/>识别博客或管理站"]
+    B --> Gate["config.WebMvcConfig<br/>路径和注解鉴权"]
+    Gate --> A["security.SaTokenAuthorization<br/>仅请求内复用授权"]
+    A --> Q["UserMapper.listGrants<br/>mapper/UserMapper.xml"]
     Q --> D
     Gate --> C["controller.*<br/>DTO 校验、粗粒度权限"]
     C --> I["service.业务包<br/>IXxxService"]
     I --> S["service.业务包.impl<br/>XxxServiceImpl 执行权限判断和事务"]
     S -.范围.-> A
-    S -.授权写入.-> Guard["AdminGuard<br/>按整批结果核验最后管理员"]
-    Guard --> M
+    A -->|授权写入后检查最后管理员| Guard["RoleMapper.hasRecoveryAdmin"]
+    Guard --> D
     S --> M["mapper.* + XML<br/>按范围查询和条件更新"]
     M --> D[("MySQL")]
     S --> V["vo.* / Page 或文件流"]
@@ -96,7 +95,7 @@ flowchart TD
 | Controller → Service | 结构化请求和可信身份 | 动态字段授权留在同一处判断。Web 和手机不能复制两份写逻辑 |
 | Service → Mapper | 已校验的 ID、筛选项、数据范围 | 写前核对全部目标，更新条件仍约束归属。本人查询不能通过传别人的 ID 扩权 |
 | Mapper → Service → HTTP | 视图字段或受控流 | 公开作者只有 ID、昵称和头像。列表不返回密码、私密正文、存储凭据或原始授权快照 |
-| [Markdown 处理](blog.md#markdown) | 原文、可见字数、展示 HTML 或附件引用 | `MarkdownProcessor` 按场景解析。文章返回原文，留言和简历分开过滤，附件校验不用自动链接扩展 |
+| [Markdown 处理](blog.md#markdown) | 原文、可见字数、展示 HTML 或附件引用 | `MarkdownUtil` 按场景解析。文章返回原文，留言和简历分开过滤，附件只认显式引用 |
 | 数据库提交之后 | 受影响的账号、文章、文件 ID | 回滚不触发通知。鉴权失效、文件回收与邮件失败的处理见各分册 |
 
 ## 4　接口地址

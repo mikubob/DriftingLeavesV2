@@ -5,13 +5,11 @@ import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
-import java.io.Serial;
-import java.io.Serializable;
-import java.time.LocalDateTime;
-import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 import lombok.experimental.SuperBuilder;
+
+import java.time.LocalDateTime;
 
 /**
  * 通过文章 ID 关联 Markdown 原文和渲染后的 HTML。
@@ -20,12 +18,8 @@ import lombok.experimental.SuperBuilder;
 @Data
 @SuperBuilder
 @NoArgsConstructor
-@AllArgsConstructor
 @TableName("blog_article_content")
-public class BlogArticleContent implements Serializable {
-
-    @Serial
-    private static final long serialVersionUID = 1L;
+public class BlogArticleContent {
 
     /**
      * 主键，文章 ID，同时作为主键，关联blog_article.article_id
@@ -36,13 +30,11 @@ public class BlogArticleContent implements Serializable {
     /**
      * Markdown格式的文章正文
      */
-    @TableField("markdown_content")
     private String markdownContent;
 
     /**
      * 可选渲染缓存；输出前由应用过滤不安全HTML
      */
-    @TableField("html_content")
     private String htmlContent;
 
     /**

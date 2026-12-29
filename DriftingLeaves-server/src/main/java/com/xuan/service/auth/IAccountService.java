@@ -1,10 +1,14 @@
 package com.xuan.service.auth;
 
-import com.xuan.dto.auth.PasswordSetDTO;
-import com.xuan.dto.auth.ProfilePatchDTO;
+import com.xuan.dto.PasswordSetDTO;
+import com.xuan.dto.ProfilePatchDTO;
 import com.xuan.entity.system.SysUser;
+import com.xuan.entity.system.SysUserOAuth;
 import com.xuan.vo.auth.AccountVO;
+import com.xuan.vo.auth.BindingVO;
 import com.xuan.vo.auth.UserVO;
+
+import java.util.List;
 
 /**
  * 本人账号服务接口。
@@ -72,4 +76,44 @@ public interface IAccountService {
      * @param code 后台换绑码
      */
     void changeAdminEmail(SysUser user, String email, String code);
+
+    /**
+     * 按平台和稳定标识定位唯一绑定。
+     *
+     * @param source 平台编码
+     * @param uuid 已验证的平台用户标识
+     * @return 当前绑定，未绑定时为空
+     */
+    SysUserOAuth findIdentity(String source, String uuid);
+
+    /**
+     * 只读取当前账号对外展示的绑定字段。
+     *
+     * @return 按平台排序的绑定摘要
+     */
+    List<BindingVO> listBindings();
+
+    /**
+     * 已验证原会话后才写入，同一身份重复提交保留原绑定时间。
+     *
+     * @param userId 发起绑定的账号 ID
+     * @param source 平台编码
+     * @param uuid 平台用户标识
+     * @return 新建或已存在的绑定摘要
+     */
+    BindingVO bindPlatform(long userId, String source, String uuid);
+
+    /**
+     * 近期认证后按原绑定主键解除本人绑定，保留至少一种登录方式。
+     *
+     * @param source 待解除的平台
+     */
+    void unbindPlatform(String source);
+
+    /**
+     * 按当前令牌的签发时间检查最近五分钟内是否完成认证。
+     *
+     * @return 由第三方平台认证时为 true，认证过期时要求重新登录
+     */
+    boolean checkRecentLogin();
 }

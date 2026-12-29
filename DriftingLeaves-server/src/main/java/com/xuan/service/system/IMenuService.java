@@ -1,7 +1,7 @@
 package com.xuan.service.system;
 
-import com.xuan.dto.system.MenuCreateDTO;
-import com.xuan.dto.system.MenuUpdateDTO;
+import com.xuan.dto.MenuCreateDTO;
+import com.xuan.dto.MenuUpdateDTO;
 import com.xuan.vo.system.MenuNodeVO;
 import com.xuan.vo.system.MenuVO;
 

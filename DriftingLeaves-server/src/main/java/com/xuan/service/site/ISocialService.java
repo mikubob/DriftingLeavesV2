@@ -1,7 +1,7 @@
 package com.xuan.service.site;
 
 import com.xuan.dto.CatalogQueryDTO;
-import com.xuan.dto.site.SocialDTO;
+import com.xuan.dto.SocialDTO;
 import com.xuan.vo.site.SocialVO;
 
 import java.util.List;

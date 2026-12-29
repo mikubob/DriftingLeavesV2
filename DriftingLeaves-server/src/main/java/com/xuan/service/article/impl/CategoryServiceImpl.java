@@ -6,14 +6,15 @@ import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.xuan.constant.CacheNames;
-import com.xuan.dto.article.CategoryAddDTO;
-import com.xuan.dto.article.CategoryDTO;
-import com.xuan.dto.article.CategoryPageQueryDTO;
+import com.xuan.dto.CategoryAddDTO;
+import com.xuan.dto.CategoryDTO;
+import com.xuan.dto.CategoryPageQueryDTO;
 import com.xuan.entity.article.BlogArticle;
 import com.xuan.entity.article.BlogCategory;
 import com.xuan.mapper.article.ArticleMapper;
 import com.xuan.mapper.article.CategoryMapper;
 import com.xuan.service.article.ICategoryService;
+import com.xuan.utils.IdUtil;
 import com.xuan.utils.LikeUtil;
 import com.xuan.vo.article.CategorySortVO;
 import com.xuan.vo.article.CategoryVO;
@@ -32,11 +33,10 @@ import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
 
 /**
- * 分类服务实现类。分页和详情缓存键以 vo: 开头，避免读取旧版本缓存中的实体。
+ * 分类服务实现类。
  */
 @Service
 @CacheConfig(cacheNames = CacheNames.ARTICLE_CATEGORIES)
@@ -46,14 +46,8 @@ public class CategoryServiceImpl implements ICategoryService {
     private final CategoryMapper categoryMapper;
     private final ArticleMapper articleMapper;
 
-    /**
-     * 分页查询后台分类。
-     *
-     * @param categoryPageQueryDTO 分类分页查询参数
-     * @return 分类分页结果
-     */
     @Override
-    @Cacheable(key = "'vo:page:' + #categoryPageQueryDTO.page + ':' + #categoryPageQueryDTO.pageSize + ':'"
+    @Cacheable(key = "'page:' + #categoryPageQueryDTO.page + ':' + #categoryPageQueryDTO.pageSize + ':'"
             + " + (#categoryPageQueryDTO.keyword == null ? '' : #categoryPageQueryDTO.keyword) + ':'"
             + " + (#categoryPageQueryDTO.status == null ? '' : #categoryPageQueryDTO.status)")
     public IPage<CategoryVO> pageCategories(CategoryPageQueryDTO categoryPageQueryDTO) {
@@ -76,7 +70,7 @@ public class CategoryServiceImpl implements ICategoryService {
      * @return 分类详情
      */
     @Override
-    @Cacheable(key = "'vo:detail:' + #categoryId")
+    @Cacheable(key = "'detail:' + #categoryId")
     public CategoryVO getCategoryById(Long categoryId) {
         BlogCategory category = categoryMapper.selectById(categoryId);
         if (category == null) {
@@ -85,34 +79,15 @@ public class CategoryServiceImpl implements ICategoryService {
         return toCategoryVO(category);
     }
 
-    /**
-     * 新增分类，沿用表单指定的展示状态和排序值。
-     *
-     * @param categoryAddDTO 新增分类参数
-     * @return 包含生成的主键和时间字段的分类
-     */
     @Override
     @EvictCategoryCaches
     public CategoryVO addCategory(CategoryAddDTO categoryAddDTO) {
-        BlogCategory category = BlogCategory.builder()
-                .categoryName(categoryAddDTO.getCategoryName())
-                .slug(categoryAddDTO.getSlug())
-                .description(categoryAddDTO.getDescription())
-                .sortOrder(categoryAddDTO.getSortOrder())
-                .status(categoryAddDTO.getStatus())
-                .build();
+        BlogCategory category = BeanUtil.copyProperties(categoryAddDTO, BlogCategory.class);
 
         categoryMapper.insert(category);
         return toCategoryVO(category);
     }
 
-    /**
-     * 修改分类。
-     *
-     * @param categoryId 分类 ID
-     * @param categoryDTO 分类资料
-     * @return 修改后的分类
-     */
     @Override
     @Transactional
     @EvictCategoryCaches
@@ -129,16 +104,12 @@ public class CategoryServiceImpl implements ICategoryService {
         return getCategoryById(categoryId);
     }
 
-    /**
-     * 先清空所选分类的文章引用，再按实际删除数量核齐整批。
-     *
-     * @param categoryIds 分类 ID 列表
-     */
     @Override
     @Transactional
     @EvictCategoryCaches
     public void batchDeleteCategories(List<Long> categoryIds) {
-        // 1. 检查所选分类是否全部存在。
+        // 1. 先核齐分类，避免无效请求改动文章归属。
+        IdUtil.requireIds(categoryIds);
         checkCategoryIds(categoryIds);
 
         // 2. 清空文章的分类 ID，保留文章。
@@ -146,24 +117,18 @@ public class CategoryServiceImpl implements ICategoryService {
                 .in(BlogArticle::getCategoryId, categoryIds)
                 .set(BlogArticle::getCategoryId, null));
 
-        // 3. 核对后若有分类被其他请求删除，本次删除和文章关联变更一起回滚。
+        // 3. 目标不完整时，删除和文章关联变更一起回滚。
         if (categoryMapper.deleteByIds(categoryIds) != categoryIds.size()) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "分类不存在");
         }
     }
 
-    /**
-     * 批量修改分类状态。
-     *
-     * @param categoryIds 分类 ID 列表
-     * @param status 目标状态，0 隐藏、1 展示
-     */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
     @EvictCategoryCaches
     public void batchUpdateCategoryStatus(List<Long> categoryIds, Integer status) {
-        // 1. 检查所选分类是否全部存在。
-        checkCategoryIds(categoryIds);
+        // 1. 空列表不执行更新。
+        IdUtil.requireIds(categoryIds);
 
         // 2. 仅修改状态发生变化的分类。
         int updated = categoryMapper.update(new LambdaUpdateWrapper<BlogCategory>()
@@ -177,11 +142,6 @@ public class CategoryServiceImpl implements ICategoryService {
         }
     }
 
-    /**
-     * 查询后台分类排序。
-     *
-     * @return 包含隐藏分类的完整排序列表
-     */
     @Override
     @Cacheable(key = "'sortOrder'")
     public List<CategorySortVO> listCategorySortOrder() {
@@ -202,11 +162,6 @@ public class CategoryServiceImpl implements ICategoryService {
         return categorySortItems;
     }
 
-    /**
-     * 核齐全部分类，再按提交顺序消除并列值和空档。
-     *
-     * @param categoryIds 按目标顺序排列的全部分类 ID
-     */
     @Override
     @Transactional
     @EvictCategoryCaches
@@ -214,8 +169,7 @@ public class CategoryServiceImpl implements ICategoryService {
         // 1. 隐藏分类也参与排序，不能只提交当前页或筛选后的结果。
         List<Long> currentCategoryIds = categoryMapper.selectObjs(new LambdaQueryWrapper<BlogCategory>()
                 .select(BlogCategory::getCategoryId));
-        if (categoryIds.isEmpty() || currentCategoryIds.size() != categoryIds.size()
-                || !new HashSet<>(categoryIds).containsAll(currentCategoryIds)) {
+        if (!IdUtil.isCompleteOrder(categoryIds, currentCategoryIds)) {
             throw new IllegalArgumentException("请提交所有分类的 ID，每个 ID 仅出现一次");
         }
 
@@ -239,9 +193,6 @@ public class CategoryServiceImpl implements ICategoryService {
      * @param categoryIds 分类 ID 列表
      */
     private void checkCategoryIds(List<Long> categoryIds) {
-        if (categoryIds.isEmpty()) {
-            throw new IllegalArgumentException("请选择要操作的记录");
-        }
         if (categoryMapper.selectCount(new LambdaQueryWrapper<BlogCategory>()
                 .in(BlogCategory::getCategoryId, categoryIds)) != categoryIds.size()) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "分类不存在");

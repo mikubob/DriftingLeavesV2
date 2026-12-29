@@ -1,6 +1,5 @@
 package com.xuan.vo.system;
 
-import lombok.Builder;
 import lombok.Data;
 
 import java.time.LocalDateTime;
@@ -9,7 +8,6 @@ import java.time.LocalDateTime;
  * 展示权限码、所属模块、启停状态和维护时间。
  */
 @Data
-@Builder
 public class PermissionVO {
 
     /**

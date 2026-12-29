@@ -14,9 +14,9 @@ sequenceDiagram
     participant A as IArticleService
     participant G as SaTokenAuthorization
     participant M as ArticleMapper
-    participant F as IFileService
-    participant L as ArticleChangedListener
-    participant N as INotificationService
+    participant F as IMediaReferenceService
+    participant L as NotificationListener
+    participant N as ISubscriptionService
     C->>A: addArticle / updateArticle / batchUpdateArticleStatus
     A->>G: 按实际操作取权限范围交集
     A->>M: 读取目标与原状态，核对作者
@@ -52,41 +52,38 @@ stateDiagram-v2
 
 `Draft / Published / Offline` 对应 0 / 1 / 2。`Trash` 表示 `deleted_at` 有值，保留原状态。`visibility` 独立。批量发布复用同一校验。回收不释放附件，永久删除才清理关系并保留浏览和审计历史。
 
-[ArticleServiceImpl](../../DriftingLeaves-server/src/main/java/com/xuan/service/article/impl/ArticleServiceImpl.java) 按作者、原状态、回收标记和首发时间是否为空做条件更新。发布时整批复核实际正文和关联。首次发布只能由写入首发时间的一方触发通知。回滚时不清缓存、不发邮件。`ArticleChangedListener` 先清缓存再提交首发通知，每次清理和投递的失败分别处理。后台详情按请求范围读取，不复用其他作者的结果。永久删除按文章 ID 清除正文、全部评论、点赞和标签关系，浏览明细只清空文章 ID。
+[ArticleServiceImpl](../../DriftingLeaves-server/src/main/java/com/xuan/service/article/impl/ArticleServiceImpl.java) 按作者、原状态、回收标记和首发时间是否为空做条件更新。批量发布一次回读整批主表，按最新状态校验正文和关联。回收和恢复直接按作者与回收状态更新，数量不足时区分目标缺失和状态冲突，并回滚整批。首次发布只能由写入首发时间的一方触发通知。回滚时不清缓存、不发邮件。`NotificationListener` 先清缓存再提交首发通知，每次清理和投递的失败分别处理。后台详情按请求范围读取，不复用其他作者的结果。永久删除按文章 ID 清除正文、全部评论、点赞和标签关系，浏览明细只清空文章 ID。
 
-[SubscriptionServiceImpl](../../DriftingLeaves-server/src/main/java/com/xuan/service/subscription/impl/SubscriptionServiceImpl.java) 在激活前后对照账号当前邮箱，邮箱占用冲突由唯一索引处理。[NotificationServiceImpl](../../DriftingLeaves-server/src/main/java/com/xuan/service/subscription/impl/NotificationServiceImpl.java) 在独立线程检查公开状态和订阅有效性，逐个尝试投递。没有持久化队列或自动重试。
+[SubscriptionServiceImpl](../../DriftingLeaves-server/src/main/java/com/xuan/service/subscription/impl/SubscriptionServiceImpl.java) 在激活前后对照账号当前邮箱，邮箱占用冲突由唯一索引处理。[SubscriptionServiceImpl](../../DriftingLeaves-server/src/main/java/com/xuan/service/subscription/impl/SubscriptionServiceImpl.java) 在独立线程检查公开状态和订阅有效性，逐个尝试投递。没有持久化队列或自动重试。
 
 ### 审核时的调用链
 
 ```mermaid
 flowchart LR
-    D["IDashboardService<br/>预览和提醒"] -.返回 ID.-> UI["管理页"]
+    D["IStatisticsService<br/>预览和提醒"] -.返回 ID.-> UI["管理页"]
     UI --> C["AdminCommentController"]
     UI --> M["AdminMessageController"]
     C --> CS["ICommentService<br/>按文章作者限制"]
     M --> MS["IMessageService<br/>要求全局范围"]
     CS --> T["DiscussionTree"]
-    MS --> T
     CS --> CM["CommentMapper"]
     MS --> MM["MessageMapper"]
     CS --> A["ArticleMapper<br/>按通过父链重算计数"]
     CS --> E["ArticleChangedEvent"]
-    E -.提交后.-> R["ArticleChangedListener<br/>文章和统计缓存"]
-    MS --> B["IMessageThreadService<br/>批量读取留言关系"]
-    B --> T
-    CS --> CA["ConversationAssembler<br/>定位回复页并组装详情"]
-    MS --> CA
+    E -.提交后.-> R["NotificationListener<br/>缓存失效与通知调度"]
+    MS -->|loadMessageThreads| T
     MS --> ME["MessageRepliedEvent"]
-    ME -.提交后.-> ML["MessageNotificationListener"]
-    ML --> N["INotificationService<br/>父留言作者、可见性和订阅"]
-    CS --> P["ReviewAssembler<br/>按启用权限显示标记"]
+    ME -.提交后.-> R
+    R -->|留言回复| N["ISubscriptionService<br/>父留言作者、可见性和订阅"]
+    N -->|复查留言父链| MS
+    CS --> P["ReviewAssembler<br/>会话分页和展示标记"]
     MS --> P
 ```
 
-- `IMessageService` 对纯文本转义并保留换行，Markdown 调用 `MarkdownProcessor.renderMessage`。表格保留结构，任务标记转为首段内的 ☑ 或 ☐。jsoup 只允许 HTTP(S) 链接，移除图片、表单控件和事件属性。审核权限及通知规则不变。
+- `IMessageService` 对纯文本转义并保留换行，Markdown 调用 `MarkdownUtil.renderMessage`。表格保留结构，任务标记转为首段内的 ☑ 或 ☐。jsoup 只允许 HTTP(S) 链接，移除图片、表单控件和事件属性。审核权限及通知规则不变。
 - 审核只将选中项设为 1 或 2。评论通过不自动通过父级。审核和删除按文章合并变更，写入可见评论数后再核对一次完整父链，避免遗漏同时提交的其他分支。留言通过按整批最终状态检查祖先，后台回复也检查留言开关和私密性。对话省略页码直接定位目标。先读取同一会话内的关系，再按根和本页 ID 查详情。评论的父子关联另核对文章 ID。
 - [AdminReviewApiTest](../../DriftingLeaves-server/src/test/java/com/xuan/controller/admin/AdminReviewApiTest.java) 覆盖独立删除权、移动审核的查询交集、父链回滚、重复操作和提交后通知。
-- 现有分类和标签入口在 `controller.admin`，表单和分页参数在 `dto.article`，分页和详情使用 `CategoryVO`、`TagVO`，文章中的嵌套分类和标签复用这两类响应。排序查询返回 `vo.article.CategorySortVO`。写入口继续调用 `ICategoryService`、`ITagService`，实现放 `service.article.impl`。现有方法和路径见[分类与标签管理](../../README.md#taxonomy)。
+- 现有分类和标签入口在 `controller.admin`，表单和分页参数在 `dto`，分页和详情使用 `CategoryVO`、`TagVO`，文章中的嵌套分类和标签复用这两类响应。排序查询返回 `vo.article.CategorySortVO`。写入口继续调用 `ICategoryService`、`ITagService`，实现放 `service.article.impl`。现有方法和路径见[分类与标签管理](../../README.md#taxonomy)。
 - **验证**　只拥有 update 不能改已发布文章。批次包含无权记录时全部回滚。重发不重复通知。删除相交回复分支只处理一次。
 
 ## 接口逐项定位
@@ -99,7 +96,7 @@ flowchart LR
 
 `com.xuan.controller.admin.AdminArticleController` · [接口字段](../api/API_ADMIN.md#articles)
 
-服务　`service.article.IArticleService`　模型　`dto.article`、`vo.article`、`dto`
+服务　`service.article.IArticleService`　模型　`dto`、`vo.article`、`dto`
 
 | 接口与用途 | 入口方法与输入 | 服务调用与数据源 | 输出 | 权限与限制 |
 | --- | --- | --- | --- | --- |
@@ -107,7 +104,7 @@ flowchart LR
 | `GET /admin/articles/{articleId}`<br>打开编辑器 | `getArticleById`<br>— | `IArticleService.getArticleById`<br>Article | `ArticleDetailVO` | blog:article:query，按作者 |
 | `POST /admin/articles`<br>新建草稿或直接发布 | `addArticle`<br>`ArticleFormDTO` | `IArticleService.addArticle`<br>Article · Category · Tag · File | `ArticleDetailVO` | blog:article:create，直接发布另查 publish |
 | `PUT /admin/articles/{articleId}`<br>编辑，可同时发布或下架 | `updateArticle`<br>`ArticleFormDTO` | `IArticleService.updateArticle`<br>Article · Category · Tag · File | `ArticleDetailVO` | blog:article:update，已发布或切换状态另查 publish |
-| `PUT /admin/articles/status`<br>列表批量发布或下架 | `batchUpdateArticleStatus`<br>`PublishStatusDTO` | `IArticleService.batchUpdateArticleStatus`<br>Article · File | `Void` | blog:article:publish |
+| `PUT /admin/articles/status`<br>列表批量发布或下架 | `batchUpdateArticleStatus`<br>`BatchStatusDTO` | `IArticleService.batchUpdateArticleStatus`<br>Article · File | `Void` | blog:article:publish |
 | `DELETE /admin/articles`<br>移入回收站 | `batchRecycleArticles`<br>`ids` | `IArticleService.batchRecycleArticles`<br>Article | `Void` | blog:article:delete |
 | `PUT /admin/articles/restore`<br>恢复为下架状态 | `batchRestoreArticles`<br>`BatchIdsDTO` | `IArticleService.batchRestoreArticles`<br>Article | `Void` | blog:article:restore |
 | `DELETE /admin/articles/trash`<br>永久删除 | `batchPurgeArticles`<br>`ids` | `IArticleService.batchPurgeArticles`<br>Article · ArticleContent · ArticleTag · ArticleLike · Comment · PageView | `Void` | blog:article:delete + purge，仅回收站 |
@@ -141,7 +138,7 @@ flowchart LR
 
 | 接口与用途 | 入口方法与输入 | 服务调用与数据源 | 输出 | 权限与限制 |
 | --- | --- | --- | --- | --- |
-| `GET /admin/tags`<br>标签分页 | `pageTags`<br>`TagPageQueryDTO` | `ITagService.pageTags`<br>Tag | `Page<TagVO>` | blog:tag:query |
+| `GET /admin/tags`<br>标签分页 | `pageTags`<br>`KeywordPageQueryDTO` | `ITagService.pageTags`<br>Tag | `Page<TagVO>` | blog:tag:query |
 | `GET /admin/tags/detail/{tagId}`<br>标签详情 | `getTagById` | `ITagService.getTagById`<br>Tag | `TagVO` | blog:tag:query |
 | `POST /admin/tags/add`<br>新增标签 | `addTag`<br>`TagDTO` | `ITagService.addTag`<br>Tag | `TagVO` | blog:tag:create |
 | `PUT /admin/tags/update/{tagId}`<br>修改标签 | `updateTag`<br>`TagDTO` | `ITagService.updateTag`<br>Tag | `TagVO` | blog:tag:update |
@@ -153,13 +150,13 @@ flowchart LR
 
 `com.xuan.controller.admin.AdminCommentController` · [接口字段](../api/API_ADMIN.md#review)
 
-服务　`service.discussion.ICommentService`　模型　`dto.discussion`、`vo.discussion`、`dto`
+服务　`service.discussion.ICommentService`　模型　`dto`、`vo.discussion`、`dto`
 
 | 接口与用途 | 入口方法与输入 | 服务调用与数据源 | 输出 | 权限与限制 |
 | --- | --- | --- | --- | --- |
 | `GET /admin/comments`<br>评论列表或详情 | `pageComments`<br>`AdminCommentQueryDTO` | `ICommentService.pageComments`<br>Comment · Article · User | `Page<CommentReviewVO>` | blog:comment:query |
 | `GET /admin/comments/{commentId}/conversation`<br>定位评论对话 | `getCommentConversation`<br>`ConversationQueryDTO` | `ICommentService.getCommentConversation`<br>Comment · Article · User | `ConversationVO<CommentReviewVO>` | blog:comment:query |
-| `PUT /admin/comments/status`<br>审核评论 | `batchReviewComments`<br>`ReviewStatusDTO` | `ICommentService.batchReviewComments`<br>Comment · Article | `Void` | blog:comment:review，手机另查 query |
+| `PUT /admin/comments/status`<br>审核评论 | `batchReviewComments`<br>`BatchStatusDTO` | `ICommentService.batchReviewComments`<br>Comment · Article | `Void` | blog:comment:review，手机另查 query |
 | `DELETE /admin/comments`<br>删除评论分支 | `batchDeleteComments`<br>`ids` | `ICommentService.batchDeleteComments`<br>Comment · Article | `Void` | blog:comment:moderate |
 
 <a id="adminmessagecontroller"></a>
@@ -168,13 +165,13 @@ flowchart LR
 
 `com.xuan.controller.admin.AdminMessageController` · [接口字段](../api/API_ADMIN.md#review)
 
-服务　`service.discussion.IMessageService`　模型　`dto.discussion`、`vo.discussion`、`dto`
+服务　`service.discussion.IMessageService`　模型　`dto`、`vo.discussion`、`dto`
 
 | 接口与用途 | 入口方法与输入 | 服务调用与数据源 | 输出 | 权限与限制 |
 | --- | --- | --- | --- | --- |
 | `GET /admin/messages`<br>留言列表或详情 | `pageMessages`<br>`AdminMessageQueryDTO` | `IMessageService.pageMessages`<br>Message · User | `Page<OwnMessageVO>` | blog:message:query ALL |
 | `GET /admin/messages/{messageId}/conversation`<br>定位留言对话 | `getMessageConversation`<br>`ConversationQueryDTO` | `IMessageService.getMessageConversation`<br>Message · User | `ConversationVO<OwnMessageVO>` | blog:message:query ALL |
-| `PUT /admin/messages/status`<br>审核留言 | `batchReviewMessages`<br>`ReviewStatusDTO` | `IMessageService.batchReviewMessages`<br>Message · Subscription | `Void` | blog:message:review ALL，手机另查 query |
+| `PUT /admin/messages/status`<br>审核留言 | `batchReviewMessages`<br>`BatchStatusDTO` | `IMessageService.batchReviewMessages`<br>Message · Subscription | `Void` | blog:message:review ALL，手机另查 query |
 | `DELETE /admin/messages`<br>删除留言分支 | `batchDeleteMessages`<br>`ids` | `IMessageService.batchDeleteMessages`<br>Message | `Void` | blog:message:moderate ALL |
 | `POST /admin/messages/{messageId}/replies`<br>后台回复留言 | `replyMessage`<br>`MessageReplyDTO` | `IMessageService.replyMessage`<br>Message · Config · Subscription | `OwnMessageVO` | blog:message:review ALL，手机另查 query |
 
@@ -184,10 +181,10 @@ flowchart LR
 
 `com.xuan.controller.admin.AdminSubscriptionController` · [接口字段](../api/API_ADMIN.md#subscriptions)
 
-服务　`service.subscription.ISubscriptionService`　模型　`dto.subscription`、`vo.subscription`、`dto`
+服务　`service.subscription.ISubscriptionService`　模型　`dto`、`vo.subscription`、`dto`
 
 | 接口与用途 | 入口方法与输入 | 服务调用与数据源 | 输出 | 权限与限制 |
 | --- | --- | --- | --- | --- |
 | `GET /admin/subscriptions`<br>列表与详情 | `pageSubscriptions`<br>`SubscriptionQueryDTO` | `ISubscriptionService.pageSubscriptions`<br>Subscription | `Page<SubscriptionRowVO>` | blog:rss:query ALL |
-| `PUT /admin/subscriptions/status`<br>激活或退订 | `batchUpdateSubscriptionStatus`<br>`SubscriptionStatusDTO` | `ISubscriptionService.batchUpdateSubscriptionStatus`<br>Subscription · User | `Void` | blog:rss:update ALL |
+| `PUT /admin/subscriptions/status`<br>激活或退订 | `batchUpdateSubscriptionStatus`<br>`BatchStatusDTO` | `ISubscriptionService.batchUpdateSubscriptionStatus`<br>Subscription · User | `Void` | blog:rss:update ALL |
 | `DELETE /admin/subscriptions`<br>删除记录 | `batchDeleteSubscriptions`<br>`ids` | `ISubscriptionService.batchDeleteSubscriptions`<br>Subscription | `Void` | blog:rss:delete ALL |

@@ -6,27 +6,17 @@ import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 import com.xuan.entity.base.BaseEntity;
-import java.io.Serial;
-import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
-import lombok.NoArgsConstructor;
-import lombok.experimental.SuperBuilder;
 
 /**
  * 保存首页、博客侧栏和简历共用的公开资料。
  * 整份表单保存，可选字段传 null 时清空原值。
  */
 @Data
-@SuperBuilder
-@NoArgsConstructor
-@AllArgsConstructor
 @EqualsAndHashCode(callSuper = true)
 @TableName("site_owner_profile")
 public class SiteOwnerProfile extends BaseEntity {
-
-    @Serial
-    private static final long serialVersionUID = 1L;
 
     /**
      * 主键，单站展示资料固定为1，不按登录用户切换
@@ -37,13 +27,11 @@ public class SiteOwnerProfile extends BaseEntity {
     /**
      * 公开展示昵称
      */
-    @TableField("nickname")
     private String nickname;
 
     /**
      * 个人标签或一句话介绍
      */
-    @TableField("tagline")
     private String tagline;
 
     /**

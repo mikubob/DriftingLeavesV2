@@ -1,6 +1,7 @@
 package com.xuan.handler;
 
 import com.baomidou.mybatisplus.core.handlers.MetaObjectHandler;
+import lombok.RequiredArgsConstructor;
 import org.apache.ibatis.reflection.MetaObject;
 import org.springframework.stereotype.Component;
 
@@ -12,18 +13,10 @@ import java.time.temporal.ChronoUnit;
  * 时间自动填充处理器 - 在 MyBatis-Plus 写入实体时维护创建时间和更新时间。
  */
 @Component
+@RequiredArgsConstructor
 public class MyMetaObjectHandler implements MetaObjectHandler {
 
     private final Clock databaseClock;
-
-    /**
-     * 初始化实体时间字段填充处理器。
-     *
-     * @param databaseClock 使用数据库连接时区的时钟
-     */
-    public MyMetaObjectHandler(Clock databaseClock) {
-        this.databaseClock = databaseClock;
-    }
 
     /**
      * 按默认数据库连接时区取当前时间，精度与 DATETIME(3) 一致。

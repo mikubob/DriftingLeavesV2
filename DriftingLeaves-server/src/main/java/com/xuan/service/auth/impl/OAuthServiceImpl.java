@@ -2,20 +2,19 @@ package com.xuan.service.auth.impl;
 
 import cn.dev33.satoken.stp.StpUtil;
 import cn.hutool.crypto.digest.DigestUtil;
-import com.xuan.dto.auth.OAuthCallbackDTO;
+import com.xuan.config.properties.OAuthProperties;
+import com.xuan.config.properties.SiteProperties;
+import com.xuan.constant.SecurityConst;
+import com.xuan.dto.OAuthCallbackDTO;
 import com.xuan.entity.system.SysUserOAuth;
+import com.xuan.enumeration.SessionClient;
 import com.xuan.exception.AuthException;
-import com.xuan.integration.oauth.OAuthClient;
-import com.xuan.properties.OAuthProperties;
-import com.xuan.properties.SiteProperties;
-import com.xuan.security.SecurityConst;
-import com.xuan.security.authorization.LoginMethodGuard;
-import com.xuan.security.authorization.SaTokenAuthorization;
-import com.xuan.security.session.SessionClient;
-import com.xuan.security.session.SessionCredentials;
-import com.xuan.service.auth.IOAuthBindingService;
+import com.xuan.integration.OAuthClient;
+import com.xuan.security.SaTokenAuthorization;
+import com.xuan.security.SessionCredentials;
+import com.xuan.service.auth.IAccountService;
+import com.xuan.service.auth.IAuthService;
 import com.xuan.service.auth.IOAuthService;
-import com.xuan.service.auth.ISessionService;
 import com.xuan.vo.auth.BindingVO;
 import com.xuan.vo.auth.OAuthAuthorizeVO;
 import com.xuan.vo.auth.OAuthExchangeVO;
@@ -64,17 +63,13 @@ public class OAuthServiceImpl implements IOAuthService {
     private final OAuthProperties oAuthProperties;
     private final SiteProperties siteProperties;
     private final OAuthClient oAuthClient;
-    private final IOAuthBindingService oAuthBindingService;
-    private final LoginMethodGuard loginMethodGuard;
-    private final ISessionService sessionService;
+    private final IAccountService accountService;
+    private final IAuthService authService;
     private final SessionCredentials sessionCredentials;
     private final SaTokenAuthorization saTokenAuthorization;
     private final StringRedisTemplate stringRedisTemplate;
     private final JsonMapper jsonMapper;
 
-    /**
-     * 服务端保存发起信息，网页会话只留摘要。
-     */
     @Data
     @NoArgsConstructor
     @AllArgsConstructor
@@ -147,15 +142,6 @@ public class OAuthServiceImpl implements IOAuthService {
                 .toList();
     }
 
-    /**
-     * 绑定时记录当前账号和会话，登录时也保留发起时的本站 Cookie 摘要。
-     *
-     * @param source 平台编码
-     * @param operation 登录或绑定
-     * @param request 发起网页的请求
-     * @param response 写入短期浏览器凭据的响应
-     * @return 授权地址和状态有效秒数
-     */
     @Override
     public OAuthAuthorizeVO authorize(String source, String operation, HttpServletRequest request,
                                       HttpServletResponse response) {
@@ -179,14 +165,6 @@ public class OAuthServiceImpl implements IOAuthService {
         return new OAuthAuthorizeVO(oAuthClient.authorizationUrl(source, state), STATE_SECONDS);
     }
 
-    /**
-     * 先核验并消费状态，再访问平台。回调不写账号、不签发会话。
-     *
-     * @param source 回调路径中的平台
-     * @param callbackDTO 已排除重复字段的参数
-     * @param request 跨站导航请求
-     * @return 只包含票据或固定错误码的完成页地址
-     */
     @Override
     public URI callback(String source, OAuthCallbackDTO callbackDTO, HttpServletRequest request) {
         // 1. 找不到可信发起站点时直接拒绝，不根据 Referer、Host 或查询串跳转。
@@ -216,7 +194,7 @@ public class OAuthServiceImpl implements IOAuthService {
         }
         Long bindingId = null;
         if ("LOGIN".equals(authorization.getOperation())) {
-            SysUserOAuth binding = oAuthBindingService.findIdentity(source, uuid);
+            SysUserOAuth binding = accountService.findIdentity(source, uuid);
             if (binding == null) {
                 return URI.create(page + "error=OAUTH_NOT_BOUND");
             }
@@ -232,14 +210,6 @@ public class OAuthServiceImpl implements IOAuthService {
         return URI.create(page + "ticket=" + ticket + "&operation=" + authorization.getOperation());
     }
 
-    /**
-     * 只按票据记录的操作执行，换号、换会话和重复兑换均不生效。
-     *
-     * @param ticket 回调片段中的短期票据
-     * @param request 原站点的请求
-     * @param response 登录成功时写入会话的响应
-     * @return 原操作和对应结果
-     */
     @Override
     public OAuthExchangeVO exchange(String ticket, HttpServletRequest request, HttpServletResponse response) {
         // 1. 来源和浏览器一起参与取键，同一票据只能由一个请求取出。
@@ -259,40 +229,18 @@ public class OAuthServiceImpl implements IOAuthService {
             if (userId != authorization.getUserId()) {
                 throw AuthException.accountChanged();
             }
-            BindingVO binding = oAuthBindingService.bindPlatform(userId, source, exchange.getUuid());
+            BindingVO binding = accountService.bindPlatform(userId, source, exchange.getUuid());
             return new OAuthExchangeVO("BIND", null, binding);
         }
 
         // 3. 登录前重新核对绑定，账号状态、后台入口和菜单沿用普通登录。
-        SysUserOAuth binding = oAuthBindingService.findIdentity(source, exchange.getUuid());
+        SysUserOAuth binding = accountService.findIdentity(source, exchange.getUuid());
         if (binding == null || !binding.getOauthId().equals(exchange.getBindingId())) {
             throw AuthException.notBound();
         }
-        SessionVO session = sessionService.login(binding.getUserId(), client, exchange.getBindingId(),
+        SessionVO session = authService.createSession(binding.getUserId(), client, exchange.getBindingId(),
                 request, response);
         return new OAuthExchangeVO("LOGIN", session, null);
-    }
-
-    /**
-     * 仅按当前会话的账号查询，停用的平台也可见。
-     *
-     * @return 本人绑定摘要
-     */
-    @Override
-    public List<BindingVO> listBindings() {
-        return oAuthBindingService.listBindings(StpUtil.getLoginIdAsLong());
-    }
-
-    /**
-     * 近期认证后按平台解除本人绑定。
-     *
-     * @param source 已知的平台编码
-     */
-    @Override
-    public void unbindPlatform(String source) {
-        loginMethodGuard.checkRecentLogin();
-        oAuthProperties.platform(source);
-        oAuthBindingService.unbindPlatform(StpUtil.getLoginIdAsLong(), source);
     }
 
     /**
@@ -317,7 +265,7 @@ public class OAuthServiceImpl implements IOAuthService {
         // 2. 发起和兑换时都要防止换号，绑定前再次确认近期认证仍然有效。
         long userId = StpUtil.getLoginIdAsLong();
         sessionCredentials.checkExpected(request, userId);
-        loginMethodGuard.checkRecentLogin();
+        accountService.checkRecentLogin();
         return userId;
     }
 

@@ -1,15 +1,20 @@
 package com.xuan.service.article;
 
+import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
-import com.xuan.dto.article.AdminArticleQueryDTO;
-import com.xuan.dto.article.ArticleFormDTO;
+import com.xuan.dto.AdminArticleQueryDTO;
+import com.xuan.dto.ArticleFormDTO;
+import com.xuan.dto.ArticleQueryDTO;
 import com.xuan.vo.article.ArticleDetailVO;
 import com.xuan.vo.article.ArticleRowVO;
+import com.xuan.vo.article.ArticleVO;
+import com.xuan.vo.article.NavigationVO;
+import com.xuan.vo.article.PublicDetailVO;
 
 import java.util.List;
 
 /**
- * 后台文章和回收站操作，按各项授权限制作者。
+ * 文章公开阅读、后台编辑与回收站管理。
  */
 public interface IArticleService {
 
@@ -74,4 +79,28 @@ public interface IArticleService {
      * @param articleIds 回收站文章 ID 列表
      */
     void batchPurgeArticles(List<Long> articleIds);
+
+    /**
+     * 按多维条件的交集分页检索公开文章，不增加阅读量。
+     *
+     * @param articleQueryDTO 已校验的分页和筛选条件
+     * @return 公开文章页，筛选隐藏分类时为空页
+     */
+    IPage<ArticleVO> pagePublicArticles(ArticleQueryDTO articleQueryDTO);
+
+    /**
+     * 按别名读取详情和相邻文章。
+     *
+     * @param slug 区分大小写的文章别名
+     * @param countView 仅实际 GET 阅读时为真，HEAD 探测为假
+     * @return 公开详情，不存在或不可见时抛出 404 异常
+     */
+    PublicDetailVO getPublicArticle(String slug, boolean countView);
+
+    /**
+     * 读取分类、标签及其公开文章数。
+     *
+     * @return 包含零篇展示项的导航，无数据时两个列表均为空
+     */
+    NavigationVO getArticleNavigation();
 }

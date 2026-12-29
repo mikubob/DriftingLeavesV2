@@ -1,56 +1,68 @@
 package com.xuan.service.stats.impl;
 
-import com.xuan.dto.stats.ArticleRankingQueryDTO;
-import com.xuan.dto.stats.RefererRankingQueryDTO;
-import com.xuan.dto.stats.StatsDateQueryDTO;
-import com.xuan.dto.stats.StatsQueryDTO;
+import cn.dev33.satoken.stp.StpUtil;
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.xuan.constant.SecurityConst;
+import com.xuan.dto.ArticleRankingQueryDTO;
+import com.xuan.dto.RefererRankingQueryDTO;
+import com.xuan.dto.ReviewQueueQueryDTO;
+import com.xuan.dto.StatsDateQueryDTO;
+import com.xuan.dto.StatsQueryDTO;
+import com.xuan.entity.stats.BlogPageView;
+import com.xuan.enumeration.DataScope;
+import com.xuan.mapper.interaction.CommentMapper;
+import com.xuan.mapper.interaction.MessageMapper;
+import com.xuan.mapper.stats.PageViewMapper;
 import com.xuan.mapper.stats.StatisticsMapper;
 import com.xuan.model.stats.StatsRange;
-import com.xuan.security.authorization.SaTokenAuthorization;
+import com.xuan.security.SaTokenAuthorization;
 import com.xuan.service.stats.IStatisticsService;
-import com.xuan.time.stats.StatisticsCalendar;
 import com.xuan.vo.stats.ArticleMetricVO;
+import com.xuan.vo.stats.DashboardVO;
 import com.xuan.vo.stats.OverviewVO;
+import com.xuan.vo.stats.PreviewVO;
 import com.xuan.vo.stats.ProvinceVO;
 import com.xuan.vo.stats.RefererMetricVO;
+import com.xuan.vo.stats.ReviewQueueVO;
 import com.xuan.vo.stats.TrendVO;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Clock;
 import java.time.LocalDate;
+import java.time.ZonedDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 /**
- * 按 UTC 自然日划分选区，报表直接读取当前明细和访客资料。
+ * 后台报表、工作台和待审队列，按各自权限限定范围。
  */
 @Service
 @RequiredArgsConstructor
 public class StatisticsServiceImpl implements IStatisticsService {
 
+    private static final String COMMENT_QUERY = "blog:comment:query";
+    private static final String COMMENT_REVIEW = "blog:comment:review";
+    private static final String MESSAGE_QUERY = "blog:message:query";
+    private static final String MESSAGE_REVIEW = "blog:message:review";
+
+    private final PageViewMapper pageViewMapper;
+    private final CommentMapper commentMapper;
+    private final MessageMapper messageMapper;
     private final StatisticsMapper statisticsMapper;
     private final SaTokenAuthorization saTokenAuthorization;
-    private final StatisticsCalendar statisticsCalendar;
+    private final Clock databaseClock;
 
-    /**
-     * 只筛选访问指标，文章、评论和留言始终按全站统计。
-     *
-     * @param statsQueryDTO UTC 日期和站点筛选条件
-     * @return 全站内容和所选范围的访问计数
-     */
     @Override
     public OverviewVO getOverview(StatsQueryDTO statsQueryDTO) {
         StatsRange range = resolveRange(statsQueryDTO, statsQueryDTO.getSiteCode());
         return statisticsMapper.selectOverview(range);
     }
 
-    /**
-     * 按 UTC 周期统计访问和新增，累计从选区起算。
-     *
-     * @param statsQueryDTO UTC 日期和站点筛选条件
-     * @return 按时间升序补齐的周期列表
-     */
     @Override
     public List<TrendVO> listTrends(StatsQueryDTO statsQueryDTO) {
         // 1. 按包含首尾的天数选周期，月份和年份按自然日历划分。
@@ -77,8 +89,8 @@ public class StatisticsServiceImpl implements IStatisticsService {
                 default -> start.plusYears(1);
             };
             dates.add(start);
-            periods.add(statisticsCalendar.range(start.isBefore(first) ? first : start,
-                    (next.isAfter(end) ? end : next).minusDays(1), range.getSiteCode()));
+            periods.add(StatsRange.ofUtcDays(start.isBefore(first) ? first : start,
+                    (next.isAfter(end) ? end : next).minusDays(1), range.getSiteCode(), databaseClock.getZone()));
             start = next;
         }
 
@@ -95,36 +107,18 @@ public class StatisticsServiceImpl implements IStatisticsService {
         return trends;
     }
 
-    /**
-     * 按区间内到访的访客去重，每位访客只计入最近记录的省份。
-     *
-     * @param statsQueryDTO UTC 日期和站点筛选条件
-     * @return 按访客数降序排列的省份
-     */
     @Override
     public List<ProvinceVO> listProvinces(StatsQueryDTO statsQueryDTO) {
         StatsRange range = resolveRange(statsQueryDTO, statsQueryDTO.getSiteCode());
         return statisticsMapper.selectProvinces(range);
     }
 
-    /**
-     * 按区间明细排行，不读取文章累计阅读量。
-     *
-     * @param articleRankingQueryDTO UTC 日期和排行条数
-     * @return 区间内浏览量最高的文章
-     */
     @Override
     public List<ArticleMetricVO> rankArticles(ArticleRankingQueryDTO articleRankingQueryDTO) {
         StatsRange range = resolveRange(articleRankingQueryDTO, null);
         return statisticsMapper.selectArticles(range, articleRankingQueryDTO.getLimit());
     }
 
-    /**
-     * 按来源统计浏览量，同一访客在同一来源只计一次。
-     *
-     * @param refererRankingQueryDTO UTC 日期和站点及排行条数
-     * @return 各来源浏览量和去重访客数
-     */
     @Override
     public List<RefererMetricVO> rankReferers(RefererRankingQueryDTO refererRankingQueryDTO) {
         StatsRange range = resolveRange(refererRankingQueryDTO, refererRankingQueryDTO.getSiteCode());
@@ -141,7 +135,7 @@ public class StatisticsServiceImpl implements IStatisticsService {
     private StatsRange resolveRange(StatsDateQueryDTO statsDateQueryDTO, String siteCode) {
         // 1. 先核对全站范围，起止日期都缺省时使用同一个 UTC 日期。
         saTokenAuthorization.requireAdminAll("blog:statistics:query");
-        LocalDate today = statisticsCalendar.today();
+        LocalDate today = StatsRange.statisticsDate(databaseClock.instant());
         LocalDate first = statsDateQueryDTO.getBegin() == null ? today : statsDateQueryDTO.getBegin();
         LocalDate last = statsDateQueryDTO.getEnd() == null ? today : statsDateQueryDTO.getEnd();
 
@@ -149,6 +143,96 @@ public class StatisticsServiceImpl implements IStatisticsService {
         if (last.isBefore(first) || !last.isBefore(first.plusYears(10))) {
             throw new IllegalArgumentException("统计区间不合法");
         }
-        return statisticsCalendar.range(first, last, siteCode);
+        return StatsRange.ofUtcDays(first, last, siteCode, databaseClock.getZone());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public DashboardVO getDashboard() {
+        // 1. 先取当前账号的有效授权。全站 PV 按 UTC 日期换算到数据库时区。
+        long userId = StpUtil.getLoginIdAsLong();
+        Map<String, DataScope> permissions = saTokenAuthorization.getGrants(userId).getPermissions();
+        boolean adminAll = saTokenAuthorization.dataScope(SecurityConst.ADMIN_ACCESS) == DataScope.ALL;
+        ZonedDateTime now = ZonedDateTime.now(databaseClock);
+        LocalDate date = StatsRange.statisticsDate(now.toInstant());
+        DashboardVO dashboard = new DashboardVO();
+        dashboard.setUserId(userId);
+        dashboard.setAsOf(now.toLocalDateTime());
+        dashboard.setStatisticsDate(date);
+        if (adminAll && permissions.get("blog:statistics:query") == DataScope.ALL) {
+            StatsRange today = StatsRange.ofUtcDays(date, date, null, databaseClock.getZone());
+            // 只按访问时间计数，匿名和已经解绑的明细也计入全站浏览量。
+            dashboard.setPageViewCount(pageViewMapper.selectCount(new LambdaQueryWrapper<BlogPageView>()
+                    .ge(BlogPageView::getViewTime, today.getBegin())
+                    .lt(BlogPageView::getViewTime, today.getEnd())));
+        }
+
+        // 2. 评论按文章作者过滤，窗口和总数用同一分页查询。
+        if (permissions.containsKey(COMMENT_QUERY) && permissions.containsKey(COMMENT_REVIEW)) {
+            DataScope scope = saTokenAuthorization.dataScope(SecurityConst.ADMIN_ACCESS, COMMENT_QUERY, COMMENT_REVIEW);
+            Page<PreviewVO> comments = new Page<>(1, 20);
+            Long authorId = scope == DataScope.SELF ? userId : null;
+            List<PreviewVO> records = commentMapper.selectPendingComments(comments, authorId, false);
+            dashboard.setCommentReviewScope(scope.name());
+            dashboard.setPendingCommentCount(comments.getTotal());
+            dashboard.setPendingComments(getPendingItems(records));
+        }
+
+        // 3. 留言不提供本人管理范围，任一权限受限都不返回提醒。
+        if (adminAll && permissions.get(MESSAGE_QUERY) == DataScope.ALL
+                && permissions.get(MESSAGE_REVIEW) == DataScope.ALL) {
+            Page<PreviewVO> messages = new Page<>(1, 20);
+            List<PreviewVO> records = messageMapper.selectPendingMessages(messages, false);
+            dashboard.setMessageReviewScope(DataScope.ALL.name());
+            dashboard.setPendingMessageCount(messages.getTotal());
+            dashboard.setPendingMessages(getPendingItems(records));
+        }
+        return dashboard;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public ReviewQueueVO pageReviewQueue(ReviewQueueQueryDTO reviewQueueQueryDTO) {
+        // 1. 按队列分别检查读取权限和审核范围。只读用户不缩小原查询范围。
+        long userId = StpUtil.getLoginIdAsLong();
+        Map<String, DataScope> permissions = saTokenAuthorization.getGrants(userId).getPermissions();
+        Page<PreviewVO> page = new Page<>(reviewQueueQueryDTO.getPage(), reviewQueueQueryDTO.getPageSize());
+        boolean canReview;
+        DataScope scope;
+        if ("comment".equals(reviewQueueQueryDTO.getKind())) {
+            canReview = permissions.containsKey(COMMENT_REVIEW);
+            scope = canReview
+                    ? saTokenAuthorization.dataScope(SecurityConst.ADMIN_ACCESS, COMMENT_QUERY, COMMENT_REVIEW)
+                    : saTokenAuthorization.dataScope(SecurityConst.ADMIN_ACCESS, COMMENT_QUERY);
+            Long authorId = scope == DataScope.SELF ? userId : null;
+            page.setRecords(commentMapper.selectPendingComments(page, authorId, true));
+        } else {
+            saTokenAuthorization.requireAdminAll(MESSAGE_QUERY);
+            canReview = permissions.get(MESSAGE_REVIEW) == DataScope.ALL;
+            scope = DataScope.ALL;
+            page.setRecords(messageMapper.selectPendingMessages(page, true));
+        }
+
+        // 2. 私密原文已在数据库查询中排除，普通摘要按字符限制长度。
+        for (PreviewVO record : page.getRecords()) {
+            String content = record.getPreview();
+            if (content != null && content.codePointCount(0, content.length()) > 180) {
+                record.setPreview(content.substring(0, content.offsetByCodePoints(0, 180)));
+            }
+        }
+        return new ReviewQueueVO(scope.name(), canReview, new ReviewQueueVO.Items(
+                page.getCurrent(), page.getSize(), page.getTotal(), page.getPages(), page.getRecords()));
+    }
+
+    /**
+     * 提醒不包含署名和原文。
+     *
+     * @param records 本次提醒窗口
+     * @return 仅含 ID 和时间的提醒
+     */
+    private List<DashboardVO.PendingItem> getPendingItems(List<PreviewVO> records) {
+        return records.stream()
+                .map(record -> new DashboardVO.PendingItem(record.getId(), record.getCreateTime()))
+                .toList();
     }
 }

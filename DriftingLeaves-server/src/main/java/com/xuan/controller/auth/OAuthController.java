@@ -1,9 +1,9 @@
 package com.xuan.controller.auth;
 
 import com.xuan.annotation.RateLimit;
-import com.xuan.dto.auth.OAuthAuthorizeDTO;
-import com.xuan.dto.auth.OAuthCallbackDTO;
-import com.xuan.dto.auth.TicketDTO;
+import com.xuan.dto.OAuthAuthorizeDTO;
+import com.xuan.dto.OAuthCallbackDTO;
+import com.xuan.dto.TicketDTO;
 import com.xuan.result.Result;
 import com.xuan.service.auth.IOAuthService;
 import com.xuan.vo.auth.OAuthAuthorizeVO;

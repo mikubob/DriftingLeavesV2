@@ -2,15 +2,11 @@ package com.xuan.vo.system;
 
 import lombok.AllArgsConstructor;
 import lombok.Data;
-import lombok.NoArgsConstructor;
-import lombok.experimental.SuperBuilder;
 
 /**
  * 返回日志筛选所需的类型码和中文名称。
  */
 @Data
-@SuperBuilder
-@NoArgsConstructor
 @AllArgsConstructor
 public class LogTypeVO {
 

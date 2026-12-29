@@ -1,9 +1,11 @@
 package com.xuan.service.discussion;
 
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
-import com.xuan.dto.discussion.AdminMessageQueryDTO;
-import com.xuan.dto.discussion.ConversationQueryDTO;
-import com.xuan.dto.discussion.MessageReplyDTO;
+import com.xuan.dto.AdminMessageQueryDTO;
+import com.xuan.dto.ConversationQueryDTO;
+import com.xuan.dto.MessageReplyDTO;
+import com.xuan.entity.interaction.BlogMessage;
+import com.xuan.model.discussion.DiscussionTree;
 import com.xuan.vo.discussion.ConversationVO;
 import com.xuan.vo.discussion.OwnMessageVO;
 
@@ -55,4 +57,12 @@ public interface IMessageService {
      * @return 以当前账号署名的新回复
      */
     OwnMessageVO replyMessage(Long messageId, MessageReplyDTO messageReplyDTO);
+
+    /**
+     * 只查询关系和审核、通知所需字段，不读取私密正文。
+     *
+     * @param messages 已限定范围的目标留言
+     * @return 按时间和 ID 排序的会话树，未选留言时返回空树
+     */
+    DiscussionTree<BlogMessage> loadMessageThreads(List<BlogMessage> messages);
 }

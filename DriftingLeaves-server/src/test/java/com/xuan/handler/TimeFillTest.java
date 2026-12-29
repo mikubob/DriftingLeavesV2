@@ -1,16 +1,25 @@
 package com.xuan.handler;
 
-import com.xuan.dto.site.ExperienceDTO;
-import com.xuan.dto.stats.VisitorBlockDTO;
+import com.xuan.config.ApiTimeFormats;
+import com.xuan.dto.ConfigDTO;
+import com.xuan.dto.ExperienceDTO;
+import com.xuan.dto.VisitorBlockDTO;
 import com.xuan.entity.article.BlogTag;
-import com.xuan.json.site.SiteConfigCodec;
+import com.xuan.entity.site.BlogSiteConfig;
 import com.xuan.mapper.article.TagMapper;
+import com.xuan.mapper.site.ConfigMapper;
+import com.xuan.mapper.site.OwnerProfileMapper;
+import com.xuan.mapper.site.SocialMapper;
 import com.xuan.model.stats.StatsRange;
-import com.xuan.time.stats.StatisticsCalendar;
+import com.xuan.security.SaTokenAuthorization;
+import com.xuan.service.media.IFileService;
+import com.xuan.service.site.ISiteService;
+import com.xuan.service.site.impl.SiteServiceImpl;
 import com.xuan.vo.auth.MobileSessionVO;
 import com.xuan.vo.stats.TrendVO;
 import com.xuan.vo.system.LogVO;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -26,10 +35,15 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.ZoneId;
+import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 /**
  * 验证接口时间格式、统计日界和数据库时间填充使用同一套应用配置。
@@ -60,21 +74,20 @@ class TimeFillTest {
     /**
      * 数据库所在地区切换夏令时后，报表的首尾边界仍各自对应 UTC 零点。
      *
-     * @param calendar 使用应用配置中 UTC 时钟的统计日历
+     * @param databaseClock 使用 UTC 时区的数据库时钟
      */
     @Test
-    void convertsEachUtcBoundaryIndependently(@Autowired StatisticsCalendar calendar) {
+    void convertsEachUtcBoundaryIndependently(@Autowired Clock databaseClock) {
         // 1. 数据库也使用 UTC 时，两个边界都是本地零点。
         LocalDate date = LocalDate.of(2024, 3, 10);
-        StatsRange utc = calendar.range(date, date, null);
+        StatsRange utc = StatsRange.ofUtcDays(date, date, null, databaseClock.getZone());
         assertThat(utc.getBegin()).isEqualTo(date.atStartOfDay());
         assertThat(utc.getEnd()).isEqualTo(date.plusDays(1).atStartOfDay());
 
         // 2. 纽约当地仍是前一天，次日 UTC 零点对应的本地时间已从 19 点变为 20 点。
         Clock clock = Clock.fixed(Instant.parse("2024-03-10T00:15:00Z"), ZoneId.of("America/New_York"));
-        StatisticsCalendar newYork = new StatisticsCalendar(clock);
-        assertThat(newYork.today()).isEqualTo(date);
-        StatsRange range = newYork.range(date, date, "blog");
+        assertThat(StatsRange.statisticsDate(clock.instant())).isEqualTo(date);
+        StatsRange range = StatsRange.ofUtcDays(date, date, "blog", clock.getZone());
         assertThat(range.getBegin()).isEqualTo(date.minusDays(1).atTime(19, 0));
         assertThat(range.getEnd()).isEqualTo(date.atTime(20, 0));
     }
@@ -118,17 +131,36 @@ class TimeFillTest {
     /**
      * 调整接口日期格式后，已保存的 ISO 建站日期仍能在前后台展示并再次保存。
      *
-     * @param siteConfigCodec 站点配置的读写组件
+     * @param jsonMapper 应用共用的 JSON 映射器
+     * @param formats 当前接口的日期格式
      */
     @Test
-    void separatesStoredAndDisplayedDates(@Autowired SiteConfigCodec siteConfigCodec) {
-        String stored = "{\"startDate\":\"2024-02-29\"}";
-        Map<String, Object> form = siteConfigCodec.read(stored);
+    void separatesStoredAndDisplayedDates(@Autowired JsonMapper jsonMapper, @Autowired ApiTimeFormats formats) {
+        // 1. 前后台读取同一份站点设置，均按当前接口格式展示建站日期。
+        ConfigMapper configMapper = mock(ConfigMapper.class);
+        ISiteService siteService = new SiteServiceImpl(configMapper, mock(OwnerProfileMapper.class),
+                mock(SocialMapper.class), mock(SaTokenAuthorization.class), mock(IFileService.class), jsonMapper, formats);
+        BlogSiteConfig config = BlogSiteConfig.builder().configKey("site")
+                .configValue("""
+                        {"title":"站点","description":"","icp":"","publicSecurityRecord":"","startDate":"2024-02-29"}
+                        """).build();
+        when(configMapper.selectList(any())).thenReturn(List.of(config));
+        when(configMapper.selectOne(any())).thenReturn(config);
+        when(configMapper.selectById("site")).thenReturn(config);
+        Map<String, Object> form = siteService.listSiteConfigs("site").getFirst().getConfigValue();
         assertThat(form.get("startDate")).isEqualTo("29/02/2024");
-        assertThat(siteConfigCodec.readSettings(stored).getStartDate()).isEqualTo("29/02/2024");
-        assertThat(siteConfigCodec.write(form)).isEqualTo(stored);
+        assertThat(siteService.getSite("blog").getSite().getStartDate()).isEqualTo("29/02/2024");
+
+        // 2. 写库时使用 ISO 日期，保留表单原值，拒绝不合法的日期。
+        ConfigDTO configDTO = new ConfigDTO(form, null, 1);
+        siteService.updateSiteConfig("site", configDTO);
+        ArgumentCaptor<BlogSiteConfig> saved = ArgumentCaptor.forClass(BlogSiteConfig.class);
+        verify(configMapper).insertOrUpdate(saved.capture());
+        assertThat(jsonMapper.readTree(saved.getValue().getConfigValue()).get("startDate").asString())
+                .isEqualTo("2024-02-29");
         assertThat(form.get("startDate")).isEqualTo("29/02/2024");
-        assertThatThrownBy(() -> siteConfigCodec.write(Map.of("startDate", "29/02/2025")))
+        form.put("startDate", "29/02/2025");
+        assertThatThrownBy(() -> siteService.updateSiteConfig("site", configDTO))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 

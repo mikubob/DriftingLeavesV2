@@ -1,9 +1,10 @@
 package com.xuan.service.system.impl;
 
+import cn.hutool.core.bean.BeanUtil;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
-import com.xuan.dto.system.MenuCreateDTO;
-import com.xuan.dto.system.MenuUpdateDTO;
+import com.xuan.dto.MenuCreateDTO;
+import com.xuan.dto.MenuUpdateDTO;
 import com.xuan.entity.system.SysMenu;
 import com.xuan.entity.system.SysPermission;
 import com.xuan.entity.system.SysRoleMenu;
@@ -11,7 +12,7 @@ import com.xuan.mapper.system.MenuMapper;
 import com.xuan.mapper.system.PermissionMapper;
 import com.xuan.mapper.system.RoleMenuMapper;
 import com.xuan.service.system.IMenuService;
-import com.xuan.validator.system.MenuValidator;
+import com.xuan.utils.IdUtil;
 import com.xuan.vo.system.MenuNodeVO;
 import com.xuan.vo.system.MenuVO;
 import lombok.RequiredArgsConstructor;
@@ -38,14 +39,7 @@ public class MenuServiceImpl implements IMenuService {
     private final MenuMapper menuMapper;
     private final PermissionMapper permissionMapper;
     private final RoleMenuMapper roleMenuMapper;
-    private final MenuValidator menuValidator;
 
-    /**
-     * 查询后台维护用的菜单树或指定节点。
-     *
-     * @param menuId 菜单 ID，为空时查询整棵树
-     * @return 包含隐藏和停用菜单的节点列表
-     */
     @Override
     public List<MenuNodeVO> getMenuTree(Long menuId) {
         List<MenuNodeVO> nodes = menuMapper.listMenus(menuId);
@@ -56,13 +50,6 @@ public class MenuServiceImpl implements IMenuService {
         return buildTree(nodes);
     }
 
-    /**
-     * 查询后台账号可用的菜单树。
-     *
-     * @param userId 当前用户 ID
-     * @param permissions 当前账号的有效权限码
-     * @return 具有完整授权路径的菜单树
-     */
     @Override
     public List<MenuNodeVO> getGrantedMenuTree(Long userId, Set<String> permissions) {
         // 1. 先查角色分到的菜单。目录只做分组，页面和按钮还要检查对应的操作权限。
@@ -100,45 +87,18 @@ public class MenuServiceImpl implements IMenuService {
         return roots;
     }
 
-    /**
-     * 新增菜单，不自动授权。
-     *
-     * @param menuCreateDTO 新增菜单参数
-     * @return 新增的菜单
-     */
     @Override
     @Transactional
     public MenuVO addMenu(MenuCreateDTO menuCreateDTO) {
         // 1. 先核对权限引用和父级，再由唯一索引保证编码、路由名和路径不重复。
         checkMenu(null, menuCreateDTO);
-        SysMenu menu = SysMenu.builder()
-                .menuCode(menuCreateDTO.getMenuCode())
-                .parentId(menuCreateDTO.getParentId())
-                .menuName(menuCreateDTO.getMenuName())
-                .menuType(menuCreateDTO.getMenuType())
-                .routeName(menuCreateDTO.getRouteName())
-                .path(menuCreateDTO.getPath())
-                .component(menuCreateDTO.getComponent())
-                .icon(menuCreateDTO.getIcon())
-                .permissionId(menuCreateDTO.getPermissionId())
-                .sortOrder(menuCreateDTO.getSortOrder())
-                .isVisible(menuCreateDTO.getIsVisible())
-                .keepAlive(menuCreateDTO.getKeepAlive())
-                .status(menuCreateDTO.getStatus())
-                .build();
+        SysMenu menu = BeanUtil.copyProperties(menuCreateDTO, SysMenu.class);
 
         // 2. 仅新增节点，角色菜单和操作授权均保留原状。
         menuMapper.insert(menu);
-        return toMenu(menu);
+        return BeanUtil.copyProperties(menu, MenuVO.class);
     }
 
-    /**
-     * 修改菜单资料及状态，保留菜单编码。
-     *
-     * @param menuId 菜单 ID
-     * @param menuUpdateDTO 菜单资料
-     * @return 修改后的菜单
-     */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public MenuVO updateMenu(Long menuId, MenuUpdateDTO menuUpdateDTO) {
@@ -146,37 +106,29 @@ public class MenuServiceImpl implements IMenuService {
         checkMenu(menuId, menuUpdateDTO);
 
         // 2. 允许写入 null，菜单移回最外层时才能清掉原来的上级 ID。
-        int updated = menuMapper.update(new SysMenu(), new LambdaUpdateWrapper<SysMenu>()
+        SysMenu changes = BeanUtil.copyProperties(menuUpdateDTO, SysMenu.class);
+        menuMapper.update(changes, new LambdaUpdateWrapper<SysMenu>()
                 .eq(SysMenu::getMenuId, menuId)
-                .set(SysMenu::getParentId, menuUpdateDTO.getParentId())
-                .set(SysMenu::getMenuName, menuUpdateDTO.getMenuName())
-                .set(SysMenu::getMenuType, menuUpdateDTO.getMenuType())
-                .set(SysMenu::getRouteName, menuUpdateDTO.getRouteName())
-                .set(SysMenu::getPath, menuUpdateDTO.getPath())
-                .set(SysMenu::getComponent, menuUpdateDTO.getComponent())
-                .set(SysMenu::getIcon, menuUpdateDTO.getIcon())
-                .set(SysMenu::getPermissionId, menuUpdateDTO.getPermissionId())
-                .set(SysMenu::getSortOrder, menuUpdateDTO.getSortOrder())
-                .set(SysMenu::getIsVisible, menuUpdateDTO.getIsVisible())
-                .set(SysMenu::getKeepAlive, menuUpdateDTO.getKeepAlive())
-                .set(SysMenu::getStatus, menuUpdateDTO.getStatus()));
-        if (updated == 0) {
-            checkMenuIds(List.of(menuId));
+                .set(changes.getParentId() == null, SysMenu::getParentId, null)
+                .set(changes.getRouteName() == null, SysMenu::getRouteName, null)
+                .set(changes.getPath() == null, SysMenu::getPath, null)
+                .set(changes.getComponent() == null, SysMenu::getComponent, null)
+                .set(changes.getIcon() == null, SysMenu::getIcon, null)
+                .set(changes.getPermissionId() == null, SysMenu::getPermissionId, null));
+
+        // 3. 原值保存也可能影响零行，按回读结果区分保存成功和并发删除。
+        SysMenu menu = menuMapper.selectById(menuId);
+        if (menu == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "菜单不存在");
         }
-        return toMenu(menuMapper.selectById(menuId));
+        return BeanUtil.copyProperties(menu, MenuVO.class);
     }
 
-    /**
-     * 批量启停菜单。
-     *
-     * @param menuIds 菜单 ID 列表
-     * @param status 目标状态，0 停用、1 启用
-     */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public void batchUpdateMenuStatus(List<Long> menuIds, Integer status) {
         // 1. 只改所选节点，保留子节点各自的展示状态。
-        checkMenuIds(menuIds);
+        IdUtil.requireIds(menuIds);
         SysMenu change = SysMenu.builder()
                 .status(status)
                 .build();
@@ -186,17 +138,12 @@ public class MenuServiceImpl implements IMenuService {
                         .ne(SysMenu::getStatus, status));
 
         // 2. 状态相同也会少更新，只有目标缺失时才整批回滚。
-        if (updated < menuIds.size()) {
-            checkMenuIds(menuIds);
+        if (updated < menuIds.size() && menuMapper.selectCount(new LambdaQueryWrapper<SysMenu>()
+                .in(SysMenu::getMenuId, menuIds)) != menuIds.size()) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "菜单不存在");
         }
     }
 
-    /**
-     * 保存同级菜单的完整顺序。
-     *
-     * @param parentId 父节点 ID，根级为空
-     * @param menuIds 按目标顺序排列的全部同级菜单 ID
-     */
     @Override
     @Transactional
     public void updateMenuOrder(Long parentId, List<Long> menuIds) {
@@ -211,8 +158,7 @@ public class MenuServiceImpl implements IMenuService {
                 .select(SysMenu::getMenuId)
                 .isNull(parentId == null, SysMenu::getParentId)
                 .eq(parentId != null, SysMenu::getParentId, parentId));
-        if (menuIds.isEmpty() || siblingMenuIds.size() != menuIds.size()
-                || !new HashSet<>(menuIds).containsAll(siblingMenuIds)) {
+        if (!IdUtil.isCompleteOrder(menuIds, siblingMenuIds)) {
             throw new IllegalArgumentException("请提交全部同级菜单的 ID，每个 ID 仅出现一次");
         }
 
@@ -220,16 +166,11 @@ public class MenuServiceImpl implements IMenuService {
         menuMapper.updateMenuOrder(menuIds);
     }
 
-    /**
-     * 删除叶子菜单及角色菜单关联。
-     *
-     * @param menuIds 菜单 ID 列表
-     */
     @Override
     @Transactional
     public void batchDeleteMenus(List<Long> menuIds) {
         // 1. 按删除前的结构检查叶子，父子一起提交也不能绕过。
-        checkMenuIds(menuIds);
+        IdUtil.requireIds(menuIds);
         if (menuMapper.exists(new LambdaQueryWrapper<SysMenu>()
                 .in(SysMenu::getParentId, menuIds))) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "请先删除子菜单");
@@ -244,21 +185,6 @@ public class MenuServiceImpl implements IMenuService {
     }
 
     /**
-     * 批量写入前核对整批目标。
-     *
-     * @param menuIds 菜单 ID 列表
-     */
-    private void checkMenuIds(List<Long> menuIds) {
-        if (menuIds.isEmpty()) {
-            throw new IllegalArgumentException("请选择要操作的记录");
-        }
-        if (menuMapper.selectCount(new LambdaQueryWrapper<SysMenu>()
-                .in(SysMenu::getMenuId, menuIds)) != menuIds.size()) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "菜单不存在");
-        }
-    }
-
-    /**
      * 校验菜单资料、权限引用及调整后的父子关系。
      *
      * @param menuId 编辑的菜单 ID，新增时为空
@@ -266,46 +192,44 @@ public class MenuServiceImpl implements IMenuService {
      */
     private void checkMenu(Long menuId, MenuUpdateDTO menuUpdateDTO) {
         // 1. 先检查表单，指定了权限时还要确认字典项存在。
-        menuValidator.checkFields(menuUpdateDTO);
+        menuUpdateDTO.checkFields();
         if (menuUpdateDTO.getPermissionId() != null
                 && !permissionMapper.exists(new LambdaQueryWrapper<SysPermission>()
                         .eq(SysPermission::getPermissionId, menuUpdateDTO.getPermissionId()))) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "关联权限不存在");
         }
 
-        // 2. 根据当前父链检查移动后是否成环。
+        // 2. 核对原菜单，新增根节点时无需加载树。
+        if (menuId == null && menuUpdateDTO.getParentId() == null) {
+            return;
+        }
         Map<Long, SysMenu> menus = menuMapper.selectMenuStructure();
         if (menuId != null && !menus.containsKey(menuId)) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "菜单不存在");
         }
 
-        menuValidator.checkStructure(menuId, menuUpdateDTO, menus);
-    }
+        // 3. 从新上级一直往上找。遇到自己或重复节点，就说明这条路径有循环。
+        Long parentId = menuUpdateDTO.getParentId();
+        Set<Long> visited = new HashSet<>();
+        while (parentId != null) {
+            if (parentId.equals(menuId) || !visited.add(parentId)) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "菜单不能形成循环");
+            }
+            SysMenu parent = menus.get(parentId);
+            if (parent == null) {
+                throw new ResponseStatusException(HttpStatus.NOT_FOUND, "父菜单不存在");
+            }
+            if (parentId.equals(menuUpdateDTO.getParentId())
+                    && !SysMenu.canContain(parent.getMenuType(), menuUpdateDTO.getMenuType())) {
+                throw new IllegalArgumentException("父菜单类型不匹配");
+            }
+            parentId = parent.getParentId();
+        }
 
-    /**
-     * 组装保存结果，不返回树节点的权限码和子节点。
-     *
-     * @param menu 菜单实体
-     * @return 菜单资料
-     */
-    private MenuVO toMenu(SysMenu menu) {
-        return MenuVO.builder()
-                .menuId(menu.getMenuId())
-                .menuCode(menu.getMenuCode())
-                .parentId(menu.getParentId())
-                .menuName(menu.getMenuName())
-                .menuType(menu.getMenuType())
-                .routeName(menu.getRouteName())
-                .path(menu.getPath())
-                .component(menu.getComponent())
-                .icon(menu.getIcon())
-                .permissionId(menu.getPermissionId())
-                .sortOrder(menu.getSortOrder())
-                .isVisible(menu.getIsVisible())
-                .keepAlive(menu.getKeepAlive())
-                .status(menu.getStatus())
-                .createTime(menu.getCreateTime())
-                .updateTime(menu.getUpdateTime())
-                .build();
+        // 4. 修改类型后，原来的子菜单也要能挂在这里，隐藏和停用的都要检查。
+        if (menuId != null && menus.values().stream().anyMatch(child -> menuId.equals(child.getParentId())
+                && !SysMenu.canContain(menuUpdateDTO.getMenuType(), child.getMenuType()))) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "现有子菜单与目标类型不匹配");
+        }
     }
 }

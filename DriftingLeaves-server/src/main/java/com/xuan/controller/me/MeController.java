@@ -4,13 +4,12 @@ import cn.dev33.satoken.annotation.SaCheckLogin;
 import com.xuan.annotation.OperationLog;
 import com.xuan.annotation.RateLimit;
 import com.xuan.dto.EmailDTO;
-import com.xuan.dto.auth.PasswordClearDTO;
-import com.xuan.dto.auth.PasswordSetDTO;
-import com.xuan.dto.auth.ProfilePatchDTO;
+import com.xuan.dto.PasswordClearDTO;
+import com.xuan.dto.PasswordSetDTO;
+import com.xuan.dto.ProfilePatchDTO;
 import com.xuan.enumeration.OperationType;
 import com.xuan.result.Result;
 import com.xuan.service.auth.IAccountService;
-import com.xuan.service.auth.IOAuthService;
 import com.xuan.vo.auth.AccountVO;
 import com.xuan.vo.auth.BindingVO;
 import com.xuan.vo.auth.UserVO;
@@ -40,7 +39,6 @@ import java.util.List;
 public class MeController {
 
     private final IAccountService accountService;
-    private final IOAuthService oAuthService;
 
     /**
      * 恢复当前账号资料和授权。
@@ -120,7 +118,7 @@ public class MeController {
      */
     @GetMapping("/oauth-bindings")
     public Result<List<BindingVO>> listBindings() {
-        List<BindingVO> bindings = oAuthService.listBindings();
+        List<BindingVO> bindings = accountService.listBindings();
         log.debug("查询本人绑定，数量={}", bindings.size());
         return Result.ok(bindings);
     }
@@ -134,7 +132,7 @@ public class MeController {
     @DeleteMapping("/oauth-bindings/{source}")
     @OperationLog(value = OperationType.DELETE, target = "me:oauth", targetId = "#operatorId")
     public Result<Void> unbindPlatform(@PathVariable String source) {
-        oAuthService.unbindPlatform(source);
+        accountService.unbindPlatform(source);
         log.info("解除本人平台绑定成功，平台={}", source);
         return Result.ok(null);
     }

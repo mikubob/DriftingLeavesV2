@@ -1,27 +1,34 @@
 package com.xuan.service.auth.impl;
 
 import cn.dev33.satoken.exception.NotPermissionException;
+import cn.dev33.satoken.session.SaTerminalInfo;
 import cn.dev33.satoken.stp.StpUtil;
+import cn.hutool.core.bean.BeanUtil;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
-import com.xuan.dto.auth.PasswordSetDTO;
-import com.xuan.dto.auth.ProfilePatchDTO;
+import com.xuan.annotation.OperationLog;
+import com.xuan.config.properties.OAuthProperties;
+import com.xuan.constant.SecurityConst;
+import com.xuan.dto.PasswordSetDTO;
+import com.xuan.dto.ProfilePatchDTO;
 import com.xuan.entity.subscription.BlogRssSubscription;
 import com.xuan.entity.system.SysUser;
+import com.xuan.entity.system.SysUserOAuth;
+import com.xuan.enumeration.OperationType;
 import com.xuan.exception.AuthException;
 import com.xuan.mapper.subscription.SubscriptionMapper;
+import com.xuan.mapper.system.OAuthMapper;
 import com.xuan.mapper.system.UserMapper;
-import com.xuan.security.SecurityConst;
-import com.xuan.security.authorization.LoginMethodGuard;
-import com.xuan.security.cache.SaTokenGrantCache;
-import com.xuan.security.model.Grants;
-import com.xuan.security.password.PasswordHasher;
+import com.xuan.model.system.Grants;
+import com.xuan.security.PasswordHasher;
+import com.xuan.security.SaTokenAuthorization;
 import com.xuan.service.auth.IAccountService;
 import com.xuan.service.auth.ICaptchaService;
 import com.xuan.service.media.IFileService;
 import com.xuan.service.system.IMenuService;
 import com.xuan.utils.EmailUtil;
 import com.xuan.vo.auth.AccountVO;
+import com.xuan.vo.auth.BindingVO;
 import com.xuan.vo.auth.UserVO;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DuplicateKeyException;
@@ -33,50 +40,41 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.Clock;
+import java.time.Duration;
 import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.TreeMap;
 
 /**
- * 查询当前账号资料和授权，处理资料、密码和两种换绑用途。
+ * 管理账号资料、密码、邮箱和第三方身份绑定。
  */
 @Service
 @RequiredArgsConstructor
 public class AccountServiceImpl implements IAccountService {
 
     private final PasswordHasher passwordHasher;
-    private final LoginMethodGuard loginMethodGuard;
+    private final OAuthProperties oAuthProperties;
+    private final OAuthMapper oAuthMapper;
     private final IFileService fileService;
     private final UserMapper userMapper;
     private final SubscriptionMapper subscriptionMapper;
     private final ICaptchaService captchaService;
     private final IMenuService menuService;
-    private final SaTokenGrantCache saTokenGrantCache;
+    private final SaTokenAuthorization saTokenAuthorization;
     private final Clock databaseClock;
 
-    /**
-     * 读取当前会话的账号资料和授权。
-     *
-     * @return 当前账号信息
-     */
     @Override
     public AccountVO getCurrentAccount() {
         return getAccount(StpUtil.getLoginIdAsLong(), "blog".equals(StpUtil.getLoginDeviceType()));
     }
 
-    /**
-     * 按当前入口组装账号信息。
-     *
-     * @param userId 已认证的用户 ID
-     * @param blog 是否从博客登录
-     * @return 本人资料、有效角色、权限范围和菜单
-     */
     @Override
     public AccountVO getAccount(long userId, boolean blog) {
         // 1. 后台恢复登录信息时也要检查入口权限，防止撤权后继续使用旧会话。
-        Grants grants = saTokenGrantCache.get(userId);
+        Grants grants = saTokenAuthorization.getGrants(userId);
         if (!blog && !grants.getPermissions().containsKey(SecurityConst.ADMIN_ACCESS)) {
             throw new NotPermissionException(SecurityConst.ADMIN_ACCESS);
         }
@@ -106,37 +104,16 @@ public class AccountServiceImpl implements IAccountService {
      * @return 本人资料，仅标明是否设置密码，不返回密码哈希
      */
     private UserVO toUser(SysUser user) {
-        return UserVO.builder()
-                .userId(user.getUserId())
-                .username(user.getUsername())
-                .nickname(user.getNickname())
-                .email(user.getEmail())
-                .avatar(user.getAvatar())
-                .intro(user.getIntro())
-                .status(user.getStatus())
-                .hasPassword(user.getPasswordHash() != null)
-                .lastLoginTime(user.getLastLoginTime())
-                .createTime(user.getCreateTime())
-                .updateTime(user.getUpdateTime())
-                .build();
+        UserVO profile = BeanUtil.copyProperties(user, UserVO.class);
+        profile.setHasPassword(user.getPasswordHash() != null);
+        return profile;
     }
 
-    /**
-     * 向目标账号的新邮箱发送后台换绑码。
-     *
-     * @param userId 目标账号 ID
-     * @param email 归一化的新邮箱
-     */
     @Override
     public void sendAdminEmailCode(long userId, String email) {
         sendChangeCode(userId, email, false);
     }
 
-    /**
-     * 仅给当前账号申请本人用途的换绑码。
-     *
-     * @param email 归一化的新邮箱
-     */
     @Override
     public void sendProfileEmailCode(String email) {
         sendChangeCode(StpUtil.getLoginIdAsLong(), email, true);
@@ -166,13 +143,6 @@ public class AccountServiceImpl implements IAccountService {
         captchaService.sendChangeCode(self, StpUtil.getLoginIdAsLong(), userId, email);
     }
 
-    /**
-     * 核对后台换绑码，在账号写事务内更换邮箱并终止旧订阅。
-     *
-     * @param user 修改前的目标账号
-     * @param email 归一化的新邮箱
-     * @param code 后台换绑码
-     */
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public void changeAdminEmail(SysUser user, String email, String code) {
@@ -249,12 +219,6 @@ public class AccountServiceImpl implements IAccountService {
         }
     }
 
-    /**
-     * 只按会话账号写入本次提交的字段，回读数据库维护的时间。
-     *
-     * @param profilePatchDTO 资料变更及换绑码
-     * @return 保存后的本人资料
-     */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public UserVO updateProfile(ProfilePatchDTO profilePatchDTO) {
@@ -300,16 +264,11 @@ public class AccountServiceImpl implements IAccountService {
         return user;
     }
 
-    /**
-     * 区分首次设置和修改密码，首次设置不能使用邮箱登录证明身份。
-     *
-     * @param passwordSetDTO 未裁剪的密码参数
-     */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public void setPassword(PasswordSetDTO passwordSetDTO) {
         // 1. 只看这次登录的时间和方式，其他设备重新登录不能延长窗口。
-        boolean platformLogin = loginMethodGuard.checkRecentLogin();
+        boolean platformLogin = checkRecentLogin();
         SysUser user = requireUser(StpUtil.getLoginIdAsLong());
         String currentPassword = passwordSetDTO.getCurrentPassword();
         if (user.getPasswordHash() == null) {
@@ -327,16 +286,11 @@ public class AccountServiceImpl implements IAccountService {
         savePassword(user, passwordHasher.hash(passwordSetDTO.getNewPassword()));
     }
 
-    /**
-     * 清除密码后在同一事务核对剩余平台，不把邮箱算作登录保障。
-     *
-     * @param currentPassword 未裁剪的原密码
-     */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public void clearPassword(String currentPassword) {
         // 1. 区分从未设置密码和原密码错误。
-        loginMethodGuard.checkRecentLogin();
+        checkRecentLogin();
         SysUser user = requireUser(StpUtil.getLoginIdAsLong());
         if (user.getPasswordHash() == null) {
             throw AuthException.passwordNotSet();
@@ -345,7 +299,7 @@ public class AccountServiceImpl implements IAccountService {
 
         // 2. 先写再检查，若最后一种方式被移除，密码和注销安排一起回滚。
         savePassword(user, null);
-        loginMethodGuard.checkRemainingMethods(user.getUserId());
+        checkRemainingMethods(user.getUserId());
     }
 
     /**
@@ -387,6 +341,135 @@ public class AccountServiceImpl implements IAccountService {
         }
 
         // 3. 提交后再注销全部会话，回滚时仍可继续使用原会话。
-        saTokenGrantCache.revokeAfterCommit(List.of(user.getUserId()));
+        saTokenAuthorization.revokeAfterCommit(List.of(user.getUserId()));
+    }
+
+    @Override
+    public SysUserOAuth findIdentity(String source, String uuid) {
+        return oAuthMapper.selectOne(new LambdaQueryWrapper<SysUserOAuth>()
+                .eq(SysUserOAuth::getSource, source)
+                .eq(SysUserOAuth::getUuid, uuid));
+    }
+
+    @Override
+    public List<BindingVO> listBindings() {
+        long userId = StpUtil.getLoginIdAsLong();
+        return oAuthMapper.selectList(new LambdaQueryWrapper<SysUserOAuth>()
+                        .select(SysUserOAuth::getSource, SysUserOAuth::getCreateTime)
+                        .eq(SysUserOAuth::getUserId, userId)
+                        .orderByAsc(SysUserOAuth::getSource))
+                .stream()
+                .map(binding -> new BindingVO(binding.getSource(), binding.getCreateTime()))
+                .toList();
+    }
+
+    @Override
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    @OperationLog(value = OperationType.GRANT, target = "me:oauth", targetId = "#operatorId")
+    public BindingVO bindPlatform(long userId, String source, String uuid) {
+        // 1. 已占用的身份不能挪给另一账号。
+        SysUserOAuth binding = findIdentity(source, uuid);
+        if (binding != null) {
+            return requireOwner(binding, userId);
+        }
+
+        // 2. 两个唯一键都可能冲突。读已提交下复查，只接受同人同身份。
+        binding = SysUserOAuth.builder().userId(userId).source(source).uuid(uuid).build();
+        try {
+            oAuthMapper.insert(binding);
+        } catch (DuplicateKeyException ex) {
+            return requireOwner(findIdentity(source, uuid), userId);
+        }
+
+        // 3. 只有新增成功才更新账号时间。删号先提交时，绑定也要回滚。
+        updateAccountTime(userId);
+        return new BindingVO(source, binding.getCreateTime());
+    }
+
+    /**
+     * 同一平台身份只能由原账号重复绑定。
+     *
+     * @param binding 按平台身份查到的记录
+     * @param userId 本次申请账号
+     * @return 已存在的本人绑定摘要
+     */
+    private BindingVO requireOwner(SysUserOAuth binding, long userId) {
+        if (binding == null || binding.getUserId() != userId) {
+            throw AuthException.bindingConflict();
+        }
+        return new BindingVO(binding.getSource(), binding.getCreateTime());
+    }
+
+    @Override
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public void unbindPlatform(String source) {
+        // 1. 确认近期认证和平台后，按当前账号查找原绑定。
+        checkRecentLogin();
+        oAuthProperties.platform(source);
+        long userId = StpUtil.getLoginIdAsLong();
+        SysUserOAuth binding = oAuthMapper.selectOne(new LambdaQueryWrapper<SysUserOAuth>()
+                .eq(SysUserOAuth::getUserId, userId)
+                .eq(SysUserOAuth::getSource, source));
+        if (binding == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "未找到绑定");
+        }
+
+        // 2. 只删原绑定。成功后再把登录方式变化记入账号更新时间。
+        if (oAuthMapper.deleteById(binding.getOauthId()) == 0) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "绑定已解除");
+        }
+        updateAccountTime(userId);
+
+        // 3. 在两项写入后检查剩余方式。此时并发清密若已提交，就不能再靠旧密码兜底。
+        checkRemainingMethods(userId);
+        saTokenAuthorization.revokeAfterCommit(List.of(userId));
+    }
+
+    /**
+     * 绑定属于账号资料，新增或移除时同步维护本人资料的更新时间。
+     *
+     * @param userId 仍须启用的账号 ID
+     */
+    private void updateAccountTime(long userId) {
+        LocalDateTime now = LocalDateTime.now(databaseClock).truncatedTo(ChronoUnit.MILLIS);
+        int changed = userMapper.update(new LambdaUpdateWrapper<SysUser>()
+                .eq(SysUser::getUserId, userId)
+                .eq(SysUser::getStatus, 1)
+                .set(SysUser::getUpdateTime, now));
+        if (changed == 0 && !userMapper.exists(new LambdaQueryWrapper<SysUser>()
+                .eq(SysUser::getUserId, userId)
+                .eq(SysUser::getStatus, 1))) {
+            throw AuthException.accountChanged();
+        }
+    }
+
+    @Override
+    public boolean checkRecentLogin() {
+        SaTerminalInfo terminal = StpUtil.getTerminalInfo();
+        long now = databaseClock.millis();
+        if (terminal == null || terminal.getCreateTime() > now
+                || now - terminal.getCreateTime() > Duration.ofMinutes(5).toMillis()) {
+            throw AuthException.reauthRequired();
+        }
+        return Boolean.TRUE.equals(terminal.getExtra("platformLogin"));
+    }
+
+    /**
+     * 在账号变更后复查剩余登录方式，不能用邮箱或停用平台兜底。
+     *
+     * @param userId 本人账号 ID
+     */
+    private void checkRemainingMethods(long userId) {
+        if (userMapper.exists(new LambdaQueryWrapper<SysUser>()
+                .eq(SysUser::getUserId, userId)
+                .isNotNull(SysUser::getPasswordHash))) {
+            return;
+        }
+        List<String> sources = oAuthProperties.enabledSources();
+        if (sources.isEmpty() || !oAuthMapper.exists(new LambdaQueryWrapper<SysUserOAuth>()
+                .eq(SysUserOAuth::getUserId, userId)
+                .in(SysUserOAuth::getSource, sources))) {
+            throw AuthException.lastLoginMethod();
+        }
     }
 }

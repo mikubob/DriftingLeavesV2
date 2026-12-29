@@ -3,58 +3,69 @@ package com.xuan.service.media.impl;
 import cn.dev33.satoken.exception.NotLoginException;
 import cn.dev33.satoken.exception.NotPermissionException;
 import cn.dev33.satoken.stp.StpUtil;
+import cn.hutool.core.bean.BeanUtil;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
-import com.xuan.dto.media.FileQueryDTO;
-import com.xuan.dto.media.FileUploadDTO;
+import com.xuan.config.properties.AliOssProperties;
+import com.xuan.config.properties.SiteProperties;
+import com.xuan.constant.SecurityConst;
+import com.xuan.dto.FileQueryDTO;
+import com.xuan.dto.FileUploadDTO;
 import com.xuan.entity.media.BlogFile;
 import com.xuan.entity.system.SysUser;
+import com.xuan.enumeration.DataScope;
+import com.xuan.handler.FileUploadHandler;
 import com.xuan.mapper.media.AudioMetadataMapper;
 import com.xuan.mapper.media.FileMapper;
 import com.xuan.mapper.system.UserMapper;
 import com.xuan.model.media.ParsedAudio;
 import com.xuan.model.media.ValidatedFile;
-import com.xuan.properties.AliOssProperties;
-import com.xuan.properties.SiteProperties;
-import com.xuan.security.SecurityConst;
-import com.xuan.security.authorization.SaTokenAuthorization;
-import com.xuan.security.cache.SaTokenGrantCache;
-import com.xuan.security.model.DataScope;
+import com.xuan.security.SaTokenAuthorization;
+import com.xuan.service.article.IArticleService;
 import com.xuan.service.media.IAudioMetadataService;
 import com.xuan.service.media.IFileService;
 import com.xuan.service.media.IFileStorageService;
 import com.xuan.service.media.IMediaReferenceService;
+import com.xuan.utils.IdUtil;
 import com.xuan.utils.LikeUtil;
 import com.xuan.utils.UrlUtil;
-import com.xuan.validation.DecimalId;
-import com.xuan.validator.media.FileUploadValidator;
+import com.xuan.vo.article.ArticleDetailVO;
 import com.xuan.vo.media.BatchFileResultsVO.Item;
 import com.xuan.vo.media.BatchFileResultsVO;
 import com.xuan.vo.media.FileDetailVO;
 import com.xuan.vo.media.FileVO;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpRange;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.util.StreamUtils;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.math.BigInteger;
 import java.net.URI;
 import java.util.ArrayList;
+import java.util.Enumeration;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.UUID;
 
 /**
- * 后台文件库服务实现类。
+ * 文件库管理、受控预览与公开展示图。
  */
 @Slf4j
 @Service
@@ -63,37 +74,23 @@ public class FileServiceImpl implements IFileService {
 
     private static final String DISPLAY_PATH = "/api/blog/display-images/";
 
+    private final IArticleService articleService;
+    private final IMediaReferenceService mediaReferenceService;
     private final FileMapper fileMapper;
     private final AudioMetadataMapper audioMetadataMapper;
     private final SaTokenAuthorization saTokenAuthorization;
-    private final SaTokenGrantCache saTokenGrantCache;
     private final TransactionTemplate transactionTemplate;
     private final IAudioMetadataService audioMetadataService;
     private final UserMapper userMapper;
-    private final FileUploadValidator fileUploadValidator;
+    private final FileUploadHandler fileUploadHandler;
     private final IFileStorageService fileStorageService;
     private final ObjectProvider<AliOssProperties> aliOssPropertiesProvider;
     private final SiteProperties siteProperties;
-    private final IMediaReferenceService mediaReferenceService;
 
-    /**
-     * 检查正文和封面，本站附件须在查询范围内且实际可读。
-     *
-     * @param articleId 编辑的文章 ID，新建时为空
-     * @param coverUrl 封面地址
-     * @param markdownContent 正文原文
-     */
-    @Override
-    public void checkArticleFiles(Long articleId, String coverUrl, String markdownContent) {
-        mediaReferenceService.checkArticleFiles(articleId, coverUrl, markdownContent);
-    }
+    /** 前端注册的图标键。 */
+    @Value("${app.icon-keys}")
+    private Set<String> iconKeys;
 
-    /**
-     * 分页查询文件，上传时间相同时按文件 ID 倒序。
-     *
-     * @param fileQueryDTO 文件筛选和分页参数
-     * @return 当前范围内的文件分页结果
-     */
     @Override
     @Transactional(readOnly = true)
     public IPage<FileVO> pageFiles(FileQueryDTO fileQueryDTO) {
@@ -118,23 +115,12 @@ public class FileServiceImpl implements IFileService {
         return files.convert(file -> fillFile(new FileVO(), file));
     }
 
-    /**
-     * 查询文件详情，没有解析记录时不触发解析。
-     *
-     * @param fileId 文件 ID
-     * @return 文件详情
-     */
     @Override
     @Transactional(readOnly = true)
     public FileDetailVO getFileById(Long fileId) {
         // 1. 无权访问和文件不存在返回相同的结果。
         boolean self = saTokenAuthorization.dataScope(SecurityConst.ADMIN_ACCESS, "blog:file:query") == DataScope.SELF;
-        BlogFile file = fileMapper.selectOne(new LambdaQueryWrapper<BlogFile>()
-                .eq(BlogFile::getFileId, fileId)
-                .eq(self, BlogFile::getUploaderId, StpUtil.getLoginIdAsLong()));
-        if (file == null) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "文件不存在");
-        }
+        BlogFile file = getReadableFile(fileId, self);
 
         // 2. 先确认音频可见，再读最近一次解析结果和可见的派生附件。
         FileDetailVO detail = new FileDetailVO();
@@ -145,19 +131,12 @@ public class FileServiceImpl implements IFileService {
         return detail;
     }
 
-    /**
-     * 校验文件后写入存储，登记时复核账号和上传权限。
-     *
-     * @param file 上传的文件
-     * @param uploadDTO 文件用途和公开标记
-     * @return 已入库的文件信息
-     */
     @Override
     public FileVO uploadFile(MultipartFile file, FileUploadDTO uploadDTO) {
         // 1. 无论上传权限范围如何，上传者始终取当前账号，原名不参与路径拼接。
         saTokenAuthorization.dataScope(SecurityConst.ADMIN_ACCESS, "blog:file:upload");
         long userId = StpUtil.getLoginIdAsLong();
-        ValidatedFile upload = fileUploadValidator.validate(file, uploadDTO);
+        ValidatedFile upload = fileUploadHandler.validate(file, uploadDTO);
         String key = upload.getDirectory() + UUID.randomUUID() + "." + upload.getExtension();
         BlogFile record = BlogFile.builder()
                 .uploaderId(userId)
@@ -170,7 +149,8 @@ public class FileServiceImpl implements IFileService {
 
         // 2. 存储失败时不登记文件。异常只记类别，避免泄露本地路径和云端请求信息。
         boolean stored = false;
-        try (InputStream input = upload.openStream()) {
+        byte[] compressed = upload.getCompressed();
+        try (InputStream input = compressed == null ? file.getInputStream() : new ByteArrayInputStream(compressed)) {
             fileStorageService.storeFile(record, input);
             stored = true;
         } catch (IOException | RuntimeException ex) {
@@ -196,7 +176,7 @@ public class FileServiceImpl implements IFileService {
                 }
 
                 // 5. 存储或解析期间可能被撤权，不能沿用上传开始前的权限。
-                saTokenGrantCache.clearRequestGrants(userId);
+                saTokenAuthorization.clearRequestGrants(userId);
                 saTokenAuthorization.dataScope(SecurityConst.ADMIN_ACCESS, "blog:file:upload");
                 if (fileMapper.insert(record) == 0) {
                     throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "文件登记失败");
@@ -215,11 +195,13 @@ public class FileServiceImpl implements IFileService {
         return fillFile(new FileVO(), record);
     }
 
-    /**
-     * 核对站内展示图是否公开且可用，外链只校验地址，不发起网络请求。
-     *
-     * @param url 新展示图地址，清空展示图时为 null
-     */
+    @Override
+    public void checkIcon(String icon) {
+        if (icon != null && !iconKeys.contains(icon)) {
+            checkPublicImage(icon);
+        }
+    }
+
     @Override
     public void checkPublicImage(String url) {
         if (url == null) {
@@ -237,10 +219,7 @@ public class FileServiceImpl implements IFileService {
                 .select(BlogFile::getFileId, BlogFile::getUploaderId, BlogFile::getObjectKey, BlogFile::getMimeType);
 
         // 2. OSS 和 CDN 直链按存储位置查文件，展示图接口按文件 ID 查。
-        if (aliOssProperties != null
-                && (uri.getHost().equalsIgnoreCase(aliOssProperties.getCdnDomain())
-                || uri.getHost().equalsIgnoreCase(
-                        aliOssProperties.getBucketName() + "." + aliOssProperties.getEndpoint()))) {
+        if (aliOssProperties != null && aliOssProperties.isStorageHost(uri)) {
             if (path.length() < 2 || uri.getQuery() != null || uri.getFragment() != null) {
                 throw new IllegalArgumentException("请使用公开展示图直链");
             }
@@ -250,11 +229,10 @@ public class FileServiceImpl implements IFileService {
         } else if (path.startsWith(DISPLAY_PATH)) {
             String fileId = path.substring(DISPLAY_PATH.length());
             if (!UrlUtil.origin(uri).equals(UrlUtil.origin(siteProperties.getBlogBaseUrl()))
-                    || !path.equals(uri.getRawPath()) || uri.getQuery() != null || uri.getFragment() != null
-                    || !fileId.matches(DecimalId.REGEXP)) {
+                    || !path.equals(uri.getRawPath()) || uri.getQuery() != null || uri.getFragment() != null) {
                 throw new IllegalArgumentException("请使用本站展示图地址");
             }
-            query.eq(BlogFile::getFileId, Long.valueOf(fileId));
+            query.eq(BlogFile::getFileId, IdUtil.parseId(fileId));
         } else if (path.startsWith("/api/admin/") || path.startsWith("/api/blog/") || path.startsWith("/api/me/")) {
             throw new IllegalArgumentException("接口地址不能用作公开展示图");
         } else {
@@ -264,25 +242,17 @@ public class FileServiceImpl implements IFileService {
 
         // 3. 只允许公开图片。使用他人的图片还需全部范围的查询权限。
         BlogFile file = fileMapper.selectOne(query);
-        if (file == null || !FileUploadValidator.isDisplayImage(file)
+        if (file == null || !file.isDisplayImage()
                 || (file.getUploaderId() != StpUtil.getLoginIdAsLong()
                 && saTokenAuthorization.dataScope("blog:file:query") != DataScope.ALL)) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "展示图不存在");
         }
     }
 
-    /**
-     * 先核验整批范围，再逐项删除。挂起外层事务，访问存储时不占用数据库连接。
-     *
-     * @param fileIds 已校验的文件 ID 列表
-     * @return 每个 ID 的处理结果
-     */
     @Override
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public BatchFileResultsVO batchDeleteFiles(List<Long> fileIds) {
-        if (fileIds.isEmpty()) {
-            throw new IllegalArgumentException("请选择要删除的文件");
-        }
+        IdUtil.requireIds(fileIds);
 
         // 1. 本人范围混入他人文件时整批拒绝，不能先删除前面的文件。
         long userId = StpUtil.getLoginIdAsLong();
@@ -322,7 +292,7 @@ public class FileServiceImpl implements IFileService {
             if (!Long.toString(userId).equals(StpUtil.getLoginIdByToken(StpUtil.getTokenValue()))) {
                 return new Item(fileId, 401, "UNAUTHORIZED", "请先登录或重新登录");
             }
-            saTokenGrantCache.clearRequestGrants(userId);
+            saTokenAuthorization.clearRequestGrants(userId);
             DataScope scope = getFileDeleteScope();
             BlogFile file = fileMapper.selectById(fileId);
             if (file == null) {
@@ -379,19 +349,13 @@ public class FileServiceImpl implements IFileService {
     private FileVO fillFile(FileVO result, BlogFile file) {
         // 1. 只展示存储文件名，目录和桶名留在服务端。
         String key = file.getObjectKey();
-        result.setFileId(file.getFileId());
-        result.setUploaderId(file.getUploaderId());
-        result.setOriginalName(file.getOriginalName());
+        BeanUtil.copyProperties(file, result);
         result.setStoredName(key.substring(key.lastIndexOf('/') + 1));
-        result.setMimeType(file.getMimeType());
-        result.setSizeBytes(file.getSizeBytes());
-        result.setStorageType(file.getStorageType());
-        result.setCreateTime(file.getCreateTime());
         result.setUsage(file.getUploadUsage());
         result.setPreviewUrl("/api/admin/files/" + file.getFileId() + "/content");
 
         // 2. 只有当前桶的展示图可以使用配置的 CDN 地址。
-        if (FileUploadValidator.isDisplayImage(file)) {
+        if (file.isDisplayImage()) {
             result.setPublicImage(true);
             AliOssProperties aliOssProperties = aliOssPropertiesProvider.getIfAvailable();
             if ("oss".equals(file.getStorageType()) && aliOssProperties != null
@@ -404,5 +368,117 @@ public class FileServiceImpl implements IFileService {
             }
         }
         return result;
+    }
+
+    @Override
+    public void readArticleFile(
+            Long articleId, Long fileId,
+            HttpServletRequest request, HttpServletResponse response) {
+        // 1. 分别核对作者、上传者和实际引用，避免跨文章预览附件。
+        ArticleDetailVO article = articleService.getArticleById(articleId);
+        BlogFile file = mediaReferenceService.getArticleFile(article, fileId);
+
+        // 2. 授权通过后再处理 Range，避免向无权访问者透露文件长度。
+        writeContent(file, request, response);
+    }
+
+    @Override
+    public void readOriginalFile(Long fileId, HttpServletRequest request, HttpServletResponse response) {
+        // 1. 按上传者范围查询，越权和文件缺失都返回 404。
+        boolean self = saTokenAuthorization.dataScope(SecurityConst.ADMIN_ACCESS, "blog:file:query") == DataScope.SELF;
+        BlogFile file = getReadableFile(fileId, self);
+
+        // 2. 确认可以读取后再处理 Range，避免泄露文件长度。
+        writeContent(file, request, response);
+    }
+
+    /**
+     * 详情与预览按相同的上传者范围取文件，越权与缺失都返回 404。
+     *
+     * @param fileId 文件 ID
+     * @param self 是否限制为本人上传
+     * @return 可读取的文件
+     */
+    private BlogFile getReadableFile(Long fileId, boolean self) {
+        BlogFile file = fileMapper.selectOne(new LambdaQueryWrapper<BlogFile>()
+                .eq(BlogFile::getFileId, fileId)
+                .eq(self, BlogFile::getUploaderId, StpUtil.getLoginIdAsLong()));
+        if (file == null) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "文件不存在");
+        }
+        return file;
+    }
+
+    @Override
+    public void readDisplayImage(Long fileId, HttpServletRequest request, HttpServletResponse response) {
+        BlogFile file = fileMapper.selectById(fileId);
+        if (file == null || !file.isDisplayImage()) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "文件不存在");
+        }
+        writeContent(file, request, response);
+    }
+
+    /**
+     * 输出完整内容或单段内容，未获准读取的请求不能通过 416 探测文件大小。
+     *
+     * @param file 已授权的文件
+     * @param request 原始请求
+     * @param response 文件响应
+     */
+    private void writeContent(BlogFile file, HttpServletRequest request, HttpServletResponse response) {
+        // 1. 重复请求头、多段和空区间都不读存储。
+        response.setHeader(HttpHeaders.ACCEPT_RANGES, "bytes");
+        long size = file.getSizeBytes().longValueExact();
+        long start = 0;
+        long end = size - 1;
+        Enumeration<String> ranges = request.getHeaders(HttpHeaders.RANGE);
+        boolean partial = ranges.hasMoreElements();
+        if (partial) {
+            try {
+                String value = ranges.nextElement();
+                if (ranges.hasMoreElements() || !value.matches("(?i)bytes=([0-9]+-[0-9]*|-[0-9]+)")) {
+                    throw new IllegalArgumentException();
+                }
+                HttpRange range = HttpRange.parseRanges("bytes=" + value.substring(6)).getFirst();
+                start = range.getRangeStart(size);
+                end = range.getRangeEnd(size);
+                if (start > end || start >= size) {
+                    throw new IllegalArgumentException();
+                }
+            } catch (IllegalArgumentException ex) {
+                response.setStatus(HttpStatus.REQUESTED_RANGE_NOT_SATISFIABLE.value());
+                response.setHeader(HttpHeaders.CONTENT_RANGE, "bytes */" + size);
+                response.setContentLengthLong(0);
+                return;
+            }
+        }
+
+        // 2. 确认可读后才写文件头，不把上传文件名或云端响应头带回浏览器。
+        boolean head = "HEAD".equals(request.getMethod());
+        try (InputStream input = fileStorageService.openFile(file, start, end, head)) {
+            if (partial) {
+                response.setStatus(HttpStatus.PARTIAL_CONTENT.value());
+                response.setHeader(HttpHeaders.CONTENT_RANGE, "bytes " + start + "-" + end + "/" + size);
+            }
+            response.setHeader("X-Content-Type-Options", "nosniff");
+            response.setHeader("Content-Security-Policy", "default-src 'none'; sandbox");
+            response.setHeader(HttpHeaders.CONTENT_DISPOSITION, "inline");
+            response.setContentType(file.getMimeType());
+            response.setContentLengthLong(end - start + 1);
+
+            // 3. 存储流已经定位，只复制约定的字节数。
+            if (!head && StreamUtils.copyRange(input, response.getOutputStream(), 0, end - start) != end - start + 1) {
+                throw new IOException("文件内容不完整");
+            }
+        } catch (IOException | RuntimeException ex) {
+            log.warn("文件读取中断，文件 ID={}，异常={}", file.getFileId(), ex.getClass().getSimpleName());
+            // 已发送的文件不能再追加 JSON，客户端按 Content-Length 判断中断。
+            if (!response.isCommitted()) {
+                response.resetBuffer();
+                response.setHeader(HttpHeaders.CONTENT_RANGE, null);
+                response.setContentLengthLong(-1);
+                throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "文件存储暂不可用");
+            }
+        }
     }
 }

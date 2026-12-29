@@ -6,8 +6,9 @@ import com.alibaba.druid.pool.DruidDataSource;
 import com.baomidou.mybatisplus.extension.plugins.MybatisPlusInterceptor;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.xuan.dto.BinaryStatusDTO;
-import com.xuan.dto.system.UserPatchDTO;
-import com.xuan.integration.geo.IpRegionResolver;
+import com.xuan.dto.ProfilePatchDTO;
+import com.xuan.dto.UserPatchDTO;
+import com.xuan.utils.IpUtil;
 import com.xuan.vo.auth.BindingVO;
 import com.xuan.vo.auth.CaptchaVO;
 import com.xuan.vo.auth.MobileSessionVO;
@@ -69,16 +70,16 @@ class InfrastructureTest {
     /**
      * 验证两种 IP 地址的离线解析以及特殊地址的展示结果。
      *
-     * @param ipRegionResolver 应用实际使用的 IP 查询工具
+     * @param ipUtil 应用实际使用的 IP 查询工具
      */
     @Test
-    void resolvesOfflineAddresses(@Autowired IpRegionResolver ipRegionResolver) {
-        assertThat(ipRegionResolver.getGeoInfo("223.5.5.5")).containsEntry("country", "中国")
+    void resolvesOfflineAddresses(@Autowired IpUtil ipUtil) {
+        assertThat(ipUtil.getGeoInfo("223.5.5.5")).containsEntry("country", "中国")
                 .containsEntry("province", "浙江省").containsEntry("city", "杭州市");
-        assertThat(ipRegionResolver.getIpLocation("2400:3200::1")).isEqualTo("浙江省 杭州市");
-        assertThat(ipRegionResolver.getIpLocation("::1")).isEqualTo("本地");
-        assertThat(ipRegionResolver.getIpLocation("192.168.1.1")).isEqualTo("内网");
-        assertThat(ipRegionResolver.getIpLocation("example.com")).isEqualTo("未知");
+        assertThat(ipUtil.getIpLocation("2400:3200::1")).isEqualTo("浙江省 杭州市");
+        assertThat(ipUtil.getIpLocation("::1")).isEqualTo("本地");
+        assertThat(ipUtil.getIpLocation("192.168.1.1")).isEqualTo("内网");
+        assertThat(ipUtil.getIpLocation("example.com")).isEqualTo("未知");
     }
 
     /**
@@ -222,8 +223,24 @@ class InfrastructureTest {
         assertThat(cleared.hasAvatar()).isTrue();
         assertThat(cleared.getAvatar()).isNull();
         assertThat(cleared.getRoleIds()).isEmpty();
-        assertThat(jsonMapper.readValue("{\"emailCode\":123456}", UserPatchDTO.class).getEmailCode()).isEmpty();
-        assertThat(jsonMapper.readValue("{\"emailCode\":\"001234\"}", UserPatchDTO.class).getEmailCode())
-                .isEqualTo("001234");
+    }
+
+    /**
+     * 本人和后台换绑都区分未提交、无效值和保留前导零的文本验证码。
+     *
+     * @param jsonMapper 应用共用的 JSON 映射器
+     */
+    @Test
+    void readsEmailCodesWithoutCoercion(@Autowired JsonMapper jsonMapper) {
+        assertThat(jsonMapper.readValue("{}", UserPatchDTO.class).getEmailCode()).isNull();
+        assertThat(jsonMapper.readValue("{}", ProfilePatchDTO.class).getEmailCode()).isNull();
+        for (String value : List.of("null", "123456", "true", "{}", "[]")) {
+            String body = "{\"emailCode\":" + value + "}";
+            assertThat(jsonMapper.readValue(body, UserPatchDTO.class).getEmailCode()).isEmpty();
+            assertThat(jsonMapper.readValue(body, ProfilePatchDTO.class).getEmailCode()).isEmpty();
+        }
+        String body = "{\"emailCode\":\"001234\"}";
+        assertThat(jsonMapper.readValue(body, UserPatchDTO.class).getEmailCode()).isEqualTo("001234");
+        assertThat(jsonMapper.readValue(body, ProfilePatchDTO.class).getEmailCode()).isEqualTo("001234");
     }
 }

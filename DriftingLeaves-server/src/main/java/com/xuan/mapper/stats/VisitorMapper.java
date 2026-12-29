@@ -2,7 +2,7 @@ package com.xuan.mapper.stats;
 
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
-import com.xuan.dto.stats.VisitorQueryDTO;
+import com.xuan.dto.VisitorQueryDTO;
 import com.xuan.entity.stats.BlogVisitor;
 import com.xuan.vo.stats.VisitorVO;
 import org.apache.ibatis.annotations.Mapper;

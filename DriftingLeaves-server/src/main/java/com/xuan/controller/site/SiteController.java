@@ -1,8 +1,8 @@
 package com.xuan.controller.site;
 
 import com.xuan.annotation.RateLimit;
-import com.xuan.resolver.SiteOriginResolver;
 import com.xuan.result.Result;
+import com.xuan.security.SiteOriginResolver;
 import com.xuan.service.site.ISiteService;
 import com.xuan.vo.site.SiteVO;
 import jakarta.servlet.http.HttpServletRequest;

@@ -1,9 +1,9 @@
 package com.xuan.controller.blog;
 
 import com.baomidou.mybatisplus.core.metadata.IPage;
-import com.xuan.dto.article.ArticleQueryDTO;
+import com.xuan.dto.ArticleQueryDTO;
 import com.xuan.result.Result;
-import com.xuan.service.article.IArticleReadService;
+import com.xuan.service.article.IArticleService;
 import com.xuan.vo.article.ArticleVO;
 import com.xuan.vo.article.NavigationVO;
 import com.xuan.vo.article.PublicDetailVO;
@@ -30,7 +30,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class ArticleController {
 
     /** 公开阅读服务。 */
-    private final IArticleReadService articleReadService;
+    private final IArticleService articleService;
 
     /**
      * 分页检索公开文章。
@@ -41,7 +41,7 @@ public class ArticleController {
     @GetMapping("/articles")
     public Result<IPage<ArticleVO>> pagePublicArticles(@Valid @ModelAttribute ArticleQueryDTO articleQueryDTO) {
         log.debug("检索公开文章，页码={}，每页条数={}", articleQueryDTO.getPage(), articleQueryDTO.getPageSize());
-        return Result.ok(articleReadService.pagePublicArticles(articleQueryDTO));
+        return Result.ok(articleService.pagePublicArticles(articleQueryDTO));
     }
 
     /**
@@ -56,7 +56,7 @@ public class ArticleController {
             @PathVariable @Size(max = 200) @Pattern(regexp = "[a-zA-Z0-9]+(?:-[a-zA-Z0-9]+)*") String slug,
             HttpMethod method) {
         log.debug("读取公开文章，别名={}", slug);
-        return Result.ok(articleReadService.getPublicArticle(slug, HttpMethod.GET.equals(method)));
+        return Result.ok(articleService.getPublicArticle(slug, HttpMethod.GET.equals(method)));
     }
 
     /**
@@ -67,6 +67,6 @@ public class ArticleController {
     @GetMapping("/navigation")
     public Result<NavigationVO> getArticleNavigation() {
         log.debug("查询公开文章导航");
-        return Result.ok(articleReadService.getArticleNavigation());
+        return Result.ok(articleService.getArticleNavigation());
     }
 }

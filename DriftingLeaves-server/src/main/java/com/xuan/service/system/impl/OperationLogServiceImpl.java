@@ -3,13 +3,13 @@ package com.xuan.service.system.impl;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
-import com.xuan.audit.OperationLogFormatter;
-import com.xuan.dto.system.LogQueryDTO;
+import com.xuan.assembler.OperationLogFormatter;
+import com.xuan.dto.LogQueryDTO;
 import com.xuan.entity.system.SysOperationLog;
 import com.xuan.enumeration.OperationType;
 import com.xuan.mapper.system.OperationLogMapper;
 import com.xuan.mapper.system.UserMapper;
-import com.xuan.security.authorization.SaTokenAuthorization;
+import com.xuan.security.SaTokenAuthorization;
 import com.xuan.service.system.IOperationLogService;
 import com.xuan.vo.system.LogDetailVO;
 import com.xuan.vo.system.LogTypeVO;
@@ -41,11 +41,6 @@ public class OperationLogServiceImpl implements IOperationLogService {
     private final SaTokenAuthorization saTokenAuthorization;
     private final OperationLogFormatter formatter;
 
-    /**
-     * 返回审计使用的类型码，没有日志时也能加载完整选项。
-     *
-     * @return 操作类型筛选项
-     */
     @Override
     public List<LogTypeVO> listLogTypes() {
         saTokenAuthorization.requireAdminAll("sys:log:query");
@@ -54,12 +49,6 @@ public class OperationLogServiceImpl implements IOperationLogService {
                 .toList();
     }
 
-    /**
-     * 分页查询日志，同一毫秒内的操作按日志 ID 倒序排列。
-     *
-     * @param logQueryDTO 日志筛选和分页参数
-     * @return 仅含选中数量和操作摘要的分页结果
-     */
     @Override
     @Transactional(readOnly = true)
     public IPage<LogVO> pageLogs(LogQueryDTO logQueryDTO) {
@@ -93,12 +82,6 @@ public class OperationLogServiceImpl implements IOperationLogService {
         return logs.convert(formatter::summary);
     }
 
-    /**
-     * 查看操作详情，只返回允许展示的快照字段。
-     *
-     * @param logId 操作日志 ID
-     * @return 操作日志详情
-     */
     @Override
     public LogDetailVO getLogById(Long logId) {
         // 1. 先核对全站日志查询权限，再读取目标快照。
@@ -112,34 +95,16 @@ public class OperationLogServiceImpl implements IOperationLogService {
         return formatter.detail(record);
     }
 
-    /**
-     * 清理选中日志，清理结果由控制器上的审计切面另行记录。
-     *
-     * @param logIds 要清理的日志 ID 列表
-     */
     @Override
     @Transactional
     public void batchDeleteLogs(List<Long> logIds) {
-        // 1. 日志清理要求全部数据范围。
         saTokenAuthorization.requireAdminAll("sys:log:delete");
 
-        // 2. 先核齐整批目标，不能按筛选条件清空日志。
-        if (logIds.isEmpty() || operationLogMapper.selectCount(new LambdaQueryWrapper<SysOperationLog>()
-                .in(SysOperationLog::getLogId, logIds)) != logIds.size()) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "操作日志不存在");
-        }
-
-        // 3. 只按主键删除。实际删除数不符时回滚，不能只清掉一部分。
-        if (operationLogMapper.deleteByIds(logIds) != logIds.size()) {
+        if (logIds.isEmpty() || operationLogMapper.deleteByIds(logIds) != logIds.size()) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "操作日志不存在");
         }
     }
 
-    /**
-     * 异步保存操作日志，日志写入失败时不影响业务结果。
-     *
-     * @param operationLog 请求线程采集的操作日志
-     */
     @Override
     @Async
     public void saveLogAsync(SysOperationLog operationLog) {

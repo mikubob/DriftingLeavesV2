@@ -1,6 +1,6 @@
 package com.xuan.service.stats;
 
-import com.xuan.dto.stats.PageViewCreateDTO;
+import com.xuan.dto.PageViewCreateDTO;
 import com.xuan.vo.stats.TrackingVO;
 import jakarta.servlet.http.HttpServletRequest;
 

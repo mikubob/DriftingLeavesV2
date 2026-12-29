@@ -2,11 +2,11 @@ package com.xuan.controller.admin;
 
 import cn.dev33.satoken.filter.SaTokenContextFilterForJakartaServlet;
 import cn.dev33.satoken.stp.StpUtil;
-import com.xuan.binder.DecimalIdBinder;
 import com.xuan.entity.system.SysOperationLog;
+import com.xuan.handler.DecimalIdBinder;
 import com.xuan.handler.GlobalExceptionHandler;
 import com.xuan.mapper.system.OperationLogMapper;
-import com.xuan.service.stats.IBlockService;
+import com.xuan.service.stats.IVisitorService;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -73,7 +73,7 @@ class AdminTaxonomyListTest {
 
     // 匿名访问仍由 Sa-Token 拒绝，独立运行本类时不连接外部 Redis。
     @MockitoBean
-    private IBlockService blockService;
+    private IVisitorService visitorService;
 
     @MockitoSpyBean
     private OperationLogMapper operationLogMapper;

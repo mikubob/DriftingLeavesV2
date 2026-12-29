@@ -2,13 +2,11 @@ package com.xuan.service.article;
 
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
-import com.xuan.dto.article.CategoryAddDTO;
-import com.xuan.dto.article.CategoryDTO;
-import com.xuan.dto.article.CategoryPageQueryDTO;
-import com.xuan.dto.article.TagDTO;
-import com.xuan.dto.article.TagPageQueryDTO;
-import com.xuan.entity.article.BlogCategory;
-import com.xuan.entity.article.BlogTag;
+import com.xuan.dto.CategoryAddDTO;
+import com.xuan.dto.CategoryDTO;
+import com.xuan.dto.CategoryPageQueryDTO;
+import com.xuan.dto.KeywordPageQueryDTO;
+import com.xuan.dto.TagDTO;
 import com.xuan.mapper.article.CategoryMapper;
 import com.xuan.mapper.article.TagMapper;
 import com.xuan.vo.article.CategorySortVO;
@@ -112,7 +110,7 @@ class SpringCacheTest {
                 VALUES (1, 'Java', 'java', '后端', 1, 1), (2, 'Go', 'go', '系统', 2, 0)
                 """);
 
-        CategoryPageQueryDTO query = CategoryPageQueryDTO.builder().page(1).pageSize(10).build();
+        CategoryPageQueryDTO query = new CategoryPageQueryDTO();
         categoryService.pageCategories(query);
         categoryService.pageCategories(query);
         verify(categoryMapper, times(1)).selectPage(any(), any());
@@ -138,7 +136,7 @@ class SpringCacheTest {
         addDTO.setStatus(1);
         CategoryVO created = categoryService.addCategory(addDTO);
 
-        assertThat(cacheManager.getCache("articleCategories").get("vo:detail:1")).isNull();
+        assertThat(cacheManager.getCache("articleCategories").get("detail:1")).isNull();
         assertThat(cacheManager.getCache("articleCategories").get("sortOrder")).isNull();
         assertThat(cacheManager.getCache("articleList").get("page:1:10")).isNull();
         assertThat(cacheManager.getCache("blogReport").get("summary")).isNull();
@@ -150,7 +148,7 @@ class SpringCacheTest {
         updateDTO.setSlug("rust-lang");
         updateDTO.setSortOrder(4);
         categoryService.updateCategory(created.getCategoryId(), updateDTO);
-        assertThat(cacheManager.getCache("articleCategories").get("vo:detail:" + created.getCategoryId())).isNull();
+        assertThat(cacheManager.getCache("articleCategories").get("detail:" + created.getCategoryId())).isNull();
 
         categoryService.listCategorySortOrder();
         categoryService.batchUpdateCategoryStatus(List.of(created.getCategoryId()), 0);
@@ -162,7 +160,7 @@ class SpringCacheTest {
 
         categoryService.getCategoryById(created.getCategoryId());
         categoryService.batchDeleteCategories(List.of(created.getCategoryId()));
-        assertThat(cacheManager.getCache("articleCategories").get("vo:detail:" + created.getCategoryId())).isNull();
+        assertThat(cacheManager.getCache("articleCategories").get("detail:" + created.getCategoryId())).isNull();
     }
 
     /**
@@ -177,7 +175,7 @@ class SpringCacheTest {
                 VALUES (1, 'Java', 'java'), (2, 'Spring', 'spring')
                 """);
 
-        TagPageQueryDTO query = TagPageQueryDTO.builder().page(1).pageSize(10).build();
+        KeywordPageQueryDTO query = new KeywordPageQueryDTO();
         tagService.pageTags(query);
         tagService.pageTags(query);
         verify(tagMapper, times(1)).selectPage(any(), any());
@@ -193,7 +191,7 @@ class SpringCacheTest {
         addDTO.setSlug("redis");
         TagVO created = tagService.addTag(addDTO);
 
-        assertThat(cacheManager.getCache("articleTags").get("vo:detail:1")).isNull();
+        assertThat(cacheManager.getCache("articleTags").get("detail:1")).isNull();
         assertThat(cacheManager.getCache("blogReport").get("summary")).isNull();
 
         tagService.getTagById(created.getTagId());
@@ -201,45 +199,41 @@ class SpringCacheTest {
         updateDTO.setTagName("Redis Cache");
         updateDTO.setSlug("redis-cache");
         tagService.updateTag(created.getTagId(), updateDTO);
-        assertThat(cacheManager.getCache("articleTags").get("vo:detail:" + created.getTagId())).isNull();
+        assertThat(cacheManager.getCache("articleTags").get("detail:" + created.getTagId())).isNull();
 
         tagService.getTagById(created.getTagId());
         tagService.batchDeleteTags(List.of(created.getTagId()));
-        assertThat(cacheManager.getCache("articleTags").get("vo:detail:" + created.getTagId())).isNull();
+        assertThat(cacheManager.getCache("articleTags").get("detail:" + created.getTagId())).isNull();
     }
 
     /**
-     * 旧版本的缓存保留实体类型，新版本详情和分页应分别加载 VO，并能通过 Redis 正确还原。
+     * 分类和标签的详情、分页与排序结果通过 Redis 序列化后应还原为对应的 VO。
      *
      * @param jdbc 当前用例的内存库访问对象
      */
     @Test
-    void ignoresLegacyEntityEntriesAndRestoresCachedViews(@Autowired JdbcTemplate jdbc) {
+    void restoresCachedViews(@Autowired JdbcTemplate jdbc) {
         jdbc.execute("""
                 INSERT INTO blog_category(category_id, category_name, slug, description, sort_order, status)
                 VALUES (10, 'Java', 'java', '后端', 1, 1);
                 INSERT INTO blog_tag(tag_id, tag_name, slug) VALUES (20, 'Spring', 'spring');
                 """);
 
-        // 1. 模拟仍未过期的实体和旧分页，避免新服务读取时发生类型转换错误。
-        Cache categories = cacheManager.getCache("articleCategories");
-        Cache tags = cacheManager.getCache("articleTags");
-        categories.put("detail:10", new BlogCategory());
-        categories.put("page:1:10::", new Page<BlogCategory>());
-        tags.put("detail:20", new BlogTag());
-        tags.put("page:1:10:", new Page<BlogTag>());
-
-        // 2. 分页、详情和排序均使用真实查询结果进行 Redis 序列化往返检查。
+        // 先读详情，再用实际返回的对象检查分页和排序缓存。
         CategoryVO category = categoryService.getCategoryById(10L);
         TagVO tag = tagService.getTagById(20L);
+        assertThat(cacheManager.getCache("articleCategories").get("detail:10", CategoryVO.class)).isEqualTo(category);
+        assertThat(cacheManager.getCache("articleTags").get("detail:20", TagVO.class)).isEqualTo(tag);
         assertThat(category.getDescription()).isEqualTo("后端");
         assertThat(tag.getTagName()).isEqualTo("Spring");
         assertThat(redisJsonSerializer.deserialize(redisJsonSerializer.serialize(category))).isEqualTo(category);
         assertThat(redisJsonSerializer.deserialize(redisJsonSerializer.serialize(tag))).isEqualTo(tag);
 
         IPage<CategoryVO> categoryPage = categoryService.pageCategories(
-                CategoryPageQueryDTO.builder().page(1).pageSize(10).build());
-        IPage<TagVO> tagPage = tagService.pageTags(TagPageQueryDTO.builder().page(1).pageSize(10).build());
+                new CategoryPageQueryDTO());
+        IPage<TagVO> tagPage = tagService.pageTags(new KeywordPageQueryDTO());
+        assertThat(cacheManager.getCache("articleCategories").get("page:1:10::", IPage.class)).isSameAs(categoryPage);
+        assertThat(cacheManager.getCache("articleTags").get("page:1:10:", IPage.class)).isSameAs(tagPage);
         assertThat(categoryPage.getRecords()).containsExactly(category);
         assertThat(tagPage.getRecords()).containsExactly(tag);
         for (IPage<?> page : List.of(categoryPage, tagPage)) {

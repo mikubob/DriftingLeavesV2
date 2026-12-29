@@ -14,7 +14,7 @@ flowchart TB
     R["AdminRoleController"] --> RS["IRoleService<br/>角色授权和菜单关系"]
     P["AdminPermissionController"] --> PS["IPermissionService"]
     M["AdminMenuController"] --> MS["IMenuService"]
-    US --> G["AdminGuard<br/>检查最后管理员"]
+    US --> G["SaTokenAuthorization.checkLastAdmin"]
     RS --> G
     PS --> G
     RS --> A["SaTokenAuthorization"]
@@ -22,14 +22,12 @@ flowchart TB
     PS -->|内置权限防删| K
     RS -->|注册允许码| K
     G -->|查询启用账号的恢复权限| RM
-    A --> C["SaTokenGrantCache<br/>仅当前请求复用"]
-    C --> Q["UserMapper.listGrants<br/>mapper/UserMapper.xml"]
+    A -->|每次请求按账号复用| Q["UserMapper.listGrants<br/>mapper/UserMapper.xml"]
     Q --> DB[("启用的账号、角色、权限与关系")]
     MS --> MM["MenuMapper<br/>菜单树和按钮"]
     RS --> RM["RoleMapper"]
     RS --> PM
     RS --> MM
-    RS --> C
     US --> UM["UserMapper<br/>账号、授权查询和归属检查"]
     US --> UR["UserRoleMapper"]
     RS --> UR
@@ -43,7 +41,6 @@ flowchart TB
     U -.操作留痕.-> LA["OperationLogAspect"]
     LC["AdminLogController"] -->|查询和清理| LOG
     LC -.清理留痕.-> LA
-    LA -->|采集快照| AC["OperationLogCollector"]
     LA -->|异步写入| LOG["IOperationLogService"]
     LOG -->|筛选展示字段| AF["OperationLogFormatter"]
     LOG -->|检查入口和操作范围| A
@@ -51,13 +48,11 @@ flowchart TB
     LOG --> OL
     US --> RM
     US --> A
-    US --> C
-    U --> SS["ISessionService<br/>手机会话和强制退出"]
+    U --> SS["IAuthService<br/>手机会话和强制退出"]
     SS -->|核对范围| A
     SS --> UM
     SS -->|按账号读取 Android 终端| ST["Sa-Token / Redis"]
-    SS -->|登记注销| C
-    C -->|提交后撤销单台或全部| ST
+    A -->|提交后撤销单台或全部| ST
     U --> AC["IAccountService"]
     US --> AC
     AC --> IC["ICaptchaService<br/>Redis、邮件"]
@@ -66,7 +61,7 @@ flowchart TB
     PS --> PM["PermissionMapper"]
     PS --> RM
     PS --> MM
-    PS --> C
+    PS --> A
     MS --> PM
     AC["IAccountService"] -->|后台登录与 /me| MS
 ```
@@ -75,9 +70,8 @@ flowchart TB
 sequenceDiagram
     participant C as AdminRoleController
     participant S as IRoleService
-    participant G as AdminGuard
     participant M as RoleMapper
-    participant X as SaTokenGrantCache
+    participant X as SaTokenAuthorization
     C->>S: PATCH 角色
     S->>S: 按提交字段检查 update、grant 或两者
     S->>M: 查询目标角色的原状态和范围
@@ -87,10 +81,9 @@ sequenceDiagram
         S->>M: 查询关联的启用账号
         S->>X: 登记 revokeAfterCommit
     end
-    S->>G: 按最终结果检查有效管理员
-    G->>M: 查询启用账号通过 ALL 角色取得的恢复权限
-    M-->>G: 返回启用账号的有效授权明细
-    G->>G: 按账号分别核验全部恢复权限
+    S->>X: checkLastAdmin
+    X->>M: hasRecoveryAdmin 按账号聚合有效的 ALL 授权
+    M-->>X: 是否仍有账号集齐全部恢复权限
     alt 无有效管理员
         S-->>C: 回滚，409 LAST_ADMIN
     else 通过
@@ -100,8 +93,8 @@ sequenceDiagram
 ```
 
 - `sys_role` 保存任意合法角色码。按启用关系求权限，同一个权限取范围并集，多项必需权限取交集。注册尚未开放，候选角色须通过[配置和权限检查](storage.md#authorization-policy)。免审看权限和资源归属，见[互动定义](blog.md)。
-- `SaTokenAuthorization` 读取操作权限和范围。账号、角色和权限字典变更后，`AdminGuard` 通过 `RoleMapper.listRecoveryGrants` 核对本事务可见的整批授权。菜单只决定入口，不能替代操作权限。
-- **账号清理**　`IUserService` 处理整批删除，`IOperationLogService` 独立写入脱敏快照。`ISessionService` 管理手机会话及全部终端退出。
+- `SaTokenAuthorization` 读取操作权限和范围。账号、角色和权限字典变更后，`SaTokenAuthorization` 通过 `RoleMapper.hasRecoveryAdmin` 核对本事务可见的整批授权。菜单只决定入口，不能替代操作权限。
+- **账号清理**　`IUserService` 处理整批删除，`IOperationLogService` 独立写入脱敏快照。`IAuthService` 管理手机会话及全部终端退出。
 - **验证**　只改资料不清权限。只授接口权限也可生效。单笔或整批撤销最后管理员会回滚。两笔同时撤权时，双方可能都看到另一位管理员仍有权限，详见[并发边界](../write-concurrency.md)。多角色撤销后旧会话不能沿用超出范围的权限。
 
 ## 接口逐项定位
@@ -121,10 +114,10 @@ sequenceDiagram
 3. 账号状态或有效角色集合改变，提交后注销目标账号全部终端。操作前保留操作者 ID，审计仅取状态、角色 ID 和必要权限。新增同时分配角色仍记 `create`，PATCH 分配角色记 `grant`。发码只记目标与结果。
 4. 批量启停和删除先核齐整批账号。缺失返回 404。启停仅写变化项。删除前按归属查所有文章、文件、评论、留言，含回收站、私密内容和回复。任一命中返回 `409 CONFLICT`。两项均按最终授权验证，保护失败返回 `409 LAST_ADMIN`，整批回滚。
 5. 物理删除清除账号角色、第三方绑定、点赞、订阅、友链申请次数，解除友链绑定，保留头像文件。仅清空浏览与审计记录的用户关联。异步审计和浏览明细用 `UserMapper.findHistoryUserId` 普通查询检查账号，查询时已删除则写空关联。核对后并发删除仍可能留下旧 ID。自删的操作快照用 `operatorId` 标明操作者，目标、结果和数量均保留。
-6. [SessionServiceImpl](../../DriftingLeaves-server/src/main/java/com/xuan/service/auth/impl/SessionServiceImpl.java) 按入口和修改权限的交集核对目标。只读取该账号的 Android 终端，按签发时间与 `SessionClient.ANDROID` 的固定时长计算到期时间，再确认令牌仍指向该账号。仅向 [MobileSessionVO](../../DriftingLeaves-domain/src/main/java/com/xuan/vo/auth/MobileSessionVO.java) 写入 SHA-256 摘要和按数据库时区换算的登录、到期时间。有效期判断仍比较实际时刻。
-7. 两种撤销和列表共用 `sessionUser` 检查操作权限、账号范围与目标状态。单台按摘要匹配有效手机，全部退出沿用账号注销流程。提交后由 `SaTokenGrantCache` 执行，回滚保留会话。审计类型分别为 `revoke-mobile` 和 `revoke-all`，以账号为目标，不写入令牌或摘要。
+6. [AuthServiceImpl](../../DriftingLeaves-server/src/main/java/com/xuan/service/auth/impl/AuthServiceImpl.java) 按入口和修改权限的交集核对目标。只读取该账号的 Android 终端，按签发时间与 `SessionClient.ANDROID` 的固定时长计算到期时间，再确认令牌仍指向该账号。仅向 [MobileSessionVO](../../DriftingLeaves-domain/src/main/java/com/xuan/vo/auth/MobileSessionVO.java) 写入 SHA-256 摘要和按数据库时区换算的登录、到期时间。有效期判断仍比较实际时刻。
+7. 两种撤销和列表共用 `sessionUser` 检查操作权限、账号范围与目标状态。单台按摘要匹配有效手机，全部退出沿用账号注销流程。提交后由 `SaTokenAuthorization` 执行，回滚保留会话。审计类型分别为 `revoke-mobile` 和 `revoke-all`，以账号为目标，不写入令牌或摘要。
 
-服务　`service.system.IUserService`、`service.auth.IAccountService`、`service.auth.ISessionService`　模型　`dto.system`、`vo.system`、`dto`、`vo.auth`
+服务　`service.system.IUserService`、`service.auth.IAccountService`、`service.auth.IAuthService`　模型　`dto`、`vo.system`、`dto`、`vo.auth`
 
 | 接口与用途 | 入口方法与输入 | 服务调用与数据源 | 输出 | 权限与限制 |
 | --- | --- | --- | --- | --- |
@@ -134,9 +127,9 @@ sequenceDiagram
 | `POST /admin/users/{userId}/email-change-code`<br>向新邮箱发码 | `sendEmailChangeCode`<br>`EmailDTO` | `IAccountService.sendAdminEmailCode`<br>User · Redis | `Void` | sys:user:update |
 | `PUT /admin/users/status`<br>批量启停 | `batchUpdateUserStatus`<br>`BinaryStatusDTO` | `IUserService.batchUpdateUserStatus`<br>User · Role | `Void` | sys:user:update，最后管理员保护 |
 | `DELETE /admin/users`<br>删除账号 | `batchDeleteUsers`<br>查询串 `ids` | `IUserService.batchDeleteUsers`<br>User · UserRole · Role · OAuth · ArticleLike · Subscription · FriendLinkQuota · FriendLink · PageView · OperationLog | `Void` | sys:user:delete，检查归属与最后管理员 |
-| `GET /admin/users/{userId}/mobile-sessions`<br>查看手机会话 | `listMobileSessions`<br>— | `ISessionService.listMobileSessions`<br>User · Redis | `MobileSessionVO[]` | sys:user:update |
-| `DELETE /admin/users/{userId}/mobile-sessions/{sessionId}`<br>撤销一台手机 | `revokeMobileSession`<br>— | `ISessionService.revokeMobileSession`<br>User · Redis | `Void` | sys:user:update |
-| `DELETE /admin/users/{userId}/sessions`<br>撤销全部会话 | `revokeAllSessions`<br>— | `ISessionService.revokeAllSessions`<br>User · Redis | `Void` | sys:user:update |
+| `GET /admin/users/{userId}/mobile-sessions`<br>查看手机会话 | `listMobileSessions`<br>— | `IAuthService.listMobileSessions`<br>User · Redis | `MobileSessionVO[]` | sys:user:update |
+| `DELETE /admin/users/{userId}/mobile-sessions/{sessionId}`<br>撤销一台手机 | `revokeMobileSession`<br>— | `IAuthService.revokeMobileSession`<br>User · Redis | `Void` | sys:user:update |
+| `DELETE /admin/users/{userId}/sessions`<br>撤销全部会话 | `revokeAllSessions`<br>— | `IAuthService.revokeAllSessions`<br>User · Redis | `Void` | sys:user:update |
 
 <a id="adminrolecontroller"></a>
 
@@ -144,7 +137,7 @@ sequenceDiagram
 
 [AdminRoleController](../../DriftingLeaves-server/src/main/java/com/xuan/controller/admin/AdminRoleController.java) · [接口字段](../api/API_SYSTEM.md#roles)
 
-服务　`service.system.IRoleService`　模型　`dto.system`、`vo.system`、`dto`
+服务　`service.system.IRoleService`　模型　`dto`、`vo.system`、`dto`
 
 1. [RoleServiceImpl](../../DriftingLeaves-server/src/main/java/com/xuan/service/system/impl/RoleServiceImpl.java) 在 PATCH 入口通过任一操作权限后，按实际提交字段调用 `SaTokenAuthorization.dataScope`。混合请求须同时具有两项权限。角色无个人归属，角色自身的范围只影响通过它获得的权限。
 2. 编辑前读取角色原状态和范围。授权按权限、菜单的顺序检查启用项。菜单逐层向上核对父子类型和操作权限，补齐祖先并去重。两组 ID 一次提交，按最终集合比较，有变化的组整组替换。
@@ -165,11 +158,11 @@ sequenceDiagram
 
 [AdminPermissionController](../../DriftingLeaves-server/src/main/java/com/xuan/controller/admin/AdminPermissionController.java) · [接口字段](../api/API_SYSTEM.md#permissions)
 
-服务　`service.system.IPermissionService`　模型　`dto.system`、`vo.system`、`dto`
+服务　`service.system.IPermissionService`　模型　`dto`、`vo.system`、`dto`
 
-1. `SaTokenConfig` 注册的 `RequestAccessGuard` 和方法注解分别校验入口与操作权限。权限字典无个人归属字段。`OperationLogAspect` 在写入前保留操作者 ID，自己的会话被撤销时也能记录审计。
+1. `WebMvcConfig` 注册的入口拦截器和方法注解分别校验入口与操作权限。权限字典无个人归属字段。`OperationLogAspect` 在写入前保留操作者 ID，自己的会话被撤销时也能记录审计。
 2. [PermissionServiceImpl](../../DriftingLeaves-server/src/main/java/com/xuan/service/system/impl/PermissionServiceImpl.java) 在修改和删除前核对整批权限。删除另查内置权限码清单和菜单引用。
-3. 在启停或清理关联前，`RoleMapper` 只取有效授权会变化的账号。`SaTokenGrantCache.revokeAfterCommit` 在提交后注销受影响账号所有终端。核对本事务可见的有效授权，按单个启用账号合并启用且为 `ALL` 的角色，须覆盖所有恢复权限。任一必需项缺失、最终仍停用或无人满足都返回 `409 LAST_ADMIN` 并回滚。
+3. 在启停或清理关联前，`RoleMapper` 只取有效授权会变化的账号。`SaTokenAuthorization.revokeAfterCommit` 在提交后注销受影响账号所有终端。核对本事务可见的有效授权，按单个启用账号合并启用且为 `ALL` 的角色，须覆盖所有恢复权限。任一必需项缺失、最终仍停用或无人满足都返回 `409 LAST_ADMIN` 并回滚。
 
 | 接口与用途 | 入口方法与输入 | 服务调用与数据源 | 输出 | 权限与限制 |
 | --- | --- | --- | --- | --- |
@@ -185,10 +178,10 @@ sequenceDiagram
 
 [AdminMenuController](../../DriftingLeaves-server/src/main/java/com/xuan/controller/admin/AdminMenuController.java) · [接口字段](../api/API_SYSTEM.md#menus)
 
-服务　[IMenuService](../../DriftingLeaves-server/src/main/java/com/xuan/service/system/IMenuService.java) → [MenuServiceImpl](../../DriftingLeaves-server/src/main/java/com/xuan/service/system/impl/MenuServiceImpl.java)　模型　`vo.system`、`dto.system`、`dto`
+服务　[IMenuService](../../DriftingLeaves-server/src/main/java/com/xuan/service/system/IMenuService.java) → [MenuServiceImpl](../../DriftingLeaves-server/src/main/java/com/xuan/service/system/impl/MenuServiceImpl.java)　模型　`vo.system`、`dto`
 
 1. [MenuMapper.xml](../../DriftingLeaves-server/src/main/resources/mapper/MenuMapper.xml) 的 `listMenus` 保留隐藏、停用项及权限码。`listGrantedMenus` 只查启用角色授予的启用节点，`grantedTree` 再核对账号的有效权限。两者按同级排序值、ID 升序挂接，未获准或停用的上级不产生可见分支。
-2. 新增或编辑时先由 [MenuValidator](../../DriftingLeaves-server/src/main/java/com/xuan/validator/system/MenuValidator.java) 核对路由、组件和权限字段。服务核对引用的权限，读取菜单结构，再交给校验器检查父链与直接子节点。角色授权复用同一套父子类型规则。启停先核齐目标菜单，排序核对同级全集后按列表下标一次更新。
+2. 新增或编辑时由 [MenuUpdateDTO.checkFields](../../DriftingLeaves-domain/src/main/java/com/xuan/dto/MenuUpdateDTO.java) 核对路由、组件和权限字段。`MenuServiceImpl` 核对权限、父链与直接子节点，新增根菜单跳过层级查询。菜单维护和角色授权共用 `SysMenu.canContain` 判断父子类型。启停跳过状态相同的菜单，影响行数不足时核对目标，排序核对同级全集后按列表下标一次更新。
 3. 删除按操作前的结构校验整批叶子，由 `RoleMenuMapper` 清理角色菜单关联。菜单独立于角色操作权限，变更无需注销会话。后台登录和 `/me` 每次重新读取授权树。
 
 | 接口与用途 | 入口方法与输入 | 服务调用与数据源 | 输出 | 权限与限制 |
@@ -206,12 +199,12 @@ sequenceDiagram
 
 [AdminLogController](../../DriftingLeaves-server/src/main/java/com/xuan/controller/admin/AdminLogController.java) · [接口字段](../api/API_SYSTEM.md#logs)
 
-服务　[IOperationLogService](../../DriftingLeaves-server/src/main/java/com/xuan/service/system/IOperationLogService.java) → [OperationLogServiceImpl](../../DriftingLeaves-server/src/main/java/com/xuan/service/system/impl/OperationLogServiceImpl.java)　模型　`vo.system`、`dto.system`
+服务　[IOperationLogService](../../DriftingLeaves-server/src/main/java/com/xuan/service/system/IOperationLogService.java) → [OperationLogServiceImpl](../../DriftingLeaves-server/src/main/java/com/xuan/service/system/impl/OperationLogServiceImpl.java)　模型　`vo.system`、`dto`
 
-1. `SaTokenConfig` 注册的 `RequestAccessGuard` 和方法注解分别检查后台入口及本次操作。四项服务均要求两者的范围交集为 `ALL`。类型筛选项取自 [OperationType](../../DriftingLeaves-common/src/main/java/com/xuan/enumeration/OperationType.java)，包括切面写入的批量类型。
+1. `WebMvcConfig` 注册的入口拦截器和方法注解分别检查后台入口及本次操作。四项服务均要求两者的范围交集为 `ALL`。类型筛选项取自 [OperationType](../../DriftingLeaves-common/src/main/java/com/xuan/enumeration/OperationType.java)，包括切面写入的批量类型。
 2. MVC 按全局格式将查询边界绑定为 `LocalDateTime`，直接以数据库本地时间做 MyBatis-Plus 单表分页，时间含起点、不含终点。操作人、目标 ID 直接匹配审计列，不关联当前账号和权限字典。时间相同时按主键倒序。
 3. `OperationLogFormatter` 的 `snapshotIds` 按顺序校验快照中的字符串 ID 列表，列表和详情均按有效数组长度计算数量，`displayData` 按目标、表单、字段类型和状态取值筛选详情，`displayErrorCode` 只返回允许展示的错误码。评论和留言只提取 `reviewStatusDTO.status`，访客只提取 `visitorBlockDTO.isBlocked`，数值 0 也保留。账号和角色分别筛选授权码，个人中心忽略快照。保留批量 ID 顺序和自删操作人，未知错误不展示原文。快照格式错误不影响其余记录。
-4. 清理时核对入口和操作的 `ALL` 范围。核齐整批 ID 后调用 `OperationLogMapper.deleteByIds`，删除数不符则回滚。[OperationLogAspect](../../DriftingLeaves-server/src/main/java/com/xuan/aspect/OperationLogAspect.java) 在业务返回或抛错后委托 `OperationLogCollector` 按 `sys:log` 采集清理结果，继续由 `saveLogAsync` 独立保存。
+4. 清理时核对入口和操作的 `ALL` 范围。在事务中按所选 ID 调用 `OperationLogMapper.deleteByIds`，删除数不符则回滚。[OperationLogAspect](../../DriftingLeaves-server/src/main/java/com/xuan/aspect/OperationLogAspect.java) 在业务返回或抛错后按 `sys:log` 采集清理结果，继续由 `saveLogAsync` 独立保存。
 
 | 接口与用途 | 入口方法与输入 | 服务调用与数据源 | 输出 | 权限与限制 |
 | --- | --- | --- | --- | --- |

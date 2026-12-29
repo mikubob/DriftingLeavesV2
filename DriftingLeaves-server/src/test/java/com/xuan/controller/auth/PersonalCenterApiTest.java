@@ -4,10 +4,9 @@ import cn.dev33.satoken.context.mock.SaTokenContextMockUtil;
 import cn.dev33.satoken.session.SaSession;
 import cn.dev33.satoken.stp.StpUtil;
 import cn.dev33.satoken.stp.parameter.SaLoginParameter;
-import com.xuan.integration.oauth.OAuthClient;
+import com.xuan.integration.OAuthClient;
 import com.xuan.service.auth.IAccountService;
 import com.xuan.service.auth.ICaptchaService;
-import com.xuan.service.auth.IOAuthService;
 import lombok.Data;
 import lombok.ToString;
 import org.h2.api.Trigger;
@@ -103,7 +102,6 @@ class PersonalCenterApiTest {
     @Autowired private JsonMapper mapper;
     @Autowired private ICaptchaService captchaService;
     @Autowired private IAccountService accountService;
-    @Autowired private IOAuthService oAuthService;
     @Autowired private TransactionTemplate transactionTemplate;
     @MockitoBean private JavaMailSender sender;
     @MockitoBean private OAuthClient oAuthClient;
@@ -778,7 +776,7 @@ class PersonalCenterApiTest {
                 status.setRollbackOnly();
             });
             transactionTemplate.executeWithoutResult(status -> {
-                oAuthService.unbindPlatform("GITHUB");
+                accountService.unbindPlatform("GITHUB");
                 assertThat(StpUtil.getLoginIdByToken(token)).isNotNull();
                 status.setRollbackOnly();
             });

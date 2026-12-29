@@ -1,8 +1,5 @@
 package com.xuan.vo.auth;
 
-import lombok.AllArgsConstructor;
-import lombok.Builder;
-import lombok.NoArgsConstructor;
 import lombok.Data;
 
 import java.time.LocalDateTime;
@@ -11,9 +8,6 @@ import java.time.LocalDateTime;
  * 展示账号基本信息，不返回密码哈希和登录地址。
  */
 @Data
-@Builder
-@NoArgsConstructor
-@AllArgsConstructor
 public class UserVO {
 
     /**

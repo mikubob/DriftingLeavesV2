@@ -3,16 +3,13 @@ package com.xuan.aspect;
 import cn.dev33.satoken.stp.StpUtil;
 import com.xuan.annotation.RateLimit;
 import com.xuan.exception.RateLimitException;
-import com.xuan.integration.geo.IpRegionResolver;
 import com.xuan.service.system.IRateLimitService;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.aspectj.lang.JoinPoint;
 import org.aspectj.lang.annotation.Aspect;
 import org.aspectj.lang.annotation.Before;
 import org.aspectj.lang.reflect.MethodSignature;
-import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Component;
 
 /**
@@ -20,12 +17,10 @@ import org.springframework.stereotype.Component;
  */
 @Aspect
 @Component
-@Slf4j
 @RequiredArgsConstructor
 public class RateLimitAspect {
 
     private final IRateLimitService rateLimitService;
-    private final IpRegionResolver ipRegionResolver;
     private final HttpServletRequest httpServletRequest;
 
     /**
@@ -42,18 +37,13 @@ public class RateLimitAspect {
         String endpoint = signature.getMethod().toGenericString();
 
         // 2. 按注解配置选择令牌桶，限流服务不可用时阻止本次调用。
-        try {
-            String bucket = switch (rateLimit.type()) {
-                case IP -> ipBucket(endpoint);
-                case USER -> userBucket(endpoint);
-                case ENDPOINT -> "endpoint:" + endpoint;
-                case GLOBAL -> "global";
-            };
-            rateLimitService.consumeTokens(bucket, rateLimit);
-        } catch (DataAccessException ex) {
-            log.error("Redis 限流执行失败，接口为 {}", endpoint, ex);
-            throw RateLimitException.unavailable();
-        }
+        String bucket = switch (rateLimit.type()) {
+            case IP -> ipBucket(endpoint);
+            case USER -> userBucket(endpoint);
+            case ENDPOINT -> "endpoint:" + endpoint;
+            case GLOBAL -> "global";
+        };
+        rateLimitService.consumeTokens(bucket, rateLimit);
     }
 
     /**
@@ -74,6 +64,6 @@ public class RateLimitAspect {
      * @return 当前客户端的限流桶键
      */
     private String ipBucket(String endpoint) {
-        return "ip:" + endpoint + ":" + ipRegionResolver.getClientIp(httpServletRequest);
+        return "ip:" + endpoint + ":" + httpServletRequest.getRemoteAddr();
     }
 }

@@ -1,10 +1,9 @@
 package com.xuan.interceptor;
 
 import com.xuan.exception.RateLimitException;
-import com.xuan.integration.geo.IpRegionResolver;
-import com.xuan.resolver.SiteOriginResolver;
-import com.xuan.security.session.SessionCredentials;
-import com.xuan.service.stats.IBlockService;
+import com.xuan.security.SessionCredentials;
+import com.xuan.security.SiteOriginResolver;
+import com.xuan.service.stats.IVisitorService;
 import com.xuan.service.system.IRateLimitService;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
@@ -30,10 +29,9 @@ import java.util.Map;
 public class OnlineHandshakeInterceptor implements HandshakeInterceptor {
 
     private final SiteOriginResolver siteOriginResolver;
-    private final IBlockService blockService;
+    private final IVisitorService visitorService;
     private final IRateLimitService rateLimitService;
     private final SessionCredentials sessionCredentials;
-    private final IpRegionResolver ipRegionResolver;
 
     /**
      * 拒绝携带查询串、来源不合法、已封禁或超限的握手。
@@ -62,9 +60,10 @@ public class OnlineHandshakeInterceptor implements HandshakeInterceptor {
         try {
             // 2. 校验站点来源和封禁状态，再按客户端 IP 限制握手频率。
             String site = siteOriginResolver.resolve(servlet);
-            blockService.checkAutomaticBlock(servlet);
-            blockService.checkBlockedAddress(servlet);
-            rateLimitService.consumeTokensPerMinute("online:handshake:" + ipRegionResolver.getClientIp(servlet), 120);
+            String ip = servlet.getRemoteAddr();
+            visitorService.checkAutomaticBlock(ip);
+            visitorService.checkBlockedAddress(ip);
+            rateLimitService.consumeTokensPerMinute("online:handshake:" + ip, 120);
 
             // 3. 保留博客会话供入场时核验，握手成功时尚未计入在线人数。
             String token = sessionCredentials.blogToken(site, servlet);

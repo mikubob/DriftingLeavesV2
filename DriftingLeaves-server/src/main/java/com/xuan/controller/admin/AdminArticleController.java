@@ -3,10 +3,10 @@ package com.xuan.controller.admin;
 import cn.dev33.satoken.annotation.SaCheckPermission;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.xuan.annotation.OperationLog;
+import com.xuan.dto.AdminArticleQueryDTO;
+import com.xuan.dto.ArticleFormDTO;
 import com.xuan.dto.BatchIdsDTO;
-import com.xuan.dto.article.AdminArticleQueryDTO;
-import com.xuan.dto.article.ArticleFormDTO;
-import com.xuan.dto.article.PublishStatusDTO;
+import com.xuan.dto.BatchStatusDTO;
 import com.xuan.enumeration.OperationType;
 import com.xuan.result.Result;
 import com.xuan.service.article.IArticleService;
@@ -115,7 +115,7 @@ public class AdminArticleController {
     @SaCheckPermission("blog:article:publish")
     @OperationLog(value = OperationType.STATUS, target = "blog:article", targetId = "#articleStatusDTO.ids",
             fieldsKey = "statusDTO", fields = {"status"})
-    public Result<Void> batchUpdateArticleStatus(@Valid @RequestBody PublishStatusDTO articleStatusDTO) {
+    public Result<Void> batchUpdateArticleStatus(@Valid @RequestBody BatchStatusDTO articleStatusDTO) {
         articleService.batchUpdateArticleStatus(articleStatusDTO.getIds(), articleStatusDTO.getStatus());
         log.info("批量修改文章状态成功，数量={}，状态={}", articleStatusDTO.getIds().size(), articleStatusDTO.getStatus());
         return Result.ok(null);

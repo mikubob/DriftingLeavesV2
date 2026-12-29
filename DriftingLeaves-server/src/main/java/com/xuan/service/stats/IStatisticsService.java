@@ -1,18 +1,21 @@
 package com.xuan.service.stats;
 
-import com.xuan.dto.stats.ArticleRankingQueryDTO;
-import com.xuan.dto.stats.RefererRankingQueryDTO;
-import com.xuan.dto.stats.StatsQueryDTO;
+import com.xuan.dto.ArticleRankingQueryDTO;
+import com.xuan.dto.RefererRankingQueryDTO;
+import com.xuan.dto.ReviewQueueQueryDTO;
+import com.xuan.dto.StatsQueryDTO;
 import com.xuan.vo.stats.ArticleMetricVO;
+import com.xuan.vo.stats.DashboardVO;
 import com.xuan.vo.stats.OverviewVO;
 import com.xuan.vo.stats.ProvinceVO;
 import com.xuan.vo.stats.RefererMetricVO;
+import com.xuan.vo.stats.ReviewQueueVO;
 import com.xuan.vo.stats.TrendVO;
 
 import java.util.List;
 
 /**
- * 后台访问统计报表服务，所有查询都要求全站范围。
+ * 后台报表、工作台和待审队列，按各自权限限定范围。
  */
 public interface IStatisticsService {
 
@@ -55,4 +58,19 @@ public interface IStatisticsService {
      * @return 各来源浏览量和去重访客数
      */
     List<RefererMetricVO> rankReferers(RefererRankingQueryDTO refererRankingQueryDTO);
+
+    /**
+     * 查询 UTC 当日全站浏览量及不限日期的审核提醒。
+     *
+     * @return 无权限的指标和窗口为 null
+     */
+    DashboardVO getDashboard();
+
+    /**
+     * 按查询范围读取队列，有审核权时再与审核范围取交集。
+     *
+     * @param reviewQueueQueryDTO 队列类型和分页参数
+     * @return 当前队列的有效范围和预览
+     */
+    ReviewQueueVO pageReviewQueue(ReviewQueueQueryDTO reviewQueueQueryDTO);
 }

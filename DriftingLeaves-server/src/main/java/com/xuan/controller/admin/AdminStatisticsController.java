@@ -1,9 +1,9 @@
 package com.xuan.controller.admin;
 
 import cn.dev33.satoken.annotation.SaCheckPermission;
-import com.xuan.dto.stats.ArticleRankingQueryDTO;
-import com.xuan.dto.stats.RefererRankingQueryDTO;
-import com.xuan.dto.stats.StatsQueryDTO;
+import com.xuan.dto.ArticleRankingQueryDTO;
+import com.xuan.dto.RefererRankingQueryDTO;
+import com.xuan.dto.StatsQueryDTO;
 import com.xuan.result.Result;
 import com.xuan.service.stats.IStatisticsService;
 import com.xuan.vo.stats.ArticleMetricVO;

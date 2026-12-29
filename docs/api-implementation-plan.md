@@ -29,13 +29,13 @@
 
 - **领取与交接**　先核对当前分支和路由，已落地的操作只补缺口。只改自己这一行，填入负责人，状态依次为“进行中”“待验收”“已完成”。遇到阻塞写明原因、剩余操作和可继续的步骤。部分完成按路由交接，不将整批勾完。
 - **并行安排**　首轮可分配 B01、B04、B08、B09 或 B11。B01 合入后再分派 B02、B03、B05、B06、B10。B07 沿用 B06 的本人入口和可见性测试。需要登录的批次可用已有博客测试账号，不依赖注册上线。
-- **冲突处理**　并行时优先使用各自工作树。B01 与 B02 共用文章读取服务，B03 与 B09 共用 `FileContentController`、`IFileReadService` 和实现，B06 与 B07 共用 `MyDiscussionController`。同组先合入一批，后续批次基于最新文件增量修改。不要用旧文件覆盖已合入的方法。
-- **公共文件**　各批写明对 `WebMvcConfig`、`SaTokenConfig`、会话处理、API 总览、架构索引和进度表的改动。并行时由负责合并的 Agent 逐批核对并整合这些文件，再执行合并后回归。没有独立工作树时按编号串行修改。
+- **冲突处理**　并行时优先使用各自工作树。B01 与 B02 共用文章读取服务，B03 与 B09 共用 `FileContentController`、`IFileService` 和实现，B06 与 B07 共用 `MyDiscussionController`。同组先合入一批，后续批次基于最新文件增量修改。不要用旧文件覆盖已合入的方法。
+- **公共文件**　各批写明对 `WebMvcConfig`、会话处理、API 总览、架构索引和进度表的改动。并行时由负责合并的 Agent 逐批核对并整合这些文件，再执行合并后回归。没有独立工作树时按编号串行修改。
 
 ## 每批通用要求
 
 1. **核对契约。** 阅读 [开发约定](../AGENTS.md)、[统一格式和错误码](api/API.md#forms)、[授权与凭据](api/API_ACCESS.md#login)、[变更检查](architecture/changes.md)及[写入并发规则](write-concurrency.md)。API 分册定义对外行为，架构分册中标记为目标的类名、方法是放置建议。先查现有实现和[建表脚本](../db/init/drifting_leaves_v2.sql)，复用已有实体、Mapper 和服务。遇到实质冲突记录依据，不自行改变外部契约。
-2. **核对访问入口。** 检查 [WebMvcConfig](../DriftingLeaves-server/src/main/java/com/xuan/config/WebMvcConfig.java) 的过滤器注册、跨域预检、请求头和封禁范围，以及 [SaTokenConfig](../DriftingLeaves-server/src/main/java/com/xuan/config/SaTokenConfig.java)、[SessionInterceptor](../DriftingLeaves-server/src/main/java/com/xuan/interceptor/SessionInterceptor.java) 和 `SecurityConst`。现有博客路径主要覆盖展示图，逐项区分公开读取、可选身份、博客登录、登录前注册和公开票据。不要整体放行 `/blog/**`，也不要改变管理端和共享 `/me` 的既有访问规则。
+2. **核对访问入口。** 检查 [WebMvcConfig](../DriftingLeaves-server/src/main/java/com/xuan/config/WebMvcConfig.java) 的过滤器注册、跨域预检、请求头和封禁范围，以及 [WebMvcConfig](../DriftingLeaves-server/src/main/java/com/xuan/config/WebMvcConfig.java)、[SessionInterceptor](../DriftingLeaves-server/src/main/java/com/xuan/interceptor/SessionInterceptor.java) 和 `SecurityConst`。现有博客路径主要覆盖展示图，逐项区分公开读取、可选身份、博客登录、登录前注册和公开票据。不要整体放行 `/blog/**`，也不要改变管理端和共享 `/me` 的既有访问规则。
 3. **核对身份。** 博客本人操作从有效博客会话取用户，管理网页和 Android 凭据不能代用。使用会话的写请求校验 `X-Expected-User-Id`，缺失返回 400，换号返回 `409 SESSION_ACCOUNT_CHANGED`。注册与邮件票据无需该头。读取评论、留言时未带此头按匿名处理。身份相关响应不得共享缓存。
 4. **按项目分层。** Java 21，普通 Java 类，生产和测试均禁用 `record`。Controller 通过构造器注入服务接口，业务、事务和权限范围放在实现类。DTO 校验输入，VO 不含表实体或内部敏感字段。沿用 `Clock`、ID 和邮箱工具、统一序列化与分页。日志、审计和 `toString()` 不记录密码、验证码、会话或票据。新增类型和方法按项目要求写中文注释。
 5. **保证写入一致。** 服务端检查归属、状态及并发结果。复合主键带齐业务条件。事务回滚不发通知、不更新外部缓存。文章和留言复用已有提交后事件，先使缓存失效，再通知，隔离单次投递失败。新增缓存要列出失效条件，验证后台变更后前台结果。
@@ -51,7 +51,7 @@
 - [x] `GET /blog/articles/{slug}`　文章详情
 - [x] `GET /blog/navigation`　分类和标签导航
 
-**实施**　新增公开读取入口和 `IArticleReadService`。比对 `AnalyticsServiceImpl` 与 `NotificationServiceImpl` 中的公开条件，统一已发布、公开、未回收且首次发布时间已到的判断。将可复用的查询规则、文章列表投影和测试数据位置写进交接记录，供后续批次使用。
+**实施**　新增公开读取入口，扩展 `IArticleService`。比对 `AnalyticsServiceImpl` 与 `SubscriptionServiceImpl` 中的公开条件，统一已发布、公开、未回收且首次发布时间已到的判断。将可复用的查询规则、文章列表投影和测试数据位置写进交接记录，供后续批次使用。
 
 **验收**
 
@@ -64,9 +64,9 @@
 ### B01 验收与交接（2026-12-29）
 
 - 上述 3 项全部通过，本批无遗漏。七份 API 分册与 Controller 映射双向核对，共接入 144 / 175 项，后台保留 119 项。没有重复映射或契约外的业务路由。
-- [ArticleReadServiceImpl](../DriftingLeaves-server/src/main/java/com/xuan/service/article/impl/ArticleReadServiceImpl.java) 负责分页、详情和导航。单表查询复用 [ArticleVisibility.publicArticles](../DriftingLeaves-server/src/main/java/com/xuan/validator/article/ArticleVisibility.java)。[ArticleMapper.xml](../DriftingLeaves-server/src/main/resources/mapper/ArticleMapper.xml) 中的 `publicArticle` 用于联查、导航和原子计数，`selectPublicArticles` 与 `publicArticleRow` 提供列表投影，标签按页批量回填。
+- [ArticleServiceImpl](../DriftingLeaves-server/src/main/java/com/xuan/service/article/impl/ArticleServiceImpl.java) 负责分页、详情和导航。单表查询复用 [ArticleMapper.publicArticles](../DriftingLeaves-server/src/main/java/com/xuan/mapper/article/ArticleMapper.java)。[ArticleMapper.xml](../DriftingLeaves-server/src/main/resources/mapper/ArticleMapper.xml) 中的 `publicArticle` 用于联查、导航和原子计数，`selectPublicArticles` 与 `publicArticleRow` 提供列表投影，标签按页批量回填。
 - [ArticleApiTest](../DriftingLeaves-server/src/test/java/com/xuan/controller/blog/ArticleApiTest.java) 和 [public-articles.sql](../DriftingLeaves-server/src/test/resources/sql/public-articles.sql) 提供固定时钟、公开边界和并发场景。执行 `mvn test "-Dtest=ArticleApiTest,HomeApiTest,AdminContentApiTest,AdminReviewApiTest,AdminStatisticsApiTest" "-Dsurefire.failIfNoSpecifiedTests=false"`，104 项通过，其中本批 13 项。按[统一验收](#acceptance)执行分层与装配检查，11 项通过。`mvn verify` 共 531 项通过，失败、错误和跳过均为 0。各组数字有重叠。
-- 使用 H2 和独立 Redis 8.12.2，未在真实 MySQL 上复测。未变更表结构或新增缓存。`WebMvcConfig`、`SaTokenConfig` 和 `SecurityConst` 只为本批三条路径配置公开读取，保留封禁检查，未改 `SessionInterceptor`。已同步 API、架构、离线索引和 README。
+- 使用 H2 和独立 Redis 8.12.2，未在真实 MySQL 上复测。未变更表结构或新增缓存。`WebMvcConfig` 和 `SecurityConst` 只为本批三条路径配置公开读取，保留封禁检查，未改 `SessionInterceptor`。已同步 API、架构、离线索引和 README。
 - B02 需基于本批代码扩展读取服务。接入附件、点赞与评论时，按各自权限将子路径的跨域规则注册在 `/blog/articles/**` 拒绝规则之前。B05 需将本批的未开放路径断言换成登录后查询点赞状态不增加阅读量的联测。
 
 <a id="b02"></a>
@@ -92,7 +92,7 @@
 
 - [ ] `GET /blog/articles/{articleId}/files/{fileId}/content`　公开文章附件
 
-**实施**　扩展 `FileContentController` 和 `IFileReadService`。复用 `MediaReferenceServiceImpl` 的真实引用判断及现有文件流输出。先验证文章公开且封面或渲染后正文确实引用该文件，再处理区间请求。保留后台预览与展示图原有规则。
+**实施**　扩展 `FileContentController` 和 `IFileService`。复用 `MediaReferenceServiceImpl` 的真实引用判断及现有文件流输出。先验证文章公开且封面或渲染后正文确实引用该文件，再处理区间请求。保留后台预览与展示图原有规则。
 
 **验收**　覆盖封面、正文、相似路径、代码示例、跨文章引用、移除引用和下架。未获授权的读取返回 404，不能借 Range 取得文件大小。分别验证 200、206、416 和存储不可用的 503，以及跨域读取响应头。与 B09 共享通用输出逻辑，分开验证授权条件。
 
@@ -161,7 +161,7 @@ B06 先建立讨论分页、可见性及本人删除的共用测试场景，B07 
 - [ ] `GET /me/messages`　我的留言
 - [ ] `DELETE /me/messages/{messageId}`　删除本人留言分支
 
-**实施**　扩展 `IMessageService` 和 B06 的本人入口，复用 `IMessageThreadService`、`MessageRepliedEvent`、`MessageNotificationListener`。区分纯文本与 Markdown，清理输出 HTML。首次私密节点的作者为接收人，回复继承私密，逐层验证接收人和节点作者资格。
+**实施**　扩展 `IMessageService` 和 B06 的本人入口，复用 `IMessageService.loadMessageThreads`、`MessageRepliedEvent`、`NotificationListener`。区分纯文本与 Markdown，清理输出 HTML。首次私密节点的作者为接收人，回复继承私密，逐层验证接收人和节点作者资格。
 
 **验收**　执行[共用场景](#discussion)。用三名不同账号验证私密父链，公开端不泄露摘要、计数和他人的通知选择。审核通过不能使悄悄话公开。验证直通回复与待审后通过均只通知符合条件的直接父作者。自回复、重复审核、关闭通知、订阅无效和事务回滚均不发信，邮件不含私密原文。
 
@@ -189,7 +189,7 @@ B06 先建立讨论分页、可见性及本人删除的共用测试场景，B07 
 - [ ] `GET /blog/music`　公开歌单分页
 - [ ] `GET /blog/music/files/{fileId}/content`　曲目音频、封面或歌词
 
-**实施**　扩展 `IMusicService` 与 `IFileReadService`。按已保存的生效曲目值组装 `Track`，与 B03 复用文件读取能力。校验实际文件用途及展示中曲目的有效引用后才允许输出文件流或按配置跳转 CDN。
+**实施**　扩展 `IMusicService` 与 `IFileService`。按已保存的生效曲目值组装 `Track`，与 B03 复用文件读取能力。校验实际文件用途及展示中曲目的有效引用后才允许输出文件流或按配置跳转 CDN。
 
 **验收**　歌单只含启用曲目，按排序值、ID 升序，移除管理字段。覆盖外链、手动覆盖值、解析封面与歌词、同一文件被多首曲目引用、最后一处引用下架。未获授权不能通过 Range 或 302 获取内容。验证整文件、单段、后缀、非法多段、越界和存储异常，回归后台曲库、文件预览与展示图。
 

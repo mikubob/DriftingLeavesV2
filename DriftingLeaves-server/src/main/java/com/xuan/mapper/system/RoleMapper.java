@@ -2,7 +2,6 @@ package com.xuan.mapper.system;
 
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.xuan.entity.system.SysRole;
-import com.xuan.model.system.GrantRow;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 
@@ -16,12 +15,12 @@ import java.util.Set;
 public interface RoleMapper extends BaseMapper<SysRole> {
 
     /**
-     * 查询整批修改后，每个启用账号通过 ALL 角色还拥有哪些管理权限。
+     * 按账号合并启用的全站角色，判断是否仍有人拥有全部管理恢复权限。
      *
-     * @param permissionCodes 管理恢复必需的权限码
-     * @return 按账号去重后的管理权限
+     * @param permissionCodes 恢复权限码集合
+     * @return 至少一个启用账号拥有全部权限时为 true
      */
-    List<GrantRow> listRecoveryGrants(@Param("permissionCodes") Set<String> permissionCodes);
+    boolean hasRecoveryAdmin(@Param("permissionCodes") Set<String> permissionCodes);
 
     /**
      * 只检查配置指定的注册角色，不符合条件就返回空。

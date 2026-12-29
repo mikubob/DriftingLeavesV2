@@ -4,8 +4,8 @@ import cn.dev33.satoken.annotation.SaCheckPermission;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.xuan.annotation.OperationLog;
 import com.xuan.dto.BatchIdsDTO;
-import com.xuan.dto.subscription.SubscriptionQueryDTO;
-import com.xuan.dto.subscription.SubscriptionStatusDTO;
+import com.xuan.dto.BatchStatusDTO;
+import com.xuan.dto.SubscriptionQueryDTO;
 import com.xuan.enumeration.OperationType;
 import com.xuan.result.Result;
 import com.xuan.service.subscription.ISubscriptionService;
@@ -59,7 +59,7 @@ public class AdminSubscriptionController {
     @SaCheckPermission("blog:rss:update")
     @OperationLog(value = OperationType.STATUS, target = "blog:rss", targetId = "#subscriptionStatusDTO.ids",
             fieldsKey = "statusDTO", fields = {"status"})
-    public Result<Void> batchUpdateSubscriptionStatus(@Valid @RequestBody SubscriptionStatusDTO subscriptionStatusDTO) {
+    public Result<Void> batchUpdateSubscriptionStatus(@Valid @RequestBody BatchStatusDTO subscriptionStatusDTO) {
         subscriptionService.batchUpdateSubscriptionStatus(
                 subscriptionStatusDTO.getIds(), subscriptionStatusDTO.getStatus());
         log.info("批量修改邮件订阅状态成功，数量={}，状态={}", subscriptionStatusDTO.getIds().size(), subscriptionStatusDTO.getStatus());

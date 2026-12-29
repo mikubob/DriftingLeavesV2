@@ -2,22 +2,21 @@ package com.xuan.service.stats.impl;
 
 import cn.hutool.crypto.digest.DigestUtil;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
-import com.xuan.dto.stats.PageViewCreateDTO;
+import com.xuan.config.properties.SiteProperties;
+import com.xuan.dto.PageViewCreateDTO;
 import com.xuan.entity.article.BlogArticle;
 import com.xuan.entity.stats.BlogPageView;
 import com.xuan.entity.stats.BlogVisitor;
-import com.xuan.integration.geo.IpRegionResolver;
 import com.xuan.mapper.article.ArticleMapper;
 import com.xuan.mapper.stats.PageViewMapper;
 import com.xuan.mapper.stats.VisitorMapper;
 import com.xuan.mapper.system.UserMapper;
-import com.xuan.properties.SiteProperties;
-import com.xuan.resolver.SiteOriginResolver;
-import com.xuan.security.session.SessionCredentials;
+import com.xuan.security.SessionCredentials;
+import com.xuan.security.SiteOriginResolver;
 import com.xuan.service.stats.IAnalyticsService;
 import com.xuan.service.system.IRateLimitService;
+import com.xuan.utils.IpUtil;
 import com.xuan.utils.UrlUtil;
-import com.xuan.validator.article.ArticleVisibility;
 import com.xuan.vo.stats.TrackingVO;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
@@ -49,16 +48,9 @@ public class AnalyticsServiceImpl implements IAnalyticsService {
     private final ArticleMapper articleMapper;
     private final VisitorMapper visitorMapper;
     private final UserMapper userMapper;
-    private final IpRegionResolver ipRegionResolver;
+    private final IpUtil ipUtil;
     private final Clock databaseClock;
 
-    /**
-     * 更新访客资料并保存一次页面浏览，不修改文章阅读量。
-     *
-     * @param pageViewCreateDTO 页面浏览参数
-     * @param request 当前请求
-     * @return 浏览采集结果
-     */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public TrackingVO recordPageView(PageViewCreateDTO pageViewCreateDTO, HttpServletRequest request) {
@@ -76,8 +68,8 @@ public class AnalyticsServiceImpl implements IAnalyticsService {
         Long articleId = resolveArticleId(pageViewCreateDTO, path, now);
 
         // 2. 由容器取得访问地址，按数据库字段长度限制设备信息。
-        String ip = ipRegionResolver.getClientIp(request);
-        Map<String, String> geo = ipRegionResolver.getGeoInfo(ip);
+        String ip = request.getRemoteAddr();
+        Map<String, String> geo = ipUtil.getGeoInfo(ip);
         String agent = request.getHeader(HttpHeaders.USER_AGENT);
         if (agent != null) {
             agent = agent.codePoints().filter(c -> !Character.isISOControl(c)).limit(1024)
@@ -142,7 +134,7 @@ public class AnalyticsServiceImpl implements IAnalyticsService {
             }
 
             // 2. 未发布、非公开、已删除和定时待发布的文章都不能关联浏览记录。
-            BlogArticle article = articleMapper.selectOne(ArticleVisibility.publicArticles(now)
+            BlogArticle article = articleMapper.selectOne(ArticleMapper.publicArticles(now)
                     .select(BlogArticle::getArticleId)
                     .eq(BlogArticle::getSlug, slug));
             if (article == null) {

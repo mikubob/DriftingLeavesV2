@@ -1,6 +1,6 @@
 package com.xuan.controller.admin;
 
-import com.xuan.dto.system.MenuUpdateDTO;
+import com.xuan.dto.MenuUpdateDTO;
 import com.xuan.service.system.IMenuService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;

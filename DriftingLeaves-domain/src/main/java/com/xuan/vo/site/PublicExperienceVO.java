@@ -1,6 +1,5 @@
 package com.xuan.vo.site;
 
-import lombok.Builder;
 import lombok.Data;
 
 import java.time.LocalDate;
@@ -9,7 +8,6 @@ import java.time.LocalDate;
  * 展示简历经历的起止日期、图标和正文。
  */
 @Data
-@Builder
 public class PublicExperienceVO {
 
     /**

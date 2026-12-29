@@ -8,13 +8,13 @@ import com.xuan.annotation.RateLimit;
 import com.xuan.dto.BatchIdsDTO;
 import com.xuan.dto.BinaryStatusDTO;
 import com.xuan.dto.EmailDTO;
-import com.xuan.dto.system.UserCreateDTO;
-import com.xuan.dto.system.UserPatchDTO;
-import com.xuan.dto.system.UserQueryDTO;
+import com.xuan.dto.UserCreateDTO;
+import com.xuan.dto.UserPatchDTO;
+import com.xuan.dto.UserQueryDTO;
 import com.xuan.enumeration.OperationType;
 import com.xuan.result.Result;
 import com.xuan.service.auth.IAccountService;
-import com.xuan.service.auth.ISessionService;
+import com.xuan.service.auth.IAuthService;
 import com.xuan.service.system.IUserService;
 import com.xuan.vo.auth.MobileSessionVO;
 import com.xuan.vo.system.UserRowVO;
@@ -50,7 +50,7 @@ public class AdminUserController {
 
     private final IUserService userService;
     private final IAccountService accountService;
-    private final ISessionService sessionService;
+    private final IAuthService authService;
 
     /**
      * 分页查询账号及已分配的角色
@@ -163,7 +163,7 @@ public class AdminUserController {
     public Result<List<MobileSessionVO>> listMobileSessions(
             @PathVariable Long userId) {
         log.debug("查询手机会话，用户 ID={}", userId);
-        return Result.ok(sessionService.listMobileSessions(userId));
+        return Result.ok(authService.listMobileSessions(userId));
     }
 
     /**
@@ -179,7 +179,7 @@ public class AdminUserController {
     public Result<Void> revokeMobileSession(
             @PathVariable Long userId,
             @PathVariable @Pattern(regexp = "[a-f0-9]{64}") String sessionId) {
-        sessionService.revokeMobileSession(userId, sessionId);
+        authService.revokeMobileSession(userId, sessionId);
         log.info("撤销手机会话成功，用户 ID={}", userId);
         return Result.ok(null);
     }
@@ -195,7 +195,7 @@ public class AdminUserController {
     @OperationLog(value = OperationType.REVOKE_ALL, target = "sys:user", targetId = "#userId")
     public Result<Void> revokeAllSessions(
             @PathVariable Long userId) {
-        sessionService.revokeAllSessions(userId);
+        authService.revokeAllSessions(userId);
         log.info("撤销账号全部会话成功，用户 ID={}", userId);
         return Result.ok(null);
     }

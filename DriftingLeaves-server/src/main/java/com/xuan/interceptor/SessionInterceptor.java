@@ -1,17 +1,14 @@
 package com.xuan.interceptor;
 
 import cn.dev33.satoken.stp.StpUtil;
-import com.xuan.security.SecurityConst;
-import com.xuan.security.session.SessionCredentials;
+import com.xuan.security.SessionCredentials;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.NullMarked;
-import org.springframework.http.HttpHeaders;
 import org.springframework.stereotype.Component;
 import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.servlet.HandlerInterceptor;
-import org.springframework.web.servlet.HandlerMapping;
 
 /**
  * 会话拦截器，在路径和注解鉴权前绑定当前请求的会话。
@@ -37,11 +34,6 @@ public class SessionInterceptor implements HandlerInterceptor {
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) {
         // 1. 只处理控制器请求，取图、发码和登录无需读取旧会话。
         if (!(handler instanceof HandlerMethod)) {
-            return true;
-        }
-        response.setHeader(HttpHeaders.CACHE_CONTROL, "no-store");
-        Object path = request.getAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE);
-        if (path != null && SecurityConst.PUBLIC_AUTH_PATHS.contains(path)) {
             return true;
         }
 

@@ -2,11 +2,8 @@ package com.xuan.vo.system;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.xuan.vo.auth.UserVO;
-import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
-import lombok.NoArgsConstructor;
-import lombok.experimental.SuperBuilder;
 
 import java.util.List;
 
@@ -41,9 +38,6 @@ public class UserRowVO extends UserVO {
      * 展示账号所属角色，账号 ID 仅用于批量查询时分组。
      */
     @Data
-    @SuperBuilder
-    @NoArgsConstructor
-    @AllArgsConstructor
     public static class Role {
 
         /**

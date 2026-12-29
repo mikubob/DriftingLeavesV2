@@ -6,13 +6,11 @@ import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
-import java.io.Serial;
-import java.io.Serializable;
-import java.time.LocalDateTime;
-import lombok.AllArgsConstructor;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 import lombok.experimental.SuperBuilder;
+
+import java.time.LocalDateTime;
 
 /**
  * 通过配置键读取对应的 JSON 配置内容。
@@ -22,12 +20,8 @@ import lombok.experimental.SuperBuilder;
 @Data
 @SuperBuilder
 @NoArgsConstructor
-@AllArgsConstructor
 @TableName("blog_site_config")
-public class BlogSiteConfig implements Serializable {
-
-    @Serial
-    private static final long serialVersionUID = 1L;
+public class BlogSiteConfig {
 
     /**
      * 主键，唯一配置键，如site、comment
@@ -38,7 +32,6 @@ public class BlogSiteConfig implements Serializable {
     /**
      * JSON格式的配置内容
      */
-    @TableField("config_value")
     private String configValue;
 
     /**
@@ -50,7 +43,6 @@ public class BlogSiteConfig implements Serializable {
     /**
      * 仅显式标记1的配置可返回前台
      */
-    @TableField("is_public")
     private Integer isPublic;
 
     /**

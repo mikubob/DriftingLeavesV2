@@ -10,10 +10,8 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.data.redis.cache.RedisCacheConfiguration;
 import org.springframework.data.redis.cache.RedisCacheManager;
 import org.springframework.data.redis.connection.RedisConnectionFactory;
-import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.data.redis.serializer.GenericJacksonJsonRedisSerializer;
 import org.springframework.data.redis.serializer.RedisSerializationContext;
-import org.springframework.data.redis.serializer.StringRedisSerializer;
 import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.SerializationFeature;
 
@@ -29,7 +27,7 @@ public class RedisConfig {
     /**
      * 创建支持多态类型和集合反序列化的 Redis JSON 序列化器。
      *
-     * @return 供 RedisTemplate 和 Spring Cache 共用的 JSON 序列化器
+     * @return Spring Cache 的 JSON 序列化器
      */
     @Bean
     public GenericJacksonJsonRedisSerializer redisJsonSerializer() {
@@ -41,28 +39,6 @@ public class RedisConfig {
                         .configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false)
                         .configure(SerializationFeature.FAIL_ON_EMPTY_BEANS, false))
                 .build();
-    }
-
-    /**
-     * 配置通用 RedisTemplate，键使用字符串序列化，值使用 JSON 序列化。
-     *
-     * @param redisConnectionFactory Redis 连接工厂
-     * @param redisJsonSerializer 缓存值的 JSON 序列化器
-     * @return 使用统一键值格式的 Redis 操作模板
-     */
-    @Bean
-    public RedisTemplate<String, Object> redisTemplate(RedisConnectionFactory redisConnectionFactory,
-                                                       GenericJacksonJsonRedisSerializer redisJsonSerializer) {
-        RedisTemplate<String, Object> redisTemplate = new RedisTemplate<>();
-        redisTemplate.setConnectionFactory(redisConnectionFactory);
-
-        StringRedisSerializer stringRedisSerializer = new StringRedisSerializer();
-        redisTemplate.setKeySerializer(stringRedisSerializer);
-        redisTemplate.setHashKeySerializer(stringRedisSerializer);
-        redisTemplate.setValueSerializer(redisJsonSerializer);
-        redisTemplate.setHashValueSerializer(redisJsonSerializer);
-        redisTemplate.afterPropertiesSet();
-        return redisTemplate;
     }
 
     /**
@@ -79,8 +55,6 @@ public class RedisConfig {
         // 1. 默认缓存 30 分钟，空值不写入 Redis。
         RedisCacheConfiguration defaultConfig = RedisCacheConfiguration.defaultCacheConfig()
                 .entryTtl(Duration.ofMinutes(30))
-                .serializeKeysWith(RedisSerializationContext.SerializationPair.fromSerializer(
-                        new StringRedisSerializer()))
                 .serializeValuesWith(RedisSerializationContext.SerializationPair.fromSerializer(redisJsonSerializer))
                 .disableCachingNullValues();
 

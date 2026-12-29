@@ -3,7 +3,7 @@
         "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.xuan.mapper.article.ArticleMapper">
 
-    <!-- 公开查询与阅读量更新统一使用别名 a，与 ArticleVisibility 保持相同的公开边界。 -->
+    <!-- 公开查询与阅读量更新统一使用别名 a，与 ArticleMapper.publicArticles 保持相同的公开边界。 -->
     <sql id="publicArticle">
         a.status = 1 AND a.visibility = 1 AND a.deleted_at IS NULL AND a.publish_time &lt;= #{now}
     </sql>

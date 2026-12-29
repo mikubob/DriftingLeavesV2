@@ -2,7 +2,7 @@ package com.xuan.mapper.interaction;
 
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
-import com.xuan.dto.discussion.AdminMessageQueryDTO;
+import com.xuan.dto.AdminMessageQueryDTO;
 import com.xuan.entity.interaction.BlogMessage;
 import com.xuan.vo.discussion.OwnMessageVO;
 import com.xuan.vo.stats.PreviewVO;

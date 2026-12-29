@@ -1,5 +1,7 @@
 package com.xuan;
 
+import com.xuan.result.Result;
+import com.xuan.utils.IdUtil;
 import com.xuan.vo.PublicUserVO;
 import org.apache.ibatis.annotations.Mapper;
 import org.junit.jupiter.api.Test;
@@ -11,6 +13,7 @@ import org.springframework.stereotype.Service;
 import java.io.IOException;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.security.CodeSource;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -20,6 +23,12 @@ import static org.assertj.core.api.Assertions.assertThat;
  * 检查生产包的顶层类型及接口边界，包含未注册为 Spring Bean 的普通类。
  */
 class LayerStructureTest {
+
+    /** 公共工具统一归属 common，避免在 domain 和 server 重建同名包。 */
+    @Test
+    void keepsUtilitiesInCommon() throws Exception {
+        assertThat(productionTypes("utils", Result.class)).contains(IdUtil.class);
+    }
 
     /**
      * Service 包只允许业务接口和对应实现，Mapper 包只允许数据访问接口。
@@ -73,12 +82,15 @@ class LayerStructureTest {
     private List<Class<?>> productionTypes(String layer, Class<?> anchor) throws IOException, ClassNotFoundException {
         PathMatchingResourcePatternResolver resolver = new PathMatchingResourcePatternResolver();
         SimpleMetadataReaderFactory readers = new SimpleMetadataReaderFactory();
+        CodeSource tests = LayerStructureTest.class.getProtectionDomain().getCodeSource();
         List<Class<?>> types = new ArrayList<>();
         for (Resource resource : resolver.getResources("classpath*:com/xuan/" + layer + "/**/*.class")) {
             String name = readers.getMetadataReader(resource).getClassMetadata().getClassName();
             if ("vo".equals(layer) || !name.contains("$")) {
                 Class<?> type = Class.forName(name, false, anchor.getClassLoader());
-                if (anchor.getProtectionDomain().getCodeSource().equals(type.getProtectionDomain().getCodeSource())) {
+                CodeSource source = type.getProtectionDomain().getCodeSource();
+                if (!source.equals(tests)) {
+                    assertThat(source).as(name).isEqualTo(anchor.getProtectionDomain().getCodeSource());
                     types.add(type);
                 }
             }

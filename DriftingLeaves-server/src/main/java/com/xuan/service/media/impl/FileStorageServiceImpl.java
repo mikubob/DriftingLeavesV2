@@ -1,8 +1,8 @@
 package com.xuan.service.media.impl;
 
+import com.xuan.config.properties.StorageProperties;
 import com.xuan.entity.media.BlogFile;
-import com.xuan.integration.oss.AliOssClient;
-import com.xuan.properties.StorageProperties;
+import com.xuan.integration.AliOssClient;
 import com.xuan.service.media.IFileStorageService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -30,13 +30,6 @@ public class FileStorageServiceImpl implements IFileStorageService {
     private final StorageProperties storageProperties;
     private final Optional<AliOssClient> optionalAliOssClient;
 
-    /**
-     * 将上传内容写入选定的存储位置，不将整首音频读入内存。
-     *
-     * @param file 待保存的文件记录
-     * @param input 校验后的文件内容流，由调用方关闭
-     * @throws IOException 创建或写入本地文件失败
-     */
     @Override
     public void storeFile(BlogFile file, InputStream input) throws IOException {
         // 1. 上传前记下桶名。即使 OSS 响应中断，也能按本次的存储位置清理对象。
@@ -63,16 +56,6 @@ public class FileStorageServiceImpl implements IFileStorageService {
         }
     }
 
-    /**
-     * 根据记录中的存储位置读取，不随当前上传配置切换。
-     *
-     * @param file 文件记录
-     * @param start 首字节位置
-     * @param end 末字节位置
-     * @param head 是否只检查可用性
-     * @return 已定位的内容流，调用方按区间长度读取后关闭
-     * @throws IOException 存储位置或文件长度不符
-     */
     @Override
     public InputStream openFile(BlogFile file, long start, long end, boolean head) throws IOException {
         // 1. OSS 只允许读取配置的桶，不能按数据库里的桶名切换目标。
@@ -103,11 +86,6 @@ public class FileStorageServiceImpl implements IFileStorageService {
         }
     }
 
-    /**
-     * 清理未入库的文件，失败时保留原业务异常，记录随机文件名供排查。
-     *
-     * @param file 本次上传但未入库的文件记录
-     */
     @Override
     public void discardFile(BlogFile file) {
         try {
@@ -119,12 +97,6 @@ public class FileStorageServiceImpl implements IFileStorageService {
         }
     }
 
-    /**
-     * 按记录核对存储位置。重试时允许文件已不存在，不能删除其他桶的同名对象。
-     *
-     * @param file 已核验存储位置的文件记录
-     * @throws IOException 本地清理失败或存储位置与当前配置不符
-     */
     @Override
     public void deleteFile(BlogFile file) throws IOException {
         checkLocation(file);

@@ -4,9 +4,11 @@ import cn.dev33.satoken.stp.StpUtil;
 import cn.hutool.core.bean.BeanUtil;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
+import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
-import com.xuan.dto.article.AdminArticleQueryDTO;
-import com.xuan.dto.article.ArticleFormDTO;
+import com.xuan.dto.AdminArticleQueryDTO;
+import com.xuan.dto.ArticleFormDTO;
+import com.xuan.dto.ArticleQueryDTO;
 import com.xuan.entity.article.BlogArticle;
 import com.xuan.entity.article.BlogArticleContent;
 import com.xuan.entity.article.BlogArticleLike;
@@ -15,7 +17,6 @@ import com.xuan.entity.article.BlogTag;
 import com.xuan.entity.interaction.BlogComment;
 import com.xuan.entity.stats.BlogPageView;
 import com.xuan.entity.system.SysUser;
-import com.xuan.event.article.ArticleChangedEvent;
 import com.xuan.mapper.article.ArticleContentMapper;
 import com.xuan.mapper.article.ArticleLikeMapper;
 import com.xuan.mapper.article.ArticleMapper;
@@ -25,15 +26,21 @@ import com.xuan.mapper.article.TagMapper;
 import com.xuan.mapper.interaction.CommentMapper;
 import com.xuan.mapper.stats.PageViewMapper;
 import com.xuan.mapper.system.UserMapper;
-import com.xuan.security.SecurityConst;
-import com.xuan.security.authorization.SaTokenAuthorization;
-import com.xuan.security.model.DataScope;
+import com.xuan.model.article.ArticleChangedEvent;
+import com.xuan.security.SaTokenAuthorization;
 import com.xuan.service.article.IArticleService;
-import com.xuan.service.media.IFileService;
+import com.xuan.service.media.IMediaReferenceService;
+import com.xuan.utils.IdUtil;
 import com.xuan.utils.LikeUtil;
+import com.xuan.utils.MarkdownUtil;
 import com.xuan.utils.UrlUtil;
 import com.xuan.vo.article.ArticleDetailVO;
+import com.xuan.vo.article.ArticleLinkVO;
 import com.xuan.vo.article.ArticleRowVO;
+import com.xuan.vo.article.ArticleVO;
+import com.xuan.vo.article.NavigationVO;
+import com.xuan.vo.article.PublicDetailVO;
+import com.xuan.vo.article.PublicTagVO;
 import com.xuan.vo.article.TagVO;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
@@ -47,13 +54,16 @@ import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.LocalDateTime;
+import java.time.YearMonth;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 
 /**
- * 后台文章服务，按作者和状态限制写入，提交后刷新缓存并通知订阅者。
+ * 文章公开阅读、后台编辑与回收站管理。
  */
 @Service
 @RequiredArgsConstructor
@@ -69,22 +79,16 @@ public class ArticleServiceImpl implements IArticleService {
     private final ArticleLikeMapper articleLikeMapper;
     private final CommentMapper commentMapper;
     private final PageViewMapper pageViewMapper;
-    private final IFileService fileService;
+    private final IMediaReferenceService mediaReferenceService;
     private final ApplicationEventPublisher eventPublisher;
     private final Clock databaseClock;
 
-    /**
-     * 指定作者的条件和当前权限范围同时生效。
-     *
-     * @param adminArticleQueryDTO 列表筛选条件
-     * @return 当前页的文章摘要，不加载正文
-     */
     @Override
     public Page<ArticleRowVO> pageArticles(AdminArticleQueryDTO adminArticleQueryDTO) {
         // 1. 先按作者范围分页，标签关联不参与分页计数。
         Page<ArticleRowVO> page = new Page<>(adminArticleQueryDTO.getPage(), adminArticleQueryDTO.getPageSize());
         String keyword = LikeUtil.escape(adminArticleQueryDTO.getKeyword());
-        Long authorId = getAllowedAuthorId("blog:article:query");
+        Long authorId = saTokenAuthorization.getAllowedAuthorId("blog:article:query");
         List<ArticleRowVO> articles = articleMapper.selectArticleRows(page, adminArticleQueryDTO, authorId, null,
                 keyword == null ? null : "%" + keyword + "%");
 
@@ -94,15 +98,9 @@ public class ArticleServiceImpl implements IArticleService {
         return page;
     }
 
-    /**
-     * 查询本人或当前范围内的文章，允许只读查看回收站。
-     *
-     * @param articleId 文章 ID
-     * @return 编辑器的完整文章
-     */
     @Override
     public ArticleDetailVO getArticleById(Long articleId) {
-        return getArticleDetail(articleId, getAllowedAuthorId("blog:article:query"));
+        return getArticleDetail(articleId, saTokenAuthorization.getAllowedAuthorId("blog:article:query"));
     }
 
     /**
@@ -126,9 +124,14 @@ public class ArticleServiceImpl implements IArticleService {
             articleDetail.setCategoryId(articleDetail.getCategory().getCategoryId());
         }
         articleDetail.setTagIds(articleDetail.getTags().stream().map(TagVO::getTagId).toList());
-        BlogArticleContent articleContent = articleContentMapper.selectById(articleId);
-        articleDetail.setMarkdownContent(articleContent == null ? "" : articleContent.getMarkdownContent());
+        articleDetail.setMarkdownContent(markdown(articleId));
         return articleDetail;
+    }
+
+    /** 按文章 ID 读取编辑和展示共用的原文，未保存正文时返回空串。 */
+    private String markdown(Long articleId) {
+        BlogArticleContent content = articleContentMapper.selectById(articleId);
+        return content == null ? "" : content.getMarkdownContent();
     }
 
     /**
@@ -153,17 +156,6 @@ public class ArticleServiceImpl implements IArticleService {
     }
 
     /**
-     * 多项权限取交集，入口和操作分别核验。
-     *
-     * @param permissions 本次操作的权限码
-     * @return 限定作者 ID，全站范围返回空
-     */
-    private Long getAllowedAuthorId(String... permissions) {
-        return saTokenAuthorization.dataScope(SecurityConst.ADMIN_ACCESS, permissions) == DataScope.SELF
-                ? StpUtil.getLoginIdAsLong() : null;
-    }
-
-    /**
      * 同时核对归属和回收状态，越权时不透露记录是否存在。
      *
      * @param articleIds 所选文章
@@ -173,9 +165,7 @@ public class ArticleServiceImpl implements IArticleService {
      */
     private List<BlogArticle> requireArticles(List<Long> articleIds, Long authorId, boolean trash) {
         // 1. 先核齐有权操作的文章，不能通过回收状态探测他人的记录。
-        if (articleIds.isEmpty()) {
-            throw new IllegalArgumentException("请选择文章");
-        }
+        IdUtil.requireIds(articleIds);
         List<BlogArticle> articles = articleMapper.selectList(new LambdaQueryWrapper<BlogArticle>()
                 .in(BlogArticle::getArticleId, articleIds)
                 .eq(authorId != null, BlogArticle::getAuthorId, authorId)
@@ -191,28 +181,22 @@ public class ArticleServiceImpl implements IArticleService {
         return articles;
     }
 
-    /**
-     * 新建草稿或直接发布，作者取当前账号。
-     *
-     * @param articleFormDTO 完整文章表单
-     * @return 新文章和生成的 ID
-     */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public ArticleDetailVO addArticle(ArticleFormDTO articleFormDTO) {
         // 1. 直接发布还需要发布权。新建不能跳到下架状态。
-        getAllowedAuthorId("blog:article:create");
+        saTokenAuthorization.getAllowedAuthorId("blog:article:create");
         int status = articleFormDTO.getStatus() == null ? 0 : articleFormDTO.getStatus();
         if (status == 2) {
             throw articleStatusConflict();
         }
         if (status == 1) {
-            getAllowedAuthorId("blog:article:publish");
+            saTokenAuthorization.getAllowedAuthorId("blog:article:publish");
         }
         BlogArticle article = BeanUtil.copyProperties(articleFormDTO, BlogArticle.class);
         article.setAuthorId(StpUtil.getLoginIdAsLong());
         article.setStatus(status);
-        validateArticle(article, articleFormDTO.getMarkdownContent(), articleFormDTO.getTagIds());
+        validateArticle(article, articleFormDTO.getMarkdownContent());
 
         // 2. 文件检查后再核对作者，避免给已经删除的账号增加归属。
         if (!userMapper.exists(new LambdaQueryWrapper<SysUser>()
@@ -233,22 +217,15 @@ public class ArticleServiceImpl implements IArticleService {
         return getArticleDetail(article.getArticleId(), article.getAuthorId());
     }
 
-    /**
-     * 编辑保留署名、计数和首发时间，状态省略时保留原值。
-     *
-     * @param articleId 文章 ID
-     * @param articleFormDTO 完整文章表单
-     * @return 事务内回读的编辑结果
-     */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public ArticleDetailVO updateArticle(Long articleId, ArticleFormDTO articleFormDTO) {
         // 1. 先按编辑范围查原状态，再决定是否需要叠加发布权。
-        Long authorId = getAllowedAuthorId("blog:article:update");
+        Long authorId = saTokenAuthorization.getAllowedAuthorId("blog:article:update");
         BlogArticle originalArticle = requireArticles(List.of(articleId), authorId, false).getFirst();
         int status = articleFormDTO.getStatus() == null ? originalArticle.getStatus() : articleFormDTO.getStatus();
         if (originalArticle.getStatus() == 1 || originalArticle.getStatus() != status) {
-            Long allowedAuthorId = getAllowedAuthorId("blog:article:update", "blog:article:publish");
+            Long allowedAuthorId = saTokenAuthorization.getAllowedAuthorId("blog:article:update", "blog:article:publish");
             if (allowedAuthorId != null && !allowedAuthorId.equals(originalArticle.getAuthorId())) {
                 throw articleNotFound();
             }
@@ -257,22 +234,15 @@ public class ArticleServiceImpl implements IArticleService {
         BlogArticle article = BeanUtil.copyProperties(articleFormDTO, BlogArticle.class);
         article.setArticleId(articleId);
         article.setStatus(status);
-        validateArticle(article, articleFormDTO.getMarkdownContent(), articleFormDTO.getTagIds());
+        validateArticle(article, articleFormDTO.getMarkdownContent());
 
-        // 2. 显式写空可选字段。状态已变时不能用旧表单绕过发布权限。
+        // 2. 更新限定原状态和作者。非空字段来自表单，可清空的三项显式写空。
         boolean firstPublish = status == 1 && originalArticle.getPublishTime() == null;
-        LambdaUpdateWrapper<BlogArticle> updateWrapper = buildArticleStatusUpdate(originalArticle, status)
-                .set(BlogArticle::getTitle, articleFormDTO.getTitle())
-                .set(BlogArticle::getSlug, articleFormDTO.getSlug())
-                .set(BlogArticle::getSummary, articleFormDTO.getSummary())
-                .set(BlogArticle::getCoverUrl, articleFormDTO.getCoverUrl())
-                .set(BlogArticle::getCategoryId, articleFormDTO.getCategoryId())
-                .set(BlogArticle::getArticleType, articleFormDTO.getArticleType())
-                .set(BlogArticle::getOriginalUrl, articleFormDTO.getOriginalUrl())
-                .set(BlogArticle::getVisibility, articleFormDTO.getVisibility())
-                .set(BlogArticle::getIsTop, articleFormDTO.getIsTop())
-                .set(BlogArticle::getAllowComment, articleFormDTO.getAllowComment());
-        int updatedCount = articleMapper.update(new BlogArticle(), updateWrapper);
+        LambdaUpdateWrapper<BlogArticle> update = buildArticleStatusUpdate(originalArticle, status)
+                .set(article.getCoverUrl() == null, BlogArticle::getCoverUrl, null)
+                .set(article.getCategoryId() == null, BlogArticle::getCategoryId, null)
+                .set(article.getOriginalUrl() == null, BlogArticle::getOriginalUrl, null);
+        int updatedCount = articleMapper.update(article, update);
         if (updatedCount == 0) {
             BlogArticle currentArticle = requireArticles(List.of(articleId), originalArticle.getAuthorId(), false)
                     .getFirst();
@@ -305,10 +275,10 @@ public class ArticleServiceImpl implements IArticleService {
         if (create) {
             articleContentMapper.insert(articleContent);
         } else {
-            articleContentMapper.update(articleContent, new LambdaUpdateWrapper<BlogArticleContent>()
+            int updated = articleContentMapper.update(articleContent, new LambdaUpdateWrapper<BlogArticleContent>()
                     .eq(BlogArticleContent::getArticleId, articleId)
                     .set(BlogArticleContent::getHtmlContent, null));
-            if (!articleContentMapper.exists(new LambdaQueryWrapper<BlogArticleContent>()
+            if (updated == 0 && !articleContentMapper.exists(new LambdaQueryWrapper<BlogArticleContent>()
                     .eq(BlogArticleContent::getArticleId, articleId))) {
                 throw articleStatusConflict();
             }
@@ -323,55 +293,50 @@ public class ArticleServiceImpl implements IArticleService {
         checkCategoryAndTags(articleFormDTO.getCategoryId(), articleFormDTO.getTagIds());
     }
 
-    /**
-     * 批量发布或下架，独立检查发布权，整批提交成功后才通知。
-     *
-     * @param articleIds 文章 ID 列表
-     * @param status 1 发布，2 下架
-     */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public void batchUpdateArticleStatus(List<Long> articleIds, Integer status) {
         // 1. 核齐整批目标，不能发布回收站文章。
-        Long authorId = getAllowedAuthorId("blog:article:publish");
+        Long authorId = saTokenAuthorization.getAllowedAuthorId("blog:article:publish");
         List<BlogArticle> articles = requireArticles(articleIds, authorId, false);
-        List<Long> firstPublishedArticleIds = new ArrayList<>();
-        for (BlogArticle originalArticle : articles) {
-            checkArticleStatusChange(originalArticle, status);
-            Long articleId = originalArticle.getArticleId();
-            boolean firstPublish = status == 1 && originalArticle.getPublishTime() == null;
-
-            // 2. 状态转换必须命中原记录。并发首发只有一次能写入首发时间。
-            if (!originalArticle.getStatus().equals(status)
-                    && articleMapper.update(new BlogArticle(), buildArticleStatusUpdate(originalArticle, status)) == 0) {
-                requireArticles(List.of(articleId), originalArticle.getAuthorId(), false);
+        Set<Long> firstPublished = new HashSet<>();
+        for (BlogArticle article : articles) {
+            checkArticleStatusChange(article, status);
+            if (status.equals(article.getStatus())) {
+                continue;
+            }
+            // 2. 只有命中原状态的请求才能写入首发时间。
+            Long articleId = article.getArticleId();
+            BlogArticle change = new BlogArticle();
+            change.setStatus(status);
+            if (articleMapper.update(change, buildArticleStatusUpdate(article, status)) == 0) {
+                requireArticles(List.of(articleId), article.getAuthorId(), false);
                 throw articleStatusConflict();
             }
+            if (status == 1 && article.getPublishTime() == null) {
+                firstPublished.add(articleId);
+            }
+        }
 
-            // 3. 按本事务可见的版本复核正文、来源和关联，避免用旧表单发布。
+        // 3. 整批回读一次，同时核对最新状态、正文和关联。
+        List<Long> notifyIds = new ArrayList<>();
+        for (BlogArticle article : requireArticles(articleIds, authorId, false)) {
+            if (!status.equals(article.getStatus())) {
+                throw articleStatusConflict();
+            }
             if (status == 1) {
-                BlogArticle currentArticle = articleMapper.selectById(articleId);
-                if (currentArticle == null) {
-                    throw articleNotFound();
-                }
-                BlogArticleContent articleContent = articleContentMapper.selectById(articleId);
+                Long articleId = article.getArticleId();
                 List<Long> tagIds = articleTagMapper.selectObjs(new LambdaQueryWrapper<BlogArticleTag>()
                         .select(BlogArticleTag::getTagId)
                         .eq(BlogArticleTag::getArticleId, articleId));
-                String markdownContent = articleContent == null ? "" : articleContent.getMarkdownContent();
-                validateArticle(currentArticle, markdownContent, tagIds);
-                if (firstPublish && currentArticle.getVisibility() == 1) {
-                    firstPublishedArticleIds.add(articleId);
+                validateArticle(article, markdown(articleId));
+                checkCategoryAndTags(article.getCategoryId(), tagIds);
+                if (article.getVisibility() == 1 && firstPublished.contains(articleId)) {
+                    notifyIds.add(articleId);
                 }
             }
         }
-
-        // 4. 包括未变更的文章在内，整批都要达到目标状态。
-        if (requireArticles(articleIds, authorId, false).stream()
-                .anyMatch(article -> !status.equals(article.getStatus()))) {
-            throw articleStatusConflict();
-        }
-        eventPublisher.publishEvent(new ArticleChangedEvent(firstPublishedArticleIds));
+        eventPublisher.publishEvent(new ArticleChangedEvent(notifyIds));
     }
 
     /**
@@ -390,7 +355,6 @@ public class ArticleServiceImpl implements IArticleService {
                 .isNull(BlogArticle::getDeletedAt)
                 .isNull(unpublished, BlogArticle::getPublishTime)
                 .isNotNull(!unpublished, BlogArticle::getPublishTime)
-                .set(BlogArticle::getStatus, status)
                 .set(unpublished && status == 1, BlogArticle::getPublishTime, LocalDateTime.now(databaseClock));
     }
 
@@ -411,9 +375,8 @@ public class ArticleServiceImpl implements IArticleService {
      *
      * @param article 即将保存或发布的文章
      * @param markdownContent 正文
-     * @param tagIds 标签 ID 列表
      */
-    private void validateArticle(BlogArticle article, String markdownContent, List<Long> tagIds) {
+    private void validateArticle(BlogArticle article, String markdownContent) {
         // 1. 按 UTF-8 字节数限制正文，发布时还要检查正文和来源。
         if (markdownContent.getBytes(StandardCharsets.UTF_8).length > 1024 * 1024) {
             throw new IllegalArgumentException("正文不能超过 1 MiB");
@@ -426,9 +389,8 @@ public class ArticleServiceImpl implements IArticleService {
             throw new IllegalArgumentException("请填写有效的原文地址");
         }
 
-        // 2. 正文和来源合法后再核对分类、标签及附件。
-        checkCategoryAndTags(article.getCategoryId(), tagIds);
-        fileService.checkArticleFiles(article.getArticleId(), article.getCoverUrl(), markdownContent);
+        // 2. 正文和来源合法后再核对附件。
+        mediaReferenceService.checkArticleFiles(article.getArticleId(), article.getCoverUrl(), markdownContent);
     }
 
     /**
@@ -453,17 +415,12 @@ public class ArticleServiceImpl implements IArticleService {
         }
     }
 
-    /**
-     * 回收只写删除时间，原发布状态、别名和关联保持不变。
-     *
-     * @param articleIds 正常文章 ID 列表
-     */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public void batchRecycleArticles(List<Long> articleIds) {
-        // 1. 先核对作者和回收状态，防止重复回收。
-        Long authorId = getAllowedAuthorId("blog:article:delete");
-        requireArticles(articleIds, authorId, false);
+        // 1. 作者范围和回收状态由更新条件限定，数量不足时整批回滚。
+        Long authorId = saTokenAuthorization.getAllowedAuthorId("blog:article:delete");
+        IdUtil.requireIds(articleIds);
 
         // 2. 只写回收时间，保留发布状态和原有内容。
         int updatedCount = articleMapper.update(new BlogArticle(), new LambdaUpdateWrapper<BlogArticle>()
@@ -474,17 +431,12 @@ public class ArticleServiceImpl implements IArticleService {
         checkArticleBatchResult(articleIds, authorId, updatedCount);
     }
 
-    /**
-     * 恢复后一律下架，保留曾经发布的时间。
-     *
-     * @param articleIds 回收站文章 ID 列表
-     */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public void batchRestoreArticles(List<Long> articleIds) {
-        // 1. 先确认整批文章仍在当前账号可恢复的范围内。
-        Long authorId = getAllowedAuthorId("blog:article:restore");
-        requireArticles(articleIds, authorId, true);
+        // 1. 作者范围和回收状态由更新条件限定，数量不足时整批回滚。
+        Long authorId = saTokenAuthorization.getAllowedAuthorId("blog:article:restore");
+        IdUtil.requireIds(articleIds);
 
         // 2. 恢复后统一下架，避免未经确认就重新公开。
         int updatedCount = articleMapper.update(new BlogArticle(), new LambdaUpdateWrapper<BlogArticle>()
@@ -496,16 +448,11 @@ public class ArticleServiceImpl implements IArticleService {
         checkArticleBatchResult(articleIds, authorId, updatedCount);
     }
 
-    /**
-     * 永久删除仅限两项范围内的回收站文章。
-     *
-     * @param articleIds 回收站文章 ID 列表
-     */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public void batchPurgeArticles(List<Long> articleIds) {
         // 1. 先核齐权限和回收状态，避免清理已恢复文章的关系。
-        Long authorId = getAllowedAuthorId("blog:article:delete", "blog:article:purge");
+        Long authorId = saTokenAuthorization.getAllowedAuthorId("blog:article:delete", "blog:article:purge");
         requireArticles(articleIds, authorId, true);
 
         // 2. 按文章清理整棵评论树。浏览历史只解除文章关联。
@@ -575,5 +522,123 @@ public class ArticleServiceImpl implements IArticleService {
      */
     private ResponseStatusException articleStatusConflict() {
         return new ResponseStatusException(HttpStatus.CONFLICT, "文章状态不允许该操作");
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public IPage<ArticleVO> pagePublicArticles(ArticleQueryDTO articleQueryDTO) {
+        // 1. 未来月份没有公开文章，直接返回空页，避免计算超出数据库范围的下月起点。
+        LocalDateTime now = LocalDateTime.now(databaseClock);
+        Page<ArticleVO> page = new Page<>(articleQueryDTO.getPage(), articleQueryDTO.getPageSize());
+        LocalDateTime monthStart = articleQueryDTO.getMonth() == null ? null
+                : YearMonth.parse(articleQueryDTO.getMonth()).atDay(1).atStartOfDay();
+        if (monthStart != null && monthStart.isAfter(now)) {
+            return page;
+        }
+
+        // 2. 按时间范围查询以保留发布时间索引，关键词按字面包含匹配。
+        String keyword = LikeUtil.escape(articleQueryDTO.getKeyword());
+        page.setRecords(articleMapper.selectPublicArticles(page, articleQueryDTO, null,
+                keyword == null ? null : "%" + keyword + "%", monthStart,
+                monthStart == null ? null : monthStart.plusMonths(1), now));
+
+        // 3. 按实际命中的文章批量补齐标签，不用多对多关联参与分页。
+        fillPublicArticleTags(page.getRecords());
+        return page;
+    }
+
+    @Override
+    @Transactional
+    public PublicDetailVO getPublicArticle(String slug, boolean countView) {
+        // 1. 用唯一别名和公开条件原子递增。显式保留修改时间，避免阅读影响后台编辑排序。
+        LocalDateTime now = LocalDateTime.now(databaseClock);
+        if (countView && articleMapper.incrementPublicArticleViewCount(slug, now) != 1) {
+            throw articleNotFound();
+        }
+
+        // 2. 列表和详情共用公开投影，按后台保存规则处理空正文。
+        List<ArticleVO> articles = articleMapper.selectPublicArticles(null, null, slug, null, null, null, now);
+        if (articles.isEmpty()) {
+            throw articleNotFound();
+        }
+        fillPublicArticleTags(articles);
+        PublicDetailVO detail = BeanUtil.copyProperties(articles.getFirst(), PublicDetailVO.class);
+        detail.setMarkdownContent(markdown(detail.getArticleId()));
+        long wordCount = MarkdownUtil.countArticleWords(detail.getMarkdownContent());
+        detail.setWordCount(wordCount);
+        detail.setReadingMinutes((int) Math.max(1, Math.ceilDiv(wordCount, 300)));
+
+        // 3. 上下篇只按时间和 ID 定位，推荐不得通过隐藏分类暴露归属。
+        detail.setPrevArticle(getAdjacentArticle(detail, now, true));
+        detail.setNextArticle(getAdjacentArticle(detail, now, false));
+        detail.setRelatedArticles(listRelatedArticles(detail, now));
+        return detail;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public NavigationVO getArticleNavigation() {
+        LocalDateTime now = LocalDateTime.now(databaseClock);
+        return new NavigationVO(articleMapper.selectPublicCategories(now), articleMapper.selectPublicTags(now));
+    }
+
+    /**
+     * 复用按文章分组的标签查询，仅映射三个公开字段。
+     *
+     * @param articles 通过公开条件筛选的文章，空页不查询
+     */
+    private void fillPublicArticleTags(List<ArticleVO> articles) {
+        if (articles.isEmpty()) {
+            return;
+        }
+        List<Long> articleIds = articles.stream().map(ArticleVO::getArticleId).toList();
+        Map<Long, ArticleRowVO> tagsByArticleId = articleTagMapper.selectTagsByArticleIds(articleIds);
+        for (ArticleVO article : articles) {
+            ArticleRowVO row = tagsByArticleId.get(article.getArticleId());
+            article.setTags(row == null ? List.of() : BeanUtil.copyToList(row.getTags(), PublicTagVO.class));
+        }
+    }
+
+    /**
+     * 按首次发布时间和 ID 联合定位，置顶不改变时间线。
+     *
+     * @param article 当前文章
+     * @param now 公开截止时刻
+     * @param previous 为真时向前查较早的一篇，否则查较晚的一篇
+     * @return 相邻文章，不存在时为空
+     */
+    private ArticleLinkVO getAdjacentArticle(ArticleVO article, LocalDateTime now, boolean previous) {
+        LambdaQueryWrapper<BlogArticle> query = ArticleMapper.publicArticles(now)
+                .select(BlogArticle::getArticleId, BlogArticle::getTitle, BlogArticle::getSlug)
+                .and(range -> range
+                        .lt(previous, BlogArticle::getPublishTime, article.getPublishTime())
+                        .gt(!previous, BlogArticle::getPublishTime, article.getPublishTime())
+                        .or(tie -> tie.eq(BlogArticle::getPublishTime, article.getPublishTime())
+                                .lt(previous, BlogArticle::getArticleId, article.getArticleId())
+                                .gt(!previous, BlogArticle::getArticleId, article.getArticleId())))
+                .orderBy(true, !previous, BlogArticle::getPublishTime, BlogArticle::getArticleId);
+        List<BlogArticle> articles = articleMapper.selectPage(new Page<>(1, 1, false), query).getRecords();
+        return articles.isEmpty() ? null : BeanUtil.copyProperties(articles.getFirst(), ArticleLinkVO.class);
+    }
+
+    /**
+     * 选取同一展示分类下最新的其他公开文章。
+     *
+     * @param article 当前文章
+     * @param now 公开截止时刻
+     * @return 至多六篇推荐，无展示分类时为空列表
+     */
+    private List<ArticleLinkVO> listRelatedArticles(ArticleVO article, LocalDateTime now) {
+        if (article.getCategory() == null) {
+            return List.of();
+        }
+        LambdaQueryWrapper<BlogArticle> query = ArticleMapper.publicArticles(now)
+                .select(BlogArticle::getArticleId, BlogArticle::getTitle, BlogArticle::getSlug)
+                .eq(BlogArticle::getCategoryId, article.getCategory().getCategoryId())
+                .ne(BlogArticle::getArticleId, article.getArticleId())
+                .orderByDesc(BlogArticle::getPublishTime, BlogArticle::getArticleId);
+        return articleMapper.selectPage(new Page<>(1, 6, false), query)
+                .convert(related -> BeanUtil.copyProperties(related, ArticleLinkVO.class))
+                .getRecords();
     }
 }

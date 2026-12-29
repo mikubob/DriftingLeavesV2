@@ -6,7 +6,7 @@ import com.xuan.dto.BatchIdsDTO;
 import com.xuan.dto.BinaryStatusDTO;
 import com.xuan.dto.CatalogQueryDTO;
 import com.xuan.dto.IdListDTO;
-import com.xuan.dto.site.SocialDTO;
+import com.xuan.dto.SocialDTO;
 import com.xuan.enumeration.OperationType;
 import com.xuan.result.Result;
 import com.xuan.service.site.ISocialService;

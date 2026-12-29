@@ -1,9 +1,9 @@
 package com.xuan.service.article;
 
 import com.baomidou.mybatisplus.core.metadata.IPage;
-import com.xuan.dto.article.CategoryAddDTO;
-import com.xuan.dto.article.CategoryDTO;
-import com.xuan.dto.article.CategoryPageQueryDTO;
+import com.xuan.dto.CategoryAddDTO;
+import com.xuan.dto.CategoryDTO;
+import com.xuan.dto.CategoryPageQueryDTO;
 import com.xuan.vo.article.CategorySortVO;
 import com.xuan.vo.article.CategoryVO;
 

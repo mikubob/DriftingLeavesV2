@@ -3,9 +3,9 @@ package com.xuan.service.system.impl;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
-import com.xuan.dto.system.UserCreateDTO;
-import com.xuan.dto.system.UserPatchDTO;
-import com.xuan.dto.system.UserQueryDTO;
+import com.xuan.dto.UserCreateDTO;
+import com.xuan.dto.UserPatchDTO;
+import com.xuan.dto.UserQueryDTO;
 import com.xuan.entity.article.BlogArticleLike;
 import com.xuan.entity.site.BlogFriendLink;
 import com.xuan.entity.stats.BlogPageView;
@@ -25,13 +25,12 @@ import com.xuan.mapper.system.OperationLogMapper;
 import com.xuan.mapper.system.RoleMapper;
 import com.xuan.mapper.system.UserMapper;
 import com.xuan.mapper.system.UserRoleMapper;
-import com.xuan.security.authorization.AdminGuard;
-import com.xuan.security.authorization.SaTokenAuthorization;
-import com.xuan.security.cache.SaTokenGrantCache;
-import com.xuan.security.password.PasswordHasher;
+import com.xuan.security.PasswordHasher;
+import com.xuan.security.SaTokenAuthorization;
 import com.xuan.service.auth.IAccountService;
 import com.xuan.service.media.IFileService;
 import com.xuan.service.system.IUserService;
+import com.xuan.utils.IdUtil;
 import com.xuan.vo.system.UserRowVO;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -62,19 +61,11 @@ public class UserServiceImpl implements IUserService {
     private final SubscriptionMapper subscriptionMapper;
     private final PageViewMapper pageViewMapper;
     private final OperationLogMapper operationLogMapper;
-    private final AdminGuard adminGuard;
     private final SaTokenAuthorization saTokenAuthorization;
-    private final SaTokenGrantCache saTokenGrantCache;
     private final PasswordHasher passwordHasher;
     private final IAccountService accountService;
     private final IFileService fileService;
 
-    /**
-     * 分页查询账号及已分配的角色。
-     *
-     * @param userQueryDTO 账号筛选和分页参数
-     * @return 账号分页结果
-     */
     @Override
     @Transactional(readOnly = true)
     public Page<UserRowVO> pageUsers(UserQueryDTO userQueryDTO) {
@@ -92,12 +83,6 @@ public class UserServiceImpl implements IUserService {
         return page;
     }
 
-    /**
-     * 新增账号，可同时分配角色。
-     *
-     * @param userCreateDTO 新增账号参数
-     * @return 新增的账号
-     */
     @Override
     @Transactional
     public UserRowVO addUser(UserCreateDTO userCreateDTO) {
@@ -127,17 +112,10 @@ public class UserServiceImpl implements IUserService {
         if (!roleIds.isEmpty()) {
             userRoleMapper.insertUserRoles(user.getUserId(), roleIds);
         }
-        adminGuard.checkLastAdmin();
+        saTokenAuthorization.checkLastAdmin();
         return getUserById(user.getUserId());
     }
 
-    /**
-     * 修改账号资料、状态或分配角色。
-     *
-     * @param userId 目标账号 ID
-     * @param userPatchDTO 本次提交的资料和角色
-     * @return 修改后的账号
-     */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public UserRowVO updateUser(Long userId, UserPatchDTO userPatchDTO) {
@@ -161,19 +139,16 @@ public class UserServiceImpl implements IUserService {
         // 4. 头像和简介要区分“没传”和“传了 null”。前者保留，后者清空。
         if (userPatchDTO.getNickname() != null || userPatchDTO.hasAvatar()
                 || userPatchDTO.hasIntro() || userPatchDTO.getStatus() != null) {
-            int updated = userMapper.update(new SysUser(), new LambdaUpdateWrapper<SysUser>()
+            userMapper.update(new SysUser(), new LambdaUpdateWrapper<SysUser>()
                     .eq(SysUser::getUserId, userId)
                     .set(userPatchDTO.getNickname() != null, SysUser::getNickname, userPatchDTO.getNickname())
                     .set(userPatchDTO.hasAvatar(), SysUser::getAvatar, userPatchDTO.getAvatar())
                     .set(userPatchDTO.hasIntro(), SysUser::getIntro, userPatchDTO.getIntro())
                     .set(userPatchDTO.getStatus() != null, SysUser::getStatus, userPatchDTO.getStatus()));
-            if (updated == 0) {
-                requireUsers(List.of(userId));
-            }
         }
 
         // 5. 先确认还有管理员。若这一步没通过，就不会白白用掉换绑码。
-        adminGuard.checkLastAdmin();
+        saTokenAuthorization.checkLastAdmin();
         if (userPatchDTO.hasEmail()) {
             accountService.changeAdminEmail(originalUser, userPatchDTO.getEmail(), userPatchDTO.getEmailCode());
         }
@@ -182,17 +157,11 @@ public class UserServiceImpl implements IUserService {
         boolean statusChanged = userPatchDTO.getStatus() != null
                 && !userPatchDTO.getStatus().equals(originalUser.getStatus());
         if (statusChanged || (originalUser.getStatus() == 1 && rolesChanged)) {
-            saTokenGrantCache.revokeAfterCommit(List.of(userId));
+            saTokenAuthorization.revokeAfterCommit(List.of(userId));
         }
         return getUserById(userId);
     }
 
-    /**
-     * 批量启停账号。
-     *
-     * @param userIds 账号 ID 列表
-     * @param status 目标状态，0 停用、1 启用
-     */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public void batchUpdateUserStatus(List<Long> userIds, Integer status) {
@@ -202,11 +171,9 @@ public class UserServiceImpl implements IUserService {
                 .map(SysUser::getUserId)
                 .toList();
         if (!changedUserIds.isEmpty()) {
-            int updated = userMapper.update(SysUser.builder()
-                    .status(status)
-                    .build(),
-                    new LambdaUpdateWrapper<SysUser>()
-                            .in(SysUser::getUserId, changedUserIds));
+            int updated = userMapper.update(new SysUser(), new LambdaUpdateWrapper<SysUser>()
+                    .in(SysUser::getUserId, changedUserIds)
+                    .set(SysUser::getStatus, status));
             // 跳过原本就符合的记录时，也要确认整批目标仍然存在。
             if (updated < userIds.size()) {
                 requireUsers(userIds);
@@ -214,15 +181,10 @@ public class UserServiceImpl implements IUserService {
         }
 
         // 2. 按整批修改后的结果检查管理员，通过后才安排注销。
-        adminGuard.checkLastAdmin();
-        saTokenGrantCache.revokeAfterCommit(changedUserIds);
+        saTokenAuthorization.checkLastAdmin();
+        saTokenAuthorization.revokeAfterCommit(changedUserIds);
     }
 
-    /**
-     * 删除账号及其专属关联，保留浏览与操作历史。
-     *
-     * @param userIds 账号 ID 列表
-     */
     @Override
     @Transactional
     public void batchDeleteUsers(List<Long> userIds) {
@@ -240,7 +202,7 @@ public class UserServiceImpl implements IUserService {
         if (userMapper.deleteByIds(userIds) != userIds.size()) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "账号不存在");
         }
-        adminGuard.checkLastAdmin();
+        saTokenAuthorization.checkLastAdmin();
 
         // 4. 清理账号自己的第三方绑定、点赞、订阅和友链申请次数。
         oAuthMapper.delete(new LambdaQueryWrapper<SysUserOAuth>()
@@ -265,7 +227,7 @@ public class UserServiceImpl implements IUserService {
                 .set(SysOperationLog::getUserId, null));
 
         // 7. 等删除提交成功，再让这些账号的所有设备退出登录。
-        saTokenGrantCache.revokeAfterCommit(userIds);
+        saTokenAuthorization.revokeAfterCommit(userIds);
     }
 
     /**
@@ -275,9 +237,7 @@ public class UserServiceImpl implements IUserService {
      * @return 查到的账号及原状态
      */
     private List<SysUser> requireUsers(List<Long> userIds) {
-        if (userIds.isEmpty()) {
-            throw new IllegalArgumentException("请选择要操作的记录");
-        }
+        IdUtil.requireIds(userIds);
         List<SysUser> users = userMapper.selectList(new LambdaQueryWrapper<SysUser>()
                 .select(SysUser::getUserId, SysUser::getStatus)
                 .in(SysUser::getUserId, userIds));

@@ -212,8 +212,8 @@ class AdminTaxonomyApiTest {
         assertThat(get(session, TAGS).at("/records/2")).isEqualTo(tag);
 
         // 2. 清空说明时保留隐藏状态。编辑后从原缓存键重新读取详情。
-        assertThat(caches.getCache("articleCategories").get("vo:detail:" + categoryId)).isNotNull();
-        assertThat(caches.getCache("articleTags").get("vo:detail:" + tagId)).isNotNull();
+        assertThat(caches.getCache("articleCategories").get("detail:" + categoryId)).isNotNull();
+        assertThat(caches.getCache("articleTags").get("detail:" + tagId)).isNotNull();
         JsonNode updated = write(session, "PUT", CATEGORIES + "/update/" + categoryId, EDIT_CATEGORY);
         assertThat(updated.path("description").isNull()).isTrue();
         assertThat(updated.path("status").asInt()).isZero();
@@ -344,7 +344,7 @@ class AdminTaxonomyApiTest {
             String associationTable = category ? "blog_article" : "blog_article_tag";
             assertThat(jdbc.queryForObject("SELECT " + idColumn + " FROM " + associationTable + " WHERE article_id=10",
                     Long.class)).isEqualTo(1L);
-            assertThat(caches.getCache(cacheName).get("vo:detail:1")).isNotNull();
+            assertThat(caches.getCache(cacheName).get("detail:1")).isNotNull();
         } finally {
             jdbc.execute("DROP TRIGGER delete_taxonomy");
         }
@@ -376,8 +376,8 @@ class AdminTaxonomyApiTest {
                 .containsExactly(1L, 2L, 3L);
         assertThat(jdbc.queryForList("SELECT tag_id FROM blog_article_tag ORDER BY tag_id", Long.class))
                 .containsExactly(1L, 2L, 3L);
-        assertThat(caches.getCache("articleCategories").get("vo:detail:1")).isNotNull();
-        assertThat(caches.getCache("articleTags").get("vo:detail:1")).isNotNull();
+        assertThat(caches.getCache("articleCategories").get("detail:1")).isNotNull();
+        assertThat(caches.getCache("articleTags").get("detail:1")).isNotNull();
 
         jdbc.update("DELETE FROM delete_guard");
         for (String path : List.of(CATEGORIES, TAGS)) {

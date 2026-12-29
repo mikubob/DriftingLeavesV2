@@ -1,9 +1,9 @@
 package com.xuan.service.media.impl;
 
 import com.aliyun.oss.OSS;
+import com.xuan.config.properties.StorageProperties;
 import com.xuan.entity.media.BlogFile;
-import com.xuan.integration.oss.AliOssClient;
-import com.xuan.properties.StorageProperties;
+import com.xuan.integration.AliOssClient;
 import com.xuan.service.media.IFileStorageService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;

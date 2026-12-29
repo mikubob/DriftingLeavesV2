@@ -1,8 +1,8 @@
 package com.xuan.service.system;
 
-import com.xuan.dto.system.PermissionCreateDTO;
-import com.xuan.dto.system.PermissionQueryDTO;
-import com.xuan.dto.system.PermissionUpdateDTO;
+import com.xuan.dto.PermissionCreateDTO;
+import com.xuan.dto.PermissionQueryDTO;
+import com.xuan.dto.PermissionUpdateDTO;
 import com.xuan.vo.system.PermissionVO;
 
 import java.util.List;
