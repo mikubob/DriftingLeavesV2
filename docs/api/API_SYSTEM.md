@@ -8,7 +8,7 @@
 
 ## 用户与设备
 
-**已接入 B04～B06**　下表九项均已开放。管理网页 Cookie 与 Android Bearer 先查 `admin:access`，再查 `sys:user` 操作权限。查询、新增、发码分别要求 `query`、`create`、`update`。写请求带 `X-Expected-User-Id`。
+管理网页 Cookie 与 Android Bearer 先查 `admin:access`，再查 `sys:user` 操作权限。查询、新增、发码分别要求 `query`、`create`、`update`。写请求带 `X-Expected-User-Id`。
 
 | 操作 | 方法与路径 | 参数 | 返回内容 |
 | --- | --- | --- | --- |
@@ -41,7 +41,7 @@
 
 ## 角色与授权
 
-**已接入 B03**　管理网页和 Android 先校验 `admin:access`，再校验 `sys:role` 下对应权限。列表和详情用 `query`，创建用 `create`，批量启停用 `update`，删除用 `delete`。PATCH 按提交的字段鉴权。写请求均需 `X-Expected-User-Id`。
+管理网页和 Android 先校验 `admin:access`，再校验 `sys:role` 下对应权限。列表和详情用 `query`，创建用 `create`，批量启停用 `update`，删除用 `delete`。PATCH 按提交的字段鉴权。写请求均需 `X-Expected-User-Id`。
 
 | 操作 | 方法与路径 | 参数 | 返回内容 |
 | --- | --- | --- | --- |
@@ -76,7 +76,7 @@ X-Expected-User-Id: 1
 
 ## 权限字典
 
-**已接入 B01**　管理网页与 Android 共用以下操作。先校验 `admin:access`，再校验 `sys:permission` 下的 `query`、`create`、`update` 或 `delete`。批量启停使用 `update`。写请求均需 `X-Expected-User-Id`。
+管理网页与 Android 共用以下操作。先校验 `admin:access`，再校验 `sys:permission` 下的 `query`、`create`、`update` 或 `delete`。批量启停使用 `update`。写请求均需 `X-Expected-User-Id`。
 
 | 操作 | 方法与路径 | 参数 | 返回内容 |
 | --- | --- | --- | --- |
@@ -97,7 +97,7 @@ X-Expected-User-Id: 1
 
 ## 菜单树
 
-**已接入 B02**　管理网页与 Android 共用以下操作。先检查 `admin:access`，再检查 `sys:menu` 下的 `query`、`create`、`update` 或 `delete`。启停和排序使用 `update`，所有写请求均需 `X-Expected-User-Id`。
+管理网页与 Android 共用以下操作。先检查 `admin:access`，再检查 `sys:menu` 下的 `query`、`create`、`update` 或 `delete`。启停和排序使用 `update`，所有写请求均需 `X-Expected-User-Id`。
 
 | 操作 | 方法与路径 | 参数 | 返回内容 |
 | --- | --- | --- | --- |
@@ -121,7 +121,7 @@ X-Expected-User-Id: 1
 
 ## 操作日志
 
-**已接入 B07**　管理网页 Cookie 和 Android Bearer 共用以下接口。三个 GET 需要 `admin:access` 和 `sys:log:query`，DELETE 需要 `admin:access` 和 `sys:log:delete`。两项范围必须都是 `ALL`，任一项为 `SELF` 即返回 403，不能只查或清理本人记录。
+管理网页 Cookie 和 Android Bearer 共用以下接口。三个 GET 需要 `admin:access` 和 `sys:log:query`，DELETE 需要 `admin:access` 和 `sys:log:delete`。两项范围必须都是 `ALL`，任一项为 `SELF` 即返回 403，不能只查或清理本人记录。
 
 | 操作 | 方法与路径 | 参数 | 返回内容 |
 | --- | --- | --- | --- |

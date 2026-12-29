@@ -4,6 +4,7 @@ import cn.dev33.satoken.stp.StpUtil;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.xuan.entity.media.BlogFile;
 import com.xuan.mapper.media.FileMapper;
+import com.xuan.processor.markdown.MarkdownProcessor;
 import com.xuan.properties.AliOssProperties;
 import com.xuan.properties.SiteProperties;
 import com.xuan.security.SecurityConst;
@@ -16,9 +17,6 @@ import com.xuan.validation.DecimalId;
 import com.xuan.validator.media.FileUploadValidator;
 import com.xuan.vo.article.ArticleDetailVO;
 import lombok.RequiredArgsConstructor;
-import org.commonmark.parser.Parser;
-import org.commonmark.renderer.html.HtmlRenderer;
-import org.jsoup.Jsoup;
 import org.jsoup.nodes.Element;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.http.HttpStatus;
@@ -40,13 +38,14 @@ import java.util.regex.Pattern;
 @RequiredArgsConstructor
 public class MediaReferenceServiceImpl implements IMediaReferenceService {
 
-    private static final Parser MARKDOWN_PARSER = Parser.builder().build();
-    private static final HtmlRenderer HTML_RENDERER = HtmlRenderer.builder().build();
     private static final String ID_GROUP = "(" + DecimalId.REGEXP + ")";
     private static final Pattern ARTICLE_FILE_PATH = Pattern.compile(
             "/api/blog/articles/" + ID_GROUP + "/files/" + ID_GROUP + "/content");
     private static final Pattern MUSIC_FILE_PATH = Pattern.compile("/api/blog/music/files/" + ID_GROUP + "/content");
     private static final Pattern DISPLAY_IMAGE_PATH = Pattern.compile("/api/blog/display-images/" + ID_GROUP);
+
+    /** 提取用于附件校验与预览的显式引用。 */
+    private final MarkdownProcessor markdownProcessor;
 
     private final SiteProperties siteProperties;
     private final ObjectProvider<AliOssProperties> aliOssPropertiesProvider;
@@ -62,8 +61,7 @@ public class MediaReferenceServiceImpl implements IMediaReferenceService {
      */
     private Set<String> extractArticleUrls(String markdownContent) {
         Set<String> urls = new LinkedHashSet<>();
-        for (Element element : Jsoup.parseBodyFragment(HTML_RENDERER.render(MARKDOWN_PARSER.parse(markdownContent)))
-                .select("img[src], a[href]")) {
+        for (Element element : markdownProcessor.articleReferences(markdownContent)) {
             String url = element.attr(element.normalName().equals("img") ? "src" : "href").strip();
             if (element.normalName().equals("img") || url.startsWith("//")
                     || url.contains(":") || url.contains("/api/")) {

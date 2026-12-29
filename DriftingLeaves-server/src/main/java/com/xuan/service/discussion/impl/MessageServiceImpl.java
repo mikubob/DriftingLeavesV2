@@ -14,6 +14,7 @@ import com.xuan.event.discussion.MessageRepliedEvent;
 import com.xuan.integration.geo.IpRegionResolver;
 import com.xuan.mapper.interaction.MessageMapper;
 import com.xuan.model.discussion.DiscussionTree;
+import com.xuan.processor.markdown.MarkdownProcessor;
 import com.xuan.security.authorization.SaTokenAuthorization;
 import com.xuan.service.discussion.IMessageService;
 import com.xuan.service.discussion.IMessageThreadService;
@@ -22,11 +23,6 @@ import com.xuan.vo.discussion.ConversationVO;
 import com.xuan.vo.discussion.OwnMessageVO;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
-import org.commonmark.parser.Parser;
-import org.commonmark.renderer.html.HtmlRenderer;
-import org.jsoup.Jsoup;
-import org.jsoup.nodes.Document;
-import org.jsoup.safety.Safelist;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -53,11 +49,9 @@ public class MessageServiceImpl implements IMessageService {
     private static final String REVIEW = "blog:message:review";
     private static final Pattern OS = Pattern.compile("Android|iPhone|iPad|Windows|Mac OS X|Linux");
     private static final Pattern BROWSER = Pattern.compile("Edg|Firefox|Chrome|Safari|okhttp");
-    private static final Parser PARSER = Parser.builder().build();
-    private static final HtmlRenderer RENDERER = HtmlRenderer.builder().sanitizeUrls(true).build();
-    private static final Safelist ALLOWED_HTML = Safelist.basic()
-            .addTags("h1", "h2", "h3", "h4", "h5", "h6", "hr", "del")
-            .removeProtocols("a", "href", "ftp", "mailto");
+
+    /** 按留言白名单渲染 Markdown 回复。 */
+    private final MarkdownProcessor markdownProcessor;
 
     private final SaTokenAuthorization saTokenAuthorization;
     private final MessageMapper messageMapper;
@@ -312,9 +306,7 @@ public class MessageServiceImpl implements IMessageService {
 
             // 2. Markdown 渲染后清理标签，纯文本先转义再保留换行。
             if (review.getContentFormat() == 1) {
-                String html = RENDERER.render(PARSER.parse(review.getContent()));
-                review.setHtmlContent(Jsoup.clean(html, "", ALLOWED_HTML,
-                        new Document.OutputSettings().prettyPrint(false)));
+                review.setHtmlContent(markdownProcessor.renderMessage(review.getContent()));
             } else {
                 review.setHtmlContent(HtmlUtils.htmlEscape(review.getContent()).replace("\n", "<br>"));
             }

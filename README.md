@@ -1,6 +1,6 @@
 # DriftingLeavesBackend
 
-[Admin 开发进度手册](docs/admin-progress.md) 按 A01–H04 记录任务状态、接口范围、依赖和验收结果。
+[API 总览](docs/api/API.md) · [架构导航](docs/architecture/README.md) · [离线检索](docs/architecture/index.html)
 
 项目使用 Java 21、Maven 和 Spring Boot 4.1.2。默认启动无需数据库或 Redis。
 
@@ -11,8 +11,6 @@
 server 依赖 domain 和 common。domain 复用 common 的 ID 与邮箱工具。实体放在 `entity.<业务包>`，对应的 Mapper 接口放在 `mapper.<业务包>`，详见[包树与类清单](docs/architecture/packages.md)。
 
 分类、标签的入口在 `controller.admin`，请求和响应分别放在 `dto.article`、`vo.article`。`dto.BatchIdsDTO` 限制批量操作数量，完整排序使用 `dto.IdListDTO`。测试按被测包组织，整体验证保留在根包的 `InfrastructureTest`。
-
-生产和测试中的数据类统一用普通 Java 类和 Lombok，字段访问与敏感信息处理见[数据类约定](AGENTS.md#数据类与-lombok)。
 
 ## Service 组织方式
 
@@ -31,7 +29,7 @@ java -jar DriftingLeaves-server/target/DriftingLeaves-server-0.0.1-SNAPSHOT.jar
 
 默认端口为 5922。如需修改，可在启动前设置环境变量 `$env:SERVER_PORT = "8080"`。
 
-[API 契约](docs/api/API.md)和[空库初始化脚本](db/init/drifting_leaves_v2.sql)独立维护。Maven 只在测试时将脚本复制到测试类路径的 `sql/` 下。运行包包含 Mapper XML、Lua 脚本和离线 IP 库。首次从旧目录布局升级时，请先清理各模块的构建输出，避免旧类和资源残留。
+[API 契约](docs/api/API.md)和[空库初始化脚本](db/init/drifting_leaves_v2.sql)独立维护。Maven 只在测试时将脚本复制到测试类路径的 `sql/` 下。运行包包含 Mapper XML、Lua 脚本和离线 IP 库。
 
 ## 接口地址
 
@@ -41,7 +39,7 @@ HTTP 和 WebSocket 共用 `/api` 前缀。前端 HTTP 客户端使用 `baseURL: 
 
 ### 验证码、登录和本人账号
 
-账号分册已接入 15 / 16 项，包括 [A01、A02 的 5 项](docs/api/API_ACCESS.md#login)及 [H01～H04 的 10 项](docs/admin-progress.md#h-integration)。需要 MySQL 和 Redis。注册仅可申请验证码，创建账号接口尚未开放。
+[登录与会话](docs/api/API_ACCESS.md#login)、[本人资料与密码](docs/api/API_ACCESS.md#profile)和[第三方账号](docs/api/API_ACCESS.md#oauth)需要 MySQL 和 Redis。注册仅可申请验证码，创建账号接口尚未开放。
 
 | 请求 | 用法 |
 | --- | --- |
@@ -98,7 +96,7 @@ GitHub、Gitee、QQ 默认关闭。启用前完成以下配置，密钥只交给
 
 ### 权限字典
 
-[B01 的 5 个操作](docs/api/API_SYSTEM.md#permissions)共用 `/api/admin/permissions`。管理网页和 Android 均须有 `admin:access` 及对应的 `sys:permission:*` 具体权限。写入需传 `X-Expected-User-Id`。
+[权限字典接口](docs/api/API_SYSTEM.md#permissions)共用 `/api/admin/permissions`。管理网页和 Android 均须有 `admin:access` 及对应的 `sys:permission:*` 具体权限。写入需传 `X-Expected-User-Id`。
 
 | 请求 | 用法 |
 | --- | --- |
@@ -112,7 +110,7 @@ GitHub、Gitee、QQ 默认关闭。启用前完成以下配置，密钥只交给
 
 ### 菜单树与同级排序
 
-[B02 的 6 个操作](docs/api/API_SYSTEM.md#menus)共用 `/api/admin/menus`。管理网页 Cookie 和 Android Bearer 均需 `admin:access` 及对应的 `sys:menu:*` 权限。写入需传 `X-Expected-User-Id`。
+[菜单接口](docs/api/API_SYSTEM.md#menus)共用 `/api/admin/menus`。管理网页 Cookie 和 Android Bearer 均需 `admin:access` 及对应的 `sys:menu:*` 权限。写入需传 `X-Expected-User-Id`。
 
 | 请求 | 用法 |
 | --- | --- |
@@ -123,11 +121,11 @@ GitHub、Gitee、QQ 默认关闭。启用前完成以下配置，密钥只交给
 | `PUT /order` | 用 `{"parentId":null,"ids":["12","7"]}` 重排根级，子级传父节点 ID。整组从 0 重排，可超过 100 项 |
 | DELETE 根路径 | `?ids=7,12` 仅删叶子，同步清除角色菜单关联 |
 
-启停和删除每批 1～100 个不同 ID。菜单变更后用 `GET /api/me` 刷新当前账号的授权树。停用父级会隐藏整条分支，保留独立的操作授权和登录会话。客户端接入见[对接记录](docs/admin-progress.md#b02-integration)。
+启停和删除每批 1～100 个不同 ID。菜单变更后用 `GET /api/me` 刷新当前账号的授权树。停用父级会隐藏整条分支，保留独立的操作授权和登录会话。
 
 ### 角色与权限分配
 
-[B03 的 6 个操作](docs/api/API_SYSTEM.md#roles)共用 `/api/admin/roles`。管理网页 Cookie 和 Android Bearer 均须具有 `admin:access` 和相应的 `sys:role:*` 权限。写请求传 `X-Expected-User-Id`。
+[角色接口](docs/api/API_SYSTEM.md#roles)共用 `/api/admin/roles`。管理网页 Cookie 和 Android Bearer 均须具有 `admin:access` 和相应的 `sys:role:*` 权限。写请求传 `X-Expected-User-Id`。
 
 | 请求 | 用法 |
 | --- | --- |
@@ -138,11 +136,11 @@ GitHub、Gitee、QQ 默认关闭。启用前完成以下配置，密钥只交给
 | `PUT /status` | 用 `{"ids":["7","12"],"status":0}` 停用，保留关联 |
 | DELETE 根路径 | `?ids=7,12` 删除角色，清理账号、权限和菜单关联 |
 
-授权时一起提交两个完整数组，各最多 1000 个不同的启用项。支持只授接口权限。选择按钮时还要显式授予上级页面所需权限，服务端补齐启用的祖先菜单。启停和删除每批 1～100 个不同 ID。所有角色适用相同规则，最后管理员保护失败返回 `409 LAST_ADMIN`。客户端接入见[对接记录](docs/admin-progress.md#b03-integration)。
+授权时一起提交两个完整数组，各最多 1000 个不同的启用项。支持只授接口权限。选择按钮时还要显式授予上级页面所需权限，服务端补齐启用的祖先菜单。启停和删除每批 1～100 个不同 ID。所有角色适用相同规则，最后管理员保护失败返回 `409 LAST_ADMIN`。
 
 ### 账号与设备管理
 
-[B04～B06 的 9 个操作](docs/api/API_SYSTEM.md#users)共用 `/api/admin/users`，支持管理网页 Cookie 和 Android Bearer。先检查 `admin:access`，再检查下表的 `sys:user` 操作权限。写请求带 `X-Expected-User-Id`。
+[账号与设备接口](docs/api/API_SYSTEM.md#users)共用 `/api/admin/users`，支持管理网页 Cookie 和 Android Bearer。先检查 `admin:access`，再检查下表的 `sys:user` 操作权限。写请求带 `X-Expected-User-Id`。
 
 | 请求 | 权限和行为 |
 | --- | --- |
@@ -156,15 +154,15 @@ GitHub、Gitee、QQ 默认关闭。启用前完成以下配置，密钥只交给
 | `DELETE /{userId}/mobile-sessions/{sessionId}` | `update`。只撤销该账号的指定手机会话 |
 | `DELETE /{userId}/sessions` | `update`。退出该账号的管理网页、博客网页及全部 Android 会话 |
 
-角色数组省略时保留，传 `[]` 清空。换绑码 5 分钟内一次有效，限操作者、目标账号和新地址使用。邮件发送失败保留未过期旧码。换绑成功同时终止旧地址订阅。客户端接入见 [B04](docs/admin-progress.md#b04-integration) 和 [B05](docs/admin-progress.md#b05-integration)。
+角色数组省略时保留，传 `[]` 清空。换绑码 5 分钟内一次有效，限操作者、目标账号和新地址使用。邮件发送失败保留未过期旧码。换绑成功同时终止旧地址订阅。
 
 批量操作每次 1～100 个不同 ID，成功返回 200、`data=null`。任一目标缺失返回 404。删除时仍有文章、上传文件、评论或留言（含回复）返回 `409 CONFLICT`。两项操作均保护最后管理员，违反时返回 `409 LAST_ADMIN`。整批失败不改数据、不撤销会话。
 
-[B06 设备管理](docs/admin-progress.md#b06-integration)按后台入口和账号修改权限的交集限制范围，`SELF` 仅限本人。使用列表中的完整摘要指定会话，不能用摘要登录。两个 DELETE 均在提交后注销，成功返回 200、`data=null`。操作本人后可通过 `GET /api/me` 核对当前登录状态。
+[设备管理](docs/api/API_SYSTEM.md#users)按后台入口和账号修改权限的交集限制范围，`SELF` 仅限本人。使用列表中的完整摘要指定会话，不能用摘要登录。两个 DELETE 均在提交后注销，成功返回 200、`data=null`。操作本人后可通过 `GET /api/me` 核对当前登录状态。
 
 ### 后台操作日志
 
-[B07 的 4 个操作](docs/api/API_SYSTEM.md#logs)共用 `/api/admin/logs`。管理网页 Cookie 和 Android Bearer 都要求 `admin:access` 及相应操作权限，两者均须为 `ALL`。
+[日志接口](docs/api/API_SYSTEM.md#logs)共用 `/api/admin/logs`。管理网页 Cookie 和 Android Bearer 都要求 `admin:access` 及相应操作权限，两者均须为 `ALL`。
 
 | 方法与路径 | 权限 | 用途 |
 | --- | --- | --- |
@@ -173,7 +171,7 @@ GitHub、Gitee、QQ 默认关闭。启用前完成以下配置，密钥只交给
 | `GET /api/admin/logs/{logId}` | `sys:log:query` | 查看允许展示的参数，批量目标和数量在 `operationData` 中 |
 | `DELETE /api/admin/logs?ids=7,12` | `sys:log:delete` | 带 `X-Expected-User-Id`，一次清理 1～100 条指定日志，任一缺失整批保留 |
 
-[日志详情](docs/api/API_SYSTEM.md#logs)按操作目标筛选表单和授权码，省略超出业务范围的状态值。清理本身也会异步记录，写审计失败不影响业务结果。两端迁移方式见 [B07 对接记录](docs/admin-progress.md#b07-integration)。
+[日志详情](docs/api/API_SYSTEM.md#logs)按操作目标筛选表单和授权码，省略超出业务范围的状态值。清理本身也会异步记录，写审计失败不影响业务结果。
 
 ### 后台文件库与上传
 
@@ -202,7 +200,7 @@ GitHub、Gitee、QQ 默认关闭。启用前完成以下配置，密钥只交给
 
 ### 站点、简历与友链后台
 
-[D01～D06](docs/api/API_SITE.md) 共 30 个后台操作。管理网页用 Cookie，Android 用 Bearer，写入携带当前账号的 `X-Expected-User-Id`。所有操作都检查 `admin:access` 和相应业务权限。
+[站点与简历管理](docs/api/API_SITE.md) 共 30 个后台操作。管理网页用 Cookie，Android 用 Bearer，写入携带当前账号的 `X-Expected-User-Id`。所有操作都检查 `admin:access` 和相应业务权限。
 
 | 入口 | 用途 | 权限组 |
 | --- | --- | --- |
@@ -216,7 +214,7 @@ GitHub、Gitee、QQ 默认关闭。启用前完成以下配置，密钥只交给
 
 ### 内容与订阅后台
 
-[E01～E06](docs/admin-progress.md#group-e) 共 19 个操作。管理网页用 Cookie，Android 用 Bearer，每个写请求都带 `X-Expected-User-Id`。先校验后台入口，再分别检查操作和数据范围。
+[文章与订阅](docs/api/API_ADMIN.md)及[曲库](docs/api/API_MEDIA.md#music)共 19 个操作。管理网页用 Cookie，Android 用 Bearer，每个写请求都带 `X-Expected-User-Id`。先校验后台入口，再分别检查操作和数据范围。
 
 | 入口 | 用法 |
 | --- | --- |
@@ -225,11 +223,19 @@ GitHub、Gitee、QQ 默认关闭。启用前完成以下配置，密钥只交给
 | [后台预览](docs/api/API_MEDIA.md#read) `/api/admin/articles/{articleId}/files/{fileId}/content` | 同时核对作者、上传者、用途和实际引用，支持单段 Range |
 | [曲库](docs/api/API_MEDIA.md#music) `/api/admin/music` | 全站权限。保存时合并解析结果和手动覆盖，显隐不刷新曲目资料。读取完整顺序须同时有查询和编辑权 |
 
-后台保存的博客附件地址供后续公开接口使用。公开文章、文章附件、歌单和播放、本人订阅及邮件票据均待接入。文章首发通知只包含标题和博客页面地址（博客基址下的 `/articles/{slug}`），邮件失败不回滚发布，也没有自动重试队列。
+后台保存的博客附件地址供后续公开接口使用。公开文章附件、歌单和播放、本人订阅及邮件票据均待接入。文章首发通知只包含标题和博客页面地址（博客基址下的 `/articles/{slug}`），邮件失败不回滚发布，也没有自动重试队列。
+
+## 博客公开阅读
+
+[文章列表、详情与导航](docs/api/API_BLOG.md#articles)已接入。`GET /api/blog/articles` 分页检索，`GET /api/blog/navigation` 返回展示分类和标签及其公开文章数。`GET /api/blog/articles/{slug}` 成功读取详情时原子增加一次阅读量。列表、导航、HEAD 探测和 [PV 采集](docs/api/API_STATS.md#views)不增加阅读量。
+
+三个入口无需登录，跨域 GET 仅允许 `BLOG_BASE_URL` 的来源，沿用公开站点封禁和 `no-store`。归档、作者、排行与点赞仍在规划中。
+
+[Markdown 处理](docs/architecture/blog.md#markdown)按用途区分。文章详情返回 `markdownContent` 原文、字数和阅读分钟数。留言与简历的展示 HTML 支持表格、只读任务状态和自动网页链接，留言禁止图片。文章附件只认封面及正文明确引用，裸写网址和代码示例不授予预览权限。
 
 ### 审核与工作台
 
-[F01～F03](docs/admin-progress.md#f-integration) 共 11 项。管理网页使用管理站 Cookie 和合法来源，Android 使用 Bearer。写入携带 `X-Expected-User-Id`。撤权或换号后先重新读取账号。
+[评论与留言审核](docs/api/API_ADMIN.md#review)和[工作台](docs/api/API_STATS.md#dashboard)共 11 项。管理网页使用管理站 Cookie 和合法来源，Android 使用 Bearer。写入携带 `X-Expected-User-Id`。撤权或换号后先重新读取账号。
 
 | 入口 | 使用说明 |
 | --- | --- |
@@ -241,7 +247,7 @@ GitHub、Gitee、QQ 默认关闭。启用前完成以下配置，密钥只交给
 
 ### 访客与统计
 
-[G01～G05](docs/admin-progress.md#g-integration) 接入 10 个后台操作和 1 个网页共享操作。管理网页和 Android 复用后台接口，入口与对应操作都要求全站范围，写请求带 `X-Expected-User-Id`。
+[访客与统计](docs/api/API_STATS.md)提供 10 个后台操作和 1 个网页共享操作。管理网页和 Android 复用后台接口，入口与对应操作都要求全站范围，写请求带 `X-Expected-User-Id`。
 
 | 入口 | 使用说明 |
 | --- | --- |
@@ -359,7 +365,7 @@ Spring MVC 通过 [GlobalExceptionHandler](DriftingLeaves-server/src/main/java/c
 
 ### 授权变更的接入方式
 
-- B01、B03、B04、B05 在事务内登记 `SaTokenGrantCache.revokeAfterCommit`，提交后注销已删除、状态或有效授权变化的账号的全部终端。重复保存、仅改显示资料、B02 菜单维护和回滚保留会话。
+- 权限、角色和账号变更在事务内登记 `SaTokenGrantCache.revokeAfterCommit`，提交后注销已删除、状态或有效授权变化的账号的全部终端。重复保存、仅改显示资料、菜单维护和回滚保留会话。
 - 注册尚未开放。`REGISTRATION_ROLE_CODE` 对应 `app.registration-role-code`，默认留空。显式指定角色码后仅启用[候选校验](docs/api/API_ACCESS.md#roles)，不会开放注册接口。后台新增账号默认无角色。
 
 涉及数据归属时，调用 `saTokenAuthorization.dataScope("blog:article:update")`。只有明确授予该操作的角色具有 `ALL` 范围时，才可操作全部数据。返回 `SELF` 时，业务查询和写入条件还需按当前用户 ID 限制数据。同时需要多项权限时用 `saTokenAuthorization.dataScope("blog:article:update", "blog:article:publish")` 取交集，任一项未授权则拒绝。此配置不会自动改写 SQL。

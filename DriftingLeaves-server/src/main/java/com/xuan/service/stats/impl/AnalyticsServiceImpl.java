@@ -17,6 +17,7 @@ import com.xuan.security.session.SessionCredentials;
 import com.xuan.service.stats.IAnalyticsService;
 import com.xuan.service.system.IRateLimitService;
 import com.xuan.utils.UrlUtil;
+import com.xuan.validator.article.ArticleVisibility;
 import com.xuan.vo.stats.TrackingVO;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
@@ -141,13 +142,9 @@ public class AnalyticsServiceImpl implements IAnalyticsService {
             }
 
             // 2. 未发布、非公开、已删除和定时待发布的文章都不能关联浏览记录。
-            BlogArticle article = articleMapper.selectOne(new LambdaQueryWrapper<BlogArticle>()
+            BlogArticle article = articleMapper.selectOne(ArticleVisibility.publicArticles(now)
                     .select(BlogArticle::getArticleId)
-                    .eq(BlogArticle::getSlug, slug)
-                    .eq(BlogArticle::getStatus, 1)
-                    .eq(BlogArticle::getVisibility, 1)
-                    .isNull(BlogArticle::getDeletedAt)
-                    .le(BlogArticle::getPublishTime, now));
+                    .eq(BlogArticle::getSlug, slug));
             if (article == null) {
                 throw new ResponseStatusException(HttpStatus.NOT_FOUND, "文章不存在");
             }

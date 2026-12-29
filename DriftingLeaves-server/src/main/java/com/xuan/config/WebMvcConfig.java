@@ -4,6 +4,7 @@ import com.xuan.interceptor.AccessBlockInterceptor;
 import com.xuan.interceptor.NotFoundInterceptor;
 import com.xuan.properties.SiteProperties;
 import com.xuan.result.Result;
+import com.xuan.security.SecurityConst;
 import com.xuan.time.ApiTimeFormats;
 import com.xuan.utils.UrlUtil;
 import lombok.RequiredArgsConstructor;
@@ -115,6 +116,16 @@ public class WebMvcConfig implements WebMvcConfigurer {
         CorsConfiguration image = new CorsConfiguration(preview);
         image.setAllowedOrigins(cors.getAllowedOrigins());
         source.registerCorsConfiguration("/blog/display-images/*", image);
+
+        // Servlet 的路径前缀也覆盖更深的子路径，只有三个公开读取映射允许博客站预检。
+        CorsConfiguration article = new CorsConfiguration(cors);
+        article.setAllowedOrigins(List.of(UrlUtil.origin(siteProperties.getBlogBaseUrl())));
+        article.setAllowedMethods(List.of("GET"));
+        article.setAllowedHeaders(List.of("Content-Type"));
+        for (String path : SecurityConst.PUBLIC_ARTICLE_PATHS) {
+            source.registerCorsConfiguration(path, article);
+        }
+        source.registerCorsConfiguration("/blog/articles/**", new CorsConfiguration());
         source.registerCorsConfiguration("/**", cors);
 
         // 5. 在请求进入控制器前统一处理跨域拒绝响应。
@@ -138,6 +149,7 @@ public class WebMvcConfig implements WebMvcConfigurer {
 
         FilterRegistrationBean<CorsFilter> registration = new FilterRegistrationBean<>(filter);
         registration.addUrlPatterns(PUBLIC_PATHS);
+        registration.addUrlPatterns(SecurityConst.PUBLIC_ARTICLE_PATHS.toArray(String[]::new));
         registration.addUrlPatterns("/auth/*", "/me/*", "/admin/*", "/security/not-found");
         return registration;
     }
@@ -150,7 +162,9 @@ public class WebMvcConfig implements WebMvcConfigurer {
     @Override
     @NullMarked
     public void addInterceptors(InterceptorRegistry registry) {
-        registry.addInterceptor(accessBlockInterceptor).addPathPatterns(PUBLIC_PATHS);
+        registry.addInterceptor(accessBlockInterceptor)
+                .addPathPatterns(PUBLIC_PATHS)
+                .addPathPatterns(SecurityConst.PUBLIC_ARTICLE_PATHS);
         // 应用存活检查不依赖 Redis，在线握手由握手拦截器独立检查。
         registry.addInterceptor(notFoundInterceptor)
                 .excludePathPatterns("/health", "/ws/online")

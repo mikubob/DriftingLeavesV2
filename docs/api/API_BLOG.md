@@ -2,7 +2,7 @@
 
 [总览](API.md) · [阅读](#articles) · [点赞](#likes) · [评论和留言](#discussion) · [个人记录](#mine) · [邮件与 RSS](#subscription) · [友链](API_SITE.md#links) · [音乐](API_MEDIA.md#music) · [统计](API_STATS.md#views)
 
-本分册的公开阅读、互动、本人订阅与邮件票据均为规划。[后台订阅](API_ADMIN.md#subscriptions)、[文章首发通知](API_ADMIN.md#articles)、[后台审核与回复](API_ADMIN.md#review)及留言通知已接入。
+已接入[文章列表、详情和导航](#articles)。归档、作者、热门榜、互动、本人订阅与邮件票据仍在规划中。[后台订阅](API_ADMIN.md#subscriptions)、[文章首发通知](API_ADMIN.md#articles)、[后台审核与回复](API_ADMIN.md#review)及留言通知已接入。
 
 [访问采集与未知路由上报](API_STATS.md#views)已接入。博客网页只对前端未匹配的路由上报，文章或文件不存在的业务 404 不上报。公开汇总 `GET /blog/statistics` 仍在规划中。
 
@@ -21,12 +21,14 @@
 | 作者列表或个人页 | `GET /blog/authors` | 分页，`userId?` | `Page<Author>` |
 | 热门榜 | `GET /blog/article-rankings` | `period?, metric?, limit?` | `HotArticle[]` |
 
+**访问方式**　列表、详情和导航无需登录，不读取会话。跨域 GET 只允许博客站来源，响应禁止缓存。成功读取详情时 `viewCount` 包含本次阅读，列表、导航、HEAD 探测和 [PV 采集](API_STATS.md#views)不增加阅读量。
+
 **公开条件**　已发布、可见性公开、未回收且已到首次发布时间。详情、列表、作者、导航、推荐、榜单、互动、[文章附件](API_MEDIA.md#files)、RSS 和地图使用同一判断。非公开文章的前台详情、互动和附件返回 404，管理员预览使用后台。
 
 - 列表按置顶、发布时间、ID 降序。关键词匹配标题、摘要或 Markdown 原文，条件取交集。支持 `category`、`tag` 传别名代替对应 ID，同一维度二选一。`month` 为 `yyyy-MM`，按首次发布时间筛选，归档从新到旧。
 - `Article` 含 `articleId, title, slug, summary, coverUrl, author, category, tags, articleType, originalUrl, isTop, allowComment, viewCount, likeCount, commentCount, publishTime, createTime, updateTime`。署名为 [PublicUser](API_ACCESS.md#login)。分类含 `categoryId, categoryName, slug, description, sortOrder`，标签含 `tagId, tagName, slug`。隐藏或缺失分类返回 `null`。筛选隐藏分类返回空页。
 - `categories` 和 `tags` 为上述两类完整公开数组，另含 `articleCount`，按别名在数组中定位详情，隐藏或不存在的项不返回。`Author` 在署名上增加 `intro, articleCount, lastPublishTime`。只统计公开文章，至少一篇才列为作者，按文章数降序、用户 ID 升序。
-- `PublicDetail` 增加 `markdownContent, wordCount, readingMinutes, prevArticle, nextArticle, relatedArticles`。每个汉字或连续英文数字词计一字，忽略标记、链接地址和代码块。每分钟 300 字，向上取整且至少 1 分钟。上下篇按发布时间和 ID 取相邻文章，缺失为 `null`。推荐同一展示分类最多 6 篇，均返回 `articleId, title, slug`。
+- `PublicDetail` 增加 `markdownContent, wordCount, readingMinutes, prevArticle, nextArticle, relatedArticles`。正文仅返回 Markdown 原文，不提供 `htmlContent`。每个汉字或连续英文数字词计一字。标题、表格单元格、任务正文、行内代码和可见链接标题参与统计。忽略任务勾选等标记、链接地址、裸网址、邮箱、围栏及缩进代码块。每分钟 300 字，向上取整且至少 1 分钟。`wordCount` 为十进制字符串，`readingMinutes` 为整数。按首次发布时间和 ID 升序，`prevArticle` 为前一篇，`nextArticle` 为后一篇，缺失为 `null`。推荐同一展示分类最新的其他文章，最多 6 篇。上下篇和推荐均返回 `articleId, title, slug`。
 - 榜单 `period=site/month` 对应全站或本月首次发布，`metric=view/like` 按累计阅读或点赞排序，默认全站阅读榜，`limit` 默认 5、范围 1～20。`HotArticle` 含 `articleId, title, slug, summary, coverUrl, viewCount, likeCount, hotValue, publishTime`。后台区间排行见[报表](API_STATS.md#reports)。
 
 <a id="likes"></a>
@@ -66,7 +68,7 @@ GET /api/blog/articles/7/comments?parentId=31&page=1 HTTP/1.1
 ```
 
 - `Comment` 含 `commentId, articleId, parentId, author, content, status, replyCount, replyTarget, replyable, siteAuthor, siteAdmin, location, userAgentOs, userAgentBrowser, createTime, updateTime`。`replyTarget` 为直接被回复者昵称和最多 120 字摘要 `{nickname,content}`，根节点为 `null`。`author` 为公开署名。后台已按有效授权展示两项标记。`siteAuthor` 表示发言人有文章发布权限，`siteAdmin` 表示后台入口及对应互动的审核权限均为全站范围。标记仅供展示。`replyCount` 统计所有可见后代，`replyable` 表示该节点是否可回复。
-- `Message` 使用 `messageId` 代替 `commentId, articleId`，增加 `isOwn, contentFormat, htmlContent, isSecret`。格式 0 纯文本、1 Markdown，HTML 经清理。`isSecret=1` 为悄悄话，`notifyReply=1` 请求回复邮件。公开端不返回他人的通知选择。
+- `Message` 使用 `messageId` 代替 `commentId, articleId`，增加 `isOwn, contentFormat, htmlContent, isSecret`。格式 0 纯文本、1 Markdown，展示规则见[后台留言](API_ADMIN.md#review)。`isSecret=1` 为悄悄话，`notifyReply=1` 请求回复邮件。公开端不返回他人的通知选择。
 - 正文去首尾空白后 1～2000 字，评论限纯文本。身份由会话确定。两类分别使用 `blog:comment` 与 `blog:message` 权限组，发表均需相应 `create` 权限、数学验证码与站点开关。文章还须允许评论。关闭发表时新增及回复返回 409，历史记录仍按原规则读取和审核。发表后不可改写正文或移动。
 
 ### 哪些回复可见

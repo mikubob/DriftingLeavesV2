@@ -16,6 +16,10 @@ public final class SecurityConst {
      */
     public static final String ADMIN_PATH = "/admin/**";
 
+    /** 无需会话的文章读取路径，单段通配符只匹配文章别名。 */
+    public static final List<String> PUBLIC_ARTICLE_PATHS = List.of(
+            "/blog/articles", "/blog/articles/*", "/blog/navigation");
+
     /**
      * 登录前不自动使用旧凭据。第三方绑定由服务按原站点和操作核对会话。
      */

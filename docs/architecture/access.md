@@ -2,7 +2,7 @@
 
 [架构导航](README.md) · [接口契约](../api/API_ACCESS.md) · [完整包树](packages.md) · [表和 SQL](storage.md) · [变更检查](changes.md)
 
-规划 16 个 HTTP 操作，已接入 15 个。A01、A02 提供普通登录及身份恢复，[H01～H04](../admin-progress.md#h-integration) 提供本人设置和网页授权。创建账号仍为规划。测试见 `AuthApiTest`、`PersonalCenterApiTest` 和 `OAuthClientTest`。
+规划 16 个 HTTP 操作，已接入 15 个。支持普通登录、身份恢复、本人设置和网页授权。创建账号仍为规划。测试见 `AuthApiTest`、`PersonalCenterApiTest` 和 `OAuthClientTest`。
 
 [注册、验证与登录](#authcontroller) · [授权回调与一次性票据](#oauthcontroller) · [本人资料、凭据和平台绑定](#mecontroller)
 

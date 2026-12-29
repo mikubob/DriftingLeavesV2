@@ -12,6 +12,7 @@ import com.xuan.properties.SiteProperties;
 import com.xuan.service.discussion.IMessageThreadService;
 import com.xuan.service.subscription.INotificationService;
 import com.xuan.utils.UrlUtil;
+import com.xuan.validator.article.ArticleVisibility;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Async;
@@ -46,12 +47,8 @@ public class NotificationServiceImpl implements INotificationService {
     @Override
     public void notifyArticlePublished(Long articleId) {
         // 1. 排队期间已下架、转私密或回收时不再投递。
-        BlogArticle article = articleMapper.selectOne(new LambdaQueryWrapper<BlogArticle>()
-                .eq(BlogArticle::getArticleId, articleId)
-                .isNull(BlogArticle::getDeletedAt)
-                .eq(BlogArticle::getStatus, 1)
-                .eq(BlogArticle::getVisibility, 1)
-                .le(BlogArticle::getPublishTime, LocalDateTime.now(databaseClock)));
+        BlogArticle article = articleMapper.selectOne(ArticleVisibility.publicArticles(LocalDateTime.now(databaseClock))
+                .eq(BlogArticle::getArticleId, articleId));
         if (article == null) {
             return;
         }

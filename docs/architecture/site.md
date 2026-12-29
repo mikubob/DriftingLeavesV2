@@ -2,7 +2,7 @@
 
 [架构导航](README.md) · [接口契约](../api/API_SITE.md) · [完整包树](packages.md) · [表和 SQL](storage.md) · [变更检查](changes.md)
 
-37 个 HTTP 操作，已接入三项公开查询和 D01～D06 的 30 个后台操作。公开友链与本人申请的四项操作仍在规划中。
+37 个 HTTP 操作，已接入三项公开查询和 30 个后台操作。公开友链与本人申请的四项操作仍在规划中。
 
 [三站公共资料](#sitecontroller) · [公开简历](#cvcontroller) · [设置](#adminconfigcontroller) · [站长名片](#adminprofilecontroller) · [社交链接](#adminsocialcontroller) · [经历](#adminexperiencecontroller) · [技能](#adminskillcontroller) · [友链展示](#linkcontroller) · [本人申请](#linkapplicationcontroller) · [维护与审核友链](#adminlinkcontroller)
 
@@ -37,11 +37,11 @@ flowchart TD
 ```
 
 - `GET /site` 只组合允许公开的字段，简历站不返回 site 设置。后台单项写入调用各自的服务。公开邮箱与账号绑定邮箱独立。
-- 简历列表由 `SiteOriginResolver.checkSource` 核验简历站来源，复用公开接口的封禁和限流。`UrlUtil.publicImageUrl` 过滤无效的技能图标和经历图片。两个 Mapper 按排序值、主键升序分页。`IExperienceService` 仅渲染当前页的 Markdown，使用 jsoup 白名单过滤后写入 `htmlContent`。
+- 简历列表由 `SiteOriginResolver.checkSource` 核验简历站来源，复用公开接口的封禁和限流。`UrlUtil.publicImageUrl` 过滤无效的技能图标和经历图片。两个 Mapper 按排序值、主键升序分页。`IExperienceService` 仅渲染当前页的 Markdown，由 `MarkdownProcessor.renderExperience` 保留表格、只读任务和自动网页链接，使用独立的 jsoup 白名单过滤后写入 `htmlContent`。简历允许 HTTP(S) 图片和链接，留言禁止图片。
 - 为了避免排序覆盖分页以外的记录，经历和友链的排序读取只返回 `OrderItemVO`。技能与社交链接复用未过滤的完整列表。排序时检查完整 ID 集合。
 - **并发删除**　社交链接、经历、技能和友链的编辑与批量改状态使用读已提交。编辑更新 0 行或批量更新少于所选数量时复查目标，允许原值保存。发现目标已删除则返回 404，整批回滚。
 - **后台授权**　`SaTokenAuthorization` 复用本次请求的授权，按入口和操作核对写入范围。名片、社交、经历、技能均要求入口和相应操作为 `ALL`。配置和友链按操作码授权。专用顺序读取需要查询和编辑两项权限。
-- **读取和存储**　三站公开资料和简历分页直接查库，响应为 `no-store`。配置只允许三种键。后台保存名片、标志图和头像时调用 `IFileService.checkPublicImage`，社交和技能的图标先经过 `SiteIconValidator`。C04 删除文件保留展示资料中的地址。
+- **读取和存储**　三站公开资料和简历分页直接查库，响应为 `no-store`。配置只允许三种键。后台保存名片、标志图和头像时调用 `IFileService.checkPublicImage`，社交和技能的图标先经过 `SiteIconValidator`。删除文件保留展示资料中的地址。
 - **友链**　`IFriendLinkService` 按当前页批量查询申请人的 ID 和昵称。新绑定先核对账号是否启用，唯一索引防止重复。下架不解绑，编辑省略申请人保留原值，显式 `null` 解绑。换绑和删号保留来源。后台操作不占用或返还申请次数。
 - **回归**　[AdminSiteApiTest](../../DriftingLeaves-server/src/test/java/com/xuan/controller/admin/AdminSiteApiTest.java) 通过双端真实 HTTP 验证 30 项操作、撤权提交与回滚、并发换绑、整批回滚、审计与三站连续读取。
 

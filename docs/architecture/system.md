@@ -2,7 +2,7 @@
 
 [架构导航](README.md) · [接口契约](../api/API_SYSTEM.md) · [完整包树](packages.md) · [表和 SQL](storage.md) · [变更检查](changes.md)
 
-30 个 HTTP 操作均已接入。B07 操作日志查询与清理 4 个，见 [AdminLogApiTest](../../DriftingLeaves-server/src/test/java/com/xuan/controller/admin/AdminLogApiTest.java)。B04 账号、换绑与分配角色 4 个，B05 批量启停与删除 2 个，B06 手机设备与强制退出 3 个，见 [AdminUserApiTest](../../DriftingLeaves-server/src/test/java/com/xuan/controller/admin/AdminUserApiTest.java)。B01 权限字典 5 个，见 [AdminPermissionApiTest](../../DriftingLeaves-server/src/test/java/com/xuan/controller/admin/AdminPermissionApiTest.java)。B02 菜单树与同级排序 6 个，见 [AdminMenuApiTest](../../DriftingLeaves-server/src/test/java/com/xuan/controller/admin/AdminMenuApiTest.java)。B03 角色与权限分配 6 个，见 [AdminRoleApiTest](../../DriftingLeaves-server/src/test/java/com/xuan/controller/admin/AdminRoleApiTest.java)。
+30 个 HTTP 操作均已接入。操作日志查询与清理 4 个，见 [AdminLogApiTest](../../DriftingLeaves-server/src/test/java/com/xuan/controller/admin/AdminLogApiTest.java)。账号、换绑与分配角色 4 个，批量启停与删除 2 个，手机设备与强制退出 3 个，见 [AdminUserApiTest](../../DriftingLeaves-server/src/test/java/com/xuan/controller/admin/AdminUserApiTest.java)。权限字典 5 个，见 [AdminPermissionApiTest](../../DriftingLeaves-server/src/test/java/com/xuan/controller/admin/AdminPermissionApiTest.java)。菜单树与同级排序 6 个，见 [AdminMenuApiTest](../../DriftingLeaves-server/src/test/java/com/xuan/controller/admin/AdminMenuApiTest.java)。角色与权限分配 6 个，见 [AdminRoleApiTest](../../DriftingLeaves-server/src/test/java/com/xuan/controller/admin/AdminRoleApiTest.java)。
 
 [账号与设备](#adminusercontroller) · [角色和授权](#adminrolecontroller) · [权限字典](#adminpermissioncontroller) · [菜单节点](#adminmenucontroller) · [审计记录](#adminlogcontroller)
 
@@ -117,7 +117,7 @@ sequenceDiagram
 **九项均已接入**　两端均先查后台入口，写请求核对预期账号。
 
 1. [UserMapper.xml](../../DriftingLeaves-server/src/main/resources/mapper/UserMapper.xml) 用 `EXISTS` 筛选角色，直接按账号分页映射为 `UserRowVO`，再批量填充角色。密码字段只查询是否已设置。修改时不依赖查询权限，按本次提交字段独立检查资料与角色权限。
-2. [UserServiceImpl](../../DriftingLeaves-server/src/main/java/com/xuan/service/system/impl/UserServiceImpl.java) 编辑前查询目标账号，提交角色时核验所有角色是否存在且启用。角色、资料、头像地址、邮箱和旧订阅在同一事务提交。[H01 本人换绑](access.md#mecontroller)共用资料校验和旧地址退订规则，验证码与后台隔离。核对最后管理员后才消费换绑码。
+2. [UserServiceImpl](../../DriftingLeaves-server/src/main/java/com/xuan/service/system/impl/UserServiceImpl.java) 编辑前查询目标账号，提交角色时核验所有角色是否存在且启用。角色、资料、头像地址、邮箱和旧订阅在同一事务提交。[本人换绑](access.md#mecontroller)共用资料校验和旧地址退订规则，验证码与后台隔离。核对最后管理员后才消费换绑码。
 3. 账号状态或有效角色集合改变，提交后注销目标账号全部终端。操作前保留操作者 ID，审计仅取状态、角色 ID 和必要权限。新增同时分配角色仍记 `create`，PATCH 分配角色记 `grant`。发码只记目标与结果。
 4. 批量启停和删除先核齐整批账号。缺失返回 404。启停仅写变化项。删除前按归属查所有文章、文件、评论、留言，含回收站、私密内容和回复。任一命中返回 `409 CONFLICT`。两项均按最终授权验证，保护失败返回 `409 LAST_ADMIN`，整批回滚。
 5. 物理删除清除账号角色、第三方绑定、点赞、订阅、友链申请次数，解除友链绑定，保留头像文件。仅清空浏览与审计记录的用户关联。异步审计和浏览明细用 `UserMapper.findHistoryUserId` 普通查询检查账号，查询时已删除则写空关联。核对后并发删除仍可能留下旧 ID。自删的操作快照用 `operatorId` 标明操作者，目标、结果和数量均保留。
@@ -142,7 +142,7 @@ sequenceDiagram
 
 ### 角色和授权
 
-[AdminRoleController](../../DriftingLeaves-server/src/main/java/com/xuan/controller/admin/AdminRoleController.java) · [接口字段](../api/API_SYSTEM.md#roles) · [验收记录](../admin-progress.md#b03-integration)
+[AdminRoleController](../../DriftingLeaves-server/src/main/java/com/xuan/controller/admin/AdminRoleController.java) · [接口字段](../api/API_SYSTEM.md#roles)
 
 服务　`service.system.IRoleService`　模型　`dto.system`、`vo.system`、`dto`
 
@@ -183,7 +183,7 @@ sequenceDiagram
 
 ### 菜单节点
 
-[AdminMenuController](../../DriftingLeaves-server/src/main/java/com/xuan/controller/admin/AdminMenuController.java) · [接口字段](../api/API_SYSTEM.md#menus) · [验收记录](../admin-progress.md#b02-integration)
+[AdminMenuController](../../DriftingLeaves-server/src/main/java/com/xuan/controller/admin/AdminMenuController.java) · [接口字段](../api/API_SYSTEM.md#menus)
 
 服务　[IMenuService](../../DriftingLeaves-server/src/main/java/com/xuan/service/system/IMenuService.java) → [MenuServiceImpl](../../DriftingLeaves-server/src/main/java/com/xuan/service/system/impl/MenuServiceImpl.java)　模型　`vo.system`、`dto.system`、`dto`
 

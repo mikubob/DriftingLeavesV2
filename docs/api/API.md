@@ -2,7 +2,7 @@
 
 **统一前缀 `/api`**　七份业务分册共列出 175 个 HTTP 操作和 1 个 WebSocket 入口。分册表格使用相对路径，前端将请求基址设为 `/api`，调用 `/site` 时实际请求 `/api/site`。代理转发时保留完整路径。
 
-**已接入**　[验证码、邮件码、登录与退出](API_ACCESS.md#login)、[本人资料与密码](API_ACCESS.md#profile)、[网页授权和绑定管理](API_ACCESS.md#oauth)、三站[公共资料](API_SITE.md#public)、[简历经历与技能](API_SITE.md#public)、[页面浏览采集](API_STATS.md#views)、[在线票据和 WebSocket](API_STATS.md#online)、[分类和标签管理](../../README.md#taxonomy)、[权限字典](API_SYSTEM.md#permissions)、[菜单树与同级排序](API_SYSTEM.md#menus)、[角色与权限分配](API_SYSTEM.md#roles)、[后台账号管理、手机会话与强制退出](API_SYSTEM.md#users)、[操作日志查询与清理](API_SYSTEM.md#logs)、[文件库、上传、重解析与删除](API_MEDIA.md#files)、[原文件预览与公开展示图](API_MEDIA.md#read)、[站点设置、名片、社交、简历和友链后台](API_SITE.md#site)、[订阅管理](API_ADMIN.md#subscriptions)、[写作与回收站](API_ADMIN.md#articles)、[后台文章预览](API_MEDIA.md#read)、[曲库管理](API_MEDIA.md#music)、[评论与留言审核](API_ADMIN.md#review)、[工作台与待审队列](API_STATS.md#dashboard)、[访客与浏览明细](API_STATS.md#visitors)、[后台统计报表](API_STATS.md#reports)和[网页未知路由上报](API_STATS.md#views)。应用存活检查 `GET /api/health` 返回 `data.status="UP"`，独立于业务接口。
+**已接入**　[公开文章列表、详情与导航](API_BLOG.md#articles)、[验证码、邮件码、登录与退出](API_ACCESS.md#login)、[本人资料与密码](API_ACCESS.md#profile)、[网页授权和绑定管理](API_ACCESS.md#oauth)、三站[公共资料](API_SITE.md#public)、[简历经历与技能](API_SITE.md#public)、[页面浏览采集](API_STATS.md#views)、[在线票据和 WebSocket](API_STATS.md#online)、[分类和标签管理](../../README.md#taxonomy)、[权限字典](API_SYSTEM.md#permissions)、[菜单树与同级排序](API_SYSTEM.md#menus)、[角色与权限分配](API_SYSTEM.md#roles)、[后台账号管理、手机会话与强制退出](API_SYSTEM.md#users)、[操作日志查询与清理](API_SYSTEM.md#logs)、[文件库、上传、重解析与删除](API_MEDIA.md#files)、[原文件预览与公开展示图](API_MEDIA.md#read)、[站点设置、名片、社交、简历和友链后台](API_SITE.md#site)、[订阅管理](API_ADMIN.md#subscriptions)、[写作与回收站](API_ADMIN.md#articles)、[后台文章预览](API_MEDIA.md#read)、[曲库管理](API_MEDIA.md#music)、[评论与留言审核](API_ADMIN.md#review)、[工作台与待审队列](API_STATS.md#dashboard)、[访客与浏览明细](API_STATS.md#visitors)、[后台统计报表](API_STATS.md#reports)和[网页未知路由上报](API_STATS.md#views)。应用存活检查 `GET /api/health` 返回 `data.status="UP"`，独立于业务接口。
 
 | 按业务查找 | HTTP 数 | 常用入口 |
 | --- | ---: | --- |
@@ -67,7 +67,7 @@ JSON 接口先看 HTTP 状态。成功时 `code="OK"`，表中列出 `data` 的�
 - **并发编辑**　完整排序会核对当前可见的 ID 集合，包含隐藏项。集合不符时重新读取列表再提交。同一批 ID 的重排和同一行的编辑没有版本校验，后一次保存可能覆盖前一次。
 - **类型**　除单独说明的会话摘要等字段外，ID 是无前导零的正整数十进制字符串，响应中的 ID 列表逐项遵循相同规则。计数、字节数、`total` 和 `totalPages` 也是十进制字符串。页码、每页条数、音频时长、排序值、状态和 0/1 开关为整数。`liked, isOwn, replyable, hasChildren, canReview, articleAuthor, siteAuthor, siteAdmin, secret, recorded, hasPassword, publicImage` 为布尔值。
 - **时间**　维护时间指 `createTime, updateTime`。日期时间字段和查询参数使用[全局配置](../../README.md#时间处理)的本地时间，默认时区 `Asia/Shanghai`、格式 `yyyy-MM-dd HH:mm`，如 `2026-10-29 10:00`，不带时区后缀。日期默认用 `yyyy-MM-dd`，时间默认用 `HH:mm:ss`。简历、建站日期和统计筛选都使用全局日期格式。报表的统计日和月份仍按 UTC 划分，友链限额按上海自然日。
-- **链接**　`slug` 由英文字母、数字组成，可用单个连字符连接词段，同类唯一且区分大小写。外链为 HTTP(S) 绝对地址，最多 2048 字符。本站附件地址见[文件读取](API_MEDIA.md#read)。Markdown 渲染后过滤不安全的 HTML。
+- **链接**　`slug` 由英文字母、数字组成，可用单个连字符连接词段，同类唯一且区分大小写。外链为 HTTP(S) 绝对地址，最多 2048 字符。本站附件地址见[文件读取](API_MEDIA.md#read)。[文章详情](API_BLOG.md#articles)返回 Markdown 原文。服务端生成的[留言](API_ADMIN.md#review)与[简历](API_SITE.md#public)展示 HTML 分别按白名单过滤。
 
 <a id="ownership"></a>
 

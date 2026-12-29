@@ -2,7 +2,7 @@
 
 [总览](API.md) · [公开页面](#public) · [设置](#site) · [社交链接](#socials) · [经历](#experiences) · [技能](#skills) · [友链](#links) · [歌单](API_MEDIA.md#music)
 
-**已接入**　三站公开资料、两项简历查询和 D01～D06 的 30 个后台操作。各表路径统一加 `/api` 前缀。公开友链与本人申请共 4 项仍在规划中。
+**已接入**　三站公开资料、两项简历查询和 30 个后台操作。各表路径统一加 `/api` 前缀。公开友链与本人申请共 4 项仍在规划中。
 
 管理网页携带管理站来源和 Cookie，Android 携带 Bearer。写入均传 `X-Expected-User-Id`，缺少返回 400，账号不符返回 409。先查 `admin:access` 和[操作权限](API.md#ownership)，标注 `ALL` 的操作要求入口和对应权限均为 `ALL`。保存使用完整表单，显式传 `null` 清空可空字段。单条保存时，未声明的表单字段返回 400。
 
@@ -20,7 +20,7 @@
 
 两个简历列表只接受简历站来源，按 `Origin` 核验，缺省时使用 `Referer`。只查询启用记录，按 `sortOrder`、ID 升序[分页](API.md#forms)。未传 `experienceType` 时展示全部类型，传入时按 0 教育、1 工作或实习、2 项目筛选后计数。
 
-- `PublicExperience` 含 `experienceId, experienceType, title, subtitle, logoUrl, htmlContent, startDate, endDate, sortOrder`。副标题和图片可空，日期使用[全局日期格式](../../README.md#时间处理)，默认 `yyyy-MM-dd`，`endDate=null` 表示至今。正文由服务端渲染 Markdown 并过滤不安全的 HTML，不返回原文。
+- `PublicExperience` 含 `experienceId, experienceType, title, subtitle, logoUrl, htmlContent, startDate, endDate, sortOrder`。副标题和图片可空，日期使用[全局日期格式](../../README.md#时间处理)，默认 `yyyy-MM-dd`，`endDate=null` 表示至今。正文由服务端渲染 Markdown，只返回清理后的 HTML。支持表格、只读任务状态（☑、☐）和自动网页链接。已有链接的标题和代码示例中的网址不自动加链接。链接和图片只允许 HTTP(S)，不保留输入控件或事件属性。
 - `PublicSkill` 含 `skillId, name, description, icon, sortOrder`。说明与图标可空，图标为前端图标键或公开图片地址。
 
 简历站通过[浏览采集](API_STATS.md#views)和[在线票据](API_STATS.md#online)上报 `siteCode="cv"`，浏览记录的 `articleId` 为 `null`。即使携带博客会话也按匿名访客处理。

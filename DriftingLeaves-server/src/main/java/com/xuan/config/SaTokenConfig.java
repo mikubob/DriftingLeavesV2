@@ -31,6 +31,7 @@ public class SaTokenConfig implements WebMvcConfigurer {
     public void addInterceptors(InterceptorRegistry registry) {
         // 1. 公开页面和登录前的请求不自动读取会话。
         registry.addInterceptor(sessionInterceptor)
+                .excludePathPatterns(SecurityConst.PUBLIC_ARTICLE_PATHS)
                 .excludePathPatterns("/health", "/site", "/blog/display-images/*", "/cv/**", "/analytics/**",
                         "/security/not-found", "/ws/**");
 

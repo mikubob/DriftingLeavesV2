@@ -53,6 +53,8 @@
 
 已接入后台原文件、后台文章附件和展示图。展示图须已标记为公开，支持用 HEAD 检查可用性，无响应体。不满足公开条件返回 404。
 
+正文中的 Markdown 图片、显式链接、尖括号网址及原生 HTML 图片和链接按实际引用校验。裸写的路径或网址、普通邮箱及 `<author@example.com>` 不作为附件。显式 `mailto:`、FTP 等非 HTTP(S) 外链仍会被拒绝。
+
 后台文章预览要求 `blog:article:query` 和 `blog:file:query`。分别按作者、上传者限定范围。核对封面或 Markdown 渲染出的图片与链接，不把代码示例、相似路径或其他文章的引用当作授权。范围外或无引用返回 404，不能借 Range 探测文件大小。
 
 - 保存受限附件用 `/api/blog/articles/{articleId}/files/{fileId}/content` 或同一博客来源下的绝对地址。先创建草稿取得 ID。封面用 `ARTICLE_COVER`，插图用 `ARTICLE_IMAGE`，两处均可使用通用 `IMAGE`。公开图也可使用文件库返回的展示地址。站内文件必须在查询范围内，保存与发布都核对实际对象。

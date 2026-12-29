@@ -51,9 +51,9 @@
 ["ACCESS","POST /me/email-change-code","验证新邮箱","controller.me.MeController","sendProfileEmailCode","dto.EmailDTO","service.auth.IAccountService","sendProfileEmailCode","User Redis","-","本人，按操作者和目标隔离","null","email","profile"],
 ["ACCESS","PUT /me/password","设置或修改密码","controller.me.MeController","setPassword","dto.auth.PasswordSetDTO","service.auth.IAccountService","setPassword","User Redis","-","近期认证，更改后撤销会话","null","currentPassword?, newPassword","profile"],
 ["ACCESS","DELETE /me/password","清除密码","controller.me.MeController","clearPassword","dto.auth.PasswordClearDTO","service.auth.IAccountService","clearPassword","User OAuth Redis","-","近期认证，保留登录方式","null","JSON 请求体 currentPassword","profile"],
-["BLOG","GET /blog/articles","首页与检索","controller.blog.ArticleController","list","dto.article.ArticleQueryDTO","service.article.IArticleReadService","list","Article","vo.article.ArticleVO","仅公开文章","Page\u003cArticle>","分页，keyword?, categoryId?, category?, tagId?, tag?, authorId?, month?","articles"],
-["BLOG","GET /blog/articles/{slug}","阅读文章","controller.blog.ArticleController","detail","slug","service.article.IArticleReadService","detail","Article","vo.article.PublicDetailVO","只在此处累计阅读量","PublicDetail","—","articles"],
-["BLOG","GET /blog/navigation","分类和标签导航","controller.blog.ArticleController","navigation","-","service.article.IArticleReadService","navigation","Category Tag","vo.article.NavigationVO","公开分类、标签与文章数","categories, tags","—","articles"],
+["BLOG","GET /blog/articles","首页与检索","controller.blog.ArticleController","pagePublicArticles","dto.article.ArticleQueryDTO","service.article.IArticleReadService","pagePublicArticles","Article ArticleTag","vo.article.ArticleVO","仅公开文章","Page\u003cArticle>","分页，keyword?, categoryId?, category?, tagId?, tag?, authorId?, month?","articles"],
+["BLOG","GET /blog/articles/{slug}","阅读文章","controller.blog.ArticleController","getPublicArticle","slug","service.article.IArticleReadService","getPublicArticle","Article ArticleContent ArticleTag","vo.article.PublicDetailVO","只在此处累计阅读量","PublicDetail","—","articles"],
+["BLOG","GET /blog/navigation","分类和标签导航","controller.blog.ArticleController","getArticleNavigation","-","service.article.IArticleReadService","getArticleNavigation","Article","vo.article.NavigationVO","公开分类、标签与文章数","categories, tags","—","articles"],
 ["BLOG","GET /blog/archives","月份归档","controller.blog.ArticleController","archives","dto.page.PageQueryDTO","service.article.IArticleReadService","archives","Article","vo.article.ArchiveVO","按首次发布时间归档","Page\u003c{month,articleCount}>","分页","articles"],
 ["BLOG","GET /blog/authors","作者列表或个人页","controller.blog.ArticleController","authors","dto.article.AuthorQueryDTO","service.article.IArticleReadService","authors","Article","vo.article.AuthorVO","有公开文章的作者","Page\u003cAuthor>","分页，userId?","articles"],
 ["BLOG","GET /blog/article-rankings","热门榜","controller.blog.ArticleController","rankings","dto.article.RankingQueryDTO","service.article.IArticleReadService","rankings","Article","vo.article.HotArticleVO","月份与排序指标","HotArticle[]","period?, metric?, limit?","articles"],
@@ -258,7 +258,7 @@
 ["controller.analytics.OnlineController","server","controller.analytics.OnlineController"],
 ["controller.auth.AuthController","server","controller.auth.AuthController"],
 ["controller.auth.OAuthController","server","controller.auth.OAuthController"],
-["controller.blog.ArticleController","server",""],
+["controller.blog.ArticleController","server","controller.blog.ArticleController"],
 ["controller.blog.ArticleLikeController","server",""],
 ["controller.blog.CommentController","server",""],
 ["controller.blog.FeedController","server",""],
@@ -283,7 +283,7 @@
 ["dto.TicketDTO","domain",""],
 ["dto.article.AdminArticleQueryDTO","domain","dto.article.AdminArticleQueryDTO"],
 ["dto.article.ArticleFormDTO","domain","dto.article.ArticleFormDTO"],
-["dto.article.ArticleQueryDTO","domain",""],
+["dto.article.ArticleQueryDTO","domain","dto.article.ArticleQueryDTO"],
 ["dto.article.AuthorQueryDTO","domain",""],
 ["dto.article.CategoryAddDTO","domain","dto.article.CategoryAddDTO"],
 ["dto.article.CategoryPageQueryDTO","domain","dto.article.CategoryPageQueryDTO"],
@@ -441,9 +441,9 @@
 ["security.session.SessionCredentials","server","security.session.SessionCredentials"],
 ["service.system.IRateLimitService","server","service.system.IRateLimitService"],
 ["service.article.IArticleLikeService","server",""],
-["service.article.IArticleReadService","server",""],
+["service.article.IArticleReadService","server","service.article.IArticleReadService"],
 ["service.article.IArticleService","server","service.article.IArticleService"],
-["validator.article.ArticleVisibility","server",""],
+["validator.article.ArticleVisibility","server","validator.article.ArticleVisibility"],
 ["service.article.ICategoryService","server","service.article.ICategoryService"],
 ["service.article.ITagService","server","service.article.ITagService"],
 ["service.article.impl.CategoryServiceImpl","server","service.article.impl.CategoryServiceImpl"],
@@ -496,17 +496,17 @@
 ["vo.article.ArchiveVO","domain",""],
 ["vo.article.ArticleDetailVO","domain","vo.article.ArticleDetailVO"],
 ["vo.article.ArticleRowVO","domain","vo.article.ArticleRowVO"],
-["vo.article.ArticleVO","domain",""],
+["vo.article.ArticleVO","domain","vo.article.ArticleVO"],
 ["vo.article.AuthorVO","domain",""],
 ["vo.article.CategorySortVO","domain","vo.article.CategorySortVO"],
 ["vo.article.CategoryVO","domain","vo.article.CategoryVO"],
 ["vo.article.HotArticleVO","domain",""],
 ["vo.article.LikeStateVO","domain",""],
 ["vo.article.LikedArticleVO","domain",""],
-["vo.article.NavigationVO","domain",""],
-["vo.article.PublicCategoryVO","domain",""],
-["vo.article.PublicDetailVO","domain",""],
-["vo.article.PublicTagVO","domain",""],
+["vo.article.NavigationVO","domain","vo.article.NavigationVO"],
+["vo.article.PublicCategoryVO","domain","vo.article.PublicCategoryVO"],
+["vo.article.PublicDetailVO","domain","vo.article.PublicDetailVO"],
+["vo.article.PublicTagVO","domain","vo.article.PublicTagVO"],
 ["vo.article.TagVO","domain","vo.article.TagVO"],
 ["vo.auth.AccountVO","domain","vo.auth.AccountVO"],
 ["vo.auth.BindingVO","domain","vo.auth.BindingVO"],
@@ -578,7 +578,7 @@
 ["dto.page.KeywordPageQueryDTO","domain","dto.page.KeywordPageQueryDTO"],
 ["service.system.impl.RateLimitServiceImpl","server","service.system.impl.RateLimitServiceImpl"],
 ["service.article.impl.ArticleLikeServiceImpl","server",""],
-["service.article.impl.ArticleReadServiceImpl","server",""],
+["service.article.impl.ArticleReadServiceImpl","server","service.article.impl.ArticleReadServiceImpl"],
 ["service.article.impl.ArticleServiceImpl","server","service.article.impl.ArticleServiceImpl"],
 ["service.auth.impl.AccountServiceImpl","server","service.auth.impl.AccountServiceImpl"],
 ["service.auth.impl.AuthServiceImpl","server","service.auth.impl.AuthServiceImpl"],
@@ -653,43 +653,46 @@
 ["service.media.IMediaReferenceService","server","service.media.IMediaReferenceService"],
 ["time.ApiTimeFormats","server","time.ApiTimeFormats"],
 ["utils.EmailUtil","common","utils.EmailUtil"],
-["utils.IdUtil","common","utils.IdUtil"]
+["utils.IdUtil","common","utils.IdUtil"],
+["vo.article.ArticleLinkVO","domain","vo.article.ArticleLinkVO"],
+["processor.markdown.MarkdownProcessor","server","processor.markdown.MarkdownProcessor"],
+["processor.markdown.ArticleWordCounter","server","processor.markdown.ArticleWordCounter"]
 ],
 "tables":{
  "BlogArticle": [
   "blog_article",
   "article_id",
   "Article",
-  "IArticleService",
-  "后台按作者限定范围。首发条件更新，回收保留状态及别名，恢复为下架。点赞按关系聚合。"
+  "IArticleService / IArticleReadService",
+  "后台按作者限定范围。首发条件更新，回收保留状态及别名，恢复为下架。点赞按关系聚合。公开详情通过 incrementPublicArticleViewCount 按别名和公开条件原子累计阅读量，保留修改时间。首次发布时间恰好到达时即可阅读。"
  ],
  "BlogArticleContent": [
   "blog_article_content",
   "article_id",
   "ArticleContent",
-  "IArticleService",
-  "与文章同 ID，一次提交 Markdown 和标签，编辑清除旧 HTML 缓存，列表不返回正文。"
+  "IArticleService / IArticleReadService",
+  "与文章同 ID，一次提交 Markdown 和标签，编辑清除旧 HTML 缓存，列表不返回正文。公开详情从原文统计字数和阅读时长，不落库。"
  ],
  "BlogArticleLike": [
   "blog_article_like",
   "article_id, user_id",
   "ArticleLike",
   "IArticleLikeService",
-  "按账户与文章唯一，计数按关系聚合。B05 通过 ArticleLikeMapper 只清除被删账号的点赞。"
+  "按账户与文章唯一，计数按关系聚合。删除账号时通过 ArticleLikeMapper 只清除被删账号的点赞。"
  ],
  "BlogArticleTag": [
   "blog_article_tag",
   "article_id, tag_id",
   "ArticleTag",
-  "IArticleService",
-  "按文章完整替换标签，用两列定位。标签删除时清理对应关系。"
+  "IArticleService / IArticleReadService",
+  "公开文章按页回填标签。按文章完整替换标签，用两列定位。标签删除时清理对应关系。"
  ],
  "BlogAudioMetadata": [
   "blog_audio_metadata",
   "audio_file_id",
   "AudioMetadata",
   "IFileService / IAudioMetadataService",
-  "C01 详情按音频 ID 读取最近结果。C03 提取封面和歌词并保存附件 ID，重解析不改曲目。"
+  "文件详情按音频 ID 读取最近结果。解析音频时提取封面和歌词并保存附件 ID，重解析不改曲目。"
  ],
  "BlogCategory": [
   "blog_category",
@@ -710,7 +713,7 @@
   "file_id",
   "File",
   "IFileService",
-  "C01 登记前复核上传权限和上传者状态，记录实际上传者、分区键和写入字节数。仅 public/images/ 下的合规图片标记为公开。C04 先删除实际对象，再按文件 ID 删除记录，原音频与解析结果同事务删除。"
+  "文件登记前复核上传权限和上传者状态，记录实际上传者、分区键和写入字节数。仅 public/images/ 下的合规图片标记为公开。删除文件时先删除实际对象，再按文件 ID 删除记录，原音频与解析结果同事务删除。"
  ],
  "BlogFriendLink": [
   "blog_friend_link",
@@ -724,7 +727,7 @@
   "user_id",
   "FriendLinkQuota",
   "IFriendLinkService",
-  "后台绑定、解绑和删除友链不改动次数。B05 删号时清除该账号记录。本人申请的上海自然日计数待接入。"
+  "后台绑定、解绑和删除友链不改动次数。删号时清除该账号记录。本人申请的上海自然日计数待接入。"
  ],
  "BlogMessage": [
   "blog_message",
@@ -745,14 +748,14 @@
   "view_id",
   "PageView",
   "IPageViewService",
-  "IAnalyticsService 在采集事务内核对登录账号，查不到则按匿名写入。B05 删号只清空 user_id，保留 visitor_id 和浏览历史。E04 永久删除文章只清空 article_id。G02 删除明细不扣文章阅读量。"
+  "IAnalyticsService 在采集事务内核对登录账号，查不到则按匿名写入。删号只清空 user_id，保留 visitor_id 和浏览历史。永久删除文章只清空 article_id。删除明细不扣文章阅读量。"
  ],
  "BlogRssSubscription": [
   "blog_rss_subscription",
   "subscription_id",
   "Subscription",
   "IAccountService / ISubscriptionService",
-  "一人一条。B04 和 H01 换绑将旧地址的待验证和有效订阅转为退订，清除验证时间并记录退订时间。B05 删除账号时清除所有状态的订阅。E01 核对验证时间和当前邮箱，首发通知只投递有效订阅。"
+  "一人一条。后台或本人换绑邮箱时，将旧地址的待验证和有效订阅转为退订，清除验证时间并记录退订时间。删除账号时清除所有状态的订阅。发送前核对验证时间和当前邮箱，首发通知只投递有效订阅。"
  ],
  "BlogSiteConfig": [
   "blog_site_config",
@@ -815,7 +818,7 @@
   "log_id",
   "OperationLog",
   "IOperationLogService",
-  "通过 OperationLogMapper.insert 异步写入脱敏参数，保留请求时采集的操作时间。B05 删号只清空 user_id，保留目标及快照。异步保存前核对账号，查不到则存空关联。B07 分页和详情按 ALL 范围读取，选中数量取有效字符串 ID 数组的长度。详情按业务目标筛选表单、授权码及状态值。个人中心不展示参数快照。清理只按所选主键删除并核对影响行数。"
+  "通过 OperationLogMapper.insert 异步写入脱敏参数，保留请求时采集的操作时间。删号只清空 user_id，保留目标及快照。异步保存前核对账号，查不到则存空关联。分页和详情按 ALL 范围读取，选中数量取有效字符串 ID 数组的长度。详情按业务目标筛选表单、授权码及状态值。个人中心不展示参数快照。清理只按所选主键删除并核对影响行数。"
  ],
  "SysPermission": [
   "sys_permission",
@@ -850,14 +853,14 @@
   "user_id",
   "User",
   "IAccountService / IUserService",
-  "B04 由 IUserService 编排资料、角色与头像，IAccountService 在同一事务更新邮箱和旧订阅。B05 先核齐账号，启停只改变化项，更新行数不足时复查整批。删除前检查全部内容归属。B06 核对账号和状态，设备会话仅保存在 Redis。H01、H02 已接入本人资料、换绑和密码管理。创建账号的注册入口仍在规划中。"
+  "后台由 IUserService 编排资料、角色与头像，IAccountService 在同一事务更新邮箱和旧订阅。批量操作先核齐账号，启停只改变化项，更新行数不足时复查整批。删除前检查全部内容归属。管理设备时核对账号和状态，设备会话仅保存在 Redis。用户可修改本人资料、换绑邮箱和管理密码。注册入口尚未开放。"
  ],
  "SysUserOAuth": [
   "sys_user_oauth",
   "oauth_id",
   "OAuth",
   "IOAuthService",
-  "平台身份与账号平台分别唯一。B05 通过 OAuthMapper 按账号清除所有第三方绑定。"
+  "平台身份与账号平台分别唯一。删除账号时通过 OAuthMapper 按账号清除所有第三方绑定。"
  ],
  "SysUserRole": [
   "sys_user_role",
@@ -872,14 +875,14 @@
  "UserRole": "SysUserRole",
  "RolePermission": "SysRolePermission",
  "RoleMenu": "SysRoleMenu",
- "ArticleTag": "BlogArticleTag",
+ "ArticleTag": "BlogArticleTag BlogTag",
  "FriendLinkQuota": "BlogFriendLinkQuota",
  "Role": "SysRole SysRolePermission SysRoleMenu SysUser SysUserRole SysPermission",
  "Menu": "SysMenu",
  "Permission": "SysPermission",
  "OAuth": "SysUserOAuth",
  "OperationLog": "SysOperationLog",
- "Article": "BlogArticle",
+ "Article": "BlogArticle BlogArticleContent BlogArticleTag BlogArticleLike BlogCategory BlogTag SysUser",
  "ArticleContent": "BlogArticleContent",
  "ArticleLike": "BlogArticleLike",
  "Category": "BlogCategory",
@@ -923,7 +926,8 @@
  "Music": "IAudioMetadataService IMediaReferenceService IFileStorageService SaTokenAuthorization",
  "Dashboard": "SaTokenAuthorization",
  "Online": "OnlineHandshakeInterceptor WebSocketConfig IBlockService SessionCredentials OnlineConstants OnlineConnection OnlineCounts",
- "Analytics": "IBlockService SiteProperties SessionCredentials",
+ "Analytics": "IBlockService SiteProperties SessionCredentials ArticleVisibility",
+ "Notification": "ArticleVisibility",
  "Site": "SiteProperties",
  "Category": "CacheNames CategoryVO",
  "Tag": "CacheNames TagVO"
@@ -1063,7 +1067,7 @@
  ],
  "validator.article": [
   "ArticleVisibility",
-  "规划统一文章公开条件。当前浏览采集在 AnalyticsServiceImpl 中用 LambdaQueryWrapper 核对可见性和发布时间。"
+  "公开读取、浏览采集与首发通知复用单表公开条件。联表查询与阅读量更新共用 ArticleMapper.xml 的 publicArticle 片段。"
  ],
  "time.stats": [
   "StatisticsCalendar StatsRange",
@@ -1080,6 +1084,10 @@
  "media.reference": [
   "IMediaReferenceService MediaReferenceServiceImpl",
   "检查文章和曲目的文件地址、归属、用途与可读性，外链只校验格式。"
+ ],
+ "processor.markdown": [
+  "MarkdownProcessor ArticleWordCounter",
+  "文章只返回 Markdown 原文，详情统计可见字数。附件使用基础语法识别明确引用。留言和简历分别清理展示 HTML，仅简历允许图片。已有链接和代码示例内的网址不自动加链接。"
  ],
  "processor.media": [
   "AudioAttachmentProcessor ImageProcessor AudioAttachment ValidatedFile ParsedAudio",
@@ -1099,7 +1107,7 @@
  ],
  "vo.taxonomy": [
   "CategoryVO TagVO",
-  "分类和标签管理接口与文章嵌套字段复用响应模型，ID 使用十进制字符串。"
+  "分类和标签管理接口与后台文章嵌套字段复用响应模型，公开阅读另用 PublicCategoryVO 和 PublicTagVO。"
  ],
  "utils.email": [
   "EmailUtil",
@@ -1124,6 +1132,7 @@
 const D=JSON.parse(document.getElementById('mapdata').textContent)
 const el=id=>document.getElementById(id), esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))
 const short=s=>s.split('.').pop(), words=s=>s.split(' '), unique=a=>[...new Set(a)]
+const publicArticlePaths=new Set(['/blog/articles','/blog/articles/{slug}','/blog/navigation'])
 const C=D.classes.map(([name,module,prev],i)=>({name,module,prev,i,base:short(name),pkg:name.includes('.')?name.slice(0,name.lastIndexOf('.')):'',state:prev?'已有源码':'规划中'}))
 const cid=Object.fromEntries(C.flatMap(c=>[[c.name,c.i],[c.base,c.i]]))
 // 按包名和类名关联服务接口与实现，方法和入口信息只在 routes 中维护一次。
@@ -1139,7 +1148,7 @@ const T=Object.entries(D.tables).map(([entity,[name,pk,map,owner,note]],i)=>({en
 const nested={
  SessionVO:'AccountVO',AccountVO:'UserVO MenuNodeVO',OAuthExchangeVO:'SessionVO BindingVO',
  LogDetailVO:'LogVO',UserRowVO:'UserVO',RoleVO:'RoleSummaryVO',MenuNodeVO:'MenuVO',
- ArticleVO:'PublicUserVO PublicCategoryVO PublicTagVO',PublicDetailVO:'ArticleVO',
+ ArticleVO:'ArticleLinkVO PublicUserVO PublicCategoryVO PublicTagVO',PublicDetailVO:'ArticleVO ArticleLinkVO',
  LikedArticleVO:'ArticleVO',NavigationVO:'PublicCategoryVO PublicTagVO',AuthorVO:'PublicUserVO',
  ArticleRowVO:'CategoryVO TagVO',ArticleDetailVO:'ArticleRowVO',
  CommentVO:'PublicUserVO ReplyTargetVO',ReviewVO:'PublicUserVO ReplyTargetVO',CommentReviewVO:'ReviewVO',
@@ -1189,6 +1198,12 @@ function infrastructure(method,url,k,key,db,args,ret){
  if(method!=='GET'&&url.startsWith('/admin/'))add('OperationLog OperationLogAspect OperationLogCollector IOperationLogService OperationType UserMapper')
  if(db.includes('Redis')||k==='ACCESS'||k==='BLOG'||url.startsWith('/admin/'))add('RedisConfig')
  if(args.includes('keyword')&&url!=='/admin/users')add('LikeUtil')
+ if(url==='/blog/articles')add('KeywordPageQueryDTO PageQueryDTO')
+ if(url==='/blog/articles/{slug}')add('MarkdownProcessor ArticleWordCounter')
+ if(url==='/cv/experiences'||url.startsWith('/admin/messages')&&['GET','POST'].includes(method))add('MarkdownProcessor')
+ if(['POST /admin/articles','PUT /admin/articles/{articleId}','PUT /admin/articles/status',
+     'GET /admin/articles/{articleId}/files/{fileId}/content'].includes(method+' '+url))add('MarkdownProcessor')
+ if(publicArticlePaths.has(url))add('AccessBlockInterceptor TimeConfig SiteProperties VisitorMapper IpRegionResolver UrlUtil')
  if(url==='/admin/users'&&method==='GET')add('KeywordPageQueryDTO PageQueryDTO')
  if(url==='/admin/users'&&method==='POST')add('PasswordHasher')
  if(url==='/admin/users/{userId}'&&method==='PATCH')add('IAccountService ICaptchaService')
@@ -1227,7 +1242,7 @@ function infrastructure(method,url,k,key,db,args,ret){
  if(url==='/site'||url.startsWith('/cv/')||url.startsWith('/analytics/'))add('AccessBlockInterceptor')
  if(url.startsWith('/cv/'))add('PageQueryDTO')
  if(url==='/site'||url.startsWith('/cv/')||/captcha|email-code|email-change-code|login$|register$|\/analytics\/|\/ws\/|\/like$|\/subscription$/.test(url)||
-   method==='POST'&&/\/comments$|\/messages$|\/replies$|\/link-application$/.test(url)||args.includes('keyword')&&url!=='/admin/files'&&k!=='SITE'&&!['/admin/categories','/admin/tags','/admin/music','/admin/articles'].includes(url))add('RateLimit RateLimitAspect RateLimitException IRateLimitService')
+   method==='POST'&&/\/comments$|\/messages$|\/replies$|\/link-application$/.test(url)||args.includes('keyword')&&url!=='/admin/files'&&k!=='SITE'&&!['/admin/categories','/admin/tags','/admin/music','/admin/articles','/blog/articles'].includes(url))add('RateLimit RateLimitAspect RateLimitException IRateLimitService')
  if(method==='POST'&&/\/comments$|\/messages$|\/replies$|\/page-views$|\/login$/.test(url))add('IpRegionResolver Ip2RegionConfig')
  if(k==='MEDIA'&&db.includes('File'))add('OssConfig AliOssProperties')
  if(k==='MEDIA'&&db.includes('File')&&!(method==='GET'&&(url==='/admin/files'||url==='/admin/files/{fileId}')))add('AliOssClient')
@@ -1263,16 +1278,17 @@ function route(r){
  let resp=words(r.vo).map(v=>node(({'-':'Void · data=null','303':'303 跳转',STREAM:'文件流',STREAM302:'文件流 / CDN 跳转',SNAPSHOT:'online.count / pong'})[v]||v)).join('')
  let input=r.dto==='-'?'路径或会话参数':r.dto==='FRAME'?'join / ping':r.dto
  return '<div class="heading"><div><div class="crumb">'+D.names[r.k]+'　/　'+r.method+'</div><h2>'+esc(r.title)+'</h2></div><span class="badge">'+(r.method==='WS'?'实时连接':r.ret.startsWith('201')?'201 · 创建记录':'接口契约')+'</span></div>'+
- (r.k==='ACCESS'&&r.anchor==='oauth'?'<div class="guard"><b>H03、H04 已接入</b>网页授权由发起站点一次兑换。绑定发起和兑换都校验原会话、预期账号和近期认证。三端可查看与解绑。</div>':'')+
- (r.k==='ACCESS'&&r.anchor==='profile'&&r.method!=='GET'?'<div class="guard"><b>H01、H02 已接入</b>三端写入带 X-Expected-User-Id。换绑终止旧订阅，密码变更提交后注销各端。</div>':'')+
- (r.k==='STATS'&&r.url.startsWith('/admin/')&&['visitors','reports'].includes(r.anchor)?'<div class="guard"><b>G 组已接入</b>入口和操作均需 ALL。报表含首尾 UTC 日，明细用本地时刻且不含结束时刻。后台写入带 X-Expected-User-Id。</div>':'')+
- (r.url==='/security/not-found'?'<div class="guard"><b>G05 已接入</b>只接受博客和管理网页来源，不使用会话。与未知路径共用 IP 计数。</div>':'')+
+ (r.k==='ACCESS'&&r.anchor==='oauth'?'<div class="guard"><b>第三方授权</b>网页授权由发起站点一次兑换。绑定发起和兑换都校验原会话、预期账号和近期认证。三端可查看与解绑。</div>':'')+
+ (r.k==='ACCESS'&&r.anchor==='profile'&&r.method!=='GET'?'<div class="guard"><b>本人账号</b>三端写入带 X-Expected-User-Id。换绑终止旧订阅，密码变更提交后注销各端。</div>':'')+
+ (r.k==='STATS'&&r.url.startsWith('/admin/')&&['visitors','reports'].includes(r.anchor)?'<div class="guard"><b>访客与统计</b>入口和操作均需 ALL。报表含首尾 UTC 日，明细用本地时刻且不含结束时刻。后台写入带 X-Expected-User-Id。</div>':'')+
+ (r.url==='/security/not-found'?'<div class="guard"><b>未知路由上报</b>只接受博客和管理网页来源，不使用会话。与未知路径共用 IP 计数。</div>':'')+
  (r.url==='/blog/statistics'?'<div class="guard"><b>规划接口</b>仅后台报表已开放，博客汇总尚未接入。</div>':'')+
- (r.anchor==='review'||r.anchor==='dashboard'?'<div class="guard"><b>F 组已接入</b>工作台只读。评论按文章作者限定，留言管理要求 ALL。Android 审核和回复另查查询权。</div>':'')+
- (['articles','subscriptions','music'].some(n=>r.url==='/admin/'+n||r.url.startsWith('/admin/'+n+'/'))?'<div class="guard"><b>E 组已接入</b>网页 Cookie 与 Android Bearer 共用，写入带 X-Expected-User-Id。</div>':'')+
- (r.k==='BLOG'||r.k==='MEDIA'&&r.url.startsWith('/blog/')&&!r.url.startsWith('/blog/display-images/')?'<div class="guard"><b>规划接口</b>当前未开放该入口。</div>':'')+
+ (r.anchor==='review'||r.anchor==='dashboard'?'<div class="guard"><b>审核与工作台</b>工作台只读。评论按文章作者限定，留言管理要求 ALL。Android 审核和回复另查查询权。</div>':'')+
+ (['articles','subscriptions','music'].some(n=>r.url==='/admin/'+n||r.url.startsWith('/admin/'+n+'/'))?'<div class="guard"><b>内容与订阅</b>网页 Cookie 与 Android Bearer 共用，写入带 X-Expected-User-Id。</div>':'')+
+ (publicArticlePaths.has(r.url)?'<div class="guard"><b>公开阅读</b>无需登录，跨域 GET 仅允许博客来源。只有成功读取详情才增加阅读量，HEAD 探测不计入。</div>':'')+
+ (r.k==='BLOG'&&!publicArticlePaths.has(r.url)||r.k==='MEDIA'&&r.url.startsWith('/blog/')&&!r.url.startsWith('/blog/display-images/')?'<div class="guard"><b>规划接口</b>当前未开放该入口。</div>':'')+
  (r.k==='SITE'&&r.anchor==='links'&&!r.url.startsWith('/admin/')?'<div class="guard"><b>规划接口</b>友链目前仅开放后台维护与审核。</div>':'')+
- (r.k==='SITE'&&r.url.startsWith('/admin/')?'<div class="guard"><b>D 组已接入</b>管理网页 Cookie 和 Android Bearer 共用。检查 admin:access，写入还要 X-Expected-User-Id。</div>':'')+
+ (r.k==='SITE'&&r.url.startsWith('/admin/')?'<div class="guard"><b>站点与简历</b>管理网页 Cookie 和 Android Bearer 共用。检查 admin:access，写入还要 X-Expected-User-Id。</div>':'')+
  '<div class="mainPath">'+method(r.method)+'<span>/api'+esc(r.url)+'</span></div><div class="guard"><b>访问条件</b>'+esc(r.rule)+'</div>'+
  '<div class="grid">'+card('请求参数',r.args)+card('响应内容',r.ret)+'</div>'+
  '<h3>从入口到返回值</h3><div class="flow">'+stage('输入',node(input))+stage('接入',node(r.ctrl,'.'+r.fn+'()'))+stage('服务接口与实现',service)+stage('数据源',r.ms.map(x=>node(D.owners[x]?x+'Mapper':x)).join(''))+stage('输出',resp)+'</div>'+

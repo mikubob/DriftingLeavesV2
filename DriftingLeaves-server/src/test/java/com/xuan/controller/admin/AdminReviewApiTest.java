@@ -660,6 +660,38 @@ class AdminReviewApiTest extends AdminFileApiSupport {
     }
 
 
+    /** 留言展示表格、只读任务与网页链接，移除图片、事件、控件和非网页协议。 */
+    @Test
+    void cleansMarkdownReply() throws Exception {
+        AdminTestSession session = login(ADMIN);
+        String markdown = """
+                | 标题 | 状态 |
+                | --- | --- |
+                | 内容 | 完成 |
+
+                - [x] done
+                - [ ] todo
+
+                https://example.org/doc author@example.org [下载](ftp://example.org/file)
+                <a href="https://actual.test/x">https://name.test/a</a> https://outside.test/
+                <code>curl https://docs.test/</code>
+                ![图片](https://img.test/image.png)
+                <img src="https://img.test/raw.png" onerror="evil()">
+                <input type="text" value="evil" onclick="evil()">
+                <input type="checkbox" checked onchange="evil()">
+                <a href="javascript:evil()">危险</a>
+                """;
+        String body = mapper.writeValueAsString(Map.of("content", markdown, "contentFormat", 1, "notifyReply", 0));
+        JsonNode reply = check(write(session, MESSAGES + "/4/replies", body), 201, "OK").path("data");
+        assertThat(reply.path("htmlContent").stringValue())
+                .contains("<table>", "<th>标题</th>", "<td>完成</td>", "☑ done", "☐ todo",
+                        "href=\"https://example.org/doc\"", "author@example.org")
+                .contains("href=\"https://actual.test/x\"", "href=\"https://outside.test/\"",
+                        "<code>curl https://docs.test/</code>")
+                .doesNotContain("href=\"https://name.test/a\"")
+                .doesNotContain("<input", "<img", "img.test", "evil", "javascript:", "ftp:", "mailto:", "onchange");
+    }
+
     /**
      * 公开留言可用纯文本回复，作者和管理员标记按启用权限即时刷新。
      */

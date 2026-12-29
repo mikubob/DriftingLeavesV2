@@ -83,8 +83,9 @@ flowchart LR
     MS --> P
 ```
 
+- `IMessageService` 对纯文本转义并保留换行，Markdown 调用 `MarkdownProcessor.renderMessage`。表格保留结构，任务标记转为首段内的 ☑ 或 ☐。jsoup 只允许 HTTP(S) 链接，移除图片、表单控件和事件属性。审核权限及通知规则不变。
 - 审核只将选中项设为 1 或 2。评论通过不自动通过父级。审核和删除按文章合并变更，写入可见评论数后再核对一次完整父链，避免遗漏同时提交的其他分支。留言通过按整批最终状态检查祖先，后台回复也检查留言开关和私密性。对话省略页码直接定位目标。先读取同一会话内的关系，再按根和本页 ID 查详情。评论的父子关联另核对文章 ID。
-- [双端验收](../admin-progress.md#f-integration)覆盖独立删除权、移动审核的查询交集、父链回滚、重复操作和提交后通知。
+- [AdminReviewApiTest](../../DriftingLeaves-server/src/test/java/com/xuan/controller/admin/AdminReviewApiTest.java) 覆盖独立删除权、移动审核的查询交集、父链回滚、重复操作和提交后通知。
 - 现有分类和标签入口在 `controller.admin`，表单和分页参数在 `dto.article`，分页和详情使用 `CategoryVO`、`TagVO`，文章中的嵌套分类和标签复用这两类响应。排序查询返回 `vo.article.CategorySortVO`。写入口继续调用 `ICategoryService`、`ITagService`，实现放 `service.article.impl`。现有方法和路径见[分类与标签管理](../../README.md#taxonomy)。
 - **验证**　只拥有 update 不能改已发布文章。批次包含无权记录时全部回滚。重发不重复通知。删除相交回复分支只处理一次。
 

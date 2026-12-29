@@ -35,6 +35,8 @@
         <aliyun-sdk-oss.version>3.18.5</aliyun-sdk-oss.version>
         <imageio-webp.version>3.9.4</imageio-webp.version>
         <commonmark.version>0.31.0</commonmark.version>
+        <!-- 与 CommonMark 自动链接扩展使用同一版地址扫描器。 -->
+        <autolink.version>0.12.0</autolink.version>
         <jsoup.version>1.23.2</jsoup.version>
     </properties>
 </project>

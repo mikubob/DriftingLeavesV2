@@ -6,7 +6,7 @@
 
 ## 工作台与移动提醒
 
-[F03 已接入](../admin-progress.md#f-integration)。两项只读入口均要求 `admin:access`，按请求内的有效授权分别取数。工作台和[后台概览](#reports)共用 UTC 日界与明细范围。
+两项只读入口均要求 `admin:access`，按请求内的有效授权分别取数。工作台和[后台概览](#reports)共用 UTC 日界与明细范围。
 
 | 操作 | 方法与路径 | 参数 | 返回内容 |
 | --- | --- | --- | --- |
@@ -22,7 +22,7 @@
 
 ## 统计报表
 
-[G03、G04](../admin-progress.md#g-integration) 的五个后台 GET 已开放。网页使用管理站来源与 Cookie，Android 使用 Bearer。`admin:access` 和 `blog:statistics:query` 都要求 `ALL`。`GET /blog/statistics` 仍在规划中。
+网页使用管理站来源与 Cookie，Android 使用 Bearer。`admin:access` 和 `blog:statistics:query` 都要求 `ALL`。`GET /blog/statistics` 仍在规划中。
 
 | 操作 | 方法与路径 | 参数 | 返回内容 |
 | --- | --- | --- | --- |
@@ -53,8 +53,8 @@
 | 报告网页未知路由 | `POST /security/not-found` | — | `null` |
 
 - 三站 `blog, home, cv` 共用采集，服务端核对站点、来源及路径。`pagePath` 为站内绝对路径，最多 2048 字符，去掉查询串和片段。`pageTitle, referer, articleId` 无值时传 `null`，标题最多 200 字，来源最多 2048 字符。仅博客文章页按路径匹配公开文章，传入的文章 ID 必须一致。主页和简历始终匿名。`fingerprint` 为 16～150 位字母、数字或连字符，只用于统计。IP、UA 和时间由服务端取得。
-- 每次页面打开上报一次。同一指纹并发上报时，每条成功的浏览明细关联同一访客。合并后仍查不到访客时返回 `409 CONFLICT`，本次写入回滚，可重试。公开文章详情读取时累计文章阅读量，PV 上报不再增加阅读量。清理浏览明细不扣已计入的文章阅读数。[删除账号](API_SYSTEM.md#users)保留明细及访客关联，只清空用户关联。通过会话校验后账号已删除的在途访问按匿名明细写入。
-- G05 仅博客和管理网页在命中未知前端路由时 POST，无请求体。必须提供唯一且合法的 `Origin`，不从 Cookie 读取身份，无需预期账号头。缺来源、主页、简历、移动端标记或 Bearer 返回 403。普通资源缺失的业务 404 不上报、不计数。
+- 每次页面打开上报一次。同一指纹并发上报时，每条成功的浏览明细关联同一访客。合并后仍查不到访客时返回 `409 CONFLICT`，本次写入回滚，可重试。[公开文章详情](API_BLOG.md#articles)成功读取时累计文章阅读量，PV 上报仅按相同的公开条件关联文章，不再增加阅读量。清理浏览明细不扣已计入的文章阅读数。[删除账号](API_SYSTEM.md#users)保留明细及访客关联，只清空用户关联。通过会话校验后账号已删除的在途访问按匿名明细写入。
+- 仅博客和管理网页在命中未知前端路由时 POST，无请求体。必须提供唯一且合法的 `Origin`，不从 Cookie 读取身份，无需预期账号头。缺来源、主页、简历、移动端标记或 Bearer 返回 403。普通资源缺失的业务 404 不上报、不计数。
 - 与服务端未匹配路由共用服务端取得的 IP。首条起 60 秒内第 21 次触发 24 小时自动封禁，本次上报仍返回 200，之后新业务请求（含后台、认证和未知路由）及在线握手返回 403，不延长封禁。预检与应用存活检查不计入。自动封禁不改访客记录。
 
 <a id="visitors"></a>
@@ -69,7 +69,7 @@
 | 浏览明细 | `GET /admin/page-views` | 分页，`visitorId?, userId?, articleId?, siteCode?, pagePath?, referer?, begin?, end?` | `Page<View>` |
 | 删除浏览记录 | `DELETE /admin/page-views` | `ids` | `null` |
 
-- [G01、G02](../admin-progress.md#g-integration) 已接入。两端均需 `admin:access` 和对应 `ALL` 操作权限。读取分别查 `blog:visitor:query` 和 `blog:view:query`，删除查对应 `:delete`。写请求传操作者的 `X-Expected-User-Id`。
+- 两端均需 `admin:access` 和对应 `ALL` 操作权限。读取分别查 `blog:visitor:query` 和 `blog:view:query`，删除查对应 `:delete`。写请求传操作者的 `X-Expected-User-Id`。
 - 地域精确筛选，`isBlocked` 按当前有效状态筛选和返回，过期视为 0，封禁地址和截止时刻返回空。详情传 `?id=7`，无匹配时 `records=[]`。列表按最近访问时间和 ID 倒序，`totalViews` 统计仍关联该访客的明细。`Visitor` 含 `visitorId, fingerprint, ipAddress, userAgent, country, province, city, totalViews, isBlocked, blockedUntil, blockedIpAddress, firstVisitTime, lastVisitTime` 和维护时间。
 - `isBlocked=1` 查 `block`，须传未来到期时刻或显式 `null` 永久封禁。0 查 `unblock`，解除对应 IP 限制。手动封禁只影响公开站点及其握手，到期自动失效。仍在封禁的访客先解封再删除。
 - 永久封禁传 `{"ids":["7"],"isBlocked":1,"blockedUntil":null}`。省略期限、空串、过去或无效时刻返回 400。解封传 `{"ids":["7"],"isBlocked":0}`，不可指定非空期限。首次或过期后封禁固定最近 IP，续封沿用原地址。没有可封地址或状态冲突返回 409。同 IP 仍有其他有效封禁时继续拒绝，手动解封不清 Redis 自动封禁。管理网页和 Android 后台不受手动封禁限制。

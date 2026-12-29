@@ -42,6 +42,7 @@ DriftingLeavesBackend/
         │   ├── binder/  constant/             MVC 参数绑定、缓存名称与心跳超时
         │   ├── event/  listener/              文章及留言事务提交后处理
         │   ├── json/                          序列化、反序列化、Mixin 和站点配置编解码
+        │   ├── processor/markdown/           正文字数、展示 HTML 和附件引用提取
         │   ├── model/media/  processor/media/ 上传文件、图片和音频附件处理
         │   ├── time/                          接口时间格式与统计区间计算
         │   ├── config/  properties/           框架配置、属性绑定
@@ -56,6 +57,7 @@ DriftingLeavesBackend/
         │   ├── interceptor/                    会话、公开封禁、404 统计和在线握手
         │   ├── resolver/                       站点来源识别与页面路径校验
         │   ├── validator/
+        │   │   ├── article/                   公开文章查询条件
         │   │   ├── media/                     文件上传和音频格式校验
         │   │   ├── site/                      社交和技能图标校验
         │   │   └── system/                    菜单表单及父子关系校验
@@ -106,7 +108,7 @@ DriftingLeavesBackend/
 | `config` | `Ip2RegionConfig`、`JacksonConfig`、`MybatisPlusConfig`、`OssConfig`、`RedisConfig`、`SaTokenConfig`、`TimeConfig`、`WebMvcConfig`、`WebSocketConfig` |
 | `handler` | `GlobalExceptionHandler`、`MyMetaObjectHandler`、`OnlineWebSocketHandler` |
 | `integration.audio` | `AudioTagReader` |
-| `integration.geo` | `IpRegionResolver`，由 `Ip2RegionConfig` 装配，读取容器识别的客户端地址并离线查询归属地 |
+| `integration.geo` | `IpRegionResolver` | 由 `Ip2RegionConfig` 装配，读取容器识别的客户端地址并离线查询归属地 |
 | `integration.mail` | `MailSender` |
 | `integration.oss` | `AliOssClient` |
 | `integration.oauth` | `OAuthClient` |
@@ -150,6 +152,7 @@ DriftingLeavesBackend/
 | 职责 | 接口包 | 接口 | 同包 impl 下的实现类 |
 | --- | --- | --- | --- |
 | 后台订阅 | `service.subscription` | [ISubscriptionService](../../DriftingLeaves-server/src/main/java/com/xuan/service/subscription/ISubscriptionService.java) | [SubscriptionServiceImpl](../../DriftingLeaves-server/src/main/java/com/xuan/service/subscription/impl/SubscriptionServiceImpl.java) |
+| 公开文章列表、详情和导航 | `service.article` | [IArticleReadService](../../DriftingLeaves-server/src/main/java/com/xuan/service/article/IArticleReadService.java) | [ArticleReadServiceImpl](../../DriftingLeaves-server/src/main/java/com/xuan/service/article/impl/ArticleReadServiceImpl.java) |
 | 文章和回收站 | `service.article` | [IArticleService](../../DriftingLeaves-server/src/main/java/com/xuan/service/article/IArticleService.java) | [ArticleServiceImpl](../../DriftingLeaves-server/src/main/java/com/xuan/service/article/impl/ArticleServiceImpl.java) |
 | 评论审核 | `service.discussion` | [ICommentService](../../DriftingLeaves-server/src/main/java/com/xuan/service/discussion/ICommentService.java) | [CommentServiceImpl](../../DriftingLeaves-server/src/main/java/com/xuan/service/discussion/impl/CommentServiceImpl.java) |
 | 留言审核与回复 | `service.discussion` | [IMessageService](../../DriftingLeaves-server/src/main/java/com/xuan/service/discussion/IMessageService.java) | [MessageServiceImpl](../../DriftingLeaves-server/src/main/java/com/xuan/service/discussion/impl/MessageServiceImpl.java) |
@@ -200,7 +203,7 @@ DriftingLeavesBackend/
 
 | 业务包 | 待实现的服务接口 | 其他协作类型 |
 | --- | --- | --- |
-| `service.article` | `IArticleLikeService`、`IArticleReadService` | `validator.article.ArticleVisibility` |
+| `service.article` | `IArticleLikeService` | 复用已有的 `validator.article.ArticleVisibility` |
 | `service.subscription` | `IFeedService` | — |
 
 | 业务包 | 负责的决定 |
@@ -223,7 +226,7 @@ DriftingLeavesBackend/
 | `security` | `SecurityConst` | 维护 86 个内置防删码、18 个恢复必需码和 7 个注册允许码。实际授权按数据库关系计算。 |
 | `security.authorization` | `AdminGuard` | 账号、角色和权限字典写入后，按事务可见的整批结果检查同一启用账号能否通过 ALL 角色获得全部 18 项恢复权限。操作权限由 Sa-Token 检查。 |
 | `security.password` | `PasswordHasher` | 登录、后台新增与本人改密共用字符数、字节数限制和 BCrypt 校验或散列。 |
-| `validator.article` | `ArticleVisibility` | 规划统一文章公开条件。当前浏览采集在 AnalyticsServiceImpl 中用 LambdaQueryWrapper 核对可见性和发布时间。 |
+| `validator.article` | [ArticleVisibility](../../DriftingLeaves-server/src/main/java/com/xuan/validator/article/ArticleVisibility.java) | 公开读取、浏览采集与首发通知复用单表公开条件。联表查询与阅读量更新共用 ArticleMapper.xml 的 publicArticle 片段。 |
 | `event.article`、`listener.article` | `ArticleChangedEvent`、`ArticleChangedListener` | 文章和评论数共用提交后缓存失效，只有文章首次公开发布才通知订阅者。 |
 | `event.discussion`、`listener.discussion` | `MessageRepliedEvent`、`MessageNotificationListener` | 留言变更提交后才投递回复通知，回滚时不触发。 |
 | `assembler.discussion` | `ConversationAssembler`、`ReviewAssembler` | 定位目标回复页、按原顺序组装根和分页详情，填充署名标记与摘要。 |
@@ -231,11 +234,12 @@ DriftingLeavesBackend/
 | `integration.audio` | [AudioTagReader](../../DriftingLeaves-server/src/main/java/com/xuan/integration/audio/AudioTagReader.java) | 从临时副本读取内嵌标签和时长，封面与歌词交给 `AudioAttachmentProcessor`。 |
 | `validator.system` | [MenuValidator](../../DriftingLeaves-server/src/main/java/com/xuan/validator/system/MenuValidator.java) | 菜单编辑和角色授权共用父子类型规则。表单与菜单树校验使用传入的数据，数据库查询和权限检查由服务负责。 |
 | `service.media.impl` | `MediaReferenceServiceImpl` | 校验文章与曲目的地址、文件权限、用途和存储对象。 |
+| `processor.markdown` | [MarkdownProcessor](../../DriftingLeaves-server/src/main/java/com/xuan/processor/markdown/MarkdownProcessor.java)、[ArticleWordCounter](../../DriftingLeaves-server/src/main/java/com/xuan/processor/markdown/ArticleWordCounter.java) | 共用解析配置，区分文章计数、附件引用和两套展示白名单。 |
 | `processor.media` | `ImageProcessor`、`AudioAttachmentProcessor` | 解码压缩图片、提取并校验歌词和封面。 |
 | `validator.site` | `SiteIconValidator` | 校验社交和技能图标。 |
 | `validator.media` | `FileUploadValidator`、`AudioFormatValidator` | 校验上传文件的用途、大小和内容，音频按容器或帧检查。 |
 | `service.subscription` | `INotificationService` | 提交后复查公开文章或留言父链与订阅，只发送有效通知。 |
-| `integration.geo` | `IpRegionResolver`，由 `Ip2RegionConfig` 装配，读取容器识别的客户端地址并离线查询归属地 |
+| `integration.geo` | `IpRegionResolver` | 由 `Ip2RegionConfig` 装配，读取容器识别的客户端地址并离线查询归属地 |
 | `integration.mail` | `MailSender` | 只负责邮件投递及受理结果，验证码、订阅和通知共用。 |
 | `integration.oss` | `AliOssClient` | 复用 OSS SDK 客户端，流式写入分区，设置对象权限，分段读取并清理对象。 |
 | `resolver` | `SiteOriginResolver` | 识别公开站点和会话来源，校验页面路径。 |
@@ -293,7 +297,7 @@ DriftingLeavesBackend/
 | Java 包（省略 `com.xuan.`） | 顶层类、接口或枚举 |
 | --- | --- |
 | `vo` | `OrderItemVO`、`PublicUserVO` |
-| `vo.article` | `ArchiveVO`、`ArticleDetailVO`、`ArticleRowVO`、`ArticleVO`、`AuthorVO`、`CategorySortVO`、`CategoryVO`、`HotArticleVO`、`LikeStateVO`、`LikedArticleVO`、`NavigationVO`、`PublicCategoryVO`、`PublicDetailVO`、`PublicTagVO`、`TagVO` |
+| `vo.article` | `ArchiveVO`、`ArticleDetailVO`、`ArticleLinkVO`、`ArticleRowVO`、`ArticleVO`、`AuthorVO`、`CategorySortVO`、`CategoryVO`、`HotArticleVO`、`LikeStateVO`、`LikedArticleVO`、`NavigationVO`、`PublicCategoryVO`、`PublicDetailVO`、`PublicTagVO`、`TagVO` |
 | `vo.auth` | `AccountVO`、`BindingVO`、`CaptchaVO`、`MobileSessionVO`、`OAuthAuthorizeVO`、`OAuthExchangeVO`、`ProviderVO`、`SessionVO`、`UserVO` |
 | `vo.discussion` | `ReviewVO`、`CommentReviewVO`、`CommentVO`、`ConversationVO`、`MessageVO`、`OwnCommentVO`、`OwnMessageVO`、`ReplyTargetVO` |
 | `vo.media` | `AdminTrackVO`、`AudioMetadataVO`、`BatchFileResultsVO`、`FileDetailVO`、`FileVO`、`TrackVO` |
@@ -323,4 +327,4 @@ DriftingLeavesBackend/
 | `stats` | `BlogPageView`、`BlogVisitor` | `PageViewMapper`、`VisitorMapper`、`StatisticsMapper` |
 | `system` | `SysMenu`、`SysOperationLog`、`SysPermission`、`SysRole`、`SysRoleMenu`、`SysRolePermission`、`SysUser`、`SysUserOAuth`、`SysUserRole` | `MenuMapper`、`OAuthMapper`、`OperationLogMapper`、`PermissionMapper`、`RoleMapper`、`RoleMenuMapper`、`RolePermissionMapper`、`UserMapper`、`UserRoleMapper` |
 
-实体和 SQL 文件的逐表归属见[持久化分册](storage.md)。Mapper 接口只定义数据访问操作。`UserMapper.pageUsers` 直接查询 `UserRowVO`，由服务批量填充角色。密码字段只映射是否已设置。数据类使用普通类、私有字段和中文字段注释，优先使用 Lombok `@Data`。嵌套分页和测试辅助类型遵循同一[数据类约定](../../AGENTS.md#数据类与-lombok)。依赖字段按类型和用途命名，例如 `StorageProperties storageProperties`、`IFileStorageService fileStorageService`。
+实体和 SQL 文件的逐表归属见[持久化分册](storage.md)。Mapper 接口只定义数据访问操作。`UserMapper.pageUsers` 直接查询 `UserRowVO`，由服务批量填充角色。密码字段只映射是否已设置。数据类使用普通类、私有字段和中文字段注释，优先使用 Lombok `@Data`。依赖字段按类型和用途命名，例如 `StorageProperties storageProperties`、`IFileStorageService fileStorageService`。

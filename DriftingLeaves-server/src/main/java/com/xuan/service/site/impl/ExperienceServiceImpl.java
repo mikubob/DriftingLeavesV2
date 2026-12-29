@@ -10,6 +10,7 @@ import com.xuan.dto.site.ExperienceQueryDTO;
 import com.xuan.dto.site.PublicExperienceQueryDTO;
 import com.xuan.entity.site.CvExperience;
 import com.xuan.mapper.site.ExperienceMapper;
+import com.xuan.processor.markdown.MarkdownProcessor;
 import com.xuan.security.authorization.SaTokenAuthorization;
 import com.xuan.service.media.IFileService;
 import com.xuan.service.site.IExperienceService;
@@ -19,11 +20,6 @@ import com.xuan.vo.OrderItemVO;
 import com.xuan.vo.site.ExperienceVO;
 import com.xuan.vo.site.PublicExperienceVO;
 import lombok.RequiredArgsConstructor;
-import org.commonmark.parser.Parser;
-import org.commonmark.renderer.html.HtmlRenderer;
-import org.jsoup.Jsoup;
-import org.jsoup.nodes.Document;
-import org.jsoup.safety.Safelist;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
@@ -42,13 +38,9 @@ import java.util.List;
 public class ExperienceServiceImpl implements IExperienceService {
 
     private static final int MAX_CONTENT_BYTES = 65535;
-    private static final Parser PARSER = Parser.builder().build();
-    private static final HtmlRenderer RENDERER = HtmlRenderer.builder()
-            .sanitizeUrls(true)
-            .build();
-    private static final Safelist ALLOWED_HTML = Safelist.basicWithImages()
-            .addTags("h1", "h2", "h3", "h4", "h5", "h6", "hr", "del")
-            .removeProtocols("a", "href", "ftp", "mailto");
+
+    /** 按简历白名单渲染公开经历。 */
+    private final MarkdownProcessor markdownProcessor;
 
     private final ExperienceMapper experienceMapper;
     private final SaTokenAuthorization saTokenAuthorization;
@@ -85,15 +77,13 @@ public class ExperienceServiceImpl implements IExperienceService {
      * @return 不含原文和维护信息的公开经历
      */
     private PublicExperienceVO toPublicExperience(CvExperience experience) {
-        String html = RENDERER.render(PARSER.parse(experience.getContent()));
-        String content = Jsoup.clean(html, "", ALLOWED_HTML, new Document.OutputSettings().prettyPrint(false));
         return PublicExperienceVO.builder()
                 .experienceId(experience.getExperienceId())
                 .experienceType(experience.getExperienceType())
                 .title(experience.getTitle())
                 .subtitle(experience.getSubtitle())
                 .logoUrl(UrlUtil.publicImageUrl(experience.getLogoUrl()))
-                .htmlContent(content)
+                .htmlContent(markdownProcessor.renderExperience(experience.getContent()))
                 .startDate(experience.getStartDate())
                 .endDate(experience.getEndDate())
                 .sortOrder(experience.getSortOrder())

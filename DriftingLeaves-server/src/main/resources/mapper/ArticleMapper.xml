@@ -3,6 +3,108 @@
         "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.xuan.mapper.article.ArticleMapper">
 
+    <!-- 公开查询与阅读量更新统一使用别名 a，与 ArticleVisibility 保持相同的公开边界。 -->
+    <sql id="publicArticle">
+        a.status = 1 AND a.visibility = 1 AND a.deleted_at IS NULL AND a.publish_time &lt;= #{now}
+    </sql>
+
+    <!-- 递增与公开校验在同一语句完成。保留原修改时间，避免触发 ON UPDATE 改变后台编辑排序。 -->
+    <update id="incrementPublicArticleViewCount">
+        UPDATE blog_article a
+        SET view_count = view_count + 1, update_time = update_time
+        WHERE a.slug = #{slug} AND <include refid="publicArticle"/>
+    </update>
+
+    <!-- 只用展示分类的主键创建分类对象，隐藏或缺失时保留文章。 -->
+    <resultMap id="publicArticleRow" type="com.xuan.vo.article.ArticleVO" autoMapping="true">
+        <id column="article_id" property="articleId"/>
+        <association property="author" javaType="com.xuan.vo.PublicUserVO">
+            <id column="author_id" property="userId"/>
+            <result column="nickname" property="nickname"/>
+            <result column="avatar" property="avatar"/>
+        </association>
+        <association property="category" javaType="com.xuan.vo.article.PublicCategoryVO" notNullColumn="category_id">
+            <id column="category_id" property="categoryId"/>
+            <result column="category_name" property="categoryName"/>
+            <result column="category_slug" property="slug"/>
+            <result column="description" property="description"/>
+            <result column="sort_order" property="sortOrder"/>
+        </association>
+    </resultMap>
+
+    <!-- 标签和正文仅用于判断匹配，点赞数单独聚合，避免一篇多标签放大分页总数。 -->
+    <select id="selectPublicArticles" resultMap="publicArticleRow">
+        SELECT a.article_id, a.title, a.slug, a.summary, a.cover_url, a.article_type, a.original_url,
+               a.is_top, a.allow_comment, a.view_count, a.comment_count, a.publish_time, a.create_time, a.update_time,
+               a.author_id, u.nickname, u.avatar,
+               c.category_id, c.category_name, c.slug AS category_slug, c.description, c.sort_order,
+               (SELECT COUNT(*) FROM blog_article_like l WHERE l.article_id = a.article_id) AS like_count
+        FROM blog_article a
+        LEFT JOIN sys_user u ON u.user_id = a.author_id
+        LEFT JOIN blog_category c ON c.category_id = a.category_id AND c.status = 1
+        WHERE <include refid="publicArticle"/>
+        <choose>
+            <when test="slug != null">
+                AND a.slug = #{slug}
+            </when>
+            <otherwise>
+                <if test="articleQueryDTO.authorId != null">
+                    AND a.author_id = #{articleQueryDTO.authorId}
+                </if>
+                <if test="articleQueryDTO.categoryId != null">
+                    AND c.category_id = #{articleQueryDTO.categoryId}
+                </if>
+                <if test="articleQueryDTO.category != null">
+                    AND c.slug = #{articleQueryDTO.category}
+                </if>
+                <if test="articleQueryDTO.tagId != null or articleQueryDTO.tag != null">
+                    AND EXISTS (
+                        SELECT 1
+                        FROM blog_article_tag r
+                        JOIN blog_tag t ON t.tag_id = r.tag_id
+                        WHERE r.article_id = a.article_id
+                        <if test="articleQueryDTO.tagId != null">
+                            AND t.tag_id = #{articleQueryDTO.tagId}
+                        </if>
+                        <if test="articleQueryDTO.tag != null">
+                            AND t.slug = #{articleQueryDTO.tag}
+                        </if>
+                    )
+                </if>
+                <if test="monthStart != null">
+                    AND a.publish_time >= #{monthStart} AND a.publish_time &lt; #{monthEnd}
+                </if>
+                <if test="keyword != null">
+                    AND (a.title LIKE #{keyword} OR a.summary LIKE #{keyword} OR EXISTS (
+                        SELECT 1 FROM blog_article_content b
+                        WHERE b.article_id = a.article_id AND b.markdown_content LIKE #{keyword}
+                    ))
+                </if>
+                ORDER BY a.is_top DESC, a.publish_time DESC, a.article_id DESC
+            </otherwise>
+        </choose>
+    </select>
+
+    <!-- 公开条件放在左连接中，分类没有公开文章时仍在导航显示零篇。 -->
+    <select id="selectPublicCategories" resultType="com.xuan.vo.article.NavigationVO$Category">
+        SELECT c.category_id, c.category_name, c.slug, c.description, c.sort_order, COUNT(a.article_id) AS article_count
+        FROM blog_category c
+        LEFT JOIN blog_article a ON a.category_id = c.category_id AND <include refid="publicArticle"/>
+        WHERE c.status = 1
+        GROUP BY c.category_id, c.category_name, c.slug, c.description, c.sort_order
+        ORDER BY c.sort_order, c.category_id
+    </select>
+
+    <!-- 文章和标签联合唯一，只计入成功关联的公开文章，保留空标签。 -->
+    <select id="selectPublicTags" resultType="com.xuan.vo.article.NavigationVO$Tag">
+        SELECT t.tag_id, t.tag_name, t.slug, COUNT(a.article_id) AS article_count
+        FROM blog_tag t
+        LEFT JOIN blog_article_tag r ON r.tag_id = t.tag_id
+        LEFT JOIN blog_article a ON a.article_id = r.article_id AND <include refid="publicArticle"/>
+        GROUP BY t.tag_id, t.tag_name, t.slug
+        ORDER BY t.tag_id
+    </select>
+
     <!-- 作者和分类分别映射为嵌套对象。没有分类时保留文章，分类字段返回 null。 -->
     <resultMap id="articleRow" type="com.xuan.vo.article.ArticleRowVO" autoMapping="true">
         <id column="article_id" property="articleId"/>

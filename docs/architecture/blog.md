@@ -2,15 +2,15 @@
 
 [架构导航](README.md) · [接口契约](../api/API_BLOG.md) · [完整包树](packages.md) · [表和 SQL](storage.md) · [变更检查](changes.md)
 
-25 个 HTTP 操作均为规划。已接入的[后台审核、订阅与文章管理](admin.md)独立于本人订阅、邮件票据和公开阅读。
+25 个 HTTP 操作中，公开文章列表、详情与导航已接入，其余 22 项为规划。已接入的[后台审核、订阅与文章管理](admin.md)独立于本人订阅、邮件票据和公开阅读。
 
-[文章、作者与导航](#articlecontroller) · [当前账号的点赞](#articlelikecontroller) · [文章评论](#commentcontroller) · [留言板及私密回复](#messagecontroller) · [个人发言和删除](#mydiscussioncontroller) · [订阅源和地图](#feedcontroller) · [本人订阅](#mysubscriptioncontroller) · [邮件票据](#subscriptioncontroller)
+[Markdown 处理](#markdown) · [文章、作者与导航](#articlecontroller) · [当前账号的点赞](#articlelikecontroller) · [文章评论](#commentcontroller) · [留言板及私密回复](#messagecontroller) · [个人发言和删除](#mydiscussioncontroller) · [订阅源和地图](#feedcontroller) · [本人订阅](#mysubscriptioncontroller) · [邮件票据](#subscriptioncontroller)
 
 ## 阅读、互动与统计分开
 
 ```mermaid
 flowchart TD
-    A["ArticleController.detail"] --> B["IArticleReadService<br/>详情和阅读量"]
+    A["ArticleController.getPublicArticle"] --> B["IArticleReadService<br/>详情和阅读量"]
     L["ArticleLikeController"] --> K["IArticleLikeService<br/>查询或设置目标状态"]
     F["FeedController"] --> G["IFeedService<br/>RSS 和地图"]
     B --> V["ArticleVisibility"]
@@ -35,11 +35,22 @@ flowchart TD
     M -.回复审核通过后.-> E["INotificationService<br/>只通知直接父留言作者"]
 ```
 
-- `IArticleReadService` 使用批量查询回填分类、标签。`IArticleLikeService` 用文章和用户的联合键保证重试幂等。换号只查 `state`，不重复请求详情。
+- `IArticleReadService` 通过 `ArticleMapper.selectPublicArticles` 联查署名和展示分类，复用 `ArticleTagMapper.selectTagsByArticleIds` 批量回填标签。`ArticleVisibility` 与 XML 的 `publicArticle` 片段都按请求时刻判断，首次发布时间等于当前时刻即公开。规划中的 `IArticleLikeService` 用文章和用户的联合键保证重试幂等。换号只查 `state`，不重复请求详情。
 - 后台展示身份和规划中的前台免审按[有效权限和文章归属](../api/API_BLOG.md)计算。署名与文章作者字段保留原意。
 - `DiscussionTree` 的结果不绕过发言模块的权限。根列表和后代页分别排序。`parentId` 保留直接回复对象。`MyDiscussionController` 只路由到评论或留言，删除前核对本人和整个分支。
 - 已接入的首发通知在文章事务提交后检查有效订阅，后台激活不发送确认信。审核通过或后台回复留言时，提交后复查直接父留言作者、通知选择、整条私密父链和有效订阅。规划中的本人订阅请求在保存后发送确认信，`SubscriptionResultVO.confirmationSent` 只反映本次投递受理结果。`IFeedService` 不负责发信。GET、POST 确认共用 `ISubscriptionService.confirm`。
 - **验证**　换号不增加阅读量。点赞重试无重复记录。驳回祖先后公开回复数和摘要同步变化。私密多层回复不泄露，换邮后旧链接不能激活。
+
+<a id="markdown"></a>
+
+## 文章字数与 Markdown 处理
+
+[MarkdownProcessor](../../DriftingLeaves-server/src/main/java/com/xuan/processor/markdown/MarkdownProcessor.java) 在 server 内复用 CommonMark 的解析器和渲染器，每次调用独立创建语法树。文章详情只返回 `markdownContent` 原文。标题锚点、重名与标点规则待前端确认，后端不生成标题 ID。
+
+- 详情开启表格和任务列表扩展。[ArticleWordCounter](../../DriftingLeaves-server/src/main/java/com/xuan/processor/markdown/ArticleWordCounter.java) 直接读取语法树，保留行内代码和链接标题，按单元格分词。遇到原生 HTML 时才渲染同一棵树，交给 jsoup 排除代码块、脚本和样式。每次详情读取仍需扫描正文，不写入派生字段或缓存。列表和导航不做统计。
+- 计数在可见文本上复用 CommonMark 自动链接扩展使用的 `org.nibor.autolink.LinkExtractor`，也能识别 HTML 段落里的裸网址和邮箱。server 直接调用该扫描器，根 POM 统一声明与扩展一致的版本，升级时一起核对。英文域名后直接相邻的汉字算正文，斜杠后的中文路径算地址。中文句读分隔后文，路径内的英文逗号、分号等可保留。网址和后文难以区分时，建议用空格或显式链接分隔。
+- [留言](admin.md#adminmessagecontroller)和[简历](site.md)共用表格与任务列表扩展。普通 Markdown 用自动链接扩展识别裸网址。正文含 `<` 时，先由 jsoup 确定元素的嵌套关系，再用同一地址扫描器处理普通文本。已有链接的标题和代码示例不自动加链接，同段其他裸网址仍可点击。两条路径最终都按场景清理 HTML。
+- [附件引用](media.md#adminfilecontentcontroller)独立使用基础语法，避免展示扩展改变授权。各场景都不共享可变文档。
 
 ## 接口逐项定位
 
@@ -53,11 +64,13 @@ flowchart TD
 
 服务　`service.article.IArticleReadService`　模型　`dto.article`、`vo.article`、`dto.page`
 
+前三项已接入，归档、作者和榜单为规划。`SecurityConst.PUBLIC_ARTICLE_PATHS` 仅匹配这三个读取入口。博客来源跨域 GET 走 `WebMvcConfig`，跳过会话解析，仍校验自动与手动封禁。详情事务按公开条件和别名原子递增、保留修改时间，再回读和组装，失败回滚。HEAD 不计量。上下篇按首次发布时间和 ID 取相邻记录，推荐只取同一展示分类的其他公开文章。
+
 | 接口与用途 | 入口方法与输入 | 服务调用与数据源 | 输出 | 权限与限制 |
 | --- | --- | --- | --- | --- |
-| `GET /blog/articles`<br>首页与检索 | `list`<br>`ArticleQueryDTO` | `IArticleReadService.list`<br>Article | `Page<ArticleVO>` | 仅公开文章 |
-| `GET /blog/articles/{slug}`<br>阅读文章 | `detail`<br>`slug` | `IArticleReadService.detail`<br>Article | `PublicDetailVO` | 只在此处累计阅读量 |
-| `GET /blog/navigation`<br>分类和标签导航 | `navigation`<br>— | `IArticleReadService.navigation`<br>Category · Tag | `NavigationVO` | 公开分类、标签与文章数 |
+| `GET /blog/articles`<br>首页与检索 | `pagePublicArticles`<br>`ArticleQueryDTO` | `IArticleReadService.pagePublicArticles`<br>Article · ArticleTag | `Page<ArticleVO>` | 仅公开文章 |
+| `GET /blog/articles/{slug}`<br>阅读文章 | `getPublicArticle`<br>`slug` | `IArticleReadService.getPublicArticle`<br>Article · ArticleContent · ArticleTag | `PublicDetailVO` | 只在此处累计阅读量 |
+| `GET /blog/navigation`<br>分类和标签导航 | `getArticleNavigation`<br>— | `IArticleReadService.getArticleNavigation`<br>Article | `NavigationVO` | 公开分类、标签与文章数 |
 | `GET /blog/archives`<br>月份归档 | `archives`<br>`PageQueryDTO` | `IArticleReadService.archives`<br>Article | `Page<ArchiveVO>` | 按首次发布时间归档 |
 | `GET /blog/authors`<br>作者列表或个人页 | `authors`<br>`AuthorQueryDTO` | `IArticleReadService.authors`<br>Article | `Page<AuthorVO>` | 有公开文章的作者 |
 | `GET /blog/article-rankings`<br>热门榜 | `rankings`<br>`RankingQueryDTO` | `IArticleReadService.rankings`<br>Article | `HotArticleVO[]` | 月份与排序指标 |
@@ -148,7 +161,7 @@ flowchart TD
 
 ### 邮件票据
 
-[H01 本人换绑](access.md#mecontroller)及 [B04 后台换绑](system.md#adminusercontroller)已处理旧订阅失效。后续兑换时须核对票据所属的最新申请、账号、当前邮箱与订阅状态。旧地址退订后，即便换回同一地址也必须重新申请，不得复用先前票据。
+[本人换绑](access.md#mecontroller)及 [后台换绑](system.md#adminusercontroller)已处理旧订阅失效。后续兑换时须核对票据所属的最新申请、账号、当前邮箱与订阅状态。旧地址退订后，即便换回同一地址也必须重新申请，不得复用先前票据。
 
 `com.xuan.controller.blog.SubscriptionController` · [接口字段](../api/API_BLOG.md#subscription)
 

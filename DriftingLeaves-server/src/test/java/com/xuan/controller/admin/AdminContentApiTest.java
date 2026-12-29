@@ -287,6 +287,43 @@ class AdminContentApiTest extends AdminFileApiSupport {
         assertThat(get(session, MUSIC + "/order").isEmpty()).isTrue();
     }
 
+    /** 后台保存和发布允许普通邮箱与自动链接，公开详情只返回原文及可见字数。 */
+    @Test
+    void publishesMarkdownWithAutomaticLinks() throws Exception {
+        AdminTestSession session = login(ADMIN);
+        String markdown = """
+                # 记录
+
+                - [x] done
+                - [ ] todo
+
+                https://example.com/文章，后文。 <https://example.com/文章>
+                author@example.com <author@example.com> [说明](https://example.com/链接)
+                """;
+        String body = POST.replace("\"正文\"", mapper.writeValueAsString(markdown));
+        String articleId = addArticleOrTrack(session, ARTICLES, body);
+        check(buildWriteRequest(session, ARTICLES + "/status", "PUT", buildStatusBody(articleId, 1)), 200);
+        JsonNode detail = check(builder("/blog/articles/post").header("Origin", BLOG), 200, "OK").path("data");
+        assertThat(detail.path("markdownContent").stringValue()).isEqualTo(markdown);
+        assertThat(detail.has("htmlContent")).isFalse();
+        assertThat(detail.path("wordCount").stringValue()).isEqualTo("8");
+        assertThat(detail.path("readingMinutes").asInt()).isOne();
+        assertThat(detail.path("viewCount").stringValue()).isEqualTo("1");
+    }
+
+    /** 自动邮箱的例外不适用于显式协议、原生链接或图片。 */
+    @Test
+    void rejectsExplicitUnsupportedProtocols() throws Exception {
+        AdminTestSession session = login(ADMIN);
+        for (String markdown : List.of("[地址](mailto:author@example.com)",
+                "[author@example.com](mailto:author@example.com)", "<mailto:author@example.com>",
+                "<a href='mailto:author@example.com'>author@example.com</a>",
+                "![图片](mailto:author@example.com)", "[下载](ftp://example.com/a)",
+                "[危险](javascript:alert%281%29)", "![图片](data:image/png,invalid)", "[链接](//example.com)")) {
+            check(buildWriteRequest(session, ARTICLES, "POST", POST.replace("正文", markdown)), 400);
+        }
+    }
+
     /**
      * 跨文章地址、预览地址及代码块不能授予附件访问权限，先鉴权再处理区间。
      *
@@ -309,6 +346,22 @@ class AdminContentApiTest extends AdminFileApiSupport {
         check(buildWriteRequest(session, path, "PUT", body.replace("/" + articleId + "/files", "/9999/files")), 400);
         check(buildWriteRequest(session, path, "PUT", POST.replace("正文", "`![示例](" + attachmentUrl + ")`")), 200);
         check(authenticated(session, previewPath), 404);
+        // 只有明确引用才允许读取，裸绝对地址、路径与各类代码示例都不能授权。
+        String examples = """
+                %s %s%s <author@example.com> author@example.com
+
+                    [缩进](%s)
+
+                ~~~markdown
+                ![围栏](%s)
+                ~~~
+
+                <pre><a href='%s'>示例</a></pre>
+                """.formatted(attachmentUrl, BLOG, attachmentUrl, attachmentUrl, attachmentUrl, attachmentUrl);
+        check(buildWriteRequest(session, path, "PUT", POST.replace("\"正文\"", mapper.writeValueAsString(examples))), 200);
+        check(authenticated(session, previewPath).header("Range", "bytes=0-2"), 404);
+        check(buildWriteRequest(session, path, "PUT", POST.replace("正文", "[查看](" + BLOG + attachmentUrl + ")")), 200);
+        readFile(authenticated(session, previewPath), 200);
         check(buildWriteRequest(session, path, "PUT", body), 200);
         assertThat(readFile(authenticated(session, previewPath).header("Range", "bytes=1-4"), 206).body()).hasSize(4);
         readFile(authenticated(session, previewPath).header("Range", "bytes=999999-"), 416);

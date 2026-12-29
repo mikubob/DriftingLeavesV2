@@ -22,7 +22,7 @@
 
 | 位置 | 检查项 |
 | --- | --- |
-| `WebMvcConfig`、`SiteProperties`、`SiteOriginResolver`、`AccessBlockInterceptor` | 浏览器来源与站点一致，预检允许业务方法和请求头。公开资料和采集共用手动封禁规则。网页未知路由上报单独限定博客和管理站，`NotFoundInterceptor` 为业务请求检查自动封禁 |
+| `WebMvcConfig`、`SiteProperties`、`SiteOriginResolver`、`AccessBlockInterceptor` | 浏览器来源与站点一致，预检允许业务方法和请求头。公开文章、站点资料和采集共用手动封禁规则。网页未知路由上报单独限定博客和管理站，`NotFoundInterceptor` 为业务请求检查自动封禁 |
 | `WebSocketConfig`、`OnlineHandshakeInterceptor` | 代理支持升级，握手检查来源和封禁。票据只随 join 消息发送 |
 | `security.SecurityConst`、`SessionInterceptor`、`SaTokenConfig` | 后台接口同时校验入口与操作权限。未登录返回 401，权限不足返回 403 |
 | `GlobalExceptionHandler`、`Result` | HTTP 状态码与业务结果一致，校验失败返回字段错误 |
@@ -32,8 +32,7 @@
 
 ## 3　按变更类型确定影响范围
 
-- 分派和交接时附上[代码样例与逐文件检查项](../admin-progress.md#style-review)。方法或参数改名时，联查控制器、服务接口与实现、审计表达式、Mapper 参数和 XML、测试、接口定位表与离线导航。
-
+- 方法或参数改名时，联查控制器、服务接口与实现、审计表达式、Mapper 参数和 XML、测试、接口定位表与离线导航。
 - 在 `service.<业务包>` 声明 `IXxxService`，在其 `impl` 子包实现 `XxxServiceImpl`。Controller、切面、拦截器、WebSocket 处理器及其他服务通过构造器注入接口。
 - 业务方法在接口和实现类中写明用途、参数和返回值。实现方法标注 `@Override`。事务、缓存、异步等注解保留在实现方法上，测试替身按接口类型替换。
 - `LayerStructureTest` 扫描 Service、Mapper 的顶层类型，并检查 Controller 和 VO 是否暴露实体。`InfrastructureTest` 另行验证 Spring 服务与业务接口一一对应。
@@ -93,28 +92,19 @@ flowchart LR
 | `controller/auth/PersonalCenterApiTest` | 三端本人操作，跨站回调和兑换、授权过期、越权和换号、重复绑定、回滚、并发与审计 |
 | `integration/oauth/OAuthClientTest` | 在 HTTP 发送处替换客户端，检查三家平台请求、身份解析、异常与关闭配置 |
 | `controller/auth/AuthApiTest` | 图形和邮件码、三端登录、菜单与权限范围、后台写入、换号和退出 |
-| [`controller/admin/AdminStatisticsApiTest`](../../DriftingLeaves-server/src/test/java/com/xuan/controller/admin/AdminStatisticsApiTest.java) | G01～G05 两端授权、封禁换址、并发删除和回滚、明细与 UTC 报表、排行、网页来源、未知路由计数与握手 |
-| [`controller/admin/AdminReviewApiTest`](../../DriftingLeaves-server/src/test/java/com/xuan/controller/admin/AdminReviewApiTest.java) | F01～F03 双端凭据与换号、权限交集、跨页定位、并发审核与删除、整批父链、缓存与通知、私密预览、只读队列和 UTC 日界 |
-| [`controller/admin/AdminContentApiTest`](../../DriftingLeaves-server/src/test/java/com/xuan/controller/admin/AdminContentApiTest.java) | E01～E06 双端权限与换号、订阅资格、文章搜索和附件范围、并发首发、事务回滚、缓存、通知失败、永久删除、音频覆盖与重解析、并发删曲、全量排序和审计。`batchRestoreArticleAudit` 按当前测试账号核对恢复顺序和数量，`contentAudit` 核对表单审计键和脱敏。配置桶的 CDN 地址另见 `AdminOssFileApiTest.musicCdn` |
-| [`controller/admin/AdminSiteApiTest`](../../DriftingLeaves-server/src/test/java/com/xuan/controller/admin/AdminSiteApiTest.java) | D01～D06 双端权限、配置与名片、图标和展示图、完整排序、审核与绑定冲突、撤权和回滚、异步审计及三站连续读取 |
+| [`controller/admin/AdminStatisticsApiTest`](../../DriftingLeaves-server/src/test/java/com/xuan/controller/admin/AdminStatisticsApiTest.java) | 两端授权、封禁换址、并发删除和回滚、明细与 UTC 报表、排行、网页来源、未知路由计数与握手 |
+| [`controller/admin/AdminReviewApiTest`](../../DriftingLeaves-server/src/test/java/com/xuan/controller/admin/AdminReviewApiTest.java) | 双端凭据与换号、权限交集、跨页定位、并发审核与删除、整批父链、缓存与通知、私密预览、只读队列和 UTC 日界 |
+| [`controller/admin/AdminContentApiTest`](../../DriftingLeaves-server/src/test/java/com/xuan/controller/admin/AdminContentApiTest.java) | 双端权限与换号、订阅资格、文章搜索和附件范围、并发首发、事务回滚、缓存、通知失败、永久删除、音频覆盖与重解析、并发删曲、全量排序和审计。`batchRestoreArticleAudit` 按当前测试账号核对恢复顺序和数量，`contentAudit` 核对表单审计键和脱敏。配置桶的 CDN 地址另见 `AdminOssFileApiTest.musicCdn` |
+| [`controller/admin/AdminSiteApiTest`](../../DriftingLeaves-server/src/test/java/com/xuan/controller/admin/AdminSiteApiTest.java) | 双端权限、配置与名片、图标和展示图、完整排序、审核与绑定冲突、撤权和回滚、异步审计及三站连续读取 |
+| [`controller/blog/ArticleApiTest`](../../DriftingLeaves-server/src/test/java/com/xuan/controller/blog/ArticleApiTest.java) | 用[固定时刻的文章数据](../../DriftingLeaves-server/src/test/resources/sql/public-articles.sql)验证公开范围、筛选与分页、批量标签、上下篇和推荐、字数与阅读时长、并发计数与回滚、PV、跨域与封禁 |
+| [`processor/markdown/MarkdownProcessorTest`](../../DriftingLeaves-server/src/test/java/com/xuan/processor/markdown/MarkdownProcessorTest.java) | 中英文地址边界、混排 HTML 中的显式目标和代码示例、表格和任务、并发隔离。联跑 `AdminContentApiTest` 验证保存、发布、公开详情及预览，`AdminReviewApiTest` 和 `CvControllerTest` 核对图片与协议白名单 |
 | `controller/site/CvControllerTest` | 公开经历和技能的分页、类型筛选、展示字段和 Markdown 安全过滤 |
+| `controller/admin/AdminFileApiTest`、`controller/admin/AdminOssFileApiTest`、`validator/media/FileUploadValidatorTest`、`service/media/impl/FileStorageServiceImplTest` | 上传格式与大小、文件权限、存储清理、撤权和回滚、缺失对象重试 |
 | `controller/analytics/HomeApiTest`、`handler/OnlineWebSocketHandlerTest` | 真实 HTTP 和 WebSocket 地址、跨域、权限、采集、同指纹并发、在途浏览与删号交错、票据、心跳和人数去重 |
 
 [ConcurrentDeleteTrigger](../../DriftingLeaves-server/src/test/java/com/xuan/controller/admin/ConcurrentDeleteTrigger.java) 在整批核对后用另一个 H2 连接先删除一条目标。分类、标签、菜单、权限、角色、账号和站点资源用例检查本次请求返回 404 并回滚。分类还检查原顺序不变时消除空档，并验证两端再次读取的缓存。站点、内容和审核用例用 2⁵³ 和 2⁵³ + 1 验证精确筛选。审核、访客和日志用例同时检查入库快照和详情允许展示的字段。
 
 后台测试通过 `AdminTestSession` 保存会话、`AdminTestOperation` 描述待核对权限的请求，两者的字符串输出都排除敏感内容。`InfrastructureTest` 检查授权结果的空字段省略、待审队列布尔字段名和大整数的字符串格式。`AdminLogApiTest` 核对表单分组、跨目标字段隔离和状态取值。
-
-新增测试以 `DriftingLeaves-server/src/test/java/com/xuan/` 为根，按被测包放置。以下是优先覆盖的样例，不要求每个类机械配一份测试。
-
-| 建议文件 | 场景 |
-| --- | --- |
-| `controller/auth/AuthControllerTest.java` | 注册校验、默认角色与事务回滚 |
-| `service/article/ArticleServiceTest.java` | 发布权限、事务回滚、回收和恢复 |
-| `service/discussion/DiscussionTreeTest.java` | 目标页、父链、后代、删除重叠分支 |
-| `controller/admin/AdminFileApiTest.java`、`AdminOssFileApiTest.java`、`validator/media/FileUploadValidatorTest.java`、`service/media/impl/FileStorageServiceImplTest.java` | 文件查询范围、真实上传、格式和体积、头像校验、撤权、存储先删、数据库回滚、缺失对象重试和失败清理 |
-| `service/media/FileServiceTest.java`、`MusicServiceTest.java` | 已使用文件删除、对象删除失败、重解析 |
-| `service/site/FriendLinkServiceTest.java` | 后续本人申请的上海自然日限额、撤回与跨日 |
-| `service/subscription/SubscriptionServiceTest.java` | 换邮、重发、重复退订与邮件受理失败 |
 
 ## 5　修改文档时的检查顺序
 

@@ -40,7 +40,7 @@ X-Expected-User-Id: 12
 | `status?` | 0 草稿、1 发布、2 下架。省略时新建默认为草稿，编辑保留原值。草稿不可直接下架，发布或下架后不能退回草稿 |
 
 - `ArticleRow` 含表单除 `markdownContent, categoryId, tagIds` 外的字段、`articleId, authorId, author, category, tags, viewCount, likeCount, commentCount, publishTime, deletedAt` 和维护时间。`author` 含 `userId, nickname`，`category, tags` 用[管理端结构](#taxonomy)，保留隐藏分类。`ArticleDetail` 补齐正文、分类 ID 和标签 ID。
-- 新建查 `create`，编辑查 `update`。直接发布、编辑已发布文章或切换发布状态另查 `publish`。发布复查正文、来源、分类、标签及附件。首次发布记录时间，仅当次即公开才触发[订阅通知](API_BLOG.md#subscription)。重发保留原时间。列表批量发布或下架只查 `publish`，保存表单需要多项权限时取作者范围交集。并发改变原状态导致更新未命中时重新读取，目标已删除返回 404，状态冲突返回 409。
+- 新建查 `create`，编辑查 `update`。直接发布、编辑已发布文章或切换发布状态另查 `publish`。发布复查正文、来源、分类、标签及附件。正文保留 Markdown 原文，保存与预览共用[附件引用规则](API_MEDIA.md#read)。首次发布记录时间，仅当次即公开才触发[订阅通知](API_BLOG.md#subscription)。重发保留原时间。列表批量发布或下架只查 `publish`，保存表单需要多项权限时取作者范围交集。并发改变原状态导致更新未命中时重新读取，目标已删除返回 404，状态冲突返回 409。
 - 关键词去首尾空白后为 1～100 字，按字面包含匹配。标签按 ID 升序，点赞数按文章独立聚合。详情也可查看回收站原文。管理端不增加阅读量。
 - 关键词匹配标题、摘要和 Markdown。按置顶、更新时间、ID 降序。默认查正常文章，`trash=1` 只看回收站。回收保留状态、别名、正文、关联及附件地址，只可查看、恢复或永久删除。恢复查 `restore`，恢复后要显式发布。
 - 永久删除需 `delete` 和 `purge`，仅限回收站。移除正文、标签关联、点赞、评论分支，释放别名。保留媒体、分类和标签字典、审计及浏览记录，浏览记录解除文章关联。[区间文章排行](API_STATS.md#reports)不再列入这些记录，全站 PV 保留。
@@ -76,7 +76,7 @@ X-Expected-User-Id: 12
 
 ## 评论与留言审核
 
-[F01、F02 已接入](../admin-progress.md#f-integration)。列表与对话检查 `query`。评论用 `blog:comment` 按文章作者限定，留言用 `blog:message` 且管理操作需 `ALL`。见[讨论可见性](API_BLOG.md#discussion)。
+列表与对话检查 `query`。评论用 `blog:comment` 按文章作者限定，留言用 `blog:message` 且管理操作需 `ALL`。见[讨论可见性](API_BLOG.md#discussion)。
 
 | 操作 | 方法与路径 | 参数 | 返回内容 |
 | --- | --- | --- | --- |
@@ -96,6 +96,7 @@ X-Expected-User-Id: 12
 - `Conversation` 在 `Page<Review>` 同层增加 `root`。`records` 只含按时间、ID 升序的各层回复，`total` 不含根。每页默认 20、最多 50 条。省略 `page` 直接返回目标所在页，目标是根时取第一页。用路径 ID 在根和当前页中定位，跨页父项看 `replyTarget`，删除提示看 `hasChildren`，不要从当前页推断整串对话。
 - 筛选支持 0 待审、1 通过、2 驳回。审核查 `review`，只改选中项。提交 0 返回 400，目标状态冲突返回 409。通过评论不自动通过祖先。通过留言按整批结果检查父链，可同时通过父子。仍有未通过的祖先时整批返回 409。驳回祖先会隐藏其分支，后代状态保持。重复设置相同状态不重复计数或发信。删除先核齐全部 ID，再合并重叠子树。
 - 删除查 `moderate`。后台回复留言查 `review`。Android 审核和回复还须有 `query`，评论取两项范围交集，留言两项均须为 `ALL`。
+- 留言的 `htmlContent` 按格式生成。纯文本转义后保留换行。Markdown 支持表格、只读任务状态（☑、☐）和自动网页链接。已有链接的标题和代码示例中的网址不自动加链接。只保留 HTTP(S) 链接，不保留图片、输入控件或事件属性。
 - 后台回复须留言板开启且父链已通过，继承私密限制，以操作者署名并直接通过，无需答题。用返回的留言 ID 定位新回复。正文去首尾空白后 1～2000 字，`contentFormat` 为 0 纯文本或 1 Markdown，`notifyReply` 为 0 或 1。关闭留言板或未通过的父链返回 409，历史审核仍可用。通知见[留言回复邮件](API_BLOG.md#subscription)。回复文章评论走规划中的前台发表接口。
 
 <a id="subscriptions"></a>

@@ -158,6 +158,19 @@ class CvControllerTest {
                 - ![架构](https://img.test/diagram.png)
                 - [危险](javascript:alert%281%29) ![图片](data:text/html,evil)
 
+                - [x] 验收
+                - [ ] 交付
+
+                | 版本 | 说明 |
+                | --- | --- |
+                | v1 | https://example.org/v1 |
+
+                <a href="https://actual.test/x">https://name.test/a</a> https://outside.test/
+                <code>curl https://docs.test/</code>
+
+                <input type="text" autofocus onfocus="evil()">
+                <a href="mailto:author@example.org">邮箱</a>
+                <a href="ftp://example.org">文件</a>
                 <script>alert(1)</script>
 
                 <img src="https://img.test/photo.png" onerror="alert(2)">
@@ -167,6 +180,11 @@ class CvControllerTest {
         String body = mvc.perform(get(EXPERIENCES).param("experienceType", "2"))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8);
         String html = mapper.readTree(body).at("/data/records/0/htmlContent").asString();
+        assertThat(html).contains("☑ 验收", "☐ 交付", "<table>", "<td>v1</td>", "href=\"https://example.org/v1\"")
+                .contains("href=\"https://actual.test/x\"", "href=\"https://outside.test/\"",
+                        "<code>curl https://docs.test/</code>")
+                .doesNotContain("href=\"https://name.test/a\"")
+                .doesNotContain("<input", "onfocus", "mailto:", "ftp:", "evil()");
         assertThat(html).contains("<h2>项目介绍</h2>", "<ul>", "<strong>上线</strong>",
                         "href=\"https://example.org/doc\"", "src=\"https://img.test/diagram.png\"")
                 .doesNotContain("**上线**", "<script", "<iframe", "onerror", "onclick", "javascript:", "data:", "alert(");

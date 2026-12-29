@@ -12,8 +12,8 @@
 | --- | --- |
 | 一个类属于哪个 Maven 模块、Java 包，哪些可以直接复用 | [完整包树与类清单](packages.md) |
 | 要改接口、加字段或查权限 | 下方按业务选分册，用 HTTP 方法和路径查 Controller、DTO、Service、Mapper、VO |
-| 调整时区、日期格式与 ID 校验 | [统一配置](../../AGENTS.md#复用统一配置) · [ID 绑定](../../DriftingLeaves-server/src/main/java/com/xuan/binder/DecimalIdBinder.java) · [时间处理](../../README.md#时间处理) · [统计日界](stats.md) |
-| 定义数据类、检查 JSON 输出和日志展示 | [数据类与 Lombok](../../AGENTS.md#数据类与-lombok) · [模型位置](packages.md) · [日志详情](../api/API_SYSTEM.md#logs) |
+| 调整时区、日期格式与 ID 校验 | [ID 绑定](../../DriftingLeaves-server/src/main/java/com/xuan/binder/DecimalIdBinder.java) · [时间处理](../../README.md#时间处理) · [统计日界](stats.md) |
+| 定义数据类、检查 JSON 输出和日志展示 | [模型位置](packages.md) · [日志详情](../api/API_SYSTEM.md#logs) |
 | 核对批量删除回滚、完整排序和大整数 ID 筛选 | [数据访问](storage.md) · [并发处理](../write-concurrency.md) · [回归测试](changes.md) |
 | 改表、主键、关联删除或查询投影 | [表 → 实体 → Mapper → XML](storage.md) |
 | 调整路径、选测试、核对文档 | [开发与测试检查](changes.md) |
@@ -55,10 +55,10 @@ flowchart TB
 | 分册 | HTTP | 主要业务包 | 最容易改错的边界 |
 | --- | ---: | --- | --- |
 | [账号与登录](access.md) | 16 | `auth` | 已接入 15 项，含[网页授权](access.md#oauthcontroller)、[三端个人中心](access.md#mecontroller)。创建账号仍为规划 |
-| [博客与互动](blog.md) | 25 | `article`、`discussion`、`subscription` | 阅读量与 PV、本人点赞、私密父链 |
+| [博客与互动](blog.md) | 25 | `article`、`discussion`、`subscription` | 已接入[列表、详情与导航](blog.md#articlecontroller)共 3 项。阅读量与 PV 分开统计，其他 22 项仍为规划 |
 | [写作与审核](admin.md) | 33 | `article`、`discussion`、`subscription` | [文章、回收站与订阅](admin.md#adminarticlecontroller)、分类标签及[评论和留言审核](admin.md#admincommentcontroller)共 33 项已接入 |
-| [文件与音乐](media.md) | 18 | `media` | [C01～C04 文件库、预览、解析与删除](media.md#adminfilecontroller)及[后台预览与曲库](media.md#adminmusiccontroller)共 15 项已接入，公开文章附件、歌单与播放待开发 |
-| [站点与简历](site.md) | 37 | `site` | [D01～D06 后台管理](site.md#adminconfigcontroller)与三站公开资料共 33 项已接入，公开友链和本人申请待接入 |
+| [文件与音乐](media.md) | 18 | `media` | [文件库、预览、解析与删除](media.md#adminfilecontroller)及[后台预览与曲库](media.md#adminmusiccontroller)共 15 项已接入，公开文章附件、歌单与播放待开发 |
+| [站点与简历](site.md) | 37 | `site` | [后台管理](site.md#adminconfigcontroller)与三站公开资料共 33 项已接入，公开友链和本人申请待接入 |
 | [工作台与统计](stats.md) | 16 + WS | `stats` | [工作台](stats.md#admindashboardcontroller)、[访客与明细](stats.md#adminvisitorcontroller)、[后台报表](stats.md#adminstatisticscontroller)、采集、网页上报共 15 项及在线连接已接入。博客汇总待开发 |
 | [用户与系统](system.md) | 30 | `system`、`auth` | [权限字典](system.md#adminpermissioncontroller)、[菜单树与同级排序](system.md#adminmenucontroller)、[角色授权](system.md#adminrolecontroller)、[账号、换绑、分配角色、批量操作和设备会话](system.md#adminusercontroller)、最后管理员、[授权表与权限规则](storage.md#authorization-policy)、[操作日志查询与清理](system.md#adminlogcontroller) |
 
@@ -96,6 +96,7 @@ flowchart TD
 | Controller → Service | 结构化请求和可信身份 | 动态字段授权留在同一处判断。Web 和手机不能复制两份写逻辑 |
 | Service → Mapper | 已校验的 ID、筛选项、数据范围 | 写前核对全部目标，更新条件仍约束归属。本人查询不能通过传别人的 ID 扩权 |
 | Mapper → Service → HTTP | 视图字段或受控流 | 公开作者只有 ID、昵称和头像。列表不返回密码、私密正文、存储凭据或原始授权快照 |
+| [Markdown 处理](blog.md#markdown) | 原文、可见字数、展示 HTML 或附件引用 | `MarkdownProcessor` 按场景解析。文章返回原文，留言和简历分开过滤，附件校验不用自动链接扩展 |
 | 数据库提交之后 | 受影响的账号、文章、文件 ID | 回滚不触发通知。鉴权失效、文件回收与邮件失败的处理见各分册 |
 
 ## 4　接口地址
