@@ -17,7 +17,11 @@ public record PageResult<T>(long total, List<T> rows) {
      * 空页统一返回空数组
      */
     public PageResult {
-        rows = rows == null ? List.of() : List.copyOf(rows);
+        if (rows == null) {
+            rows = List.of();
+        } else {
+            rows = List.copyOf(rows);
+        }
     }
 
     /**

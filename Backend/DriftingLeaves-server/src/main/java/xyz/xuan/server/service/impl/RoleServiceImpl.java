@@ -6,9 +6,17 @@ import xyz.xuan.server.mapper.RoleMapper;
 import xyz.xuan.server.service.RoleService;
 import org.springframework.stereotype.Service;
 
+import java.util.List;
+
 /**
  * 角色服务实现
  */
 @Service("roleService")
 public class RoleServiceImpl extends ServiceImpl<RoleMapper, Role> implements RoleService {
+
+    /** {@inheritDoc} */
+    @Override
+    public List<String> getRoleListByUserId(Long userId) {
+        return baseMapper.selectRoleKeysByUserId(userId);
+    }
 }

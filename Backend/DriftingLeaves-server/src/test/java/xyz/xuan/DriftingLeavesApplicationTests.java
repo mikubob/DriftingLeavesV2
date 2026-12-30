@@ -205,8 +205,8 @@ class DriftingLeavesApplicationTests {
         assertThat(sqlSessionFactory.getConfiguration().hasMapper(CategoryMapper.class)).isTrue();
         assertThat(SaManager.getSaTokenDao()).isInstanceOf(SaTokenDaoForRedisTemplate.class);
         assertThat(SaManager.getStpInterface()).isInstanceOf(SaTokenConfig.class);
-        assertThat(SaManager.getStpInterface().getPermissionList(1L, "login")).isEmpty();
-        assertThat(SaManager.getStpInterface().getRoleList(1L, "login")).isEmpty();
+        assertThat(SaManager.getStpInterface().getPermissionList("7xyz", "login")).isEmpty();
+        assertThat(SaManager.getStpInterface().getRoleList("7.5", "login")).isEmpty();
     }
 
     /**

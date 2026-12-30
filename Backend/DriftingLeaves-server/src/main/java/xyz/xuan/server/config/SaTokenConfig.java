@@ -4,6 +4,8 @@ import cn.dev33.satoken.dao.SaTokenDaoForRedisTemplate;
 import cn.dev33.satoken.interceptor.SaInterceptor;
 import cn.dev33.satoken.stp.StpInterface;
 import cn.dev33.satoken.stp.StpUtil;
+import cn.hutool.core.convert.Convert;
+import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -12,6 +14,8 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
+import xyz.xuan.server.service.PermissionService;
+import xyz.xuan.server.service.RoleService;
 
 import java.util.List;
 
@@ -19,7 +23,11 @@ import java.util.List;
  * Sa-Token 认证与授权配置
  */
 @Configuration
+@RequiredArgsConstructor
 public class SaTokenConfig implements WebMvcConfigurer, StpInterface {
+
+    private final PermissionService permissionService;
+    private final RoleService roleService;
 
     /**
      * 配置访问权限
@@ -60,7 +68,10 @@ public class SaTokenConfig implements WebMvcConfigurer, StpInterface {
      */
     @Override
     public List<String> getPermissionList(Object loginId, String loginType) {
-        // TODO 权限模块完成后，复用角色权限和权限 Mapper 查询有效权限码并去重
+        Long userId = getUserId(loginId);
+        if (userId != null) {
+            return permissionService.getPermissionListByUserId(userId);
+        }
         return List.of();
     }
 
@@ -73,8 +84,30 @@ public class SaTokenConfig implements WebMvcConfigurer, StpInterface {
      */
     @Override
     public List<String> getRoleList(Object loginId, String loginType) {
-        // TODO 角色模块完成后，复用用户角色和角色 Mapper 查询已启用的角色
+        Long userId = getUserId(loginId);
+        if (userId != null) {
+            return roleService.getRoleListByUserId(userId);
+        }
         return List.of();
+    }
+
+    /**
+     * 解析回调指定的用户 ID
+     *
+     * @param loginId 登录标识
+     * @return 正整数用户 ID，格式无效时返回空值
+     */
+    private Long getUserId(Object loginId) {
+        String value = String.valueOf(loginId);
+        Long userId = Convert.toLong(value);
+        if (userId == null || userId <= 0) {
+            return null;
+        }
+        // 避免 Hutool 将 7xyz 等标识解析为其他账号的 ID
+        if (!userId.toString().equals(value)) {
+            return null;
+        }
+        return userId;
     }
 
     /**

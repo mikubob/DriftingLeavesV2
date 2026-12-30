@@ -97,7 +97,10 @@ public class GlobalExceptionHandler {
         // 保留 Spring MVC 的 4xx 状态码
         if (exception instanceof ErrorResponse response && response.getStatusCode().is4xxClientError()) {
             int status = response.getStatusCode().value();
-            return error(status, status == 404 ? "请求地址不存在" : "请求参数或方法错误");
+            if (status == 404) {
+                return error(status, "请求地址不存在");
+            }
+            return error(status, "请求参数或方法错误");
         }
         log.error("请求处理失败 {}", exception.getClass().getSimpleName());
         return error(500, "服务异常");

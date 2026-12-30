@@ -95,7 +95,7 @@ curl.exe -i http://127.0.0.1:8080/api/health
 
 [SaTokenConfig](Backend/DriftingLeaves-server/src/main/java/xyz/xuan/server/config/SaTokenConfig.java) 统一配置访问规则。请求使用 `Authorization: Bearer <token>`，后台先校验 `admin:access`，具体操作用 `@SaCheckPermission` 声明权限。
 
-`StpInterface` 的角色和权限查询暂时返回空列表，已登录用户也无法通过后台权限校验。角色和权限模块完成后，在 `SaTokenConfig` 的两处 TODO 复用对应的 Mapper。
+`SaTokenConfig` 按回调传入的用户 ID 调用 `RoleService` 和 `PermissionService`。仅启用账号可获得已启用的角色及其有效权限，多个角色授予的相同权限码合并去重。无效 ID 返回空列表。
 
 [友链申请](docs/api/blog.md#link-apply)约定在 `POST /api/blog/links` 方法上使用 `@AccessLimit(seconds = 60, maxCount = 10)`。[邮箱验证码](docs/api/blog.md#email-codes)发送方法使用 `@AccessLimit(seconds = 60, maxCount = 1)`。两个接口各自按 IP 计数，超限返回 429。计数使用 `StringRedisTemplate`，只对标注的方法生效。当前尚未声明这两个业务方法。
 

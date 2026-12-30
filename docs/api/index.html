@@ -129,7 +129,10 @@ function landscape(){
     pts.push([n(x*.45),n(y-5)],[n(x*(.8+rand()*.46)),n(y+2)],[n(x*.65),n(y+1)],[n(x*(.7+rand()*.6)),n(y+4)],[n(x*.26),n(y)]);
    }
    if(s)pts.reverse();
-   for(let p of pts)path+=`L${s?-p[0]:p[0]} ${p[1]}`;
+   for(let [x,y] of pts){
+    if(s)x=-x;
+    path+=`L${x} ${y}`;
+   }
    if(!s)path+='L1.5 94 2 104 -2 104 -1.5 94';
   }
   return `<path d="${path}Z"/>`
@@ -331,7 +334,7 @@ const flows={
 
 
 const app=$('#app'),detail=$('#detail'),finder=$('#finder'),inside=$('#inside');
-const portIds=p=>entries.flatMap((x,i)=>x.ports.includes(p)?[i]:[]);
+const portCount=port=>entries.filter(entry=>entry.ports.includes(port)).length;
 const cap=(glyph,tone)=>`<span class="tile c${tone}">${icon(glyph,22)}</span>`;
 const tail=(text='')=>`<span class="tail"><span>${text}</span>${icon('chev',17)}</span>`;
 const picks={blog:['作者保存草稿，选好阅读范围后提交审核。','仅审核待审稿，驳回须填写原因。直接发布限草稿和已下架文章。','读者按权限阅读公开、登录可见或私密文章。','只在首次公开时通知符合条件的订阅者。'],admin:['登录用户可以评论，已通过的内容才能被回复。','作者能在自己的文章下回复读者。','用户与作者的回复默认待审，管理员回复免审。','首次通过后只通知符合条件的直接被回复人。'],home:['后台分别编辑网站公告与站长名片。','首页与博客读取同一份公开资料。','选择网址、邮箱、二维码或复制账号。','三端按相同顺序展示可见社交链接。'],cv:['分别建立经历类型与技能分组。','录入起止日期、图标、详情和熟练度。','可单独隐藏条目，保留后台记录。','经历和技能按组展示，空组自动隐藏。']};
@@ -347,20 +350,46 @@ function overview(p){
  if(!Object.hasOwn(ports,p))p='blog';
  const [name,label,glyph,flow]=ports[p],end=flows[flow];
  const initial=`<section class="hero">${hero}<div class="badge">接口设计稿</div><h1>项目功能全景</h1><p>从个人展示到文章发布，了解四端能做什么、如何协作。</p><div class="nums"><span><b>${Object.keys(ports).length}</b>应用端</span><i></i><span><b>${modules}</b>文档模块</span><i></i><span><b>${entries.length}</b>独立接口</span></div></section>`;
- const panel=`<div class="ports" aria-label="按端查看功能">${Object.entries(ports).map(([k,[t,s,g]])=>`<a class="port ${p===k?'on':''}" ${p===k?'aria-current="true"':''} href="#overview/${k}">${cap(g,0)}<span><strong>${t}</strong><small>${s}</small></span><span class="tick">${icon(p===k?'check':'chev',19)}</span></a>`).join('')}</div>
- <div class="two"><section class="panel"><div class="panelTop"><h2>${name}功能</h2><a class="plain" href="#apis/${p}">查看 ${portIds(p).length} 个接口 ${icon('arrow',16)}</a></div>
- ${cards.map((c,i)=>c.port!==p?'':`<button data-card="${i}" class="item">${cap(c.glyph,c.tone)}<span><strong>${c.title}</strong><span class="copy">${c.blurb}</span></span>${tail(c.ids.length+' 个接口')}</button>`).join('')}</section>
+ const tabs=Object.entries(ports).map(([key,[title,subtitle,glyph]])=>{
+  let active='',current='',indicator='chev';
+  if(p===key){
+   active='on';
+   current='aria-current="true"';
+   indicator='check';
+  }
+  return `<a class="port ${active}" ${current} href="#overview/${key}">${cap(glyph,0)}<span><strong>${title}</strong><small>${subtitle}</small></span><span class="tick">${icon(indicator,19)}</span></a>`;
+ }).join('');
+ const items=cards.map((card,index)=>{
+  if(card.port!==p)return '';
+  return `<button data-card="${index}" class="item">${cap(card.glyph,card.tone)}<span><strong>${card.title}</strong><span class="copy">${card.blurb}</span></span>${tail(card.ids.length+' 个接口')}</button>`;
+ }).join('');
+ let link='#apis/'+p,linkText='查看关联接口';
+ if(p==='admin'){
+  link='#flows/recycle';
+  linkText='了解回收与恢复';
+ }else if(p==='blog'){
+  link='#roles';
+  linkText='对比角色权限';
+ }
+ const panel=`<div class="ports" aria-label="按端查看功能">${tabs}</div>
+ <div class="two"><section class="panel"><div class="panelTop"><h2>${name}功能</h2><a class="plain" href="#apis/${p}">查看 ${portCount(p)} 个接口 ${icon('arrow',16)}</a></div>
+ ${items}</section>
  <aside class="aside"><div class="panel preview"><div class="kicker">${icon('flow',18)} 跨端流程</div><h2>${end[2]}</h2><div class="vlist">${end[4].map(([role,t],i)=>`<div class="vstep"><span class="dot">${i+1}</span><div><b>${t}</b><p>${picks[p][i]}</p></div></div>`).join('')}</div><a class="flowlink" href="#flows/${flow}">查看完整流程 ${icon('arrow',17)}</a></div>
  <div class="panel mini"><h3>${({blog:'谁能阅读私密文章？',admin:'作者能直接发布文章吗？',home:'哪些资料三端共用？',cv:'什么情况下分组会隐藏？'})[p]}</h3><p>${({blog:'只有文章作者和管理员能阅读。搜索、归档和关联推荐也遵循同一范围。',admin:'初始作者角色只能投稿。修改已上线稿件时，文章立即撤下，通过重审后才重新展示。',home:'三端使用同一份社交链接。网站公告和站长名片由首页与博客共用。',cv:'没有可见条目时，整组不会出现在简历上。后台仍能编辑组内的隐藏条目。'})[p]}</p>
- <a class="plain" href="${p==='admin'?'#flows/recycle':p==='blog'?'#roles':'#apis/'+p}">${p==='admin'?'了解回收与恢复':p==='blog'?'对比角色权限':'查看关联接口'} ${icon('arrow',15)}</a></div></aside></div>`;
+ <a class="plain" href="${link}">${linkText} ${icon('arrow',15)}</a></div></aside></div>`;
  if($('.hero')){$('#overviewBody').innerHTML=panel}else app.innerHTML=initial+'<div id="overviewBody">'+panel+'</div>';resizeSun();
 }
 function heading(t,d,extra=''){return `<div class="titleBlock"><div><h1>${t}</h1><p>${d}</p></div>${extra}</div>`}
 function flowsPage(k){
  if(!Object.hasOwn(flows,k))k='publish';
  const [name,g,t,d,steps,note]=flows[k];
+ const choices=Object.entries(flows).map(([key,[name,glyph]])=>{
+  let active='';
+  if(key===k)active='on';
+  return `<a href="#flows/${key}" class="choice ${active}">${icon(glyph,19)}${name}${icon('chev',15)}</a>`;
+ }).join('');
  app.innerHTML=heading('业务流程','选择一条流程，查看谁来操作、什么条件下生效，以及每一步对应的接口。')+
- `<div class="work"><nav class="choices panel" aria-label="业务流程选择">${Object.entries(flows).map(([key,[name,g]])=>`<a href="#flows/${key}" class="choice ${key===k?'on':''}">${icon(g,19)}${name}${icon('chev',15)}</a>`).join('')}</nav><section class="panel flowbody"><h2>${t}</h2><p>${d}</p><div class="vlist">${steps.map(([who,title,txt,keys],i)=>`<div class="vstep"><span class="dot">${i+1}</span><div><b>${title}<span class="roleMark">${who}</span></b><p>${txt}</p><div class="refset">${resolve(keys).map(id=>`<button class="ref" data-api="${id}">${entries[id].title} ↗</button>`).join('')}</div></div></div>`).join('')}</div><div class="note"><b>还需注意　</b>${note}</div></section></div>`;
+ `<div class="work"><nav class="choices panel" aria-label="业务流程选择">${choices}</nav><section class="panel flowbody"><h2>${t}</h2><p>${d}</p><div class="vlist">${steps.map(([who,title,txt,keys],i)=>`<div class="vstep"><span class="dot">${i+1}</span><div><b>${title}<span class="roleMark">${who}</span></b><p>${txt}</p><div class="refset">${resolve(keys).map(id=>`<button class="ref" data-api="${id}">${entries[id].title} ↗</button>`).join('')}</div></div></div>`).join('')}</div><div class="note"><b>还需注意　</b>${note}</div></section></div>`;
  const active=$('.choice.on'); active.parentNode.scrollLeft=active.offsetLeft-active.parentNode.offsetLeft-12;
 }
 const people=[['eye','游客','浏览公开页面与讨论。','无需登录'],['user','普通用户','参与互动、申请友链和订阅。','USER · 无后台权限'],['note','作者','维护本人文章并回复读者。','AUTHOR · 4 个菜单 / 13 项权限'],['shield','管理员','审核、授权、配置与运维。','ADMIN · 26 个菜单 / 163 项权限']];
@@ -382,8 +411,20 @@ const matrix=[
  ['查看全站统计与日志','—','—','—','可查看']
 ];
 function rolesPage(){
+ const rows=matrix.map(row=>{
+  const cells=row.map((text,index)=>{
+   let role='',style='';
+   if(index>0){
+    role=people[index-1][1];
+    if(text==='—')style='no';
+    else if(/^(可|免审|全站)/.test(text))style='ok';
+   }
+   return `<td data-role="${role}" class="${style}">${text}</td>`;
+  }).join('');
+  return `<tr>${cells}</tr>`;
+ }).join('');
  app.innerHTML=heading('角色权限','对照初始授权，查看登录、作者归属和管理员身份对功能的影响。','<a class="plainbox" href="#flows/account">注册与授权流程 '+icon('arrow',16)+'</a>')+
- `<div class="bands">${people.map(([g,t,d,l])=>`<div class="panel person"><h3>${icon(g,21)}${t}</h3><p>${d}</p><div class="pill">${l}</div></div>`).join('')}</div><section class="panel"><div class="panelTop"><h2>初始权限对照</h2><span class="hint">— 表示不可用</span></div><div class="scroll"><table class="matrix"><thead><tr><th>功能</th>${people.map(p=>`<th>${p[1]}</th>`).join('')}</tr></thead><tbody>${matrix.map(row=>`<tr>${row.map((t,i)=>`<td data-role="${i?people[i-1][1]:''}" class="${!i?'':t==='—'?'no':/^(可|免审|全站)/.test(t)?'ok':''}">${t}</td>`).join('')}</tr>`).join('')}</tbody></table></div><div class="sheet"><div class="note" style="margin:0">账号可以拥有多个角色，启用角色的有效权限会合并。发言仍需满足开放开关和阅读范围。私密留言整段继承主留言的可见性。</div>
+ `<div class="bands">${people.map(([g,t,d,l])=>`<div class="panel person"><h3>${icon(g,21)}${t}</h3><p>${d}</p><div class="pill">${l}</div></div>`).join('')}</div><section class="panel"><div class="panelTop"><h2>初始权限对照</h2><span class="hint">— 表示不可用</span></div><div class="scroll"><table class="matrix"><thead><tr><th>功能</th>${people.map(p=>`<th>${p[1]}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div><div class="sheet"><div class="note" style="margin:0">账号可以拥有多个角色，启用角色的有效权限会合并。发言仍需满足开放开关和阅读范围。私密留言整段继承主留言的可见性。</div>
  <div class="refset">${['admin.user-roles','admin.role-menus','admin.role-permissions','admin.features','admin.reviews'].map(k=>`<button class="ref" data-api="${byKey[k]}">${sources[k].title} ↗</button>`).join('')}</div></div></section>`;
 }
 
@@ -393,20 +434,40 @@ function method(a){return `<span class="method ${a.verb}">${a.verb}</span>`}
 function origin(a){return a.ports.map(p=>ports[p][1]).join(' / ')}
 function route(i,compact=false,p=''){
  const a=entries[i],x=a.refs.find(r=>r.port===p)||a.refs[0];
- return `<button class="route" data-api="${i}" data-port="${p}">${method(a)}<span><strong>${esc(p?x.title:a.title)}</strong>${compact?`<code>${esc(a.path)}</code>`:`<small>${origin(a)} · ${esc(x.section)}</small>`}</span>${compact?'':`<code class="path">${esc(a.path)}</code>`}${tail()}</button>`;
+ let title=a.title;
+ if(p)title=x.title;
+ let description=`<small>${origin(a)} · ${esc(x.section)}</small>`;
+ let path=`<code class="path">${esc(a.path)}</code>`;
+ if(compact){
+  description=`<code>${esc(a.path)}</code>`;
+  path='';
+ }
+ return `<button class="route" data-api="${i}" data-port="${p}">${method(a)}<span><strong>${esc(title)}</strong>${description}</span>${path}${tail()}</button>`;
 }
 function match(txt,q){return q.trim().toLowerCase().split(/\s+/).every(word=>txt.toLowerCase().includes(word))}
 function apisPage(p=''){
  if(!Object.hasOwn(ports,p))p='';
+ const options=Object.entries(ports).map(([key,[title]])=>{
+  let selected='';
+  if(p===key)selected='selected';
+  return `<option value="${key}" ${selected}>${title}</option>`;
+ }).join('');
  app.innerHTML=heading('接口索引','按请求方式和路径合并重复定义。共用接口会列出所有使用端，点击条目可查看参数和权限。日期时间统一使用北京时间，格式为 yyyy-MM-dd HH:mm:ss，纯日期为 yyyy-MM-dd。','<button class="plainbox" data-docs>文档来源 '+icon('book',17)+'</button>')+
- `<section class="panel"><div class="filters"><div class="filtertext">${icon('search',18)}<input id="q" aria-label="搜索接口" type="search" placeholder="搜索名称、路径、字段或权限码"></div><select id="portFilter" aria-label="使用端"><option value="">全部端</option>${Object.entries(ports).map(([k,[t]])=>`<option value="${k}" ${p===k?'selected':''}>${t}</option>`).join('')}</select><select id="groupFilter" aria-label="功能模块"></select><select id="verb" aria-label="请求方式"><option value="">全部方式</option>${['GET','POST','PUT','DELETE'].map(m=>`<option>${m}</option>`).join('')}</select></div><div class="bars"><span id="total" aria-live="polite"></span><button class="plain" id="clear">清空筛选</button></div><div id="results"></div></section>`;
+ `<section class="panel"><div class="filters"><div class="filtertext">${icon('search',18)}<input id="q" aria-label="搜索接口" type="search" placeholder="搜索名称、路径、字段或权限码"></div><select id="portFilter" aria-label="使用端"><option value="">全部端</option>${options}</select><select id="groupFilter" aria-label="功能模块"></select><select id="verb" aria-label="请求方式"><option value="">全部方式</option>${['GET','POST','PUT','DELETE'].map(m=>`<option>${m}</option>`).join('')}</select></div><div class="bars"><span id="total" aria-live="polite"></span><button class="plain" id="clear">清空筛选</button></div><div id="results"></div></section>`;
  const qq=$('#q'),ss=$('#portFilter'),gg=$('#groupFilter'),vv=$('#verb');
  function groupsList(){
   const list=new Set(entries.filter(a=>!ss.value||a.ports.includes(ss.value)).flatMap(a=>a.refs.filter(r=>!ss.value||r.port===ss.value||!a.refs.some(x=>x.port===ss.value)).map(r=>r.section)));
   gg.innerHTML='<option value="">全部模块</option>'+[...list].map(s=>`<option>${esc(s)}</option>`).join('');
  }
  function update(){
-  const filtered=entries.flatMap((a,i)=> (!ss.value||a.ports.includes(ss.value))&&(!gg.value||a.refs.some(r=>r.section===gg.value))&&(!vv.value||a.verb===vv.value)&&match(a.terms.join(' ')+' '+a.verb+' '+origin(a),qq.value)?[i]:[]);
+  const filtered=[];
+  entries.forEach((entry,index)=>{
+   if(ss.value&&!entry.ports.includes(ss.value))return;
+   if(gg.value&&!entry.refs.some(ref=>ref.section===gg.value))return;
+   if(vv.value&&entry.verb!==vv.value)return;
+   const terms=entry.terms.join(' ')+' '+entry.verb+' '+origin(entry);
+   if(match(terms,qq.value))filtered.push(index);
+  });
   $('#total').textContent=`共 ${filtered.length} 个接口`;
   $('#results').innerHTML=filtered.map(i=>route(i,false,ss.value)).join('')||'<p class="empty">没有匹配的接口，试试其他关键词或清空筛选。</p>';
  }
@@ -417,7 +478,9 @@ function apisPage(p=''){
 let previousCard=null;
 function openSheet(label,html,back=false){
  if(finder.open)finder.close();
- inside.innerHTML=`<div class="drawerHead">${back?`<button class="plain" data-back>${icon('left',16)}返回功能说明</button>`:`<span>${label}</span>`}<button class="x" aria-label="关闭" data-close>${icon('close',20)}</button></div><div class="sheet">${html}</div>`;
+ let header=`<span>${label}</span>`;
+ if(back)header=`<button class="plain" data-back>${icon('left',16)}返回功能说明</button>`;
+ inside.innerHTML=`<div class="drawerHead">${header}<button class="x" aria-label="关闭" data-close>${icon('close',20)}</button></div><div class="sheet">${html}</div>`;
  if(!detail.open)detail.showModal();
  detail.scrollTop=0;inside.querySelector('button').focus({preventScroll:true});
 }
@@ -429,16 +492,26 @@ function paramTable(rows){
  if(!rows.length)return '';
  return `<div class="scroll"><table><thead><tr><th>字段</th><th>类型</th><th>必填</th><th>说明</th></tr></thead><tbody>${rows.map(([name,type,required,note])=>{
   const depth=(name.match(/\\\|-/g)||[]).length;
-  return `<tr><td><code style="padding-left:${Math.max(0,depth-1)*10}px">${depth>1?'↳ ':''}${esc(name.replaceAll('\\|-','').trim())}</code></td><td>${esc(type)}</td><td>${required==='必须'?'是':'否'}</td><td>${esc(note)}</td></tr>`
+  let prefix='',requiredText='否';
+  if(depth>1)prefix='↳ ';
+  if(required==='必须')requiredText='是';
+  return `<tr><td><code style="padding-left:${Math.max(0,depth-1)*10}px">${prefix}${esc(name.replaceAll('\\|-','').trim())}</code></td><td>${esc(type)}</td><td>${requiredText}</td><td>${esc(note)}</td></tr>`
  }).join('')}</tbody></table></div>`;
 }
 function apiSheet(i,port){
  const a=entries[i],x=a.refs.find(r=>r.port===port)||a.refs[0];
- const access=a.refs.length>1&&a.refs[0].access!==a.refs[1].access?a.refs.map(r=>`${ports[r.port][1]} · ${esc(r.access)}`).join('<br>'):esc(x.access);
+ let access=esc(x.access);
+ if(a.refs.length>1&&a.refs[0].access!==a.refs[1].access){
+  access=a.refs.map(ref=>`${ports[ref.port][1]} · ${esc(ref.access)}`).join('<br>');
+ }
+ let responseText='data 为空。';
+ if(x.outType!=='null'){
+  responseText=`data 为 ${esc(x.outType)}，${esc(x.outDesc)}。`;
+ }
  openSheet('接口详情',`<h2>${esc(x.title)}</h2><p>${origin(a)}　·　${esc(x.section)}</p>
  <div class="topPath">${method(x)}<code>${esc(x.path)}</code></div><p>${esc(x.summary)}</p><div class="note"><b>访问权限</b>${access}</div>
  <h3>请求参数</h3><p class="hint">${esc(x.form)}</p>${paramTable(x.params)}
- <h3>响应数据</h3><p class="hint">统一返回 code、msg 和 data。${x.outType==='null'?'data 为空。':`data 为 ${esc(x.outType)}，${esc(x.outDesc)}。`}</p>${paramTable(x.resp)}
+ <h3>响应数据</h3><p class="hint">统一返回 code、msg 和 data。${responseText}</p>${paramTable(x.resp)}
  <div class="docref">原文位置　${a.refs.map(r=>`<a href="./${r.port}.md#${r.id}" target="_blank" rel="noopener">${r.port}.md § ${r.num} ↗</a>`).join('　')}</div>`,previousCard!==null);
 }
 function docs(){
@@ -452,10 +525,34 @@ function find(){
  const q=$('#findq');q.value='';
  function draw(){
   const txt=q.value.trim();
-  const matched=cards.flatMap((c,i)=>match(c.title+c.blurb+c.points+ports[c.port][0]+ports[c.port][1],txt)?[i]:[]);
-  const list=entries.flatMap((x,i)=>txt&&match(x.terms.join(' ')+' '+x.verb,txt)?[i]:[]);
+  const matched=[];
+  cards.forEach((card,index)=>{
+   const terms=card.title+card.blurb+card.points+ports[card.port][0]+ports[card.port][1];
+   if(match(terms,txt))matched.push(index);
+  });
+  const list=[];
+  if(txt){
+   entries.forEach((entry,index)=>{
+    if(match(entry.terms.join(' ')+' '+entry.verb,txt))list.push(index);
+   });
+  }
   const block=t=>`<div class="bars">${t}</div>`;
-  $('#hits').innerHTML=(matched.length?block(txt?'相关功能':'常用功能')+matched.slice(0,txt?8:5).map(i=>`<button class="hit" data-card="${i}">${icon(cards[i].glyph,19)}<span>${cards[i].title}<small>${ports[cards[i].port][0]}</small></span>${icon('chev',16)}</button>`).join(''):'')+(list.length?block('匹配接口 · '+list.length)+list.map(i=>route(i,true)).join(''):'')+(!matched.length&&!list.length?'<p class="empty">未找到相关内容，试试「审核」或「订阅」。</p>':'');
+  let html='';
+  if(matched.length){
+   let title='常用功能',limit=5;
+   if(txt){
+    title='相关功能';
+    limit=8;
+   }
+   html+=block(title);
+   html+=matched.slice(0,limit).map(i=>`<button class="hit" data-card="${i}">${icon(cards[i].glyph,19)}<span>${cards[i].title}<small>${ports[cards[i].port][0]}</small></span>${icon('chev',16)}</button>`).join('');
+  }
+  if(list.length){
+   html+=block('匹配接口 · '+list.length);
+   html+=list.map(i=>route(i,true)).join('');
+  }
+  if(!html)html='<p class="empty">未找到相关内容，试试「审核」或「订阅」。</p>';
+  $('#hits').innerHTML=html;
   finder.scrollTop=0;
  }
  q.oninput=draw;draw();finder.showModal();q.focus();
@@ -464,7 +561,9 @@ let last='';
 function render(){
  if(detail.open)detail.close();if(finder.open)finder.close();
  const [name,key]=location.hash.slice(1).split('/');
- const pages={overview,flows:flowsPage,roles:rolesPage,apis:apisPage},page=Object.hasOwn(pages,name)?name:'overview';
+ const pages={overview,flows:flowsPage,roles:rolesPage,apis:apisPage};
+ let page='overview';
+ if(Object.hasOwn(pages,name))page=name;
  for(const el of $('#nav').children){if(el.hash==='#'+page)el.setAttribute('aria-current','page');else el.removeAttribute('aria-current')}
  pages[page](key);document.title=$('#nav [aria-current]').textContent+' · DriftingLeaves';
  if(page!==last||page!=='overview'||!key)window.scrollTo(0,0);last=page;

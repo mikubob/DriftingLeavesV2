@@ -6,9 +6,17 @@ import xyz.xuan.server.mapper.PermissionMapper;
 import xyz.xuan.server.service.PermissionService;
 import org.springframework.stereotype.Service;
 
+import java.util.List;
+
 /**
  * 操作权限服务实现
  */
 @Service("permissionService")
 public class PermissionServiceImpl extends ServiceImpl<PermissionMapper, Permission> implements PermissionService {
+
+    /** {@inheritDoc} */
+    @Override
+    public List<String> getPermissionListByUserId(Long userId) {
+        return baseMapper.selectPermissionKeysByUserId(userId);
+    }
 }

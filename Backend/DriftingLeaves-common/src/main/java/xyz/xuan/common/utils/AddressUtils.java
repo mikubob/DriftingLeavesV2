@@ -36,7 +36,10 @@ public class AddressUtils {
         public String displayName() {
             String location = Stream.of(province, city).filter(Objects::nonNull).distinct()
                     .collect(Collectors.joining(" "));
-            return location.isEmpty() ? country : location;
+            if (location.isEmpty()) {
+                return country;
+            }
+            return location;
         }
     }
 
@@ -47,10 +50,17 @@ public class AddressUtils {
      * @return 归属地，未查到的字段为空
      */
     public Region getRegion(byte[] address) {
-        if (address == null || (address.length != 4 && address.length != 16)) {
+        if (address == null) {
             return UNKNOWN;
         }
-        Searcher searcher = address.length == 4 ? IPv4.SEARCHER : IPv6.SEARCHER;
+        Searcher searcher;
+        if (address.length == 4) {
+            searcher = IPv4.SEARCHER;
+        } else if (address.length == 16) {
+            searcher = IPv6.SEARCHER;
+        } else {
+            return UNKNOWN;
+        }
         if (searcher == null) {
             return UNKNOWN;
         }
@@ -102,7 +112,10 @@ public class AddressUtils {
      */
     private String normalize(String field) {
         String value = field.strip();
-        return StrUtil.equalsAnyIgnoreCase(value, "", "0", "Reserved") ? null : value;
+        if (StrUtil.equalsAnyIgnoreCase(value, "", "0", "Reserved")) {
+            return null;
+        }
+        return value;
     }
 
     /**
@@ -113,7 +126,10 @@ public class AddressUtils {
      */
     private String shortName(String field) {
         String name = normalize(field);
-        return name == null ? null : name.replaceFirst("(壮族自治区|维吾尔自治区|回族自治区|自治区|特别行政区|省|市)$", "");
+        if (name == null) {
+            return null;
+        }
+        return name.replaceFirst("(壮族自治区|维吾尔自治区|回族自治区|自治区|特别行政区|省|市)$", "");
     }
 
     // 按需加载，避免只查询 IPv4 时占用 IPv6 库的内存

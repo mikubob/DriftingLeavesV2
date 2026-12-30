@@ -65,11 +65,16 @@ public class OperationLogAspect {
 
         try {
             Object result = joinPoint.proceed();
-            ResponseEntity<?> response = result instanceof ResponseEntity<?> entity ? entity : ResponseEntity.ok(result);
-            if (response.getBody() instanceof ResponseResult<?> body && body.code() >= 400) {
-                operationLog.setFailureReason(body.msg());
-            } else {
-                operationLog.setSuccess(response.getStatusCode().isError() ? 0 : 1);
+            Object body = result;
+            boolean httpError = false;
+            if (result instanceof ResponseEntity<?> response) {
+                body = response.getBody();
+                httpError = response.getStatusCode().isError();
+            }
+            if (body instanceof ResponseResult<?> responseResult && responseResult.code() >= 400) {
+                operationLog.setFailureReason(responseResult.msg());
+            } else if (!httpError) {
+                operationLog.setSuccess(1);
             }
             return result;
         } catch (BusinessException exception) {
@@ -96,6 +101,9 @@ public class OperationLogAspect {
      */
     private String getTargetId(String variableName) {
         Object variables = request.getAttribute(HandlerMapping.URI_TEMPLATE_VARIABLES_ATTRIBUTE);
-        return variables instanceof Map<?, ?> pathVariables ? (String) pathVariables.get(variableName) : null;
+        if (variables instanceof Map<?, ?> pathVariables) {
+            return (String) pathVariables.get(variableName);
+        }
+        return null;
     }
 }

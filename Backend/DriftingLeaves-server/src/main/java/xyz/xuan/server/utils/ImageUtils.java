@@ -49,7 +49,10 @@ public class ImageUtils {
             throw new BusinessException(400, "图片大小超过限制");
         }
         String extension = FileUtils.getExtension(file.getOriginalFilename());
-        String format = "jpg".equals(extension) ? "jpeg" : extension;
+        String format = extension;
+        if ("jpg".equals(extension)) {
+            format = "jpeg";
+        }
         if (!imageProperties.getAllowedFormats().contains(format)) {
             throw new BusinessException(400, "不支持的图片格式");
         }

@@ -49,7 +49,10 @@ public class FileUtils {
     public String getExtension(String filename) {
         String name = getOriginalName(filename);
         int dot = name.lastIndexOf('.');
-        return dot > 0 ? name.substring(dot + 1).toLowerCase(Locale.ROOT) : "";
+        if (dot <= 0) {
+            return "";
+        }
+        return name.substring(dot + 1).toLowerCase(Locale.ROOT);
     }
 
     /**

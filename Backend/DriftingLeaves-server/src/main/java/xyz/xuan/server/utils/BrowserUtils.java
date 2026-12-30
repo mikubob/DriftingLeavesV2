@@ -35,11 +35,17 @@ public class BrowserUtils {
             return new ClientInfo(null, null, null);
         }
         UserAgent agent = UserAgentUtil.parse(header);
-        String browser = agent.getBrowser().isUnknown() ? null : agent.getBrowser().getName();
+        String browser = null;
+        if (!agent.getBrowser().isUnknown()) {
+            browser = agent.getBrowser().getName();
+        }
         if ("MSEdge".equals(browser)) {
             browser = "Edge";
         }
-        String os = agent.getOs().isUnknown() ? null : agent.getOs().getName();
+        String os = null;
+        if (!agent.getOs().isUnknown()) {
+            os = agent.getOs().getName();
+        }
         return new ClientInfo(browser, os, getDeviceType(agent, header));
     }
 
@@ -59,6 +65,9 @@ public class BrowserUtils {
         if (agent.isMobile()) {
             return "手机";
         }
-        return agent.getPlatform().isUnknown() ? null : "电脑";
+        if (agent.getPlatform().isUnknown()) {
+            return null;
+        }
+        return "电脑";
     }
 }
