@@ -8,7 +8,9 @@
 
 - 请求路径已含基址 `/api`。公开访问，无需登录。可选的 `Authorization: Bearer <token>` 只识别博客令牌，后台令牌不关联访问身份。
 - 统一返回 `code`、`msg`、`data`。HTTP 状态与 `code` 相同。200 成功，400 参数错误，401 未登录或凭据失效，403 无权访问，404 未找到，409 数据冲突，429 请求过于频繁，500 服务异常。
-- 业务 ID 返回正整数的十进制字符串，不带前导零，最大值为 `9223372036854775807`。数量、大小和状态使用 JSON 数字。枚举只接受表中列出的值。
+- 业务接口响应携带 `Cache-Control: no-store`，浏览器和代理不得缓存。
+- 业务 ID 为正整数，后端使用 `Long`，前端使用 `number`。JSON 中的 ID 和 ID 数组元素均不加引号，可空 ID 保留 `null`。访问上报和心跳使用浏览器生成的 UUID 字符串 `visitorKey`。
+- 数量、大小和状态使用 JSON 数字。枚举只接受表中列出的值。超过 `9007199254740991` 的整数在 JavaScript 中可能丢失精度。
 - 访问上报的站点、路径与 UUID 按[访问和心跳约定](#traffic)校验。格式错误或字段超长返回 400。
 - 跨域请求须来自允许的站点。按需携带 `Authorization`、`Content-Type`、`Accept`。
 - 日期时间统一使用北京时间，精确到秒，格式为 `yyyy-MM-dd HH:mm:ss`。纯日期格式为 `yyyy-MM-dd`。
@@ -147,7 +149,7 @@ GET /api/social-links
 | code | number | 必须 | 响应码，200 表示成功 |
 | msg | string | 必须 | 提示信息 |
 | data | object[] | 必须 | 三端共用的链接，全部隐藏时为 [] |
-| \|- id | string | 必须 | 链接 ID |
+| \|- id | number | 必须 | 链接 ID |
 | \|- name | string | 必须 | 链接名称 |
 | \|- iconType | number | 必须 | 1 内置图标，2 自定义图片 |
 | \|- icon | string | 必须 | 内置图标名或图片地址 |
@@ -162,7 +164,7 @@ GET /api/social-links
   "msg": "success",
   "data": [
     {
-      "id": "41",
+      "id": 41,
       "name": "GitHub",
       "iconType": 1,
       "icon": "github",
@@ -170,7 +172,7 @@ GET /api/social-links
       "actionValue": "https://github.com/example"
     },
     {
-      "id": "42",
+      "id": 42,
       "name": "来信",
       "iconType": 1,
       "icon": "mail",
@@ -178,7 +180,7 @@ GET /api/social-links
       "actionValue": "hello@example.com"
     },
     {
-      "id": "43",
+      "id": 43,
       "name": "公众号",
       "iconType": 2,
       "icon": "https://img.example.com/social/chat.webp",
@@ -186,7 +188,7 @@ GET /api/social-links
       "actionValue": "https://img.example.com/social/qr.webp"
     },
     {
-      "id": "44",
+      "id": 44,
       "name": "复制账号",
       "iconType": 1,
       "icon": "copy",

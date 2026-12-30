@@ -9,7 +9,6 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
-import java.math.BigInteger;
 import java.time.LocalDateTime;
 
 /**
@@ -38,7 +37,7 @@ public class FileRecord {
     private String mimeType;
 
     // 文件大小，单位为字节
-    private BigInteger sizeBytes;
+    private Long sizeBytes;
 
     // 上传用途
     private String purpose;

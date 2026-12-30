@@ -32,7 +32,8 @@ public class AuthController {
     @PostMapping("/login")
     @AccessLimit(seconds = 60, maxCount = 10)
     public ResponseResult<LoginTokenVO> loginWithPassword(@Valid @RequestBody PasswordLoginDTO passwordLoginDTO) {
-        return ResponseResult.ok(userService.loginWithPassword(passwordLoginDTO, SaManager.getStpLogic("admin")));
+        LoginTokenVO loginToken = userService.loginWithPassword(passwordLoginDTO, SaManager.getStpLogic("admin"));
+        return ResponseResult.ok(loginToken);
     }
 
     /**

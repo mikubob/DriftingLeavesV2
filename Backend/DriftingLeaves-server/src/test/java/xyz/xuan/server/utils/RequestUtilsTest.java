@@ -38,6 +38,7 @@ class RequestUtilsTest {
             assertThat(IpUtils.isInternalIp(ip)).as(ip).isTrue();
         }
         assertThat(IpUtils.isInternalIp("172.32.0.1")).isFalse();
+        assertThat(IpUtils.isInternalIp("2001:db8::1")).isFalse();
         for (String ip : new String[]{"", "localhost", "192.0.2.1:80", "256.0.0.1", "fe80::1%eth0", "1::2::3"}) {
             assertThatThrownBy(() -> IpUtils.normalize(ip)).as(ip).isInstanceOf(BusinessException.class);
         }
@@ -98,5 +99,9 @@ class RequestUtilsTest {
         var phoneClient = BrowserUtils.parseClientInfo(request);
         assertThat(phoneClient.getBrowser()).isEqualTo("Chrome");
         assertThat(phoneClient.getDeviceType()).isEqualTo("手机");
+        request.removeHeader("User-Agent");
+        request.addHeader("User-Agent", "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/120.0 Safari/537.36");
+        var androidTablet = BrowserUtils.parseClientInfo(request);
+        assertThat(androidTablet.getDeviceType()).isEqualTo("平板");
     }
 }

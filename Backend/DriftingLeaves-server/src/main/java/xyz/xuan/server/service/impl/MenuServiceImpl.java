@@ -1,11 +1,23 @@
 package xyz.xuan.server.service.impl;
 
 import cn.hutool.core.bean.BeanUtil;
+import cn.hutool.core.util.StrUtil;
+import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import xyz.xuan.common.exception.BusinessException;
+import xyz.xuan.pojo.dto.admin.MenuDTO;
+import xyz.xuan.pojo.dto.admin.MenuQueryDTO;
 import xyz.xuan.pojo.entity.Menu;
+import xyz.xuan.pojo.entity.Permission;
+import xyz.xuan.pojo.entity.RoleMenu;
 import xyz.xuan.pojo.vo.admin.MenuRouteVO;
+import xyz.xuan.pojo.vo.admin.MenuVO;
 import xyz.xuan.server.mapper.MenuMapper;
+import xyz.xuan.server.mapper.PermissionMapper;
+import xyz.xuan.server.mapper.RoleMenuMapper;
 import xyz.xuan.server.service.MenuService;
 
 import java.util.ArrayList;
@@ -17,19 +29,51 @@ import java.util.Map;
  * 后台菜单服务实现
  */
 @Service("menuService")
+@RequiredArgsConstructor
 public class MenuServiceImpl extends ServiceImpl<MenuMapper, Menu> implements MenuService {
 
+    private final PermissionMapper permissionMapper;
+    private final RoleMenuMapper roleMenuMapper;
+
     /**
-     * 将授权菜单按父子关系组装成路由树，保留隐藏的导航项
+     * 查询用户获授权的启用菜单，保留隐藏的导航项
      *
      * @param userId 用户 ID
-     * @return 当前用户可访问的路由菜单树
+     * @return 可访问的路由树
      */
     @Override
     public List<MenuRouteVO> getRouteTreeByUserId(Long userId) {
         List<Menu> authorizedMenus = baseMapper.selectAuthorizedMenusByUserId(userId);
-        List<MenuRouteVO> routes = BeanUtil.copyToList(authorizedMenus, MenuRouteVO.class);
-        Map<String, MenuRouteVO> routeById = new HashMap<>();
+        return buildMenuTree(authorizedMenus);
+    }
+
+    /**
+     * 按同级顺序和 ID 组装完整管理树，搜索时保留匹配项的上级目录
+     *
+     * @param menuQueryDTO 菜单筛选条件
+     * @return 管理菜单树
+     */
+    @Override
+    public List<MenuRouteVO> getMenuTree(MenuQueryDTO menuQueryDTO) {
+        List<Menu> menus = lambdaQuery()
+                .orderByAsc(Menu::getOrderNum, Menu::getId)
+                .list();
+        List<MenuRouteVO> menuTree = buildMenuTree(menus);
+        if (menuQueryDTO.hasFilters()) {
+            filterMenuTree(menuTree, menuQueryDTO);
+        }
+        return menuTree;
+    }
+
+    /**
+     * 按父子关系组装菜单树，缺少上级的分支不进入结果
+     *
+     * @param menus 已排序的菜单列表
+     * @return 菜单树
+     */
+    private List<MenuRouteVO> buildMenuTree(List<Menu> menus) {
+        List<MenuRouteVO> routes = BeanUtil.copyToList(menus, MenuRouteVO.class);
+        Map<Long, MenuRouteVO> routeById = new HashMap<>();
         for (MenuRouteVO route : routes) {
             routeById.put(route.getId(), route);
         }
@@ -47,5 +91,178 @@ public class MenuServiceImpl extends ServiceImpl<MenuMapper, Menu> implements Me
             }
         }
         return rootRoutes;
+    }
+
+    /**
+     * 从叶子向上移除没有匹配项的分支
+     *
+     * @param menus        当前层菜单
+     * @param menuQueryDTO 菜单筛选条件
+     */
+    private void filterMenuTree(List<MenuRouteVO> menus, MenuQueryDTO menuQueryDTO) {
+        String keyword = menuQueryDTO.getKeyword();
+        Integer isDisable = menuQueryDTO.getIsDisable();
+        menus.removeIf(menu -> {
+            List<MenuRouteVO> children = menu.getChildren();
+            filterMenuTree(children, menuQueryDTO);
+            if (!children.isEmpty()) {
+                return false;
+            }
+            if (isDisable != null && !isDisable.equals(menu.getIsDisable())) {
+                return true;
+            }
+            if (StrUtil.isEmpty(keyword)) {
+                return false;
+            }
+            if (StrUtil.containsIgnoreCase(menu.getTitle(), keyword)) {
+                return false;
+            }
+            return !StrUtil.containsIgnoreCase(menu.getName(), keyword);
+        });
+    }
+
+    /**
+     * 查询菜单资料和当前状态
+     *
+     * @param menuId 菜单 ID
+     * @return 不含子节点的菜单详情
+     * @throws BusinessException 菜单不存在
+     */
+    @Override
+    public MenuVO getMenuDetail(Long menuId) {
+        Menu menu = getById(menuId);
+        if (menu == null) {
+            throw new BusinessException(404, "菜单不存在");
+        }
+        return BeanUtil.copyProperties(menu, MenuVO.class);
+    }
+
+    /**
+     * 确认父菜单存在后新增启用的菜单
+     *
+     * @param menuDTO 菜单资料
+     * @return 新增菜单的 ID
+     * @throws BusinessException 父菜单不存在
+     */
+    @Override
+    @Transactional
+    public Long addMenu(MenuDTO menuDTO) {
+        Menu menu = buildMenu(menuDTO);
+        menu.setIsDisable(0);
+        save(menu);
+        return menu.getId();
+    }
+
+    /**
+     * 保存完整菜单资料，移动前沿新父菜单向上检查循环引用
+     *
+     * @param menuId  菜单 ID
+     * @param menuDTO 菜单资料
+     * @throws BusinessException 菜单不存在或移动会形成循环
+     */
+    @Override
+    @Transactional
+    public void updateMenu(Long menuId, MenuDTO menuDTO) {
+        Menu currentMenu = getById(menuId);
+        if (currentMenu == null) {
+            throw new BusinessException(404, "菜单不存在");
+        }
+        Menu menu = buildMenu(menuDTO);
+        Long parentId = menu.getParentId();
+        if (parentId != null && !parentId.equals(currentMenu.getParentId())) {
+            List<Menu> menus = lambdaQuery()
+                    .select(Menu::getId, Menu::getParentId)
+                    .list();
+            Map<Long, Long> parentIdByMenuId = new HashMap<>();
+            for (Menu item : menus) {
+                parentIdByMenuId.put(item.getId(), item.getParentId());
+            }
+            while (parentId != null) {
+                if (parentId.equals(menuId)) {
+                    throw new BusinessException(400, "父菜单不能是自身或下级菜单");
+                }
+                parentId = parentIdByMenuId.get(parentId);
+            }
+        }
+        menu.setId(menuId);
+        updateById(menu);
+    }
+
+    /**
+     * 提取可编辑字段并检查父菜单关联
+     *
+     * @param menuDTO 菜单资料
+     * @return 待保存的菜单
+     * @throws BusinessException 父菜单不存在
+     */
+    private Menu buildMenu(MenuDTO menuDTO) {
+        Menu menu = BeanUtil.copyProperties(menuDTO, Menu.class);
+        menu.setTitle(menu.getTitle().strip());
+        menu.setPath(menu.getPath().strip());
+        Long parentId = menu.getParentId();
+        if (parentId == null) {
+            return menu;
+        }
+        Menu parentMenu = baseMapper.selectMenuForShare(parentId);
+        if (parentMenu == null) {
+            throw new BusinessException(404, "父菜单不存在");
+        }
+        return menu;
+    }
+
+    /**
+     * 仅修改菜单自身的禁用状态，保留下级状态和角色授权
+     *
+     * @param menuId    菜单 ID
+     * @param isDisable 0 启用，1 禁用
+     * @throws BusinessException 菜单不存在
+     */
+    @Override
+    public void updateMenuStatus(Long menuId, Integer isDisable) {
+        boolean updated = lambdaUpdate()
+                .eq(Menu::getId, menuId)
+                .set(Menu::getIsDisable, isDisable)
+                .update();
+        if (!updated) {
+            throw new BusinessException(404, "菜单不存在");
+        }
+    }
+
+    /**
+     * 检查子菜单和所属权限，解除角色授权后删除菜单
+     *
+     * @param menuId 菜单 ID
+     * @throws BusinessException 仍有子菜单或权限引用该菜单
+     */
+    @Override
+    @Transactional
+    public void deleteMenu(Long menuId) {
+        Menu menu = lambdaQuery()
+                .select(Menu::getId)
+                .eq(Menu::getId, menuId)
+                .last("FOR UPDATE")
+                .one();
+        if (menu == null) {
+            return;
+        }
+
+        boolean hasChildMenus = lambdaQuery()
+                .eq(Menu::getParentId, menuId)
+                .exists();
+        if (hasChildMenus) {
+            throw new BusinessException(409, "请先移走子菜单");
+        }
+
+        var permissionQuery = Wrappers.<Permission>lambdaQuery()
+                .eq(Permission::getMenuId, menuId);
+        boolean hasPermissions = permissionMapper.exists(permissionQuery);
+        if (hasPermissions) {
+            throw new BusinessException(409, "请先移走所属权限");
+        }
+
+        var roleMenuQuery = Wrappers.<RoleMenu>lambdaQuery()
+                .eq(RoleMenu::getMenuId, menuId);
+        roleMenuMapper.delete(roleMenuQuery);
+        removeById(menuId);
     }
 }

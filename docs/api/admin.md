@@ -8,7 +8,9 @@
 
 - 请求路径已含基址 `/api`。使用请求头 `Authorization: Bearer <token>` 携带后台令牌。除登录和退出外，所有后台接口还要求 `admin:access`。缺少有效后台令牌或使用博客令牌返回 401，权限不足返回 403。
 - 统一返回 `code`、`msg`、`data`。HTTP 状态与 `code` 相同。200 成功，400 参数错误，401 未登录或凭据失效，403 无权访问，404 未找到，409 数据冲突，429 请求过于频繁，500 服务异常。
-- 业务 ID 传正整数的十进制字符串，不带前导零，最大值为 `9223372036854775807`。数量、大小和状态使用 JSON 数字。枚举只接受表中列出的值。
+- 业务接口响应携带 `Cache-Control: no-store`，浏览器和代理不得缓存。
+- 业务 ID 为正整数，后端使用 `Long`，前端使用 `number`。JSON 中的 ID 和 ID 数组元素均不加引号，可空 ID 保留 `null`。访客记录 `visitorId` 是数字，浏览器 UUID `visitorKey` 是字符串。操作日志 `targetId` 可能保存 IP，即使内容是数字也返回字符串。
+- 数量、大小和状态使用 JSON 数字。枚举只接受表中列出的值。超过 `9007199254740991` 的整数在 JavaScript 中可能丢失精度。
 - 必填文本去除首尾空白后不能为空。密码、验证码和授权票据按原值校验。参数格式错误、超长或超出范围返回 400。
 - 跨域请求须来自允许的站点。按需携带 `Authorization`、`Content-Type`、`Accept`。
 - 日期时间统一使用北京时间，精确到秒，格式为 `yyyy-MM-dd HH:mm:ss`。纯日期格式为 `yyyy-MM-dd`。查询参数中的空格编码为 `%20`。
@@ -153,12 +155,12 @@ GET /api/admin/me
 | code | number | 必须 | 响应码，200 表示成功 |
 | msg | string | 必须 | 提示信息 |
 | data | object | 必须 | 返回数据 |
-| \|- id | string | 必须 | 用户 ID |
+| \|- id | number | 必须 | 用户 ID |
 | \|- username | string | 必须 | 用户名 |
 | \|- nickname | string | 必须 | 昵称 |
 | \|- email | string | 非必须 | 当前绑定邮箱 |
 | \|- emailVerifiedTime | string | 非必须 | 当前邮箱验证时间，未验证为空 |
-| \|- avatar | string | 非必须 | 头像签名地址，有效期 1 小时，示例省略签名参数 |
+| \|- avatar | string | 非必须 | 头像签名地址，有效期 1 小时，图片响应禁止缓存，示例省略签名参数 |
 | \|- intro | string | 非必须 | 个人简介 |
 | \|- hasPassword | number | 必须 | 是否设置了本站密码，1 是，0 否 |
 | \|- sources | string[] | 必须 | 已绑定平台，可同时绑定 GITHUB 和 GITEE |
@@ -172,7 +174,7 @@ GET /api/admin/me
   "code": 200,
   "msg": "success",
   "data": {
-    "id": "12",
+    "id": 12,
     "username": "ye",
     "nickname": "叶舟",
     "email": "ye@example.com",
@@ -241,14 +243,14 @@ GET /api/admin/routes
 | code | number | 必须 | 响应码，200 表示成功 |
 | msg | string | 必须 | 提示信息 |
 | data | object[] | 必须 | 导航树，示例为作者初始的全部四个节点 |
-| \|- id | string | 必须 | 菜单 ID |
+| \|- id | number | 必须 | 菜单 ID |
 | \|- title | string | 必须 | 菜单标题 |
 | \|- icon | string | 非必须 | 图标名 |
 | \|- path | string | 必须 | 前端路由路径 |
 | \|- component | string | 非必须 | 页面组件。目录用 RouteView，内嵌页用 Iframe |
 | \|- redirect | string | 非必须 | 重定向路径 |
 | \|- affix | number | 必须 | 是否固定页签，1 是，0 否 |
-| \|- parentId | string | 非必须 | 父菜单 ID，顶层为空 |
+| \|- parentId | number | 非必须 | 父菜单 ID，顶层为空 |
 | \|- name | string | 非必须 | 路由名，用于缓存和跳转 |
 | \|- hideInMenu | number | 必须 | 是否隐藏导航项，1 是，0 否 |
 | \|- url | string | 非必须 | 内嵌页或外链的 HTTP(S) 网址 |
@@ -270,7 +272,7 @@ GET /api/admin/routes
   "msg": "success",
   "data": [
     {
-      "id": "1",
+      "id": 1,
       "title": "后台首页",
       "icon": "HomeOutlined",
       "path": "/dashboard",
@@ -292,7 +294,7 @@ GET /api/admin/routes
       "children": []
     },
     {
-      "id": "3",
+      "id": 3,
       "title": "内容管理",
       "icon": "FolderOutlined",
       "path": "/content",
@@ -313,14 +315,14 @@ GET /api/admin/routes
       "updateTime": "2026-05-18 10:30:00",
       "children": [
         {
-          "id": "31",
+          "id": 31,
           "title": "文章管理",
           "icon": "FileTextOutlined",
           "path": "/content/article",
           "component": "/content/article",
           "redirect": null,
           "affix": 0,
-          "parentId": "3",
+          "parentId": 3,
           "name": "ContentArticle",
           "hideInMenu": 0,
           "url": null,
@@ -335,14 +337,14 @@ GET /api/admin/routes
           "children": []
         },
         {
-          "id": "32",
+          "id": 32,
           "title": "评论管理",
           "icon": "CommentOutlined",
           "path": "/content/comment",
           "component": "/content/comment",
           "redirect": null,
           "affix": 0,
-          "parentId": "3",
+          "parentId": 3,
           "name": "ContentComment",
           "hideInMenu": 0,
           "url": null,
@@ -443,7 +445,7 @@ POST /api/admin/auth/logout
 | pageSize | number | 非必须 | 每页条数，默认 10，最多 100 |
 | keyword | string | 非必须 | 用户名、昵称或邮箱，最多 100 个字符 |
 | status | number | 非必须 | 1 启用，0 禁用 |
-| roleId | string | 非必须 | 角色 ID |
+| roleId | number | 非必须 | 角色 ID |
 
 请求参数样例：
 
@@ -464,7 +466,7 @@ GET /api/admin/users?pageNum=1&pageSize=10&keyword=ye
 | data | object | 必须 | 分页结果 |
 | \|- total | number | 必须 | 符合条件的总条数 |
 | \|- rows | object[] | 必须 | 当前页记录 |
-| \|- \|- id | string | 必须 | 用户 ID |
+| \|- \|- id | number | 必须 | 用户 ID |
 | \|- \|- username | string | 必须 | 用户名 |
 | \|- \|- nickname | string | 必须 | 昵称 |
 | \|- \|- email | string | 非必须 | 当前绑定邮箱 |
@@ -489,7 +491,7 @@ GET /api/admin/users?pageNum=1&pageSize=10&keyword=ye
     "total": 1,
     "rows": [
       {
-        "id": "12",
+        "id": 12,
         "username": "ye",
         "nickname": "叶舟",
         "email": "ye@example.com",
@@ -532,7 +534,7 @@ GET /api/admin/users?pageNum=1&pageSize=10&keyword=ye
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| id | string | 必须 | 用户 ID |
+| id | number | 必须 | 用户 ID |
 
 请求参数样例：
 
@@ -551,7 +553,7 @@ GET /api/admin/users/12
 | code | number | 必须 | 响应码，200 表示成功 |
 | msg | string | 必须 | 提示信息 |
 | data | object | 必须 | 返回数据 |
-| \|- id | string | 必须 | 用户 ID |
+| \|- id | number | 必须 | 用户 ID |
 | \|- username | string | 必须 | 用户名 |
 | \|- nickname | string | 必须 | 昵称 |
 | \|- email | string | 非必须 | 当前绑定邮箱 |
@@ -565,7 +567,7 @@ GET /api/admin/users/12
 | \|- lastLoginLocation | string | 非必须 | 最近登录所在地 |
 | \|- createTime | string | 必须 | 创建时间 |
 | \|- updateTime | string | 必须 | 更新时间 |
-| \|- roleIds | string[] | 必须 | 已关联的角色 ID，包括停用的角色 |
+| \|- roleIds | number[] | 必须 | 已关联的角色 ID，包括停用的角色 |
 
 响应数据样例：
 
@@ -574,7 +576,7 @@ GET /api/admin/users/12
   "code": 200,
   "msg": "success",
   "data": {
-    "id": "12",
+    "id": 12,
     "username": "ye",
     "nickname": "叶舟",
     "email": "ye@example.com",
@@ -589,7 +591,7 @@ GET /api/admin/users/12
     "createTime": "2026-05-16 09:00:00",
     "updateTime": "2026-05-18 10:30:00",
     "roleIds": [
-      "2"
+      2
     ]
   }
 }
@@ -654,7 +656,7 @@ POST /api/admin/users
 | --- | --- | --- | --- |
 | code | number | 必须 | 响应码，200 表示成功 |
 | msg | string | 必须 | 提示信息 |
-| data | string | 必须 | 用户 ID |
+| data | number | 必须 | 用户 ID |
 
 响应数据样例：
 
@@ -662,7 +664,7 @@ POST /api/admin/users
 {
   "code": 200,
   "msg": "success",
-  "data": "12"
+  "data": 12
 }
 ```
 
@@ -689,7 +691,7 @@ POST /api/admin/users
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| id | string | 必须 | 路径，用户 ID |
+| id | number | 必须 | 路径，用户 ID |
 | username | string | 必须 | 请求体，用户名，限汉字、英文字母、数字、下划线和短横线，1～64 个字符 |
 | nickname | string | 必须 | 请求体，昵称，最多 64 个字符 |
 | email | string | 非必须 | 请求体，当前绑定邮箱，最多 254 个字符 |
@@ -757,7 +759,7 @@ PUT /api/admin/users/12
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| id | string | 必须 | 路径，用户 ID |
+| id | number | 必须 | 路径，用户 ID |
 | status | number | 必须 | 请求体，1 启用，0 禁用 |
 
 请求参数样例：
@@ -819,7 +821,7 @@ PUT /api/admin/users/12/status
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| ids | string[] | 必须 | 用户 ID 列表，每次 1～100 项 |
+| ids | number[] | 必须 | 用户 ID 列表，每次 1～100 项 |
 
 请求参数样例：
 
@@ -830,7 +832,7 @@ DELETE /api/admin/users
 ```json
 {
   "ids": [
-    "12"
+    12
   ]
 }
 ```
@@ -872,7 +874,7 @@ DELETE /api/admin/users
 >
 > 访问权限：新增用 `system:user:role:add`，移除用 `system:user:role:delete`
 
-从[用户详情](#users-detail)取当前角色，从[角色列表](#roles-list)取可选项。示例授予作者角色，同时保留普通用户角色时传 `["2","3"]`。
+从[用户详情](#users-detail)取当前角色，从[角色列表](#roles-list)取可选项。示例授予作者角色，同时保留普通用户角色时传 `[2,3]`。
 
 #### 2.7.2 请求参数
 
@@ -882,8 +884,8 @@ DELETE /api/admin/users
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| id | string | 必须 | 路径，用户 ID |
-| roleIds | string[] | 必须 | 请求体，完整角色 ID 列表，[] 清空此用户的角色 |
+| id | number | 必须 | 路径，用户 ID |
+| roleIds | number[] | 必须 | 请求体，完整角色 ID 列表，[] 清空此用户的角色 |
 
 请求参数样例：
 
@@ -894,7 +896,7 @@ PUT /api/admin/users/12/roles
 ```json
 {
   "roleIds": [
-    "2"
+    2
   ]
 }
 ```
@@ -975,7 +977,7 @@ GET /api/admin/roles?pageNum=1&pageSize=10&keyword=AUTHOR
 | data | object | 必须 | 分页结果 |
 | \|- total | number | 必须 | 符合条件的总条数 |
 | \|- rows | object[] | 必须 | 当前页记录 |
-| \|- \|- id | string | 必须 | 角色 ID |
+| \|- \|- id | number | 必须 | 角色 ID |
 | \|- \|- roleName | string | 必须 | 角色名称 |
 | \|- \|- roleKey | string | 必须 | 唯一角色标识 |
 | \|- \|- orderNum | number | 必须 | 显示顺序 |
@@ -994,7 +996,7 @@ GET /api/admin/roles?pageNum=1&pageSize=10&keyword=AUTHOR
     "total": 1,
     "rows": [
       {
-        "id": "2",
+        "id": 2,
         "roleName": "作者",
         "roleKey": "AUTHOR",
         "orderNum": 2,
@@ -1031,7 +1033,7 @@ GET /api/admin/roles?pageNum=1&pageSize=10&keyword=AUTHOR
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| id | string | 必须 | 角色 ID |
+| id | number | 必须 | 角色 ID |
 
 请求参数样例：
 
@@ -1050,7 +1052,7 @@ GET /api/admin/roles/2
 | code | number | 必须 | 响应码，200 表示成功 |
 | msg | string | 必须 | 提示信息 |
 | data | object | 必须 | 返回数据 |
-| \|- id | string | 必须 | 角色 ID |
+| \|- id | number | 必须 | 角色 ID |
 | \|- roleName | string | 必须 | 角色名称 |
 | \|- roleKey | string | 必须 | 唯一角色标识 |
 | \|- orderNum | number | 必须 | 显示顺序 |
@@ -1058,8 +1060,8 @@ GET /api/admin/roles/2
 | \|- status | number | 必须 | 1 启用，0 禁用 |
 | \|- createTime | string | 必须 | 创建时间 |
 | \|- updateTime | string | 必须 | 更新时间 |
-| \|- menuIds | string[] | 必须 | 已授权菜单 ID |
-| \|- permissionIds | string[] | 必须 | 已授权权限 ID |
+| \|- menuIds | number[] | 必须 | 已授权菜单 ID |
+| \|- permissionIds | number[] | 必须 | 已授权权限 ID |
 
 响应数据样例：
 
@@ -1068,7 +1070,7 @@ GET /api/admin/roles/2
   "code": 200,
   "msg": "success",
   "data": {
-    "id": "2",
+    "id": 2,
     "roleName": "作者",
     "roleKey": "AUTHOR",
     "orderNum": 2,
@@ -1077,25 +1079,25 @@ GET /api/admin/roles/2
     "createTime": "2026-05-16 09:00:00",
     "updateTime": "2026-05-18 10:30:00",
     "menuIds": [
-      "1",
-      "3",
-      "31",
-      "32"
+      1,
+      3,
+      31,
+      32
     ],
     "permissionIds": [
-      "1",
-      "54",
-      "55",
-      "56",
-      "57",
-      "58",
-      "59",
-      "60",
-      "61",
-      "62",
-      "74",
-      "75",
-      "76"
+      1,
+      54,
+      55,
+      56,
+      57,
+      58,
+      59,
+      60,
+      61,
+      62,
+      74,
+      75,
+      76
     ]
   }
 }
@@ -1154,7 +1156,7 @@ POST /api/admin/roles
 | --- | --- | --- | --- |
 | code | number | 必须 | 响应码，200 表示成功 |
 | msg | string | 必须 | 提示信息 |
-| data | string | 必须 | 角色 ID |
+| data | number | 必须 | 角色 ID |
 
 响应数据样例：
 
@@ -1162,7 +1164,7 @@ POST /api/admin/roles
 {
   "code": 200,
   "msg": "success",
-  "data": "4"
+  "data": 4
 }
 ```
 
@@ -1189,7 +1191,7 @@ POST /api/admin/roles
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| id | string | 必须 | 路径，角色 ID |
+| id | number | 必须 | 路径，角色 ID |
 | roleName | string | 必须 | 请求体，角色名称，最多 64 个字符 |
 | roleKey | string | 必须 | 请求体，唯一角色标识，最多 64 个字符 |
 | orderNum | number | 必须 | 请求体，显示顺序 |
@@ -1255,7 +1257,7 @@ PUT /api/admin/roles/2
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| id | string | 必须 | 路径，角色 ID |
+| id | number | 必须 | 路径，角色 ID |
 | status | number | 必须 | 请求体，1 启用，0 禁用 |
 
 请求参数样例：
@@ -1315,7 +1317,7 @@ PUT /api/admin/roles/2/status
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| ids | string[] | 必须 | 角色 ID 列表，每次 1～100 项 |
+| ids | number[] | 必须 | 角色 ID 列表，每次 1～100 项 |
 
 请求参数样例：
 
@@ -1326,7 +1328,7 @@ DELETE /api/admin/roles
 ```json
 {
   "ids": [
-    "2"
+    2
   ]
 }
 ```
@@ -1378,8 +1380,8 @@ DELETE /api/admin/roles
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| id | string | 必须 | 路径，角色 ID |
-| menuIds | string[] | 必须 | 请求体，完整菜单 ID 列表，示例为作者初始授权 |
+| id | number | 必须 | 路径，角色 ID |
+| menuIds | number[] | 必须 | 请求体，完整菜单 ID 列表，示例为作者初始授权 |
 
 请求参数样例：
 
@@ -1390,10 +1392,10 @@ PUT /api/admin/roles/2/menus
 ```json
 {
   "menuIds": [
-    "1",
-    "3",
-    "31",
-    "32"
+    1,
+    3,
+    31,
+    32
   ]
 }
 ```
@@ -1445,8 +1447,8 @@ PUT /api/admin/roles/2/menus
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| id | string | 必须 | 路径，角色 ID |
-| permissionIds | string[] | 必须 | 请求体，完整权限 ID 列表，示例为作者初始授权 |
+| id | number | 必须 | 路径，角色 ID |
+| permissionIds | number[] | 必须 | 请求体，完整权限 ID 列表，示例为作者初始授权 |
 
 请求参数样例：
 
@@ -1457,19 +1459,19 @@ PUT /api/admin/roles/2/permissions
 ```json
 {
   "permissionIds": [
-    "1",
-    "54",
-    "55",
-    "56",
-    "57",
-    "58",
-    "59",
-    "60",
-    "61",
-    "62",
-    "74",
-    "75",
-    "76"
+    1,
+    54,
+    55,
+    56,
+    57,
+    58,
+    59,
+    60,
+    61,
+    62,
+    74,
+    75,
+    76
   ]
 }
 ```
@@ -1501,7 +1503,7 @@ PUT /api/admin/roles/2/permissions
 <a id="permissions"></a>
 ## 4. 动作权限
 
-每项权限归属一个有效菜单。角色菜单控制导航，角色权限控制动作。授予和撤销见[设置角色权限](#role-permissions)。
+新增或编辑权限时，所属菜单必须存在且启用。权限码按具体动作填写，不允许使用通配符 `*`。停用菜单只影响路由，停用权限后，已登录用户从下一次请求起失去该权限。授予和撤销见[设置角色权限](#role-permissions)。
 
 [4.1 查询与搜索权限](#permissions-list) · [4.2 查询权限详情](#permissions-detail) · [4.3 新增权限](#permissions-add) · [4.4 编辑权限](#permissions-edit) · [4.5 启停权限](#permissions-status) · [4.6 删除权限](#permissions-delete)
 
@@ -1514,7 +1516,7 @@ PUT /api/admin/roles/2/permissions
 >
 > 请求方式：GET
 >
-> 接口描述：分页查询权限。可按下列条件筛选。
+> 接口描述：按权限 ID 升序分页，可按权限码或说明、所属菜单和状态筛选。
 >
 > 访问权限：浏览用 `system:permission:list`，按条件筛选用 `system:permission:search`
 
@@ -1529,7 +1531,7 @@ PUT /api/admin/roles/2/permissions
 | pageNum | number | 非必须 | 页码，默认 1 |
 | pageSize | number | 非必须 | 每页条数，默认 10，最多 100 |
 | keyword | string | 非必须 | 权限码或说明，最多 100 个字符 |
-| menuId | string | 非必须 | 所属菜单 ID |
+| menuId | number | 非必须 | 所属菜单 ID |
 | status | number | 非必须 | 1 启用，0 禁用 |
 
 请求参数样例：
@@ -1551,8 +1553,8 @@ GET /api/admin/permissions?pageNum=1&pageSize=10&keyword=review&menuId=31
 | data | object | 必须 | 分页结果 |
 | \|- total | number | 必须 | 符合条件的总条数 |
 | \|- rows | object[] | 必须 | 当前页记录 |
-| \|- \|- id | string | 必须 | 权限 ID |
-| \|- \|- menuId | string | 必须 | 所属菜单 ID |
+| \|- \|- id | number | 必须 | 权限 ID |
+| \|- \|- menuId | number | 必须 | 所属菜单 ID |
 | \|- \|- permissionKey | string | 必须 | 唯一操作权限码 |
 | \|- \|- permissionDesc | string | 必须 | 权限说明 |
 | \|- \|- status | number | 必须 | 1 启用，0 禁用 |
@@ -1569,8 +1571,8 @@ GET /api/admin/permissions?pageNum=1&pageSize=10&keyword=review&menuId=31
     "total": 1,
     "rows": [
       {
-        "id": "67",
-        "menuId": "31",
+        "id": 67,
+        "menuId": 31,
         "permissionKey": "blog:article:review",
         "permissionDesc": "审核文章",
         "status": 1,
@@ -1607,7 +1609,7 @@ GET /api/admin/permissions?pageNum=1&pageSize=10&keyword=review&menuId=31
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| id | string | 必须 | 权限 ID |
+| id | number | 必须 | 权限 ID |
 
 请求参数样例：
 
@@ -1626,8 +1628,8 @@ GET /api/admin/permissions/67
 | code | number | 必须 | 响应码，200 表示成功 |
 | msg | string | 必须 | 提示信息 |
 | data | object | 必须 | 返回数据 |
-| \|- id | string | 必须 | 权限 ID |
-| \|- menuId | string | 必须 | 所属菜单 ID |
+| \|- id | number | 必须 | 权限 ID |
+| \|- menuId | number | 必须 | 所属菜单 ID |
 | \|- permissionKey | string | 必须 | 唯一操作权限码 |
 | \|- permissionDesc | string | 必须 | 权限说明 |
 | \|- status | number | 必须 | 1 启用，0 禁用 |
@@ -1641,8 +1643,8 @@ GET /api/admin/permissions/67
   "code": 200,
   "msg": "success",
   "data": {
-    "id": "67",
-    "menuId": "31",
+    "id": 67,
+    "menuId": 31,
     "permissionKey": "blog:article:review",
     "permissionDesc": "审核文章",
     "status": 1,
@@ -1677,7 +1679,7 @@ GET /api/admin/permissions/67
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| menuId | string | 必须 | 所属菜单 ID |
+| menuId | number | 必须 | 所属菜单 ID |
 | permissionKey | string | 必须 | 唯一操作权限码，最多 100 个字符 |
 | permissionDesc | string | 必须 | 权限说明，最多 100 个字符 |
 
@@ -1689,7 +1691,7 @@ POST /api/admin/permissions
 
 ```json
 {
-  "menuId": "31",
+  "menuId": 31,
   "permissionKey": "blog:article:review",
   "permissionDesc": "审核文章"
 }
@@ -1705,7 +1707,7 @@ POST /api/admin/permissions
 | --- | --- | --- | --- |
 | code | number | 必须 | 响应码，200 表示成功 |
 | msg | string | 必须 | 提示信息 |
-| data | string | 必须 | 权限 ID |
+| data | number | 必须 | 权限 ID |
 
 响应数据样例：
 
@@ -1713,11 +1715,11 @@ POST /api/admin/permissions
 {
   "code": 200,
   "msg": "success",
-  "data": "164"
+  "data": 164
 }
 ```
 
-**常见错误**　409 权限码已存在或所属菜单无效。
+**常见错误**　400 权限码包含通配符，409 权限码已存在或所属菜单无效。
 
 <a id="permissions-edit"></a>
 ### 4.4 编辑权限
@@ -1740,8 +1742,8 @@ POST /api/admin/permissions
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| id | string | 必须 | 路径，权限 ID |
-| menuId | string | 必须 | 请求体，所属菜单 ID |
+| id | number | 必须 | 路径，权限 ID |
+| menuId | number | 必须 | 请求体，所属菜单 ID |
 | permissionKey | string | 必须 | 请求体，唯一操作权限码，最多 100 个字符 |
 | permissionDesc | string | 必须 | 请求体，权限说明，最多 100 个字符 |
 
@@ -1753,7 +1755,7 @@ PUT /api/admin/permissions/67
 
 ```json
 {
-  "menuId": "31",
+  "menuId": 31,
   "permissionKey": "blog:article:review",
   "permissionDesc": "审核待发布文章"
 }
@@ -1781,7 +1783,7 @@ PUT /api/admin/permissions/67
 }
 ```
 
-**常见错误**　404 权限不存在。409 权限码已存在或所属菜单无效。
+**常见错误**　400 权限码包含通配符，404 权限不存在，409 权限码已存在或所属菜单无效。
 
 <a id="permissions-status"></a>
 ### 4.5 启停权限
@@ -1804,7 +1806,7 @@ PUT /api/admin/permissions/67
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| id | string | 必须 | 路径，权限 ID |
+| id | number | 必须 | 路径，权限 ID |
 | status | number | 必须 | 请求体，1 启用，0 禁用 |
 
 请求参数样例：
@@ -1852,7 +1854,7 @@ PUT /api/admin/permissions/67/status
 >
 > 请求方式：DELETE
 >
-> 接口描述：删除权限并清理相应的角色授权。
+> 接口描述：权限 ID 去重后批量删除，跳过缺失项，同一事务内清理相应的角色授权。
 >
 > 访问权限：`system:permission:delete`
 
@@ -1864,7 +1866,7 @@ PUT /api/admin/permissions/67/status
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| ids | string[] | 必须 | 权限 ID 列表，每次 1～100 项 |
+| ids | number[] | 必须 | 权限 ID 列表，每次 1～100 项 |
 
 请求参数样例：
 
@@ -1875,7 +1877,7 @@ DELETE /api/admin/permissions
 ```json
 {
   "ids": [
-    "67"
+    67
   ]
 }
 ```
@@ -1981,14 +1983,14 @@ GET /api/admin/menus?keyword=Dashboard
 | code | number | 必须 | 响应码，200 表示成功 |
 | msg | string | 必须 | 提示信息 |
 | data | object[] | 必须 | 菜单树，示例为筛选后的结果 |
-| \|- id | string | 必须 | 菜单 ID |
+| \|- id | number | 必须 | 菜单 ID |
 | \|- title | string | 必须 | 菜单标题 |
 | \|- icon | string | 非必须 | 图标名 |
 | \|- path | string | 必须 | 前端路由路径 |
 | \|- component | string | 非必须 | 页面组件。目录用 RouteView，内嵌页用 Iframe |
 | \|- redirect | string | 非必须 | 重定向路径 |
 | \|- affix | number | 必须 | 是否固定页签，1 是，0 否 |
-| \|- parentId | string | 非必须 | 父菜单 ID，顶层为空 |
+| \|- parentId | number | 非必须 | 父菜单 ID，顶层为空 |
 | \|- name | string | 非必须 | 路由名，用于缓存和跳转 |
 | \|- hideInMenu | number | 必须 | 是否隐藏导航项，1 是，0 否 |
 | \|- url | string | 非必须 | 内嵌页或外链的 HTTP(S) 网址 |
@@ -2010,7 +2012,7 @@ GET /api/admin/menus?keyword=Dashboard
   "msg": "success",
   "data": [
     {
-      "id": "1",
+      "id": 1,
       "title": "后台首页",
       "icon": "HomeOutlined",
       "path": "/dashboard",
@@ -2058,7 +2060,7 @@ GET /api/admin/menus?keyword=Dashboard
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| id | string | 必须 | 菜单 ID |
+| id | number | 必须 | 菜单 ID |
 
 请求参数样例：
 
@@ -2077,14 +2079,14 @@ GET /api/admin/menus/1
 | code | number | 必须 | 响应码，200 表示成功 |
 | msg | string | 必须 | 提示信息 |
 | data | object | 必须 | 返回数据 |
-| \|- id | string | 必须 | 菜单 ID |
+| \|- id | number | 必须 | 菜单 ID |
 | \|- title | string | 必须 | 菜单标题 |
 | \|- icon | string | 非必须 | 图标名 |
 | \|- path | string | 必须 | 前端路由路径 |
 | \|- component | string | 非必须 | 页面组件。目录用 RouteView，内嵌页用 Iframe |
 | \|- redirect | string | 非必须 | 重定向路径 |
 | \|- affix | number | 必须 | 是否固定页签，1 是，0 否 |
-| \|- parentId | string | 非必须 | 父菜单 ID，顶层为空 |
+| \|- parentId | number | 非必须 | 父菜单 ID，顶层为空 |
 | \|- name | string | 非必须 | 路由名，用于缓存和跳转 |
 | \|- hideInMenu | number | 必须 | 是否隐藏导航项，1 是，0 否 |
 | \|- url | string | 非必须 | 内嵌页或外链的 HTTP(S) 网址 |
@@ -2104,7 +2106,7 @@ GET /api/admin/menus/1
   "code": 200,
   "msg": "success",
   "data": {
-    "id": "1",
+    "id": 1,
     "title": "后台首页",
     "icon": "HomeOutlined",
     "path": "/dashboard",
@@ -2142,7 +2144,7 @@ GET /api/admin/menus/1
 >
 > 访问权限：`system:menu:add`
 
-目录组件填 `RouteView`。内嵌页填 `Iframe` 和 `url`。外链填 `url` 与 `target`。
+目录组件填 `RouteView`。内嵌页填 `Iframe` 和 `url`，`target` 留空。外链填 `url` 与 `target`，打开方式可选 `_blank`、`_self`、`_parent`。
 
 #### 5.3.2 请求参数
 
@@ -2158,7 +2160,7 @@ GET /api/admin/menus/1
 | component | string | 非必须 | 页面组件。目录用 RouteView，内嵌页用 Iframe，最多 255 个字符 |
 | redirect | string | 非必须 | 重定向路径，最多 255 个字符 |
 | affix | number | 必须 | 是否固定页签，1 是，0 否 |
-| parentId | string | 非必须 | 父菜单 ID，顶层为空 |
+| parentId | number | 非必须 | 父菜单 ID，顶层为空 |
 | name | string | 非必须 | 路由名，用于缓存和跳转，最多 255 个字符 |
 | hideInMenu | number | 必须 | 是否隐藏导航项，1 是，0 否 |
 | url | string | 非必须 | 内嵌页或外链的 HTTP(S) 网址，最多 255 个字符 |
@@ -2182,7 +2184,7 @@ POST /api/admin/menus
   "component": "Iframe",
   "redirect": null,
   "affix": 0,
-  "parentId": "3",
+  "parentId": 3,
   "name": "WritingGuide",
   "hideInMenu": 0,
   "url": "https://example.com/guide",
@@ -2204,7 +2206,7 @@ POST /api/admin/menus
 | --- | --- | --- | --- |
 | code | number | 必须 | 响应码，200 表示成功 |
 | msg | string | 必须 | 提示信息 |
-| data | string | 必须 | 菜单 ID |
+| data | number | 必须 | 菜单 ID |
 
 响应数据样例：
 
@@ -2212,7 +2214,7 @@ POST /api/admin/menus
 {
   "code": 200,
   "msg": "success",
-  "data": "63"
+  "data": 63
 }
 ```
 
@@ -2231,7 +2233,7 @@ POST /api/admin/menus
 >
 > 访问权限：`system:menu:update`
 
-目录组件填 `RouteView`。内嵌页填 `Iframe` 和 `url`。外链填 `url` 与 `target`。
+内嵌页和外链按[新增菜单](#menus-add)的规则填写。移到顶层时传 `"parentId": null`。改为站内页面时传 `"url": null` 和 `"target": null`。编辑保留原启停状态。
 
 #### 5.4.2 请求参数
 
@@ -2241,14 +2243,14 @@ POST /api/admin/menus
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| id | string | 必须 | 路径，菜单 ID |
+| id | number | 必须 | 路径，菜单 ID |
 | title | string | 必须 | 请求体，菜单标题，最多 50 个字符 |
 | icon | string | 非必须 | 请求体，图标名，最多 50 个字符 |
 | path | string | 必须 | 请求体，前端路由路径，最多 255 个字符 |
 | component | string | 非必须 | 请求体，页面组件。目录用 RouteView，内嵌页用 Iframe，最多 255 个字符 |
 | redirect | string | 非必须 | 请求体，重定向路径，最多 255 个字符 |
 | affix | number | 必须 | 请求体，是否固定页签，1 是，0 否 |
-| parentId | string | 非必须 | 请求体，父菜单 ID，顶层为空 |
+| parentId | number | 非必须 | 请求体，父菜单 ID，顶层为空 |
 | name | string | 非必须 | 请求体，路由名，用于缓存和跳转，最多 255 个字符 |
 | hideInMenu | number | 必须 | 请求体，是否隐藏导航项，1 是，0 否 |
 | url | string | 非必须 | 请求体，内嵌页或外链的 HTTP(S) 网址，最多 255 个字符 |
@@ -2272,7 +2274,7 @@ PUT /api/admin/menus/63
   "component": "Iframe",
   "redirect": null,
   "affix": 0,
-  "parentId": "3",
+  "parentId": 3,
   "name": "WritingGuide",
   "hideInMenu": 0,
   "url": "https://example.com/guide",
@@ -2306,7 +2308,7 @@ PUT /api/admin/menus/63
 }
 ```
 
-**常见错误**　400 网址、打开方式或层级无效，404 父菜单不存在。
+**常见错误**　400 网址、打开方式或层级无效，404 菜单或父菜单不存在。
 
 <a id="menus-status"></a>
 ### 5.5 启停菜单
@@ -2317,7 +2319,7 @@ PUT /api/admin/menus/63
 >
 > 请求方式：PUT
 >
-> 接口描述：停用后从本人路由树移除该分支。
+> 接口描述：停用后从本人路由树移除该分支，保留下级菜单的启停状态和已有授权。
 >
 > 访问权限：`system:menu:status:update`
 
@@ -2329,7 +2331,7 @@ PUT /api/admin/menus/63
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| id | string | 必须 | 路径，菜单 ID |
+| id | number | 必须 | 路径，菜单 ID |
 | isDisable | number | 必须 | 请求体，1 禁用，0 启用，与角色 status 含义相反 |
 
 请求参数样例：
@@ -2389,7 +2391,7 @@ PUT /api/admin/menus/63/status
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| id | string | 必须 | 菜单 ID |
+| id | number | 必须 | 菜单 ID |
 
 请求参数样例：
 
@@ -2473,7 +2475,7 @@ GET /api/admin/categories?pageNum=1&pageSize=10&keyword=notes
 | data | object | 必须 | 分页结果 |
 | \|- total | number | 必须 | 符合条件的总条数 |
 | \|- rows | object[] | 必须 | 当前页记录 |
-| \|- \|- id | string | 必须 | 分类 ID |
+| \|- \|- id | number | 必须 | 分类 ID |
 | \|- \|- name | string | 必须 | 分类名称 |
 | \|- \|- slug | string | 必须 | 分类别名 |
 | \|- \|- orderNum | number | 必须 | 显示顺序，数值越小越靠前 |
@@ -2492,7 +2494,7 @@ GET /api/admin/categories?pageNum=1&pageSize=10&keyword=notes
     "total": 1,
     "rows": [
       {
-        "id": "5",
+        "id": 5,
         "name": "随笔",
         "slug": "notes",
         "orderNum": 1,
@@ -2529,7 +2531,7 @@ GET /api/admin/categories?pageNum=1&pageSize=10&keyword=notes
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| id | string | 必须 | 分类 ID |
+| id | number | 必须 | 分类 ID |
 
 请求参数样例：
 
@@ -2548,7 +2550,7 @@ GET /api/admin/categories/5
 | code | number | 必须 | 响应码，200 表示成功 |
 | msg | string | 必须 | 提示信息 |
 | data | object | 必须 | 返回数据 |
-| \|- id | string | 必须 | 分类 ID |
+| \|- id | number | 必须 | 分类 ID |
 | \|- name | string | 必须 | 分类名称 |
 | \|- slug | string | 必须 | 分类别名 |
 | \|- orderNum | number | 必须 | 显示顺序，数值越小越靠前 |
@@ -2564,7 +2566,7 @@ GET /api/admin/categories/5
   "code": 200,
   "msg": "success",
   "data": {
-    "id": "5",
+    "id": 5,
     "name": "随笔",
     "slug": "notes",
     "orderNum": 1,
@@ -2625,7 +2627,7 @@ POST /api/admin/categories
 | --- | --- | --- | --- |
 | code | number | 必须 | 响应码，200 表示成功 |
 | msg | string | 必须 | 提示信息 |
-| data | string | 必须 | 分类 ID |
+| data | number | 必须 | 分类 ID |
 
 响应数据样例：
 
@@ -2633,7 +2635,7 @@ POST /api/admin/categories
 {
   "code": 200,
   "msg": "success",
-  "data": "5"
+  "data": 5
 }
 ```
 
@@ -2660,7 +2662,7 @@ POST /api/admin/categories
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| id | string | 必须 | 路径，分类 ID |
+| id | number | 必须 | 路径，分类 ID |
 | name | string | 必须 | 请求体，分类名称，最多 64 个字符 |
 | slug | string | 必须 | 请求体，分类别名，最多 128 个字符，使用小写英文字母和数字，可用单个短横线连接各段 |
 
@@ -2723,7 +2725,7 @@ PUT /api/admin/categories/5
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
 | items | object[] | 必须 | 排序项，每次 1～100 项 |
-| \|- id | string | 必须 | 分类 ID |
+| \|- id | number | 必须 | 分类 ID |
 | \|- orderNum | number | 必须 | 显示顺序，数值越小越靠前 |
 
 请求参数样例：
@@ -2736,7 +2738,7 @@ PUT /api/admin/categories/order
 {
   "items": [
     {
-      "id": "5",
+      "id": 5,
       "orderNum": 1
     }
   ]
@@ -2788,7 +2790,7 @@ PUT /api/admin/categories/order
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| ids | string[] | 必须 | 分类 ID 列表，每次 1～100 项 |
+| ids | number[] | 必须 | 分类 ID 列表，每次 1～100 项 |
 | isVisible | number | 必须 | 1 显示，0 隐藏 |
 
 请求参数样例：
@@ -2800,7 +2802,7 @@ PUT /api/admin/categories/visibility
 ```json
 {
   "ids": [
-    "5"
+    5
   ],
   "isVisible": 0
 }
@@ -2851,7 +2853,7 @@ PUT /api/admin/categories/visibility
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| ids | string[] | 必须 | 分类 ID 列表，每次 1～100 项 |
+| ids | number[] | 必须 | 分类 ID 列表，每次 1～100 项 |
 
 请求参数样例：
 
@@ -2862,7 +2864,7 @@ DELETE /api/admin/categories
 ```json
 {
   "ids": [
-    "5"
+    5
   ]
 }
 ```
@@ -2943,7 +2945,7 @@ GET /api/admin/tags?pageNum=1&pageSize=10&keyword=walk
 | data | object | 必须 | 分页结果 |
 | \|- total | number | 必须 | 符合条件的总条数 |
 | \|- rows | object[] | 必须 | 当前页记录 |
-| \|- \|- id | string | 必须 | 标签 ID |
+| \|- \|- id | number | 必须 | 标签 ID |
 | \|- \|- name | string | 必须 | 标签名称 |
 | \|- \|- slug | string | 必须 | 标签别名 |
 | \|- \|- orderNum | number | 必须 | 显示顺序，数值越小越靠前 |
@@ -2962,7 +2964,7 @@ GET /api/admin/tags?pageNum=1&pageSize=10&keyword=walk
     "total": 1,
     "rows": [
       {
-        "id": "8",
+        "id": 8,
         "name": "散步",
         "slug": "walk",
         "orderNum": 1,
@@ -2999,7 +3001,7 @@ GET /api/admin/tags?pageNum=1&pageSize=10&keyword=walk
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| id | string | 必须 | 标签 ID |
+| id | number | 必须 | 标签 ID |
 
 请求参数样例：
 
@@ -3018,7 +3020,7 @@ GET /api/admin/tags/8
 | code | number | 必须 | 响应码，200 表示成功 |
 | msg | string | 必须 | 提示信息 |
 | data | object | 必须 | 返回数据 |
-| \|- id | string | 必须 | 标签 ID |
+| \|- id | number | 必须 | 标签 ID |
 | \|- name | string | 必须 | 标签名称 |
 | \|- slug | string | 必须 | 标签别名 |
 | \|- orderNum | number | 必须 | 显示顺序，数值越小越靠前 |
@@ -3034,7 +3036,7 @@ GET /api/admin/tags/8
   "code": 200,
   "msg": "success",
   "data": {
-    "id": "8",
+    "id": 8,
     "name": "散步",
     "slug": "walk",
     "orderNum": 1,
@@ -3095,7 +3097,7 @@ POST /api/admin/tags
 | --- | --- | --- | --- |
 | code | number | 必须 | 响应码，200 表示成功 |
 | msg | string | 必须 | 提示信息 |
-| data | string | 必须 | 标签 ID |
+| data | number | 必须 | 标签 ID |
 
 响应数据样例：
 
@@ -3103,7 +3105,7 @@ POST /api/admin/tags
 {
   "code": 200,
   "msg": "success",
-  "data": "8"
+  "data": 8
 }
 ```
 
@@ -3130,7 +3132,7 @@ POST /api/admin/tags
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| id | string | 必须 | 路径，标签 ID |
+| id | number | 必须 | 路径，标签 ID |
 | name | string | 必须 | 请求体，标签名称，最多 64 个字符 |
 | slug | string | 必须 | 请求体，标签别名，最多 128 个字符，使用小写英文字母和数字，可用单个短横线连接各段 |
 
@@ -3193,7 +3195,7 @@ PUT /api/admin/tags/8
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
 | items | object[] | 必须 | 排序项，每次 1～100 项 |
-| \|- id | string | 必须 | 标签 ID |
+| \|- id | number | 必须 | 标签 ID |
 | \|- orderNum | number | 必须 | 显示顺序，数值越小越靠前 |
 
 请求参数样例：
@@ -3206,7 +3208,7 @@ PUT /api/admin/tags/order
 {
   "items": [
     {
-      "id": "8",
+      "id": 8,
       "orderNum": 1
     }
   ]
@@ -3258,7 +3260,7 @@ PUT /api/admin/tags/order
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| ids | string[] | 必须 | 标签 ID 列表，每次 1～100 项 |
+| ids | number[] | 必须 | 标签 ID 列表，每次 1～100 项 |
 | isVisible | number | 必须 | 1 显示，0 隐藏 |
 
 请求参数样例：
@@ -3270,7 +3272,7 @@ PUT /api/admin/tags/visibility
 ```json
 {
   "ids": [
-    "8"
+    8
   ],
   "isVisible": 0
 }
@@ -3321,7 +3323,7 @@ PUT /api/admin/tags/visibility
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| ids | string[] | 必须 | 标签 ID 列表，每次 1～100 项 |
+| ids | number[] | 必须 | 标签 ID 列表，每次 1～100 项 |
 
 请求参数样例：
 
@@ -3332,7 +3334,7 @@ DELETE /api/admin/tags
 ```json
 {
   "ids": [
-    "8"
+    8
   ]
 }
 ```
@@ -3410,10 +3412,10 @@ DELETE /api/admin/tags
 | inTrash | number | 非必须 | 0 普通列表，1 回收站，默认 0 |
 | keyword | string | 非必须 | 标题关键字，最多 100 个字符 |
 | status | number | 非必须 | 状态，见本节状态表 |
-| authorId | string | 非必须 | 作者 ID，仅限全站搜索 |
+| authorId | number | 非必须 | 作者 ID，仅限全站搜索 |
 | visibility | number | 非必须 | 0 公开，1 登录可见，2 私密 |
-| categoryId | string | 非必须 | 分类 ID |
-| tagId | string | 非必须 | 标签 ID |
+| categoryId | number | 非必须 | 分类 ID |
+| tagId | number | 非必须 | 标签 ID |
 
 请求参数样例：
 
@@ -3434,21 +3436,21 @@ GET /api/admin/articles?pageNum=1&pageSize=10&inTrash=0&status=2
 | data | object | 必须 | 分页结果 |
 | \|- total | number | 必须 | 符合条件的总条数 |
 | \|- rows | object[] | 必须 | 当前页记录 |
-| \|- \|- id | string | 必须 | 文章 ID |
-| \|- \|- authorId | string | 必须 | 作者 ID |
+| \|- \|- id | number | 必须 | 文章 ID |
+| \|- \|- authorId | number | 必须 | 作者 ID |
 | \|- \|- authorName | string | 必须 | 作者昵称 |
 | \|- \|- title | string | 必须 | 文章标题 |
 | \|- \|- slug | string | 必须 | 唯一网址别名 |
 | \|- \|- summary | string | 非必须 | 文章摘要 |
 | \|- \|- cover | string | 非必须 | 封面对象键，需展示时使用 coverUrl |
-| \|- \|- categoryId | string | 非必须 | 单个分类 ID，空表示未分类 |
-| \|- \|- tagIds | string[] | 必须 | 关联标签 ID 列表 |
+| \|- \|- categoryId | number | 非必须 | 单个分类 ID，空表示未分类 |
+| \|- \|- tagIds | number[] | 必须 | 关联标签 ID 列表 |
 | \|- \|- articleType | number | 必须 | 1 原创，2 转载，3 翻译 |
 | \|- \|- visibility | number | 必须 | 0 公开，1 登录可见，2 仅作者和管理员可见 |
 | \|- \|- isTop | number | 必须 | 是否置顶，1 是，0 否 |
 | \|- \|- allowComment | number | 必须 | 本文是否允许评论，1 是，0 否 |
 | \|- \|- status | number | 必须 | 0 草稿，1 待审核，2 已发布，3 已驳回，4 已下架 |
-| \|- \|- visitCount | number | 必须 | 累计阅读量 |
+| \|- \|- visitCount | number | 必须 | 累计阅读量，非负整数 |
 | \|- \|- publishTime | string | 非必须 | 首次发布时间 |
 | \|- \|- trashTime | string | 非必须 | 回收时间，空表示未回收 |
 | \|- \|- purgeTime | string | 非必须 | 本次到期时间，空表示不自动清理或未回收 |
@@ -3466,16 +3468,16 @@ GET /api/admin/articles?pageNum=1&pageSize=10&inTrash=0&status=2
     "total": 1,
     "rows": [
       {
-        "id": "101",
-        "authorId": "12",
+        "id": 101,
+        "authorId": 12,
         "authorName": "叶舟",
         "title": "春日散步",
         "slug": "spring-walk",
         "summary": "周末的河岸。",
         "cover": "articles/cover/spring.webp",
-        "categoryId": "5",
+        "categoryId": 5,
         "tagIds": [
-          "8"
+          8
         ],
         "articleType": 1,
         "visibility": 0,
@@ -3534,11 +3536,11 @@ GET /api/admin/articles/options
 | msg | string | 必须 | 提示信息 |
 | data | object | 必须 | 返回数据 |
 | \|- categories | object[] | 必须 | 可选分类 |
-| \|- \|- id | string | 必须 | 分类 ID |
+| \|- \|- id | number | 必须 | 分类 ID |
 | \|- \|- name | string | 必须 | 分类名称 |
 | \|- \|- slug | string | 必须 | 分类别名 |
 | \|- tags | object[] | 必须 | 可选标签 |
-| \|- \|- id | string | 必须 | 标签 ID |
+| \|- \|- id | number | 必须 | 标签 ID |
 | \|- \|- name | string | 必须 | 标签名称 |
 | \|- \|- slug | string | 必须 | 标签别名 |
 
@@ -3551,14 +3553,14 @@ GET /api/admin/articles/options
   "data": {
     "categories": [
       {
-        "id": "5",
+        "id": 5,
         "name": "随笔",
         "slug": "notes"
       }
     ],
     "tags": [
       {
-        "id": "8",
+        "id": 8,
         "name": "散步",
         "slug": "walk"
       }
@@ -3592,7 +3594,7 @@ GET /api/admin/articles/options
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| id | string | 必须 | 文章 ID |
+| id | number | 必须 | 文章 ID |
 
 请求参数样例：
 
@@ -3611,19 +3613,19 @@ GET /api/admin/articles/101
 | code | number | 必须 | 响应码，200 表示成功 |
 | msg | string | 必须 | 提示信息 |
 | data | object | 必须 | 返回数据 |
-| \|- id | string | 必须 | 文章 ID |
-| \|- authorId | string | 必须 | 作者 ID |
+| \|- id | number | 必须 | 文章 ID |
+| \|- authorId | number | 必须 | 作者 ID |
 | \|- authorName | string | 必须 | 作者昵称 |
 | \|- title | string | 必须 | 文章标题 |
 | \|- slug | string | 必须 | 唯一网址别名 |
 | \|- summary | string | 非必须 | 文章摘要 |
 | \|- cover | string | 非必须 | 封面对象键 |
-| \|- categoryId | string | 非必须 | 单个分类 ID，空表示未分类 |
+| \|- categoryId | number | 非必须 | 单个分类 ID，空表示未分类 |
 | \|- categoryName | string | 非必须 | 原分类名称，未分类时为空 |
 | \|- categoryVisible | number | 非必须 | 原分类 1 可见，0 隐藏，未分类时为空 |
-| \|- tagIds | string[] | 必须 | 关联标签 ID 列表 |
+| \|- tagIds | number[] | 必须 | 关联标签 ID 列表 |
 | \|- tags | object[] | 必须 | 按 tagIds 顺序回显原有关联，含隐藏项，无标签时为 [] |
-| \|- \|- id | string | 必须 | 标签 ID |
+| \|- \|- id | number | 必须 | 标签 ID |
 | \|- \|- name | string | 必须 | 标签名称 |
 | \|- \|- isVisible | number | 必须 | 1 可见，0 隐藏 |
 | \|- articleType | number | 必须 | 1 原创，2 转载，3 翻译 |
@@ -3631,7 +3633,7 @@ GET /api/admin/articles/101
 | \|- isTop | number | 必须 | 是否置顶，1 是，0 否 |
 | \|- allowComment | number | 必须 | 本文是否允许评论，1 是，0 否 |
 | \|- status | number | 必须 | 0 草稿，1 待审核，2 已发布，3 已驳回，4 已下架 |
-| \|- visitCount | number | 必须 | 累计阅读量 |
+| \|- visitCount | number | 必须 | 累计阅读量，非负整数 |
 | \|- publishTime | string | 非必须 | 首次发布时间 |
 | \|- trashTime | string | 非必须 | 回收时间，空表示未回收 |
 | \|- purgeTime | string | 非必须 | 本次到期时间，空表示不自动清理或未回收 |
@@ -3651,22 +3653,22 @@ GET /api/admin/articles/101
   "code": 200,
   "msg": "success",
   "data": {
-    "id": "101",
-    "authorId": "12",
+    "id": 101,
+    "authorId": 12,
     "authorName": "叶舟",
     "title": "春日散步",
     "slug": "spring-walk",
     "summary": "周末的河岸。",
     "cover": "articles/cover/spring.webp",
-    "categoryId": "5",
+    "categoryId": 5,
     "categoryName": "随笔",
     "categoryVisible": 1,
     "tagIds": [
-      "8"
+      8
     ],
     "tags": [
       {
-        "id": "8",
+        "id": 8,
         "name": "散步",
         "isVisible": 0
       }
@@ -3721,8 +3723,8 @@ GET /api/admin/articles/101
 | slug | string | 必须 | 唯一网址别名，最多 191 个字符，使用小写英文字母和数字，可用单个短横线连接各段 |
 | summary | string | 非必须 | 文章摘要，最多 500 个字符 |
 | cover | string | 非必须 | 封面对象键，最多 512 个字符 |
-| categoryId | string | 非必须 | 单个分类 ID，空表示未分类 |
-| tagIds | string[] | 必须 | 标签 ID，去重保存，[] 表示无标签 |
+| categoryId | number | 非必须 | 单个分类 ID，空表示未分类 |
+| tagIds | number[] | 必须 | 标签 ID，去重保存，[] 表示无标签 |
 | articleType | number | 必须 | 1 原创，2 转载，3 翻译 |
 | originalAuthor | string | 非必须 | 转载或翻译时填写原作者，最多 128 个字符 |
 | sourceUrl | string | 非必须 | 转载或翻译时填写原文链接，仅允许 HTTP(S)，最多 2048 个字符 |
@@ -3743,9 +3745,9 @@ POST /api/admin/articles
   "slug": "spring-walk",
   "summary": "周末的河岸。",
   "cover": "articles/cover/spring.webp",
-  "categoryId": "5",
+  "categoryId": 5,
   "tagIds": [
-    "8"
+    8
   ],
   "articleType": 1,
   "originalAuthor": null,
@@ -3767,7 +3769,7 @@ POST /api/admin/articles
 | --- | --- | --- | --- |
 | code | number | 必须 | 响应码，200 表示成功 |
 | msg | string | 必须 | 提示信息 |
-| data | string | 必须 | 新文章 ID |
+| data | number | 必须 | 新文章 ID |
 
 响应数据样例：
 
@@ -3775,7 +3777,7 @@ POST /api/admin/articles
 {
   "code": 200,
   "msg": "success",
-  "data": "101"
+  "data": 101
 }
 ```
 
@@ -3804,13 +3806,13 @@ POST /api/admin/articles
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| id | string | 必须 | 路径，文章 ID |
+| id | number | 必须 | 路径，文章 ID |
 | title | string | 必须 | 请求体，文章标题，最多 255 个字符 |
 | slug | string | 必须 | 请求体，唯一网址别名，最多 191 个字符，使用小写英文字母和数字，可用单个短横线连接各段 |
 | summary | string | 非必须 | 请求体，文章摘要，最多 500 个字符 |
 | cover | string | 非必须 | 请求体，封面对象键，最多 512 个字符 |
-| categoryId | string | 非必须 | 请求体，单个分类 ID，空表示未分类，可保留原隐藏分类 |
-| tagIds | string[] | 必须 | 请求体，标签 ID，去重保存，[] 表示无标签，可保留原隐藏标签 |
+| categoryId | number | 非必须 | 请求体，单个分类 ID，空表示未分类，可保留原隐藏分类 |
+| tagIds | number[] | 必须 | 请求体，标签 ID，去重保存，[] 表示无标签，可保留原隐藏标签 |
 | articleType | number | 必须 | 请求体，1 原创，2 转载，3 翻译 |
 | originalAuthor | string | 非必须 | 请求体，转载或翻译时填写原作者，最多 128 个字符 |
 | sourceUrl | string | 非必须 | 请求体，转载或翻译时填写原文链接，仅允许 HTTP(S)，最多 2048 个字符 |
@@ -3832,9 +3834,9 @@ PUT /api/admin/articles/101
   "slug": "spring-walk",
   "summary": "周末的河岸。",
   "cover": "articles/cover/spring.webp",
-  "categoryId": "5",
+  "categoryId": 5,
   "tagIds": [
-    "8"
+    8
   ],
   "articleType": 1,
   "originalAuthor": null,
@@ -3893,7 +3895,7 @@ PUT /api/admin/articles/101
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| id | string | 必须 | 路径，文章 ID |
+| id | number | 必须 | 路径，文章 ID |
 | decision | number | 必须 | 请求体，2 通过并发布，3 驳回 |
 | rejectReason | string | 非必须 | 请求体，驳回时必填，通过时为空，最多 500 个字符 |
 
@@ -3955,7 +3957,7 @@ PUT /api/admin/articles/101/review
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| id | string | 必须 | 路径，文章 ID |
+| id | number | 必须 | 路径，文章 ID |
 | published | number | 必须 | 请求体，1 发布，0 下架 |
 
 请求参数样例：
@@ -4017,7 +4019,7 @@ PUT /api/admin/articles/101/publication
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| ids | string[] | 必须 | 文章 ID 列表，每次 1～100 项 |
+| ids | number[] | 必须 | 文章 ID 列表，每次 1～100 项 |
 | inTrash | number | 必须 | 1 移入回收站，0 恢复为草稿 |
 
 请求参数样例：
@@ -4029,7 +4031,7 @@ PUT /api/admin/articles/trash
 ```json
 {
   "ids": [
-    "101"
+    101
   ],
   "inTrash": 1
 }
@@ -4141,7 +4143,7 @@ PUT /api/admin/articles/trash-days
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| ids | string[] | 必须 | 回收站文章 ID 列表，每次 1～100 项 |
+| ids | number[] | 必须 | 回收站文章 ID 列表，每次 1～100 项 |
 
 请求参数样例：
 
@@ -4152,7 +4154,7 @@ DELETE /api/admin/articles
 ```json
 {
   "ids": [
-    "101"
+    101
   ]
 }
 ```
@@ -4215,7 +4217,7 @@ DELETE /api/admin/articles
 | pageSize | number | 非必须 | 每页条数，默认 10，最多 100 |
 | keyword | string | 非必须 | 正文关键字，仅全站搜索可用，最多 100 个字符 |
 | status | number | 非必须 | 0 待审核，1 已通过，2 已驳回。仅全站搜索可用 |
-| articleId | string | 非必须 | 所属文章 ID |
+| articleId | number | 非必须 | 所属文章 ID |
 
 请求参数样例：
 
@@ -4236,13 +4238,13 @@ GET /api/admin/comments?pageNum=1&pageSize=10&articleId=101
 | data | object | 必须 | 分页结果 |
 | \|- total | number | 必须 | 符合条件的总条数 |
 | \|- rows | object[] | 必须 | 当前页记录 |
-| \|- \|- id | string | 必须 | 评论 ID |
-| \|- \|- articleId | string | 必须 | 文章 ID |
+| \|- \|- id | number | 必须 | 评论 ID |
+| \|- \|- articleId | number | 必须 | 文章 ID |
 | \|- \|- articleTitle | string | 必须 | 文章标题 |
-| \|- \|- userId | string | 必须 | 发言人 ID |
+| \|- \|- userId | number | 必须 | 发言人 ID |
 | \|- \|- nickname | string | 必须 | 发言人昵称 |
-| \|- \|- rootId | string | 非必须 | 所属主记录 ID，主记录为空 |
-| \|- \|- replyId | string | 非必须 | 直接回复目标 ID，主记录为空 |
+| \|- \|- rootId | number | 非必须 | 所属主记录 ID，主记录为空 |
+| \|- \|- replyId | number | 非必须 | 直接回复目标 ID，主记录为空 |
 | \|- \|- status | number | 必须 | 0 待审核，1 已通过，2 已驳回 |
 | \|- \|- createTime | string | 必须 | 发表时间 |
 | \|- \|- content | string | 必须 | 评论正文 |
@@ -4257,10 +4259,10 @@ GET /api/admin/comments?pageNum=1&pageSize=10&articleId=101
     "total": 1,
     "rows": [
       {
-        "id": "301",
-        "articleId": "101",
+        "id": 301,
+        "articleId": 101,
         "articleTitle": "春日散步",
-        "userId": "18",
+        "userId": 18,
         "nickname": "小林",
         "rootId": null,
         "replyId": null,
@@ -4296,7 +4298,7 @@ GET /api/admin/comments?pageNum=1&pageSize=10&articleId=101
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| id | string | 必须 | 评论或回复 ID |
+| id | number | 必须 | 评论或回复 ID |
 
 请求参数样例：
 
@@ -4315,13 +4317,13 @@ GET /api/admin/comments/302
 | code | number | 必须 | 响应码，200 表示成功 |
 | msg | string | 必须 | 提示信息 |
 | data | object | 必须 | 返回数据 |
-| \|- id | string | 必须 | 评论 ID |
-| \|- articleId | string | 必须 | 文章 ID |
+| \|- id | number | 必须 | 评论 ID |
+| \|- articleId | number | 必须 | 文章 ID |
 | \|- articleTitle | string | 必须 | 文章标题 |
-| \|- userId | string | 必须 | 发言人 ID |
+| \|- userId | number | 必须 | 发言人 ID |
 | \|- nickname | string | 必须 | 发言人昵称 |
-| \|- rootId | string | 非必须 | 所属主记录 ID，主记录为空 |
-| \|- replyId | string | 非必须 | 直接回复目标 ID，主记录为空 |
+| \|- rootId | number | 非必须 | 所属主记录 ID，主记录为空 |
+| \|- replyId | number | 非必须 | 直接回复目标 ID，主记录为空 |
 | \|- status | number | 必须 | 0 待审核，1 已通过，2 已驳回 |
 | \|- createTime | string | 必须 | 发表时间 |
 | \|- content | string | 必须 | 评论正文 |
@@ -4335,13 +4337,13 @@ GET /api/admin/comments/302
   "code": 200,
   "msg": "success",
   "data": {
-    "id": "302",
-    "articleId": "101",
+    "id": 302,
+    "articleId": 101,
     "articleTitle": "春日散步",
-    "userId": "12",
+    "userId": 12,
     "nickname": "叶舟",
-    "rootId": "301",
-    "replyId": "301",
+    "rootId": 301,
+    "replyId": 301,
     "status": 0,
     "createTime": "2026-05-19 09:00:00",
     "content": "从桥头到河湾约两公里。",
@@ -4376,7 +4378,7 @@ GET /api/admin/comments/302
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| id | string | 必须 | 路径，直接回复的评论 ID |
+| id | number | 必须 | 路径，直接回复的评论 ID |
 | content | string | 必须 | 请求体，回复正文，最多 2000 个字符 |
 
 请求参数样例：
@@ -4402,7 +4404,7 @@ POST /api/admin/comments/301/replies
 | code | number | 必须 | 响应码，200 表示成功 |
 | msg | string | 必须 | 提示信息 |
 | data | object | 必须 | 返回数据 |
-| \|- id | string | 必须 | 回复 ID |
+| \|- id | number | 必须 | 回复 ID |
 | \|- status | number | 必须 | 0 待审核，1 已通过 |
 
 响应数据样例：
@@ -4412,7 +4414,7 @@ POST /api/admin/comments/301/replies
   "code": 200,
   "msg": "success",
   "data": {
-    "id": "302",
+    "id": 302,
     "status": 0
   }
 }
@@ -4443,7 +4445,7 @@ POST /api/admin/comments/301/replies
 | --- | --- | --- | --- |
 | pageNum | number | 非必须 | 页码，默认 1 |
 | pageSize | number | 非必须 | 每页条数，默认 10，最多 100 |
-| articleId | string | 必须 | 本人文章 ID |
+| articleId | number | 必须 | 本人文章 ID |
 
 请求参数样例：
 
@@ -4464,9 +4466,9 @@ GET /api/admin/comments/my-replies?pageNum=1&pageSize=10&articleId=101
 | data | object | 必须 | 分页结果 |
 | \|- total | number | 必须 | 符合条件的总条数 |
 | \|- rows | object[] | 必须 | 当前页记录 |
-| \|- \|- id | string | 必须 | 评论 ID |
-| \|- \|- articleId | string | 必须 | 文章 ID |
-| \|- \|- replyId | string | 必须 | 直接回复目标 ID |
+| \|- \|- id | number | 必须 | 评论 ID |
+| \|- \|- articleId | number | 必须 | 文章 ID |
+| \|- \|- replyId | number | 必须 | 直接回复目标 ID |
 | \|- \|- status | number | 必须 | 0 待审核，1 已通过，2 已驳回 |
 | \|- \|- createTime | string | 必须 | 发表时间 |
 
@@ -4480,9 +4482,9 @@ GET /api/admin/comments/my-replies?pageNum=1&pageSize=10&articleId=101
     "total": 1,
     "rows": [
       {
-        "id": "302",
-        "articleId": "101",
-        "replyId": "301",
+        "id": 302,
+        "articleId": 101,
+        "replyId": 301,
         "status": 0,
         "createTime": "2026-05-19 09:00:00"
       }
@@ -4516,7 +4518,7 @@ GET /api/admin/comments/my-replies?pageNum=1&pageSize=10&articleId=101
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| ids | string[] | 必须 | 评论和回复 ID 列表，每次 1～100 项 |
+| ids | number[] | 必须 | 评论和回复 ID 列表，每次 1～100 项 |
 | decision | number | 必须 | 1 通过，2 驳回 |
 
 请求参数样例：
@@ -4528,7 +4530,7 @@ PUT /api/admin/comments/review
 ```json
 {
   "ids": [
-    "302"
+    302
   ],
   "decision": 1
 }
@@ -4579,7 +4581,7 @@ PUT /api/admin/comments/review
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| ids | string[] | 必须 | 评论 ID 列表，每次 1～100 项 |
+| ids | number[] | 必须 | 评论 ID 列表，每次 1～100 项 |
 
 请求参数样例：
 
@@ -4590,7 +4592,7 @@ DELETE /api/admin/comments
 ```json
 {
   "ids": [
-    "301"
+    301
   ]
 }
 ```
@@ -4672,11 +4674,11 @@ GET /api/admin/messages?pageNum=1&pageSize=10&status=0
 | data | object | 必须 | 分页结果 |
 | \|- total | number | 必须 | 符合条件的总条数 |
 | \|- rows | object[] | 必须 | 当前页记录 |
-| \|- \|- id | string | 必须 | 留言 ID |
-| \|- \|- userId | string | 必须 | 发言人 ID |
+| \|- \|- id | number | 必须 | 留言 ID |
+| \|- \|- userId | number | 必须 | 发言人 ID |
 | \|- \|- nickname | string | 必须 | 发言人昵称 |
-| \|- \|- rootId | string | 非必须 | 所属主记录 ID，主记录为空 |
-| \|- \|- replyId | string | 非必须 | 直接回复目标 ID，主记录为空 |
+| \|- \|- rootId | number | 非必须 | 所属主记录 ID，主记录为空 |
+| \|- \|- replyId | number | 非必须 | 直接回复目标 ID，主记录为空 |
 | \|- \|- status | number | 必须 | 0 待审核，1 已通过，2 已驳回 |
 | \|- \|- createTime | string | 必须 | 发表时间 |
 | \|- \|- content | string | 必须 | 留言正文 |
@@ -4692,8 +4694,8 @@ GET /api/admin/messages?pageNum=1&pageSize=10&status=0
     "total": 1,
     "rows": [
       {
-        "id": "403",
-        "userId": "18",
+        "id": 403,
+        "userId": 18,
         "nickname": "小林",
         "rootId": null,
         "replyId": null,
@@ -4730,7 +4732,7 @@ GET /api/admin/messages?pageNum=1&pageSize=10&status=0
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| id | string | 必须 | 留言或回复 ID |
+| id | number | 必须 | 留言或回复 ID |
 
 请求参数样例：
 
@@ -4749,11 +4751,11 @@ GET /api/admin/messages/403
 | code | number | 必须 | 响应码，200 表示成功 |
 | msg | string | 必须 | 提示信息 |
 | data | object | 必须 | 返回数据 |
-| \|- id | string | 必须 | 留言 ID |
-| \|- userId | string | 必须 | 发言人 ID |
+| \|- id | number | 必须 | 留言 ID |
+| \|- userId | number | 必须 | 发言人 ID |
 | \|- nickname | string | 必须 | 发言人昵称 |
-| \|- rootId | string | 非必须 | 所属主记录 ID，主记录为空 |
-| \|- replyId | string | 非必须 | 直接回复目标 ID，主记录为空 |
+| \|- rootId | number | 非必须 | 所属主记录 ID，主记录为空 |
+| \|- replyId | number | 非必须 | 直接回复目标 ID，主记录为空 |
 | \|- status | number | 必须 | 0 待审核，1 已通过，2 已驳回 |
 | \|- createTime | string | 必须 | 发表时间 |
 | \|- content | string | 必须 | 留言正文 |
@@ -4769,8 +4771,8 @@ GET /api/admin/messages/403
   "code": 200,
   "msg": "success",
   "data": {
-    "id": "403",
-    "userId": "18",
+    "id": 403,
+    "userId": 18,
     "nickname": "小林",
     "rootId": null,
     "replyId": null,
@@ -4808,7 +4810,7 @@ GET /api/admin/messages/403
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| ids | string[] | 必须 | 主留言 ID 列表，每次 1～100 项 |
+| ids | number[] | 必须 | 主留言 ID 列表，每次 1～100 项 |
 | decision | number | 必须 | 1 通过，2 驳回 |
 
 请求参数样例：
@@ -4820,7 +4822,7 @@ PUT /api/admin/messages/review
 ```json
 {
   "ids": [
-    "403"
+    403
   ],
   "decision": 1
 }
@@ -4873,7 +4875,7 @@ PUT /api/admin/messages/review
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| id | string | 必须 | 路径，要回复的主留言或管理员回复 ID |
+| id | number | 必须 | 路径，要回复的主留言或管理员回复 ID |
 | content | string | 必须 | 请求体，回复正文，最多 2000 个字符 |
 
 请求参数样例：
@@ -4898,7 +4900,7 @@ POST /api/admin/messages/403/replies
 | --- | --- | --- | --- |
 | code | number | 必须 | 响应码，200 表示成功 |
 | msg | string | 必须 | 提示信息 |
-| data | string | 必须 | 管理员回复 ID |
+| data | number | 必须 | 管理员回复 ID |
 
 响应数据样例：
 
@@ -4906,7 +4908,7 @@ POST /api/admin/messages/403/replies
 {
   "code": 200,
   "msg": "success",
-  "data": "404"
+  "data": 404
 }
 ```
 
@@ -4933,7 +4935,7 @@ POST /api/admin/messages/403/replies
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| ids | string[] | 必须 | 留言 ID 列表，每次 1～100 项 |
+| ids | number[] | 必须 | 留言 ID 列表，每次 1～100 项 |
 
 请求参数样例：
 
@@ -4944,7 +4946,7 @@ DELETE /api/admin/messages
 ```json
 {
   "ids": [
-    "403"
+    403
   ]
 }
 ```
@@ -5014,7 +5016,7 @@ GET /api/admin/link-groups
 | code | number | 必须 | 响应码，200 表示成功 |
 | msg | string | 必须 | 提示信息 |
 | data | object[] | 必须 | 友链分组列表 |
-| \|- id | string | 必须 | 友链分组 ID |
+| \|- id | number | 必须 | 友链分组 ID |
 | \|- name | string | 必须 | 友链分组名称，不能重名 |
 | \|- orderNum | number | 必须 | 显示顺序，数值越小越靠前 |
 
@@ -5026,7 +5028,7 @@ GET /api/admin/link-groups
   "msg": "success",
   "data": [
     {
-      "id": "9",
+      "id": 9,
       "name": "摄影",
       "orderNum": 1
     }
@@ -5081,7 +5083,7 @@ POST /api/admin/link-groups
 | --- | --- | --- | --- |
 | code | number | 必须 | 响应码，200 表示成功 |
 | msg | string | 必须 | 提示信息 |
-| data | string | 必须 | 友链分组 ID |
+| data | number | 必须 | 友链分组 ID |
 
 响应数据样例：
 
@@ -5089,7 +5091,7 @@ POST /api/admin/link-groups
 {
   "code": 200,
   "msg": "success",
-  "data": "9"
+  "data": 9
 }
 ```
 
@@ -5116,7 +5118,7 @@ POST /api/admin/link-groups
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| id | string | 必须 | 路径，友链分组 ID |
+| id | number | 必须 | 路径，友链分组 ID |
 | name | string | 必须 | 请求体，友链分组名称，不能重名，最多 64 个字符 |
 
 请求参数样例：
@@ -5177,7 +5179,7 @@ PUT /api/admin/link-groups/9
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
 | items | object[] | 必须 | 排序项，每次 1～100 项 |
-| \|- id | string | 必须 | 友链分组 ID |
+| \|- id | number | 必须 | 友链分组 ID |
 | \|- orderNum | number | 必须 | 显示顺序，数值越小越靠前 |
 
 请求参数样例：
@@ -5190,7 +5192,7 @@ PUT /api/admin/link-groups/order
 {
   "items": [
     {
-      "id": "9",
+      "id": 9,
       "orderNum": 1
     }
   ]
@@ -5242,7 +5244,7 @@ PUT /api/admin/link-groups/order
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| ids | string[] | 必须 | 友链分组 ID 列表，每次 1～100 项 |
+| ids | number[] | 必须 | 友链分组 ID 列表，每次 1～100 项 |
 
 请求参数样例：
 
@@ -5253,7 +5255,7 @@ DELETE /api/admin/link-groups
 ```json
 {
   "ids": [
-    "9"
+    9
   ]
 }
 ```
@@ -5307,7 +5309,7 @@ DELETE /api/admin/link-groups
 | pageSize | number | 非必须 | 每页条数，默认 10，最多 100 |
 | keyword | string | 非必须 | 网站名称或网址，最多 100 个字符 |
 | status | number | 非必须 | 0 待审核，1 已通过，2 已驳回 |
-| groupId | string | 非必须 | 分组 ID |
+| groupId | number | 非必须 | 分组 ID |
 | isVisible | number | 非必须 | 1 显示，0 隐藏 |
 
 请求参数样例：
@@ -5329,13 +5331,13 @@ GET /api/admin/links?pageNum=1&pageSize=10&groupId=9
 | data | object | 必须 | 分页结果 |
 | \|- total | number | 必须 | 符合条件的总条数 |
 | \|- rows | object[] | 必须 | 当前页记录 |
-| \|- \|- id | string | 必须 | 友链 ID |
+| \|- \|- id | number | 必须 | 友链 ID |
 | \|- \|- name | string | 必须 | 网站名称 |
 | \|- \|- url | string | 必须 | 网站 HTTP(S) 地址 |
 | \|- \|- description | string | 非必须 | 网站简介 |
 | \|- \|- logo | string | 非必须 | Logo 对象键或稳定图片地址 |
 | \|- \|- logoUrl | string | 非必须 | Logo 预览地址 |
-| \|- \|- groupId | string | 非必须 | 分组 ID，空表示未分组 |
+| \|- \|- groupId | number | 非必须 | 分组 ID，空表示未分组 |
 | \|- \|- orderNum | number | 必须 | 显示顺序，数值越小越靠前 |
 | \|- \|- isVisible | number | 必须 | 是否显示，1 是，0 否 |
 | \|- \|- status | number | 必须 | 0 待审核，1 已通过，2 已驳回 |
@@ -5352,13 +5354,13 @@ GET /api/admin/links?pageNum=1&pageSize=10&groupId=9
     "total": 1,
     "rows": [
       {
-        "id": "501",
+        "id": 501,
         "name": "山间小站",
         "url": "https://hill.example.com",
         "description": "徒步与摄影",
         "logo": "https://hill.example.com/logo.png",
         "logoUrl": "https://hill.example.com/logo.png",
-        "groupId": "9",
+        "groupId": 9,
         "orderNum": 1,
         "isVisible": 1,
         "status": 1,
@@ -5393,7 +5395,7 @@ GET /api/admin/links?pageNum=1&pageSize=10&groupId=9
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| id | string | 必须 | 友链 ID |
+| id | number | 必须 | 友链 ID |
 
 请求参数样例：
 
@@ -5412,19 +5414,19 @@ GET /api/admin/links/501
 | code | number | 必须 | 响应码，200 表示成功 |
 | msg | string | 必须 | 提示信息 |
 | data | object | 必须 | 返回数据 |
-| \|- id | string | 必须 | 友链 ID |
+| \|- id | number | 必须 | 友链 ID |
 | \|- name | string | 必须 | 网站名称 |
 | \|- url | string | 必须 | 网站 HTTP(S) 地址 |
 | \|- description | string | 非必须 | 网站简介 |
 | \|- logo | string | 非必须 | Logo 对象键或稳定图片地址 |
 | \|- logoUrl | string | 非必须 | Logo 预览地址 |
-| \|- groupId | string | 非必须 | 分组 ID，空表示未分组 |
+| \|- groupId | number | 非必须 | 分组 ID，空表示未分组 |
 | \|- orderNum | number | 必须 | 显示顺序，数值越小越靠前 |
 | \|- isVisible | number | 必须 | 是否显示，1 是，0 否 |
 | \|- status | number | 必须 | 0 待审核，1 已通过，2 已驳回 |
 | \|- createTime | string | 必须 | 创建时间 |
 | \|- updateTime | string | 必须 | 更新时间 |
-| \|- userId | string | 非必须 | 申请人 ID，直接添加或账号删除时为空 |
+| \|- userId | number | 非必须 | 申请人 ID，直接添加或账号删除时为空 |
 | \|- contactEmail | string | 非必须 | 申请人当前已验证邮箱，账号不存在或邮箱未验证时为空 |
 
 响应数据样例：
@@ -5434,19 +5436,19 @@ GET /api/admin/links/501
   "code": 200,
   "msg": "success",
   "data": {
-    "id": "501",
+    "id": 501,
     "name": "山间小站",
     "url": "https://hill.example.com",
     "description": "徒步与摄影",
     "logo": "https://hill.example.com/logo.png",
     "logoUrl": "https://hill.example.com/logo.png",
-    "groupId": "9",
+    "groupId": 9,
     "orderNum": 1,
     "isVisible": 1,
     "status": 1,
     "createTime": "2026-05-16 09:00:00",
     "updateTime": "2026-05-18 10:30:00",
-    "userId": "18",
+    "userId": 18,
     "contactEmail": "lin@example.com"
   }
 }
@@ -5481,7 +5483,7 @@ GET /api/admin/links/501
 | url | string | 必须 | 网站 HTTP(S) 地址，最多 2048 个字符 |
 | description | string | 非必须 | 网站简介，最多 500 个字符 |
 | logo | string | 非必须 | Logo 对象键或稳定图片地址，最多 2048 个字符 |
-| groupId | string | 非必须 | 分组 ID，空表示未分组 |
+| groupId | number | 非必须 | 分组 ID，空表示未分组 |
 
 请求参数样例：
 
@@ -5495,7 +5497,7 @@ POST /api/admin/links
   "url": "https://cloud.example.com",
   "description": "徒步与摄影",
   "logo": "links/cloud.webp",
-  "groupId": "9"
+  "groupId": 9
 }
 ```
 
@@ -5509,7 +5511,7 @@ POST /api/admin/links
 | --- | --- | --- | --- |
 | code | number | 必须 | 响应码，200 表示成功 |
 | msg | string | 必须 | 提示信息 |
-| data | string | 必须 | 友链 ID |
+| data | number | 必须 | 友链 ID |
 
 响应数据样例：
 
@@ -5517,7 +5519,7 @@ POST /api/admin/links
 {
   "code": 200,
   "msg": "success",
-  "data": "502"
+  "data": 502
 }
 ```
 
@@ -5544,12 +5546,12 @@ POST /api/admin/links
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| id | string | 必须 | 路径，友链 ID |
+| id | number | 必须 | 路径，友链 ID |
 | name | string | 必须 | 请求体，网站名称，最多 100 个字符 |
 | url | string | 必须 | 请求体，网站 HTTP(S) 地址，最多 2048 个字符 |
 | description | string | 非必须 | 请求体，网站简介，最多 500 个字符 |
 | logo | string | 非必须 | 请求体，Logo 对象键或稳定图片地址，最多 2048 个字符 |
-| groupId | string | 非必须 | 请求体，分组 ID，空表示未分组 |
+| groupId | number | 非必须 | 请求体，分组 ID，空表示未分组 |
 
 请求参数样例：
 
@@ -5563,7 +5565,7 @@ PUT /api/admin/links/501
   "url": "https://hill.example.com",
   "description": "分享周末徒步路线和风景照。",
   "logo": "https://hill.example.com/logo.png",
-  "groupId": "9"
+  "groupId": 9
 }
 ```
 
@@ -5613,7 +5615,7 @@ PUT /api/admin/links/501
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
 | items | object[] | 必须 | 排序项，每次 1～100 项 |
-| \|- id | string | 必须 | 友链 ID |
+| \|- id | number | 必须 | 友链 ID |
 | \|- orderNum | number | 必须 | 显示顺序，数值越小越靠前 |
 
 请求参数样例：
@@ -5626,7 +5628,7 @@ PUT /api/admin/links/order
 {
   "items": [
     {
-      "id": "501",
+      "id": 501,
       "orderNum": 1
     }
   ]
@@ -5678,7 +5680,7 @@ PUT /api/admin/links/order
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| ids | string[] | 必须 | 友链 ID 列表，每次 1～100 项 |
+| ids | number[] | 必须 | 友链 ID 列表，每次 1～100 项 |
 | isVisible | number | 必须 | 1 显示，0 隐藏 |
 
 请求参数样例：
@@ -5690,7 +5692,7 @@ PUT /api/admin/links/visibility
 ```json
 {
   "ids": [
-    "501"
+    501
   ],
   "isVisible": 0
 }
@@ -5741,7 +5743,7 @@ PUT /api/admin/links/visibility
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| ids | string[] | 必须 | 友链 ID 列表，每次 1～100 项 |
+| ids | number[] | 必须 | 友链 ID 列表，每次 1～100 项 |
 
 请求参数样例：
 
@@ -5752,7 +5754,7 @@ DELETE /api/admin/links
 ```json
 {
   "ids": [
-    "501"
+    501
   ]
 }
 ```
@@ -5804,9 +5806,9 @@ DELETE /api/admin/links
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| ids | string[] | 必须 | 友链申请 ID 列表，每次 1～100 项 |
+| ids | number[] | 必须 | 友链申请 ID 列表，每次 1～100 项 |
 | decision | number | 必须 | 1 通过，2 驳回 |
-| groupId | string | 非必须 | 通过时分配的分组 ID，空表示未分组 |
+| groupId | number | 非必须 | 通过时分配的分组 ID，空表示未分组 |
 
 请求参数样例：
 
@@ -5817,10 +5819,10 @@ PUT /api/admin/links/review
 ```json
 {
   "ids": [
-    "501"
+    501
   ],
   "decision": 1,
-  "groupId": "9"
+  "groupId": 9
 }
 ```
 
@@ -6332,7 +6334,7 @@ GET /api/admin/social-links?pageNum=1&pageSize=10&keyword=GitHub
 | data | object | 必须 | 分页结果 |
 | \|- total | number | 必须 | 符合条件的总条数 |
 | \|- rows | object[] | 必须 | 当前页记录 |
-| \|- \|- id | string | 必须 | 社交链接 ID |
+| \|- \|- id | number | 必须 | 社交链接 ID |
 | \|- \|- name | string | 必须 | 链接名称 |
 | \|- \|- iconType | number | 必须 | 1 内置图标，2 自定义图片 |
 | \|- \|- icon | string | 必须 | 内置图标名或图片对象键 |
@@ -6355,7 +6357,7 @@ GET /api/admin/social-links?pageNum=1&pageSize=10&keyword=GitHub
     "total": 1,
     "rows": [
       {
-        "id": "41",
+        "id": 41,
         "name": "GitHub",
         "iconType": 1,
         "icon": "github",
@@ -6396,7 +6398,7 @@ GET /api/admin/social-links?pageNum=1&pageSize=10&keyword=GitHub
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| id | string | 必须 | 社交链接 ID |
+| id | number | 必须 | 社交链接 ID |
 
 请求参数样例：
 
@@ -6415,7 +6417,7 @@ GET /api/admin/social-links/41
 | code | number | 必须 | 响应码，200 表示成功 |
 | msg | string | 必须 | 提示信息 |
 | data | object | 必须 | 返回数据 |
-| \|- id | string | 必须 | 社交链接 ID |
+| \|- id | number | 必须 | 社交链接 ID |
 | \|- name | string | 必须 | 链接名称 |
 | \|- iconType | number | 必须 | 1 内置图标，2 自定义图片 |
 | \|- icon | string | 必须 | 内置图标名或图片对象键 |
@@ -6435,7 +6437,7 @@ GET /api/admin/social-links/41
   "code": 200,
   "msg": "success",
   "data": {
-    "id": "41",
+    "id": 41,
     "name": "GitHub",
     "iconType": 1,
     "icon": "github",
@@ -6506,7 +6508,7 @@ POST /api/admin/social-links
 | --- | --- | --- | --- |
 | code | number | 必须 | 响应码，200 表示成功 |
 | msg | string | 必须 | 提示信息 |
-| data | string | 必须 | 社交链接 ID |
+| data | number | 必须 | 社交链接 ID |
 
 响应数据样例：
 
@@ -6514,7 +6516,7 @@ POST /api/admin/social-links
 {
   "code": 200,
   "msg": "success",
-  "data": "41"
+  "data": 41
 }
 ```
 
@@ -6541,7 +6543,7 @@ POST /api/admin/social-links
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| id | string | 必须 | 路径，社交链接 ID |
+| id | number | 必须 | 路径，社交链接 ID |
 | name | string | 必须 | 请求体，链接名称，最多 64 个字符 |
 | iconType | number | 必须 | 请求体，1 内置图标，2 自定义图片 |
 | icon | string | 必须 | 请求体，内置图标名或图片对象键，最多 512 个字符 |
@@ -6610,7 +6612,7 @@ PUT /api/admin/social-links/41
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
 | items | object[] | 必须 | 排序项，每次 1～100 项 |
-| \|- id | string | 必须 | 社交链接 ID |
+| \|- id | number | 必须 | 社交链接 ID |
 | \|- orderNum | number | 必须 | 显示顺序，数值越小越靠前 |
 
 请求参数样例：
@@ -6623,7 +6625,7 @@ PUT /api/admin/social-links/order
 {
   "items": [
     {
-      "id": "41",
+      "id": 41,
       "orderNum": 1
     }
   ]
@@ -6675,7 +6677,7 @@ PUT /api/admin/social-links/order
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| ids | string[] | 必须 | 社交链接 ID 列表，每次 1～100 项 |
+| ids | number[] | 必须 | 社交链接 ID 列表，每次 1～100 项 |
 | isVisible | number | 必须 | 1 显示，0 隐藏 |
 
 请求参数样例：
@@ -6687,7 +6689,7 @@ PUT /api/admin/social-links/visibility
 ```json
 {
   "ids": [
-    "41"
+    41
   ],
   "isVisible": 0
 }
@@ -6738,7 +6740,7 @@ PUT /api/admin/social-links/visibility
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| ids | string[] | 必须 | 社交链接 ID 列表，每次 1～100 项 |
+| ids | number[] | 必须 | 社交链接 ID 列表，每次 1～100 项 |
 
 请求参数样例：
 
@@ -6749,7 +6751,7 @@ DELETE /api/admin/social-links
 ```json
 {
   "ids": [
-    "41"
+    41
   ]
 }
 ```
@@ -6831,7 +6833,7 @@ GET /api/admin/subscriptions?pageNum=1&pageSize=10&keyword=lin
 | data | object | 必须 | 分页结果 |
 | \|- total | number | 必须 | 符合条件的总条数 |
 | \|- rows | object[] | 必须 | 当前页记录 |
-| \|- \|- userId | string | 必须 | 订阅用户 ID |
+| \|- \|- userId | number | 必须 | 订阅用户 ID |
 | \|- \|- nickname | string | 必须 | 昵称 |
 | \|- \|- email | string | 非必须 | 当前绑定邮箱 |
 | \|- \|- emailVerifiedTime | string | 非必须 | 邮箱验证时间 |
@@ -6853,7 +6855,7 @@ GET /api/admin/subscriptions?pageNum=1&pageSize=10&keyword=lin
     "total": 1,
     "rows": [
       {
-        "userId": "18",
+        "userId": 18,
         "nickname": "小林",
         "email": "lin@example.com",
         "emailVerifiedTime": "2026-05-16 09:00:00",
@@ -6893,7 +6895,7 @@ GET /api/admin/subscriptions?pageNum=1&pageSize=10&keyword=lin
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| userId | string | 必须 | 订阅用户 ID |
+| userId | number | 必须 | 订阅用户 ID |
 
 请求参数样例：
 
@@ -6912,7 +6914,7 @@ GET /api/admin/subscriptions/18
 | code | number | 必须 | 响应码，200 表示成功 |
 | msg | string | 必须 | 提示信息 |
 | data | object | 必须 | 返回数据 |
-| \|- userId | string | 必须 | 订阅用户 ID |
+| \|- userId | number | 必须 | 订阅用户 ID |
 | \|- nickname | string | 必须 | 昵称 |
 | \|- email | string | 非必须 | 当前绑定邮箱 |
 | \|- emailVerifiedTime | string | 非必须 | 邮箱验证时间 |
@@ -6933,7 +6935,7 @@ GET /api/admin/subscriptions/18
   "code": 200,
   "msg": "success",
   "data": {
-    "userId": "18",
+    "userId": 18,
     "nickname": "小林",
     "email": "lin@example.com",
     "emailVerifiedTime": "2026-05-16 09:00:00",
@@ -6973,7 +6975,7 @@ GET /api/admin/subscriptions/18
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| userId | string | 必须 | 路径，订阅用户 ID |
+| userId | number | 必须 | 路径，订阅用户 ID |
 | isDisabled | number | 必须 | 请求体，1 暂停，0 恢复 |
 
 请求参数样例：
@@ -7033,7 +7035,7 @@ PUT /api/admin/subscriptions/18/status
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| userId | string | 必须 | 订阅用户 ID |
+| userId | number | 必须 | 订阅用户 ID |
 
 请求参数样例：
 
@@ -7106,7 +7108,7 @@ GET /api/admin/experience-types
 | code | number | 必须 | 响应码，200 表示成功 |
 | msg | string | 必须 | 提示信息 |
 | data | object[] | 必须 | 经历类型列表 |
-| \|- id | string | 必须 | 经历类型 ID |
+| \|- id | number | 必须 | 经历类型 ID |
 | \|- name | string | 必须 | 经历类型名称，不能重名 |
 | \|- orderNum | number | 必须 | 显示顺序，数值越小越靠前 |
 
@@ -7118,7 +7120,7 @@ GET /api/admin/experience-types
   "msg": "success",
   "data": [
     {
-      "id": "11",
+      "id": 11,
       "name": "项目经历",
       "orderNum": 1
     }
@@ -7173,7 +7175,7 @@ POST /api/admin/experience-types
 | --- | --- | --- | --- |
 | code | number | 必须 | 响应码，200 表示成功 |
 | msg | string | 必须 | 提示信息 |
-| data | string | 必须 | 经历类型 ID |
+| data | number | 必须 | 经历类型 ID |
 
 响应数据样例：
 
@@ -7181,7 +7183,7 @@ POST /api/admin/experience-types
 {
   "code": 200,
   "msg": "success",
-  "data": "11"
+  "data": 11
 }
 ```
 
@@ -7208,7 +7210,7 @@ POST /api/admin/experience-types
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| id | string | 必须 | 路径，经历类型 ID |
+| id | number | 必须 | 路径，经历类型 ID |
 | name | string | 必须 | 请求体，经历类型名称，不能重名，最多 64 个字符 |
 
 请求参数样例：
@@ -7269,7 +7271,7 @@ PUT /api/admin/experience-types/11
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
 | items | object[] | 必须 | 排序项，每次 1～100 项 |
-| \|- id | string | 必须 | 经历类型 ID |
+| \|- id | number | 必须 | 经历类型 ID |
 | \|- orderNum | number | 必须 | 显示顺序，数值越小越靠前 |
 
 请求参数样例：
@@ -7282,7 +7284,7 @@ PUT /api/admin/experience-types/order
 {
   "items": [
     {
-      "id": "11",
+      "id": 11,
       "orderNum": 1
     }
   ]
@@ -7334,7 +7336,7 @@ PUT /api/admin/experience-types/order
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| ids | string[] | 必须 | 经历类型 ID 列表，每次 1～100 项 |
+| ids | number[] | 必须 | 经历类型 ID 列表，每次 1～100 项 |
 
 请求参数样例：
 
@@ -7345,7 +7347,7 @@ DELETE /api/admin/experience-types
 ```json
 {
   "ids": [
-    "11"
+    11
   ]
 }
 ```
@@ -7397,7 +7399,7 @@ DELETE /api/admin/experience-types
 | --- | --- | --- | --- |
 | pageNum | number | 非必须 | 页码，默认 1 |
 | pageSize | number | 非必须 | 每页条数，默认 10，最多 100 |
-| typeId | string | 非必须 | 经历类型 ID |
+| typeId | number | 非必须 | 经历类型 ID |
 | keyword | string | 非必须 | 标题或副标题，最多 100 个字符 |
 | isVisible | number | 非必须 | 1 显示，0 隐藏 |
 
@@ -7420,8 +7422,8 @@ GET /api/admin/experiences?pageNum=1&pageSize=10&typeId=11
 | data | object | 必须 | 分页结果 |
 | \|- total | number | 必须 | 符合条件的总条数 |
 | \|- rows | object[] | 必须 | 当前页记录 |
-| \|- \|- id | string | 必须 | 经历 ID |
-| \|- \|- typeId | string | 必须 | 经历类型 ID |
+| \|- \|- id | number | 必须 | 经历 ID |
+| \|- \|- typeId | number | 必须 | 经历类型 ID |
 | \|- \|- title | string | 必须 | 标题 |
 | \|- \|- subtitle | string | 非必须 | 副标题 |
 | \|- \|- logo | string | 非必须 | 经历 Logo 对象键 |
@@ -7444,8 +7446,8 @@ GET /api/admin/experiences?pageNum=1&pageSize=10&typeId=11
     "total": 1,
     "rows": [
       {
-        "id": "101",
-        "typeId": "11",
+        "id": 101,
+        "typeId": 11,
         "title": "山野手记",
         "subtitle": "独立开发",
         "logo": "cv/field.webp",
@@ -7486,7 +7488,7 @@ GET /api/admin/experiences?pageNum=1&pageSize=10&typeId=11
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| id | string | 必须 | 经历 ID |
+| id | number | 必须 | 经历 ID |
 
 请求参数样例：
 
@@ -7505,8 +7507,8 @@ GET /api/admin/experiences/101
 | code | number | 必须 | 响应码，200 表示成功 |
 | msg | string | 必须 | 提示信息 |
 | data | object | 必须 | 返回数据 |
-| \|- id | string | 必须 | 经历 ID |
-| \|- typeId | string | 必须 | 经历类型 ID |
+| \|- id | number | 必须 | 经历 ID |
+| \|- typeId | number | 必须 | 经历类型 ID |
 | \|- title | string | 必须 | 标题 |
 | \|- subtitle | string | 非必须 | 副标题 |
 | \|- logo | string | 非必须 | 经历 Logo 对象键 |
@@ -7527,8 +7529,8 @@ GET /api/admin/experiences/101
   "code": 200,
   "msg": "success",
   "data": {
-    "id": "101",
-    "typeId": "11",
+    "id": 101,
+    "typeId": 11,
     "title": "山野手记",
     "subtitle": "独立开发",
     "logo": "cv/field.webp",
@@ -7568,7 +7570,7 @@ GET /api/admin/experiences/101
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| typeId | string | 必须 | 经历类型 ID |
+| typeId | number | 必须 | 经历类型 ID |
 | title | string | 必须 | 标题，最多 200 个字符 |
 | subtitle | string | 非必须 | 副标题，最多 200 个字符 |
 | logo | string | 非必须 | 经历 Logo 对象键，最多 512 个字符 |
@@ -7585,7 +7587,7 @@ POST /api/admin/experiences
 
 ```json
 {
-  "typeId": "11",
+  "typeId": 11,
   "title": "山野手记",
   "subtitle": "独立开发",
   "logo": "cv/field.webp",
@@ -7606,7 +7608,7 @@ POST /api/admin/experiences
 | --- | --- | --- | --- |
 | code | number | 必须 | 响应码，200 表示成功 |
 | msg | string | 必须 | 提示信息 |
-| data | string | 必须 | 经历 ID |
+| data | number | 必须 | 经历 ID |
 
 响应数据样例：
 
@@ -7614,7 +7616,7 @@ POST /api/admin/experiences
 {
   "code": 200,
   "msg": "success",
-  "data": "101"
+  "data": 101
 }
 ```
 
@@ -7641,8 +7643,8 @@ POST /api/admin/experiences
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| id | string | 必须 | 路径，经历 ID |
-| typeId | string | 必须 | 请求体，经历类型 ID |
+| id | number | 必须 | 路径，经历 ID |
+| typeId | number | 必须 | 请求体，经历类型 ID |
 | title | string | 必须 | 请求体，标题，最多 200 个字符 |
 | subtitle | string | 非必须 | 请求体，副标题，最多 200 个字符 |
 | logo | string | 非必须 | 请求体，经历 Logo 对象键，最多 512 个字符 |
@@ -7659,7 +7661,7 @@ PUT /api/admin/experiences/101
 
 ```json
 {
-  "typeId": "11",
+  "typeId": 11,
   "title": "山野手记",
   "subtitle": "独立开发",
   "logo": "cv/field.webp",
@@ -7716,7 +7718,7 @@ PUT /api/admin/experiences/101
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
 | items | object[] | 必须 | 排序项，每次 1～100 项 |
-| \|- id | string | 必须 | 经历 ID |
+| \|- id | number | 必须 | 经历 ID |
 | \|- orderNum | number | 必须 | 显示顺序，数值越小越靠前 |
 
 请求参数样例：
@@ -7729,7 +7731,7 @@ PUT /api/admin/experiences/order
 {
   "items": [
     {
-      "id": "101",
+      "id": 101,
       "orderNum": 1
     }
   ]
@@ -7781,7 +7783,7 @@ PUT /api/admin/experiences/order
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| ids | string[] | 必须 | 经历 ID 列表，每次 1～100 项 |
+| ids | number[] | 必须 | 经历 ID 列表，每次 1～100 项 |
 | isVisible | number | 必须 | 1 显示，0 隐藏 |
 
 请求参数样例：
@@ -7793,7 +7795,7 @@ PUT /api/admin/experiences/visibility
 ```json
 {
   "ids": [
-    "101"
+    101
   ],
   "isVisible": 0
 }
@@ -7844,7 +7846,7 @@ PUT /api/admin/experiences/visibility
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| ids | string[] | 必须 | 经历 ID 列表，每次 1～100 项 |
+| ids | number[] | 必须 | 经历 ID 列表，每次 1～100 项 |
 
 请求参数样例：
 
@@ -7855,7 +7857,7 @@ DELETE /api/admin/experiences
 ```json
 {
   "ids": [
-    "101"
+    101
   ]
 }
 ```
@@ -7925,7 +7927,7 @@ GET /api/admin/skill-groups
 | code | number | 必须 | 响应码，200 表示成功 |
 | msg | string | 必须 | 提示信息 |
 | data | object[] | 必须 | 技能分组列表 |
-| \|- id | string | 必须 | 技能分组 ID |
+| \|- id | number | 必须 | 技能分组 ID |
 | \|- name | string | 必须 | 技能分组名称，不能重名 |
 | \|- orderNum | number | 必须 | 显示顺序，数值越小越靠前 |
 
@@ -7937,7 +7939,7 @@ GET /api/admin/skill-groups
   "msg": "success",
   "data": [
     {
-      "id": "21",
+      "id": 21,
       "name": "后端开发",
       "orderNum": 1
     }
@@ -7992,7 +7994,7 @@ POST /api/admin/skill-groups
 | --- | --- | --- | --- |
 | code | number | 必须 | 响应码，200 表示成功 |
 | msg | string | 必须 | 提示信息 |
-| data | string | 必须 | 技能分组 ID |
+| data | number | 必须 | 技能分组 ID |
 
 响应数据样例：
 
@@ -8000,7 +8002,7 @@ POST /api/admin/skill-groups
 {
   "code": 200,
   "msg": "success",
-  "data": "21"
+  "data": 21
 }
 ```
 
@@ -8027,7 +8029,7 @@ POST /api/admin/skill-groups
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| id | string | 必须 | 路径，技能分组 ID |
+| id | number | 必须 | 路径，技能分组 ID |
 | name | string | 必须 | 请求体，技能分组名称，不能重名，最多 64 个字符 |
 
 请求参数样例：
@@ -8088,7 +8090,7 @@ PUT /api/admin/skill-groups/21
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
 | items | object[] | 必须 | 排序项，每次 1～100 项 |
-| \|- id | string | 必须 | 技能分组 ID |
+| \|- id | number | 必须 | 技能分组 ID |
 | \|- orderNum | number | 必须 | 显示顺序，数值越小越靠前 |
 
 请求参数样例：
@@ -8101,7 +8103,7 @@ PUT /api/admin/skill-groups/order
 {
   "items": [
     {
-      "id": "21",
+      "id": 21,
       "orderNum": 1
     }
   ]
@@ -8153,7 +8155,7 @@ PUT /api/admin/skill-groups/order
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| ids | string[] | 必须 | 技能分组 ID 列表，每次 1～100 项 |
+| ids | number[] | 必须 | 技能分组 ID 列表，每次 1～100 项 |
 
 请求参数样例：
 
@@ -8164,7 +8166,7 @@ DELETE /api/admin/skill-groups
 ```json
 {
   "ids": [
-    "21"
+    21
   ]
 }
 ```
@@ -8216,7 +8218,7 @@ DELETE /api/admin/skill-groups
 | --- | --- | --- | --- |
 | pageNum | number | 非必须 | 页码，默认 1 |
 | pageSize | number | 非必须 | 每页条数，默认 10，最多 100 |
-| groupId | string | 非必须 | 分组 ID |
+| groupId | number | 非必须 | 分组 ID |
 | keyword | string | 非必须 | 技能名称，最多 100 个字符 |
 | isVisible | number | 非必须 | 1 显示，0 隐藏 |
 
@@ -8239,8 +8241,8 @@ GET /api/admin/skills?pageNum=1&pageSize=10&groupId=21
 | data | object | 必须 | 分页结果 |
 | \|- total | number | 必须 | 符合条件的总条数 |
 | \|- rows | object[] | 必须 | 当前页记录 |
-| \|- \|- id | string | 必须 | 技能 ID |
-| \|- \|- groupId | string | 必须 | 技能分组 ID |
+| \|- \|- id | number | 必须 | 技能 ID |
+| \|- \|- groupId | number | 必须 | 技能分组 ID |
 | \|- \|- name | string | 必须 | 技能名称 |
 | \|- \|- description | string | 非必须 | 技能说明 |
 | \|- \|- proficiency | number | 必须 | 熟练度，0 到 100 的整数 |
@@ -8262,8 +8264,8 @@ GET /api/admin/skills?pageNum=1&pageSize=10&groupId=21
     "total": 1,
     "rows": [
       {
-        "id": "201",
-        "groupId": "21",
+        "id": 201,
+        "groupId": 21,
         "name": "Java",
         "description": "编写 Web 接口",
         "proficiency": 85,
@@ -8303,7 +8305,7 @@ GET /api/admin/skills?pageNum=1&pageSize=10&groupId=21
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| id | string | 必须 | 技能 ID |
+| id | number | 必须 | 技能 ID |
 
 请求参数样例：
 
@@ -8322,8 +8324,8 @@ GET /api/admin/skills/201
 | code | number | 必须 | 响应码，200 表示成功 |
 | msg | string | 必须 | 提示信息 |
 | data | object | 必须 | 返回数据 |
-| \|- id | string | 必须 | 技能 ID |
-| \|- groupId | string | 必须 | 技能分组 ID |
+| \|- id | number | 必须 | 技能 ID |
+| \|- groupId | number | 必须 | 技能分组 ID |
 | \|- name | string | 必须 | 技能名称 |
 | \|- description | string | 非必须 | 技能说明 |
 | \|- proficiency | number | 必须 | 熟练度，0 到 100 的整数 |
@@ -8342,8 +8344,8 @@ GET /api/admin/skills/201
   "code": 200,
   "msg": "success",
   "data": {
-    "id": "201",
-    "groupId": "21",
+    "id": 201,
+    "groupId": 21,
     "name": "Java",
     "description": "编写 Web 接口",
     "proficiency": 85,
@@ -8381,7 +8383,7 @@ GET /api/admin/skills/201
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| groupId | string | 必须 | 技能分组 ID |
+| groupId | number | 必须 | 技能分组 ID |
 | name | string | 必须 | 技能名称，最多 64 个字符 |
 | description | string | 非必须 | 技能说明，最多 500 个字符 |
 | proficiency | number | 必须 | 熟练度，0 到 100 的整数 |
@@ -8396,7 +8398,7 @@ POST /api/admin/skills
 
 ```json
 {
-  "groupId": "21",
+  "groupId": 21,
   "name": "Java",
   "description": "编写 Web 接口",
   "proficiency": 85,
@@ -8415,7 +8417,7 @@ POST /api/admin/skills
 | --- | --- | --- | --- |
 | code | number | 必须 | 响应码，200 表示成功 |
 | msg | string | 必须 | 提示信息 |
-| data | string | 必须 | 技能 ID |
+| data | number | 必须 | 技能 ID |
 
 响应数据样例：
 
@@ -8423,7 +8425,7 @@ POST /api/admin/skills
 {
   "code": 200,
   "msg": "success",
-  "data": "201"
+  "data": 201
 }
 ```
 
@@ -8450,8 +8452,8 @@ POST /api/admin/skills
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| id | string | 必须 | 路径，技能 ID |
-| groupId | string | 必须 | 请求体，技能分组 ID |
+| id | number | 必须 | 路径，技能 ID |
+| groupId | number | 必须 | 请求体，技能分组 ID |
 | name | string | 必须 | 请求体，技能名称，最多 64 个字符 |
 | description | string | 非必须 | 请求体，技能说明，最多 500 个字符 |
 | proficiency | number | 必须 | 请求体，熟练度，0 到 100 的整数 |
@@ -8466,7 +8468,7 @@ PUT /api/admin/skills/201
 
 ```json
 {
-  "groupId": "21",
+  "groupId": 21,
   "name": "Java",
   "description": "编写 Web 接口",
   "proficiency": 90,
@@ -8521,7 +8523,7 @@ PUT /api/admin/skills/201
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
 | items | object[] | 必须 | 排序项，每次 1～100 项 |
-| \|- id | string | 必须 | 技能 ID |
+| \|- id | number | 必须 | 技能 ID |
 | \|- orderNum | number | 必须 | 显示顺序，数值越小越靠前 |
 
 请求参数样例：
@@ -8534,7 +8536,7 @@ PUT /api/admin/skills/order
 {
   "items": [
     {
-      "id": "201",
+      "id": 201,
       "orderNum": 1
     }
   ]
@@ -8586,7 +8588,7 @@ PUT /api/admin/skills/order
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| ids | string[] | 必须 | 技能 ID 列表，每次 1～100 项 |
+| ids | number[] | 必须 | 技能 ID 列表，每次 1～100 项 |
 | isVisible | number | 必须 | 1 显示，0 隐藏 |
 
 请求参数样例：
@@ -8598,7 +8600,7 @@ PUT /api/admin/skills/visibility
 ```json
 {
   "ids": [
-    "201"
+    201
   ],
   "isVisible": 0
 }
@@ -8649,7 +8651,7 @@ PUT /api/admin/skills/visibility
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| ids | string[] | 必须 | 技能 ID 列表，每次 1～100 项 |
+| ids | number[] | 必须 | 技能 ID 列表，每次 1～100 项 |
 
 请求参数样例：
 
@@ -8660,7 +8662,7 @@ DELETE /api/admin/skills
 ```json
 {
   "ids": [
-    "201"
+    201
   ]
 }
 ```
@@ -8760,7 +8762,7 @@ GET /api/admin/statistics?site=BLOG&startTime=2026-05-18%2000:00:00&endTime=2026
 | \|- \|- pv | number | 必须 | 页面成功打开次数 |
 | \|- \|- uv | number | 必须 | 站点内按访客去重的人数 |
 | \|- articles | object[] | 必须 | Blog 文章按打开次数降序，同次数按 ID 升序。其他站点返回 [] |
-| \|- \|- articleId | string | 必须 | 文章 ID |
+| \|- \|- articleId | number | 必须 | 文章 ID |
 | \|- \|- title | string | 必须 | 文章标题 |
 | \|- \|- views | number | 必须 | 时段内实际打开次数，不去重 |
 
@@ -8799,7 +8801,7 @@ GET /api/admin/statistics?site=BLOG&startTime=2026-05-18%2000:00:00&endTime=2026
     ],
     "articles": [
       {
-        "articleId": "101",
+        "articleId": 101,
         "title": "春日散步",
         "views": 2
       }
@@ -8952,8 +8954,8 @@ GET /api/admin/statistics/pending
 | site | string | 必须 | 站点，BLOG、HOME 或 CV |
 | startTime | string | 必须 | 起始时间，包含 |
 | endTime | string | 必须 | 结束时间，不包含 |
-| visitorId | string | 非必须 | 按访客 ID 筛选 |
-| articleId | string | 非必须 | 按文章 ID 筛选 |
+| visitorId | number | 非必须 | 按访客 ID 筛选 |
+| articleId | number | 非必须 | 按文章 ID 筛选 |
 
 请求参数样例：
 
@@ -8974,11 +8976,11 @@ GET /api/admin/page-views?pageNum=1&pageSize=10&site=BLOG&startTime=2026-05-18%2
 | data | object | 必须 | 分页结果 |
 | \|- total | number | 必须 | 符合条件的总条数 |
 | \|- rows | object[] | 必须 | 当前页记录 |
-| \|- \|- id | string | 必须 | 访问记录 ID |
+| \|- \|- id | number | 必须 | 访问记录 ID |
 | \|- \|- site | string | 必须 | 站点，BLOG、HOME 或 CV |
-| \|- \|- visitorId | string | 必须 | 访客 ID |
-| \|- \|- userId | string | 非必须 | 访问时登录的用户 ID，匿名或账号已删除时为空 |
-| \|- \|- articleId | string | 非必须 | 文章 ID，非文章页或文章已永久删除时为空 |
+| \|- \|- visitorId | number | 必须 | 访客 ID |
+| \|- \|- userId | number | 非必须 | 访问时登录的用户 ID，匿名或账号已删除时为空 |
+| \|- \|- articleId | number | 非必须 | 文章 ID，非文章页或文章已永久删除时为空 |
 | \|- \|- pagePath | string | 非必须 | 页面路径，去掉查询串及片段。无权查看的私密路径为空 |
 | \|- \|- referrerHost | string | 非必须 | 来源域名 |
 | \|- \|- country | string | 非必须 | 国家或地区 |
@@ -8998,11 +9000,11 @@ GET /api/admin/page-views?pageNum=1&pageSize=10&site=BLOG&startTime=2026-05-18%2
     "total": 2,
     "rows": [
       {
-        "id": "701",
+        "id": 701,
         "site": "BLOG",
-        "visitorId": "601",
-        "userId": "18",
-        "articleId": "101",
+        "visitorId": 601,
+        "userId": 18,
+        "articleId": 101,
         "pagePath": "/articles/spring-walk",
         "referrerHost": "search.example.com",
         "country": "中国",
@@ -9013,11 +9015,11 @@ GET /api/admin/page-views?pageNum=1&pageSize=10&site=BLOG&startTime=2026-05-18%2
         "viewTime": "2026-05-18 11:02:00"
       },
       {
-        "id": "700",
+        "id": 700,
         "site": "BLOG",
-        "visitorId": "601",
-        "userId": "18",
-        "articleId": "101",
+        "visitorId": 601,
+        "userId": 18,
+        "articleId": 101,
         "pagePath": "/articles/spring-walk",
         "referrerHost": "search.example.com",
         "country": "中国",
@@ -9120,7 +9122,7 @@ DELETE /api/admin/page-views?site=BLOG&cutoff=2026-04-01%2000:00:00
 | --- | --- | --- | --- |
 | pageNum | number | 非必须 | 页码，默认 1 |
 | pageSize | number | 非必须 | 每页条数，默认 10，最多 100 |
-| visitorId | string | 非必须 | 访客 ID |
+| visitorId | number | 非必须 | 访客 ID |
 | visitorKey | string | 非必须 | 浏览器访客标识，36 位小写标准格式，包含短横线 |
 
 请求参数样例：
@@ -9142,7 +9144,7 @@ GET /api/admin/visitors?pageNum=1&pageSize=10&visitorId=601
 | data | object | 必须 | 分页结果 |
 | \|- total | number | 必须 | 符合条件的总条数 |
 | \|- rows | object[] | 必须 | 当前页记录 |
-| \|- \|- id | string | 必须 | 访客 ID |
+| \|- \|- id | number | 必须 | 访客 ID |
 | \|- \|- firstVisitTime | string | 必须 | 首次访问时间 |
 | \|- \|- lastVisitTime | string | 必须 | 最近访问时间 |
 
@@ -9156,7 +9158,7 @@ GET /api/admin/visitors?pageNum=1&pageSize=10&visitorId=601
     "total": 1,
     "rows": [
       {
-        "id": "601",
+        "id": 601,
         "firstVisitTime": "2026-05-18 11:00:00",
         "lastVisitTime": "2026-05-18 11:02:00"
       }
@@ -9190,7 +9192,7 @@ GET /api/admin/visitors?pageNum=1&pageSize=10&visitorId=601
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| id | string | 必须 | 访客 ID |
+| id | number | 必须 | 访客 ID |
 
 请求参数样例：
 
@@ -9209,7 +9211,7 @@ GET /api/admin/visitors/601
 | code | number | 必须 | 响应码，200 表示成功 |
 | msg | string | 必须 | 提示信息 |
 | data | object | 必须 | 返回数据 |
-| \|- id | string | 必须 | 访客 ID |
+| \|- id | number | 必须 | 访客 ID |
 | \|- firstVisitTime | string | 必须 | 首次访问时间 |
 | \|- lastVisitTime | string | 必须 | 最近访问时间 |
 | \|- visitorKey | string | 必须 | 浏览器随机 UUID |
@@ -9222,7 +9224,7 @@ GET /api/admin/visitors/601
   "code": 200,
   "msg": "success",
   "data": {
-    "id": "601",
+    "id": 601,
     "firstVisitTime": "2026-05-18 11:00:00",
     "lastVisitTime": "2026-05-18 11:02:00",
     "visitorKey": "4a79c217-462a-43b4-85ef-7eb97e059938",
@@ -9455,7 +9457,7 @@ DELETE /api/admin/ip-blocks?ip=192.0.2.8
 | pageSize | number | 非必须 | 每页条数，默认 10，最多 100 |
 | startTime | string | 必须 | 起始时间，包含 |
 | endTime | string | 必须 | 结束时间，不包含 |
-| userId | string | 非必须 | 用户 ID |
+| userId | number | 非必须 | 用户 ID |
 | success | number | 非必须 | 1 成功，0 失败 |
 | loginEntry | string | 非必须 | 登录入口 |
 | loginMethod | string | 非必须 | 登录方式 |
@@ -9479,8 +9481,8 @@ GET /api/admin/login-logs?pageNum=1&pageSize=10&startTime=2026-05-18%2000:00:00&
 | data | object | 必须 | 分页结果 |
 | \|- total | number | 必须 | 符合条件的总条数 |
 | \|- rows | object[] | 必须 | 当前页记录 |
-| \|- \|- id | string | 必须 | 登录日志 ID |
-| \|- \|- userId | string | 非必须 | 用户 ID，无法识别时为空 |
+| \|- \|- id | number | 必须 | 登录日志 ID |
+| \|- \|- userId | number | 非必须 | 用户 ID，无法识别时为空 |
 | \|- \|- loginEntry | string | 必须 | 入口，BLOG 或 ADMIN |
 | \|- \|- loginMethod | string | 必须 | USERNAME 用户名，EMAIL 邮箱，GITHUB 或 GITEE |
 | \|- \|- success | number | 必须 | 1 成功，0 失败 |
@@ -9501,8 +9503,8 @@ GET /api/admin/login-logs?pageNum=1&pageSize=10&startTime=2026-05-18%2000:00:00&
     "total": 1,
     "rows": [
       {
-        "id": "801",
-        "userId": "12",
+        "id": 801,
+        "userId": 12,
         "loginEntry": "ADMIN",
         "loginMethod": "USERNAME",
         "success": 1,
@@ -9541,7 +9543,7 @@ GET /api/admin/login-logs?pageNum=1&pageSize=10&startTime=2026-05-18%2000:00:00&
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| id | string | 必须 | 登录日志 ID |
+| id | number | 必须 | 登录日志 ID |
 
 请求参数样例：
 
@@ -9560,8 +9562,8 @@ GET /api/admin/login-logs/801
 | code | number | 必须 | 响应码，200 表示成功 |
 | msg | string | 必须 | 提示信息 |
 | data | object | 必须 | 返回数据 |
-| \|- id | string | 必须 | 登录日志 ID |
-| \|- userId | string | 非必须 | 用户 ID，无法识别时为空 |
+| \|- id | number | 必须 | 登录日志 ID |
+| \|- userId | number | 非必须 | 用户 ID，无法识别时为空 |
 | \|- loginEntry | string | 必须 | 入口，BLOG 或 ADMIN |
 | \|- loginMethod | string | 必须 | USERNAME 用户名，EMAIL 邮箱，GITHUB 或 GITEE |
 | \|- success | number | 必须 | 1 成功，0 失败 |
@@ -9579,8 +9581,8 @@ GET /api/admin/login-logs/801
   "code": 200,
   "msg": "success",
   "data": {
-    "id": "801",
-    "userId": "12",
+    "id": 801,
+    "userId": 12,
     "loginEntry": "ADMIN",
     "loginMethod": "USERNAME",
     "success": 1,
@@ -9628,11 +9630,11 @@ GET /api/admin/login-logs/801
 | pageSize | number | 非必须 | 每页条数，默认 10，最多 100 |
 | startTime | string | 必须 | 起始时间，包含 |
 | endTime | string | 必须 | 结束时间，不包含 |
-| userId | string | 非必须 | 操作人 ID |
+| userId | number | 非必须 | 操作人 ID |
 | success | number | 非必须 | 1 成功，0 失败 |
 | action | string | 非必须 | 操作名称 |
 | targetType | string | 非必须 | 对象类型 |
-| targetId | string | 非必须 | 目标标识 |
+| targetId | string | 非必须 | 目标标识，可以是 ID 或 IP |
 
 请求参数样例：
 
@@ -9653,8 +9655,8 @@ GET /api/admin/operation-logs?pageNum=1&pageSize=10&startTime=2026-05-18%2000:00
 | data | object | 必须 | 分页结果 |
 | \|- total | number | 必须 | 符合条件的总条数 |
 | \|- rows | object[] | 必须 | 当前页记录 |
-| \|- \|- id | string | 必须 | 操作日志 ID |
-| \|- \|- userId | string | 必须 | 操作人 ID |
+| \|- \|- id | number | 必须 | 操作日志 ID |
+| \|- \|- userId | number | 必须 | 操作人 ID |
 | \|- \|- action | string | 必须 | 操作名称 |
 | \|- \|- targetType | string | 必须 | 对象类型 |
 | \|- \|- targetId | string | 非必须 | 目标标识，可以是 ID 或 IP，批量时可空 |
@@ -9673,8 +9675,8 @@ GET /api/admin/operation-logs?pageNum=1&pageSize=10&startTime=2026-05-18%2000:00
     "total": 1,
     "rows": [
       {
-        "id": "901",
-        "userId": "1",
+        "id": 901,
+        "userId": 1,
         "action": "审核",
         "targetType": "文章",
         "targetId": "101",
@@ -9711,7 +9713,7 @@ GET /api/admin/operation-logs?pageNum=1&pageSize=10&startTime=2026-05-18%2000:00
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| id | string | 必须 | 操作日志 ID |
+| id | number | 必须 | 操作日志 ID |
 
 请求参数样例：
 
@@ -9730,8 +9732,8 @@ GET /api/admin/operation-logs/901
 | code | number | 必须 | 响应码，200 表示成功 |
 | msg | string | 必须 | 提示信息 |
 | data | object | 必须 | 返回数据 |
-| \|- id | string | 必须 | 操作日志 ID |
-| \|- userId | string | 必须 | 操作人 ID |
+| \|- id | number | 必须 | 操作日志 ID |
+| \|- userId | number | 必须 | 操作人 ID |
 | \|- action | string | 必须 | 操作名称 |
 | \|- targetType | string | 必须 | 对象类型 |
 | \|- targetId | string | 非必须 | 目标标识，可以是 ID 或 IP，批量时可空 |
@@ -9747,8 +9749,8 @@ GET /api/admin/operation-logs/901
   "code": 200,
   "msg": "success",
   "data": {
-    "id": "901",
-    "userId": "1",
+    "id": 901,
+    "userId": 1,
     "action": "审核",
     "targetType": "文章",
     "targetId": "101",
@@ -9797,7 +9799,7 @@ GET /api/admin/operation-logs/901
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
 | kind | string | 必须 | COVER 封面，CONTENT 正文插图 |
-| articleId | string | 非必须 | 编辑已有稿件时必填，新稿省略 |
+| articleId | number | 非必须 | 编辑已有稿件时必填，新稿省略 |
 | file | file | 必须 | 单张 JPG、JPEG、PNG、GIF 或 WebP。默认最多 10 MB，宽高各不超过 8192 像素，总像素不超过 1600 万 |
 
 请求参数样例：
@@ -10237,7 +10239,7 @@ file=@image.webp
 | 经历图片 | — | EXPERIENCE_LOGO | 经历 Logo |
 | 技能图片 | — | SKILL_ICON | 技能图标 |
 
-`purpose` 说明上传用途，`businessId` 说明文件是给哪条记录上传的。例如用户 12 编辑文章 101 时上传正文插图，`purpose` 为 `ARTICLE_CONTENT`，`businessId` 为 `"101"`，`uploaderId` 为 `"12"`。更换本人头像时，`businessId` 为头像所属用户 ID。上传时还没有对应记录或不知道其 ID，就留空，后续无需回填。该字段不参与删除判断。
+`purpose` 说明上传用途，`businessId` 说明文件是给哪条记录上传的。例如用户 12 编辑文章 101 时上传正文插图，`purpose` 为 `ARTICLE_CONTENT`，`businessId` 为 `101`，`uploaderId` 为 `12`。更换本人头像时，`businessId` 为头像所属用户 ID。上传时还没有对应记录或不知道其 ID，就留空，后续无需回填。该字段不参与删除判断。
 
 **文件名如何保存**
 
@@ -10290,14 +10292,14 @@ GET /api/admin/files?pageNum=1&pageSize=10&purpose=ARTICLE_CONTENT&keyword=river
 | data | object | 必须 | 分页结果 |
 | \|- total | number | 必须 | 符合条件的总条数 |
 | \|- rows | object[] | 必须 | 当前页记录 |
-| \|- \|- id | string | 必须 | 文件 ID，用于预览和删除 |
+| \|- \|- id | number | 必须 | 文件 ID，用于预览和删除 |
 | \|- \|- originalName | string | 必须 | 原文件名 |
 | \|- \|- storedName | string | 必须 | 上传后的存储文件名，含扩展名，不含目录 |
 | \|- \|- mimeType | string | 必须 | 文件媒体类型 |
-| \|- \|- sizeBytes | number | 必须 | 文件大小，单位为字节 |
+| \|- \|- sizeBytes | number | 必须 | 文件大小，单位为字节，非负整数 |
 | \|- \|- purpose | string | 必须 | 上传时的用途 |
-| \|- \|- businessId | string | 非必须 | 上传时对应的记录 ID，如文章 ID 或头像所属用户 ID |
-| \|- \|- uploaderId | string | 必须 | 实际上传人的用户 ID |
+| \|- \|- businessId | number | 非必须 | 上传时对应的记录 ID，如文章 ID 或头像所属用户 ID |
+| \|- \|- uploaderId | number | 必须 | 实际上传人的用户 ID |
 | \|- \|- createTime | string | 必须 | 上传时间 |
 
 响应数据样例：
@@ -10310,14 +10312,14 @@ GET /api/admin/files?pageNum=1&pageSize=10&purpose=ARTICLE_CONTENT&keyword=river
     "total": 1,
     "rows": [
       {
-        "id": "801",
+        "id": 801,
         "originalName": "river.webp",
         "storedName": "7f3a9c2e.webp",
         "mimeType": "image/webp",
         "sizeBytes": 184320,
         "purpose": "ARTICLE_CONTENT",
-        "businessId": "101",
-        "uploaderId": "12",
+        "businessId": 101,
+        "uploaderId": 12,
         "createTime": "2026-05-18 10:15:00"
       }
     ]
@@ -10350,7 +10352,7 @@ GET /api/admin/files?pageNum=1&pageSize=10&purpose=ARTICLE_CONTENT&keyword=river
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| id | string | 必须 | 文件 ID |
+| id | number | 必须 | 文件 ID |
 
 请求参数样例：
 
@@ -10410,7 +10412,7 @@ GET /api/admin/files/801/preview
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| ids | string[] | 必须 | 文件 ID 列表，单个删除时传一项，每次 1～100 项 |
+| ids | number[] | 必须 | 文件 ID 列表，单个删除时传一项，每次 1～100 项 |
 
 请求参数样例：
 
@@ -10420,7 +10422,7 @@ DELETE /api/admin/files
 
 ```json
 {
-  "ids": ["801"]
+  "ids": [801]
 }
 ```
 

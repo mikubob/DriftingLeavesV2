@@ -39,9 +39,6 @@ spring:
       username: ${DL_REDIS_USERNAME:}
       password: ${DL_REDIS_PASSWORD:}
 
-  jackson:
-    deserialization:
-      accept-float-as-int: false # 禁止小数转整数
   servlet:
     multipart:
       max-file-size: ${app.image.max-size}

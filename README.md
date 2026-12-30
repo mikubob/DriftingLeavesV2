@@ -1,8 +1,10 @@
 # DriftingLeaves
 
-后端使用 Java 21、Spring Boot 4.1.2、UTF-8 和 Maven。当前提供健康检查、博客与后台密码登录、退出、本人信息和后台路由菜单。
+后端使用 Java 21、Spring Boot 4.1.2、UTF-8 和 Maven。当前提供健康检查、博客与后台密码登录、退出、本人信息、后台路由菜单、菜单管理和动作权限管理。
 
 按[接口开发分批清单](docs/api/batches.md)查看每批涉及的四端接口和验收要点。
+
+容器部署见 [Docker 部署说明](DockerForDriftingLeaves/README.md)。四端业务接口统一返回 `Cache-Control: no-store`，私有头像的 OSS 签名也指定禁止缓存。静态文件由 Nginx 按文件名区分缓存策略。
 
 ## 构建与启动
 
@@ -45,6 +47,8 @@ curl.exe -i http://127.0.0.1:8080/api/health
 | 退出当前会话 | [POST /api/auth/logout](docs/api/blog.md#logout) | [POST /api/admin/auth/logout](docs/api/admin.md#logout) |
 | 当前用户 | [GET /api/me](docs/api/blog.md#me) | [GET /api/admin/me](docs/api/admin.md#me) |
 | 本人路由菜单 | — | [GET /api/admin/routes](docs/api/admin.md#routes) |
+| 菜单管理 | — | [菜单树、详情、新增、编辑、启停和删除](docs/api/admin.md#menus) |
+| 动作权限管理 | — | [分页、详情、新增、编辑、启停和批量删除](docs/api/admin.md#permissions) |
 
 使用用户名或已验证邮箱登录，密码按原值进行 BCrypt 校验。每个 IP 在每个登录入口 60 秒内最多请求 10 次。本人信息中的头像根据 OSS 对象键即时生成 1 小时有效的签名地址，无头像时返回 `null`，无需配置 OSS。
 
@@ -56,7 +60,11 @@ curl.exe -i http://127.0.0.1:8080/api/health
 
 分页查询 DTO 可继承 [PageQuery](Backend/DriftingLeaves-pojo/src/main/java/xyz/xuan/pojo/dto/PageQuery.java)，接口参数使用 `@Valid` 启用校验。页码从 1 开始，默认每页 10 条，最多 100 条。请求校验和 MyBatis-Plus 分页插件共用 `MAX_PAGE_SIZE`。用 [PageResult.from](Backend/DriftingLeaves-common/src/main/java/xyz/xuan/common/result/PageResult.java) 从已映射为 VO 的分页对象提取 `total` 和 `rows`，空页返回 `[]`。
 
-实体和 Service 保留原有 ID 类型。组装响应时将业务 ID 转为十进制字符串，VO 中单个 ID 使用 `String`，ID 列表使用 `List<String>`，可空 ID 保留 `null`。直接返回新建记录 ID 时使用 `ResponseResult<String>`。总条数、阅读量、文件大小等保持数字类型，可参考 [后台文章列表项](Backend/DriftingLeaves-pojo/src/main/java/xyz/xuan/pojo/vo/admin/ArticleListVO.java)。
+业务 ID 使用 MySQL `BIGINT`，Java 各层统一用 `Long`，ID 列表用 `List<Long>`，返回新建记录 ID 用 `ResponseResult<Long>`。路径和查询参数由 Spring MVC 绑定为 `Long`，用 `@Positive` 校验正数。四端 JSON 使用数字，例如 `{"id":101,"tagIds":[8,9]}`，可空 ID 保留 `null`。可参考 [后台文章列表项](Backend/DriftingLeaves-pojo/src/main/java/xyz/xuan/pojo/vo/admin/ArticleListVO.java)。
+
+访客记录的 `visitorId` 是数字，浏览器生成的 `visitorKey` 是 UUID 字符串。图形验证码标识 `captchaId`、第三方账号标识 `UserOauth.uuid` 和可记录 IP 的操作日志目标 `targetId` 也保留字符串。
+
+文章阅读量 `visitCount` 和文件字节数 `sizeBytes` 使用 `Long`，对应 MySQL `BIGINT`，接口返回非负整数。MySQL 8.0.16 起会执行初始化脚本中的非负检查约束。前端用 `number` 接收 ID 和计数，超过 JavaScript 最大安全整数 `9007199254740991` 时可能丢失精度。
 
 ## 配置与隔离
 
@@ -78,9 +86,11 @@ curl.exe -i http://127.0.0.1:8080/api/health
 | 邮件 | `DL_MAIL_HOST`、`DL_MAIL_PORT`（默认 587）、`DL_MAIL_USERNAME`、`DL_MAIL_PASSWORD` |
 | 日志 | `DL_LOG_FILE`、`DL_LOG_LEVEL` |
 
-## 时间约定
+## JSON 与时间约定
 
-[TimeConfig](Backend/DriftingLeaves-server/src/main/java/xyz/xuan/server/config/TimeConfig.java) 统一设置 JVM、MySQL 会话和 Jackson 的北京时间。接口参数、JSON 和业务缓存中的日期时间使用 `yyyy-MM-dd HH:mm:ss`，纯日期使用 `yyyy-MM-dd`。数据库使用秒级 `DATETIME` 和纯日期 `DATE`。业务代码通过注入的 `Clock` 获取精确到秒的北京时间。
+[JacksonConfig](Backend/DriftingLeaves-server/src/main/java/xyz/xuan/server/config/JacksonConfig.java) 统一配置接口 JSON。业务 ID、状态和数量传整数。请求体中的数字、布尔值不能代替文本，字符串和小数不能代替整数。类型错误返回 400。响应保留空值字段，包括 `data: null`。
+
+[TimeConfig](Backend/DriftingLeaves-server/src/main/java/xyz/xuan/server/config/TimeConfig.java) 统一设置 JVM 和 MySQL 会话的北京时间，提供时钟及查询参数、表单的时间转换。Jackson 复用相同时区和格式。日期时间使用 `yyyy-MM-dd HH:mm:ss`，纯日期使用 `yyyy-MM-dd`。JSON 中两者都使用字符串，允许为空时传 `null`。数据库使用秒级 `DATETIME` 和纯日期 `DATE`。业务代码通过注入的 `Clock` 获取精确到秒的北京时间。
 
 ## 实体与公共字段
 
@@ -111,7 +121,11 @@ curl.exe -i http://127.0.0.1:8080/api/health
 - 博客使用 `StpUtil`（默认 `blog`）。第三方登录仅签发博客令牌。
 - 后台使用 `SaManager.getStpLogic("admin")`。登录入口公开，签发令牌前须校验 `admin:access`。退出只校验后台登录状态，其余后台请求还须具有 `admin:access`。动作权限用 `@SaCheckPermission(type = "admin", value = "blog:article:list")` 声明。
 
-`SaTokenConfig` 按回调传入的用户 ID 调用 `RoleService` 和 `PermissionService`。仅启用账号可获得已启用的角色及其有效权限，多个角色授予的相同权限码合并去重。无效 ID 返回空列表。
+`SaTokenConfig` 在授权回调中直接使用正数 `Long`。Sa-Token 从会话读出文本标识时，只接受能原样转为正数 `Long` 的十进制文本。比如 `"7"` 可用于查询，`"07"`、`"7.5"`、`"7xyz"` 和溢出值均返回空授权列表。该规则仅用于框架回调，接口 JSON 仍要求数字 ID。
+
+`RoleService` 和 `PermissionService` 只为启用账号查询已启用的角色及其有效权限，多个角色授予的相同权限码合并去重。
+
+管理菜单树保留隐藏和停用项，搜索时保留命中节点的上级目录。停用父菜单后，本人路由树移除整条分支，角色授权保持不变。停用动作权限后，原令牌从下一次请求起失去该权限。菜单和权限列表按有效筛选条件分别检查浏览或搜索权限。
 
 [友链申请](docs/api/blog.md#link-apply)约定在 `POST /api/blog/links` 方法上使用 `@AccessLimit(seconds = 60, maxCount = 10)`。[邮箱验证码](docs/api/blog.md#email-codes)发送方法使用 `@AccessLimit(seconds = 60, maxCount = 1)`。两个接口各自按 IP 计数，超限返回 429。计数使用 `StringRedisTemplate`，只对标注的方法生效。当前尚未声明这两个业务方法。
 

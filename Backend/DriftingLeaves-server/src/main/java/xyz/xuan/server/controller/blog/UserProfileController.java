@@ -30,6 +30,7 @@ public class UserProfileController {
      */
     @GetMapping
     public ResponseResult<UserProfileVO> getCurrentUserProfile() {
-        return ResponseResult.ok(userService.getCurrentUserProfile(StpUtil.getStpLogic()));
+        UserProfileVO userProfile = userService.getCurrentUserProfile(StpUtil.getStpLogic());
+        return ResponseResult.ok(userProfile);
     }
 }

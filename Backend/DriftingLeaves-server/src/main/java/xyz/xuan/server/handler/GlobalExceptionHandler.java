@@ -95,12 +95,15 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ResponseResult<Void>> handleException(Exception exception) {
         // 保留 Spring MVC 的 4xx 状态码
-        if (exception instanceof ErrorResponse response && response.getStatusCode().is4xxClientError()) {
-            int statusCode = response.getStatusCode().value();
+        if (exception instanceof ErrorResponse response) {
+            var status = response.getStatusCode();
+            int statusCode = status.value();
             if (statusCode == 404) {
                 return buildErrorResponse(statusCode, "请求地址不存在");
             }
-            return buildErrorResponse(statusCode, "请求参数或方法错误");
+            if (status.is4xxClientError()) {
+                return buildErrorResponse(statusCode, "请求参数或方法错误");
+            }
         }
         log.error("请求处理失败 {}", exception.getClass().getSimpleName());
         return buildErrorResponse(500, "服务异常");

@@ -8,7 +8,6 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
-import java.math.BigInteger;
 import java.time.LocalDateTime;
 
 /**
@@ -66,7 +65,7 @@ public class Article {
     private Integer allowComment;
 
     // 阅读量
-    private BigInteger visitCount;
+    private Long visitCount;
 
     // 首次发布时间，重新发布时保留
     private LocalDateTime publishTime;

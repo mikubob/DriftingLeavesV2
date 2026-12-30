@@ -117,19 +117,26 @@ public class SaTokenConfig implements WebMvcConfigurer, StpInterface {
     }
 
     /**
-     * 解析回调指定的用户 ID
+     * 直接使用账号 ID，仅解析 Sa-Token 从会话中读取的文本标识
      *
      * @param loginId 登录标识
      * @return 正整数用户 ID，格式无效时返回空值
      */
     private Long parseUserId(Object loginId) {
-        String loginIdText = String.valueOf(loginId);
+        if (loginId instanceof Long userId && userId > 0) {
+            return userId;
+        }
+        if (!(loginId instanceof String loginIdText)) {
+            return null;
+        }
+
         Long userId = Convert.toLong(loginIdText);
         if (userId == null || userId <= 0) {
             return null;
         }
         // 避免 Hutool 将 7xyz 等标识解析为其他账号的 ID
-        if (!userId.toString().equals(loginIdText)) {
+        String canonicalId = userId.toString();
+        if (!canonicalId.equals(loginIdText)) {
             return null;
         }
         return userId;

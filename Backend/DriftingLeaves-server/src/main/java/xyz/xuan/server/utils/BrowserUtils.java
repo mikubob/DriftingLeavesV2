@@ -42,16 +42,18 @@ public class BrowserUtils {
             return new ClientInfo(null, null, null);
         }
         UserAgent userAgent = UserAgentUtil.parse(userAgentHeader);
+        var detectedBrowser = userAgent.getBrowser();
         String browser = null;
-        if (!userAgent.getBrowser().isUnknown()) {
-            browser = userAgent.getBrowser().getName();
+        if (!detectedBrowser.isUnknown()) {
+            browser = detectedBrowser.getName();
         }
         if ("MSEdge".equals(browser)) {
             browser = "Edge";
         }
+        var detectedOs = userAgent.getOs();
         String os = null;
-        if (!userAgent.getOs().isUnknown()) {
-            os = userAgent.getOs().getName();
+        if (!detectedOs.isUnknown()) {
+            os = detectedOs.getName();
         }
         return new ClientInfo(browser, os, getDeviceType(userAgent, userAgentHeader));
     }
@@ -65,14 +67,18 @@ public class BrowserUtils {
      */
     private String getDeviceType(UserAgent userAgent, String userAgentHeader) {
         String lowercaseUserAgent = userAgentHeader.toLowerCase(Locale.ROOT);
-        if (userAgent.getPlatform().isIPad() || lowercaseUserAgent.contains("tablet")
-                || (lowercaseUserAgent.contains("android") && !lowercaseUserAgent.contains("mobile"))) {
+        var platform = userAgent.getPlatform();
+        if (platform.isIPad() || lowercaseUserAgent.contains("tablet")) {
+            return "平板";
+        }
+        boolean androidTablet = lowercaseUserAgent.contains("android") && !lowercaseUserAgent.contains("mobile");
+        if (androidTablet) {
             return "平板";
         }
         if (userAgent.isMobile()) {
             return "手机";
         }
-        if (userAgent.getPlatform().isUnknown()) {
+        if (platform.isUnknown()) {
             return null;
         }
         return "电脑";

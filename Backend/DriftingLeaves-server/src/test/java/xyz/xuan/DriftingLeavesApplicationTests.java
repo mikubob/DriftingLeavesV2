@@ -13,8 +13,10 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import xyz.xuan.common.result.PageResult;
 import xyz.xuan.common.result.ResponseResult;
 import xyz.xuan.pojo.dto.PageQuery;
+import xyz.xuan.pojo.dto.admin.PermissionDeleteDTO;
 import xyz.xuan.pojo.entity.Article;
 import xyz.xuan.pojo.entity.Category;
+import xyz.xuan.pojo.entity.Experience;
 import xyz.xuan.pojo.entity.OperationLog;
 import xyz.xuan.pojo.vo.admin.ArticleListVO;
 import xyz.xuan.server.config.SaTokenConfig;
@@ -46,7 +48,6 @@ import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
 
 import javax.sql.DataSource;
-import java.math.BigInteger;
 import java.net.URI;
 import java.time.Duration;
 import java.time.LocalDate;
@@ -178,6 +179,7 @@ class DriftingLeavesApplicationTests {
         assertThat(conversionService.convert(dateTimeText, LocalDateTime.class)).isEqualTo(dateTime);
         assertThat(conversionService.convert(dateTime, String.class)).isEqualTo(dateTimeText);
         assertThat(jsonMapper.writeValueAsString(dateTime.toLocalDate())).isEqualTo("\"2026-05-18\"");
+        assertThat(jsonMapper.readValue("\"2026-05-18\"", LocalDate.class)).isEqualTo(dateTime.toLocalDate());
         assertThat(conversionService.convert("2026-05-18", LocalDate.class)).isEqualTo(dateTime.toLocalDate());
         assertThatThrownBy(() -> jsonMapper.readValue("\"2026-05-18T10:30:00.123\"", LocalDateTime.class))
                 .isInstanceOf(JacksonException.class);
@@ -185,6 +187,48 @@ class DriftingLeavesApplicationTests {
                 .isInstanceOf(ConversionException.class);
         assertThatThrownBy(() -> conversionService.convert("2026-02-30 10:30:00", LocalDateTime.class))
                 .isInstanceOf(ConversionException.class);
+    }
+
+    /**
+     * 日期和日期时间只接收约定格式的字符串，可空字段保留 null
+     *
+     * @param jsonMapper 接口 JSON 映射器
+     */
+    @Test
+    void verifyJsonDateInputs(@Autowired JsonMapper jsonMapper) {
+        for (String input : List.of("1", "[2026,5,18]", "\"\"", "\"2026-02-29\"", "\"2026-05-18T12:00:00\"")) {
+            assertThatThrownBy(() -> jsonMapper.readValue(input, LocalDate.class))
+                    .as(input)
+                    .isInstanceOf(JacksonException.class);
+        }
+        for (String input : List.of("[2026,5,18,12,0]", "\"2026-02-29 12:00:00\"", "\"2026-05-18 12:00\"")) {
+            assertThatThrownBy(() -> jsonMapper.readValue(input, LocalDateTime.class))
+                    .as(input)
+                    .isInstanceOf(JacksonException.class);
+        }
+        Experience experience = jsonMapper.readValue("{\"endDate\":null}", Experience.class);
+        assertThat(experience.getEndDate()).isNull();
+    }
+
+    /**
+     * 验证 JSON 文本和整数之间不会隐式转换，无数据的响应保留 data 字段
+     *
+     * @param jsonMapper 接口 JSON 映射器
+     */
+    @Test
+    void verifyJsonFieldTypes(@Autowired JsonMapper jsonMapper) {
+        for (String input : List.of("1", "1.5", "true")) {
+            assertThatThrownBy(() -> jsonMapper.readValue(input, String.class))
+                    .as(input)
+                    .isInstanceOf(JacksonException.class);
+        }
+        for (String input : List.of("\"1\"", "\"\"", "1.5", "true")) {
+            assertThatThrownBy(() -> jsonMapper.readValue(input, Integer.class))
+                    .as(input)
+                    .isInstanceOf(JacksonException.class);
+        }
+        String response = jsonMapper.writeValueAsString(ResponseResult.ok());
+        assertThat(jsonMapper.readTree(response).get("data").isNull()).isTrue();
     }
 
     /**
@@ -205,8 +249,10 @@ class DriftingLeavesApplicationTests {
         assertThat(sqlSessionFactory.getConfiguration().hasMapper(CategoryMapper.class)).isTrue();
         assertThat(SaManager.getSaTokenDao()).isInstanceOf(SaTokenDaoForRedisTemplate.class);
         assertThat(SaManager.getStpInterface()).isInstanceOf(SaTokenConfig.class);
-        assertThat(SaManager.getStpInterface().getPermissionList("7xyz", "admin")).isEmpty();
-        assertThat(SaManager.getStpInterface().getRoleList("7.5", "blog")).isEmpty();
+        var permissions = SaManager.getStpInterface().getPermissionList("7xyz", "admin");
+        var roles = SaManager.getStpInterface().getRoleList("7.5", "blog");
+        assertThat(permissions).isEmpty();
+        assertThat(roles).isEmpty();
     }
 
     /**
@@ -250,6 +296,11 @@ class DriftingLeavesApplicationTests {
         assertThat(serializedLog).asString().contains("2026-05-18 10:30:00");
         assertThat(serializer.deserialize(serializedLog)).isEqualTo(operationLog);
 
+        Experience experience = Experience.builder().startDate(LocalDate.of(2026, 5, 18)).build();
+        byte[] serializedExperience = serializer.serialize(experience);
+        assertThat(serializedExperience).asString().contains("2026-05-18");
+        assertThat(serializer.deserialize(serializedExperience)).isEqualTo(experience);
+
         assertThat(stringRedisTemplate.getValueSerializer()).isSameAs(RedisSerializer.string());
         var sessionStore = (SaTokenDaoForRedisTemplate) SaManager.getSaTokenDao();
         assertThat(sessionStore.stringRedisTemplate.getValueSerializer()).isSameAs(RedisSerializer.string());
@@ -278,17 +329,37 @@ class DriftingLeavesApplicationTests {
     }
 
     /**
-     * 验证分页响应中的字符串 ID、数值计数和空页
+     * 验证批量业务 ID 按 Long 接收，拒绝字符串、小数及溢出值
+     *
+     * @param jsonMapper 接口 JSON 映射器
+     */
+    @Test
+    void verifyNumericIdList(@Autowired JsonMapper jsonMapper) {
+        PermissionDeleteDTO request = jsonMapper.readValue("""
+                {"ids":[1,2147483648,9223372036854775807]}
+                """, PermissionDeleteDTO.class);
+        assertThat(request.getIds()).containsExactly(1L, 2147483648L, Long.MAX_VALUE);
+
+        for (String invalidId : List.of("\"1\"", "1.5", "9223372036854775808")) {
+            String body = "{\"ids\":[" + invalidId + "]}";
+            assertThatThrownBy(() -> jsonMapper.readValue(body, PermissionDeleteDTO.class))
+                    .as(body)
+                    .isInstanceOf(JacksonException.class);
+        }
+    }
+
+    /**
+     * 验证分页响应中的数值 ID、计数和空页
      *
      * @param jsonMapper JSON 映射器
      */
     @Test
     void verifyArticlePageResponse(@Autowired JsonMapper jsonMapper) {
         ArticleListVO article = ArticleListVO.builder()
-                .id("9007199254740993")
-                .authorId("12")
-                .tagIds(List.of("8", "9"))
-                .visitCount(BigInteger.TEN)
+                .id(Long.MAX_VALUE)
+                .authorId(12L)
+                .tagIds(List.of(8L, 9L))
+                .visitCount(2147483648L)
                 .build();
         Page<ArticleListVO> page = new Page<>(1, 10, 15);
         page.setRecords(List.of(article));
@@ -297,12 +368,13 @@ class DriftingLeavesApplicationTests {
         assertThat(pageData.get("total").isNumber()).isTrue();
         assertThat(pageData.get("total").asLong()).isEqualTo(15);
         var firstArticle = pageData.at("/rows/0");
-        assertThat(firstArticle.get("id").isString()).isTrue();
-        assertThat(firstArticle.get("id").asString()).isEqualTo("9007199254740993");
-        assertThat(firstArticle.get("authorId").isString()).isTrue();
+        assertThat(firstArticle.get("id").isIntegralNumber()).isTrue();
+        assertThat(firstArticle.get("id").asLong()).isEqualTo(Long.MAX_VALUE);
+        assertThat(firstArticle.get("authorId").isIntegralNumber()).isTrue();
         assertThat(firstArticle.get("categoryId").isNull()).isTrue();
-        assertThat(firstArticle.at("/tagIds/0").isString()).isTrue();
-        assertThat(firstArticle.get("visitCount").isNumber()).isTrue();
+        assertThat(firstArticle.at("/tagIds/0").isIntegralNumber()).isTrue();
+        assertThat(firstArticle.get("visitCount").isIntegralNumber()).isTrue();
+        assertThat(firstArticle.get("visitCount").asLong()).isEqualTo(2147483648L);
         assertThat(PageResult.from(new Page<>(3, 10, 15)).getRows()).isEmpty();
         assertThat(new PageResult<>(0, null).getRows()).isEmpty();
     }

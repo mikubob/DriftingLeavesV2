@@ -12,7 +12,7 @@ import java.util.List;
 public class UserProfileVO {
 
     // 用户 ID
-    private String id;
+    private Long id;
 
     // 用户名
     private String username;

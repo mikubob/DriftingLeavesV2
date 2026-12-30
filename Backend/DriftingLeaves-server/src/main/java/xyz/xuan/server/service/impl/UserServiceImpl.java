@@ -3,6 +3,8 @@ package xyz.xuan.server.service.impl;
 import cn.dev33.satoken.stp.StpLogic;
 import cn.hutool.core.bean.BeanUtil;
 import com.aliyun.oss.OSS;
+import com.aliyun.oss.model.GeneratePresignedUrlRequest;
+import com.aliyun.oss.model.ResponseHeaderOverrides;
 import com.baomidou.mybatisplus.extension.conditions.query.LambdaQueryChainWrapper;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import jakarta.servlet.http.HttpServletRequest;
@@ -74,18 +76,26 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
         User user = userQuery.one();
 
         LoginLog loginLog = createLoginLog(stpLogic, loginMethod);
-        if (user != null) {
-            loginLog.setUserId(user.getId());
+        if (user == null) {
+            throw recordLoginFailure(loginLog, 401, "账号或密码错误");
         }
-        if (user == null || user.getPasswordHash() == null
-                || !passwordEncoder.matches(passwordLoginDTO.getPassword(), user.getPasswordHash())) {
+        loginLog.setUserId(user.getId());
+        String passwordHash = user.getPasswordHash();
+        if (passwordHash == null) {
+            throw recordLoginFailure(loginLog, 401, "账号或密码错误");
+        }
+        boolean passwordMatches = passwordEncoder.matches(passwordLoginDTO.getPassword(), passwordHash);
+        if (!passwordMatches) {
             throw recordLoginFailure(loginLog, 401, "账号或密码错误");
         }
         if (user.getStatus() != 1) {
             throw recordLoginFailure(loginLog, 403, "账号已停用");
         }
-        if ("admin".equals(stpLogic.getLoginType()) && !stpLogic.hasPermission(user.getId(), "admin:access")) {
-            throw recordLoginFailure(loginLog, 403, "无后台访问权限");
+        if ("admin".equals(stpLogic.getLoginType())) {
+            boolean hasAdminAccess = stpLogic.hasPermission(user.getId(), "admin:access");
+            if (!hasAdminAccess) {
+                throw recordLoginFailure(loginLog, 403, "无后台访问权限");
+            }
         }
 
         lambdaUpdate()
@@ -146,7 +156,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
      */
     @Override
     public UserProfileVO getCurrentUserProfile(StpLogic stpLogic) {
-        long userId = stpLogic.getLoginIdAsLong();
+        Long userId = stpLogic.getLoginIdAsLong();
         User user = getById(userId);
         if (user == null || user.getStatus() != 1) {
             throw new BusinessException(401, "登录已失效");
@@ -157,18 +167,24 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
             userProfile.setHasPassword(1);
         }
         if (user.getAvatar() != null) {
-            Date avatarUrlExpiration = Date.from(clock.instant().plus(1, ChronoUnit.HOURS));
-            String avatarUrl = ossClient.getObject()
-                    .generatePresignedUrl(ossProperties.getBucket(), user.getAvatar(), avatarUrlExpiration)
-                    .toString();
+            // 浏览器直接访问 OSS，头像响应也要禁止缓存。
+            ResponseHeaderOverrides responseHeaders = new ResponseHeaderOverrides();
+            responseHeaders.setCacheControl("no-store");
+            GeneratePresignedUrlRequest avatarRequest = new GeneratePresignedUrlRequest(
+                    ossProperties.getBucket(), user.getAvatar());
+            avatarRequest.setExpiration(Date.from(clock.instant().plus(1, ChronoUnit.HOURS)));
+            avatarRequest.setResponseHeaders(responseHeaders);
+            String avatarUrl = ossClient.getObject().generatePresignedUrl(avatarRequest).toString();
             userProfile.setAvatar(avatarUrl);
         }
-        userProfile.setSources(userOauthService.lambdaQuery()
+        var sources = userOauthService.lambdaQuery()
                 .select(UserOauth::getSource)
                 .eq(UserOauth::getUserId, userId)
-                .list().stream()
+                .list()
+                .stream()
                 .map(UserOauth::getSource)
-                .toList());
+                .toList();
+        userProfile.setSources(sources);
         userProfile.setRoles(stpLogic.getRoleList());
         userProfile.setPermissions(stpLogic.getPermissionList());
         return userProfile;

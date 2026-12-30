@@ -50,7 +50,11 @@ public class OperationLogAspect {
      */
     @Around("@annotation(operation)")
     public Object recordOperation(ProceedingJoinPoint joinPoint, LogOperation operation) throws Throwable {
-        if (!request.getServletPath().startsWith("/admin/") || !WRITE_HTTP_METHODS.contains(request.getMethod())) {
+        String servletPath = request.getServletPath();
+        if (!servletPath.startsWith("/admin/")) {
+            return joinPoint.proceed();
+        }
+        if (!WRITE_HTTP_METHODS.contains(request.getMethod())) {
             return joinPoint.proceed();
         }
 

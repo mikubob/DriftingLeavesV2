@@ -67,10 +67,19 @@ public class IpUtils {
      */
     public boolean isInternalIp(String ip) {
         InetAddress address = parseIpAddress(ip);
+        if (address.isAnyLocalAddress() || address.isLoopbackAddress()) {
+            return true;
+        }
+        if (address.isSiteLocalAddress() || address.isLinkLocalAddress()) {
+            return true;
+        }
+
         byte[] addressBytes = address.getAddress();
+        if (addressBytes.length != 16) {
+            return false;
+        }
         // IPv6 唯一本地地址 fc00::/7
-        return address.isAnyLocalAddress() || address.isLoopbackAddress() || address.isSiteLocalAddress()
-                || address.isLinkLocalAddress() || (addressBytes.length == 16 && (addressBytes[0] & 0xfe) == 0xfc);
+        return (addressBytes[0] & 0xfe) == 0xfc;
     }
 
     /**
@@ -81,7 +90,10 @@ public class IpUtils {
      * @throws BusinessException 地址格式错误
      */
     private InetAddress parseIpAddress(String ip) {
-        if (ip == null || ip.isBlank() || ip.contains("%") || ip.startsWith("[")) {
+        if (ip == null || ip.isBlank()) {
+            throw new BusinessException(400, "IP 地址格式错误");
+        }
+        if (ip.contains("%") || ip.startsWith("[")) {
             throw new BusinessException(400, "IP 地址格式错误");
         }
         return toInetAddress(NetUtil.createByteArrayFromIpAddressString(ip));

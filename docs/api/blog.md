@@ -8,7 +8,9 @@
 
 - 请求路径已含基址 `/api`。使用请求头 `Authorization: Bearer <token>` 携带博客令牌。需登录的接口收到后台令牌时返回 401。可匿名浏览的接口仅用有效博客令牌识别当前用户。
 - 统一返回 `code`、`msg`、`data`。HTTP 状态与 `code` 相同。200 成功，400 参数错误，401 未登录或凭据失效，403 无权访问，404 未找到，409 数据冲突，429 请求过于频繁，500 服务异常。
-- 业务 ID 传正整数的十进制字符串，不带前导零，最大值为 `9223372036854775807`。数量、大小和状态使用 JSON 数字。枚举只接受表中列出的值。
+- 业务接口响应携带 `Cache-Control: no-store`，浏览器和代理不得缓存。
+- 业务 ID 为正整数，后端使用 `Long`，前端使用 `number`。JSON 中的 ID 和 ID 数组元素均不加引号，可空 ID 保留 `null`。图形验证码标识 `captchaId` 和浏览器 UUID `visitorKey` 使用字符串。
+- 数量、大小和状态使用 JSON 数字。枚举只接受表中列出的值。超过 `9007199254740991` 的整数在 JavaScript 中可能丢失精度。
 - 必填文本去除首尾空白后不能为空。密码、验证码和授权票据按原值校验。参数格式错误、超长或超出范围返回 400。
 - 跨域请求须来自允许的站点。按需携带 `Authorization`、`Content-Type`、`Accept`。Blog 文章详情另用 `X-Visitor-Key` 和可选的 `X-Referrer-Host`。
 - 日期时间统一使用北京时间，精确到秒，格式为 `yyyy-MM-dd HH:mm:ss`。纯日期格式为 `yyyy-MM-dd`。
@@ -251,7 +253,7 @@ POST /api/auth/register
 | --- | --- | --- | --- |
 | code | number | 必须 | 响应码，200 表示成功 |
 | msg | string | 必须 | 提示信息 |
-| data | string | 必须 | 新用户 ID |
+| data | number | 必须 | 新用户 ID |
 
 响应数据样例：
 
@@ -259,7 +261,7 @@ POST /api/auth/register
 {
   "code": 200,
   "msg": "success",
-  "data": "18"
+  "data": 18
 }
 ```
 
@@ -486,12 +488,12 @@ GET /api/me
 | code | number | 必须 | 响应码，200 表示成功 |
 | msg | string | 必须 | 提示信息 |
 | data | object | 必须 | 返回数据 |
-| \|- id | string | 必须 | 用户 ID |
+| \|- id | number | 必须 | 用户 ID |
 | \|- username | string | 必须 | 用户名 |
 | \|- nickname | string | 必须 | 昵称 |
 | \|- email | string | 非必须 | 当前绑定邮箱 |
 | \|- emailVerifiedTime | string | 非必须 | 当前邮箱验证时间，未验证为空 |
-| \|- avatar | string | 非必须 | 头像签名地址，有效期 1 小时，示例省略签名参数 |
+| \|- avatar | string | 非必须 | 头像签名地址，有效期 1 小时，图片响应禁止缓存，示例省略签名参数 |
 | \|- intro | string | 非必须 | 个人简介 |
 | \|- hasPassword | number | 必须 | 是否设置了本站密码，1 是，0 否 |
 | \|- sources | string[] | 必须 | 已绑定平台，可同时绑定 GITHUB 和 GITEE |
@@ -505,7 +507,7 @@ GET /api/me
   "code": 200,
   "msg": "success",
   "data": {
-    "id": "18",
+    "id": 18,
     "username": "lin",
     "nickname": "小林",
     "email": "lin@example.com",
@@ -1108,25 +1110,25 @@ GET /api/blog/articles?pageNum=1&pageSize=10&categorySlug=notes&tagSlug=walk
 | data | object | 必须 | 分页结果 |
 | \|- total | number | 必须 | 符合条件的总条数 |
 | \|- rows | object[] | 必须 | 当前页记录 |
-| \|- \|- id | string | 必须 | 文章 ID |
+| \|- \|- id | number | 必须 | 文章 ID |
 | \|- \|- title | string | 必须 | 文章标题 |
 | \|- \|- slug | string | 必须 | 唯一网址别名 |
 | \|- \|- summary | string | 非必须 | 文章摘要 |
 | \|- \|- cover | string | 非必须 | 封面地址 |
-| \|- \|- authorId | string | 必须 | 作者 ID |
+| \|- \|- authorId | number | 必须 | 作者 ID |
 | \|- \|- authorName | string | 必须 | 作者昵称 |
 | \|- \|- authorAvatar | string | 非必须 | 作者头像地址 |
 | \|- \|- category | object | 非必须 | 可见分类，未分类或隐藏时为空 |
-| \|- \|- \|- id | string | 必须 | 分类 ID |
+| \|- \|- \|- id | number | 必须 | 分类 ID |
 | \|- \|- \|- name | string | 必须 | 分类名称 |
 | \|- \|- \|- slug | string | 必须 | 分类别名 |
 | \|- \|- tags | object[] | 必须 | 可见标签，无标签时为 [] |
-| \|- \|- \|- id | string | 必须 | 标签 ID |
+| \|- \|- \|- id | number | 必须 | 标签 ID |
 | \|- \|- \|- name | string | 必须 | 标签名称 |
 | \|- \|- \|- slug | string | 必须 | 标签别名 |
 | \|- \|- visibility | number | 必须 | 0 公开，1 登录可见，2 仅作者和管理员可见 |
 | \|- \|- isTop | number | 必须 | 是否置顶，1 是，0 否 |
-| \|- \|- visitCount | number | 必须 | 累计阅读量 |
+| \|- \|- visitCount | number | 必须 | 累计阅读量，非负整数 |
 | \|- \|- publishTime | string | 必须 | 首次发布时间 |
 | \|- \|- likeCount | number | 必须 | 点赞数 |
 | \|- \|- liked | number | 必须 | 1 本人已点赞，0 未点赞或未登录 |
@@ -1141,22 +1143,22 @@ GET /api/blog/articles?pageNum=1&pageSize=10&categorySlug=notes&tagSlug=walk
     "total": 1,
     "rows": [
       {
-        "id": "101",
+        "id": 101,
         "title": "春日散步",
         "slug": "spring-walk",
         "summary": "周末的河岸。",
         "cover": "https://img.example.com/articles/cover/spring.webp",
-        "authorId": "12",
+        "authorId": 12,
         "authorName": "叶舟",
         "authorAvatar": "https://img.example.com/avatar/ye.webp",
         "category": {
-          "id": "5",
+          "id": 5,
           "name": "随笔",
           "slug": "notes"
         },
         "tags": [
           {
-            "id": "8",
+            "id": 8,
             "name": "散步",
             "slug": "walk"
           }
@@ -1221,25 +1223,25 @@ X-Referrer-Host: search.example.com
 | code | number | 必须 | 响应码，200 表示成功 |
 | msg | string | 必须 | 提示信息 |
 | data | object | 必须 | 返回数据 |
-| \|- id | string | 必须 | 文章 ID |
+| \|- id | number | 必须 | 文章 ID |
 | \|- title | string | 必须 | 文章标题 |
 | \|- slug | string | 必须 | 唯一网址别名 |
 | \|- summary | string | 非必须 | 文章摘要 |
 | \|- cover | string | 非必须 | 封面地址 |
-| \|- authorId | string | 必须 | 作者 ID |
+| \|- authorId | number | 必须 | 作者 ID |
 | \|- authorName | string | 必须 | 作者昵称 |
 | \|- authorAvatar | string | 非必须 | 作者头像地址 |
 | \|- category | object | 非必须 | 可见分类，未分类或隐藏时为空 |
-| \|- \|- id | string | 必须 | 分类 ID |
+| \|- \|- id | number | 必须 | 分类 ID |
 | \|- \|- name | string | 必须 | 分类名称 |
 | \|- \|- slug | string | 必须 | 分类别名 |
 | \|- tags | object[] | 必须 | 可见标签，无标签时为 [] |
-| \|- \|- id | string | 必须 | 标签 ID |
+| \|- \|- id | number | 必须 | 标签 ID |
 | \|- \|- name | string | 必须 | 标签名称 |
 | \|- \|- slug | string | 必须 | 标签别名 |
 | \|- visibility | number | 必须 | 0 公开，1 登录可见，2 仅作者和管理员可见 |
 | \|- isTop | number | 必须 | 是否置顶，1 是，0 否 |
-| \|- visitCount | number | 必须 | 含本次阅读的累计阅读量 |
+| \|- visitCount | number | 必须 | 含本次阅读的累计阅读量，非负整数 |
 | \|- publishTime | string | 必须 | 首次发布时间 |
 | \|- likeCount | number | 必须 | 点赞数 |
 | \|- liked | number | 必须 | 1 本人已点赞，0 未点赞或未登录 |
@@ -1249,15 +1251,15 @@ X-Referrer-Host: search.example.com
 | \|- allowComment | number | 必须 | 全站和本文均开放时为 1，否则为 0。发言还需登录 |
 | \|- contentHtml | string | 必须 | 过滤后的 HTML 正文 |
 | \|- previous | object | 非必须 | 上一篇，按发布时间和 ID 取较早一篇，没有时为空 |
-| \|- \|- id | string | 必须 | 文章 ID |
+| \|- \|- id | number | 必须 | 文章 ID |
 | \|- \|- title | string | 必须 | 文章标题 |
 | \|- \|- slug | string | 必须 | 文章别名 |
 | \|- next | object | 非必须 | 下一篇，取较晚一篇，没有时为空 |
-| \|- \|- id | string | 必须 | 文章 ID |
+| \|- \|- id | number | 必须 | 文章 ID |
 | \|- \|- title | string | 必须 | 文章标题 |
 | \|- \|- slug | string | 必须 | 文章别名 |
 | \|- related | object[] | 必须 | 同分类或同标签的其他可读文章，去重并排除本文 |
-| \|- \|- id | string | 必须 | 文章 ID |
+| \|- \|- id | number | 必须 | 文章 ID |
 | \|- \|- title | string | 必须 | 文章标题 |
 | \|- \|- slug | string | 必须 | 文章别名 |
 
@@ -1268,22 +1270,22 @@ X-Referrer-Host: search.example.com
   "code": 200,
   "msg": "success",
   "data": {
-    "id": "101",
+    "id": 101,
     "title": "春日散步",
     "slug": "spring-walk",
     "summary": "周末的河岸。",
     "cover": "https://img.example.com/articles/cover/spring.webp",
-    "authorId": "12",
+    "authorId": 12,
     "authorName": "叶舟",
     "authorAvatar": "https://img.example.com/avatar/ye.webp",
     "category": {
-      "id": "5",
+      "id": 5,
       "name": "随笔",
       "slug": "notes"
     },
     "tags": [
       {
-        "id": "8",
+        "id": 8,
         "name": "散步",
         "slug": "walk"
       }
@@ -1300,18 +1302,18 @@ X-Referrer-Host: search.example.com
     "allowComment": 1,
     "contentHtml": "<h2>河岸</h2><p>沿着小路走到桥下。</p>",
     "previous": {
-      "id": "100",
+      "id": 100,
       "title": "桥边的花",
       "slug": "flowers"
     },
     "next": {
-      "id": "102",
+      "id": 102,
       "title": "初夏雨后",
       "slug": "summer-rain"
     },
     "related": [
       {
-        "id": "100",
+        "id": 100,
         "title": "桥边的花",
         "slug": "flowers"
       }
@@ -1356,7 +1358,7 @@ GET /api/blog/categories
 | code | number | 必须 | 响应码，200 表示成功 |
 | msg | string | 必须 | 提示信息 |
 | data | object[] | 必须 | 分类列表 |
-| \|- id | string | 必须 | 分类 ID |
+| \|- id | number | 必须 | 分类 ID |
 | \|- name | string | 必须 | 分类名称 |
 | \|- slug | string | 必须 | 分类别名 |
 | \|- articleCount | number | 必须 | 当前读者可读的关联文章数 |
@@ -1369,7 +1371,7 @@ GET /api/blog/categories
   "msg": "success",
   "data": [
     {
-      "id": "5",
+      "id": 5,
       "name": "随笔",
       "slug": "notes",
       "articleCount": 2
@@ -1414,7 +1416,7 @@ GET /api/blog/tags
 | code | number | 必须 | 响应码，200 表示成功 |
 | msg | string | 必须 | 提示信息 |
 | data | object[] | 必须 | 标签列表 |
-| \|- id | string | 必须 | 标签 ID |
+| \|- id | number | 必须 | 标签 ID |
 | \|- name | string | 必须 | 标签名称 |
 | \|- slug | string | 必须 | 标签别名 |
 | \|- articleCount | number | 必须 | 当前读者可读的关联文章数 |
@@ -1427,7 +1429,7 @@ GET /api/blog/tags
   "msg": "success",
   "data": [
     {
-      "id": "8",
+      "id": 8,
       "name": "散步",
       "slug": "walk",
       "articleCount": 1
@@ -1482,7 +1484,7 @@ GET /api/blog/archives?pageNum=1&pageSize=10&month=2026-05
 | data | object | 必须 | 分页结果 |
 | \|- total | number | 必须 | 符合条件的总条数 |
 | \|- rows | object[] | 必须 | 当前页记录 |
-| \|- \|- id | string | 必须 | 文章 ID |
+| \|- \|- id | number | 必须 | 文章 ID |
 | \|- \|- title | string | 必须 | 文章标题 |
 | \|- \|- slug | string | 必须 | 文章别名 |
 | \|- \|- publishTime | string | 必须 | 首次发布时间 |
@@ -1497,7 +1499,7 @@ GET /api/blog/archives?pageNum=1&pageSize=10&month=2026-05
     "total": 1,
     "rows": [
       {
-        "id": "101",
+        "id": 101,
         "title": "春日散步",
         "slug": "spring-walk",
         "publishTime": "2026-05-18 10:30:00"
@@ -1539,7 +1541,7 @@ GET /api/blog/archives?pageNum=1&pageSize=10&month=2026-05
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| articleId | string | 必须 | 路径，文章 ID |
+| articleId | number | 必须 | 路径，文章 ID |
 | pageNum | number | 非必须 | 查询，页码，默认 1 |
 | pageSize | number | 非必须 | 查询，每页条数，默认 10，最多 100 |
 
@@ -1562,17 +1564,17 @@ GET /api/blog/articles/101/comments?pageNum=1&pageSize=10
 | data | object | 必须 | 分页结果 |
 | \|- total | number | 必须 | 符合条件的总条数 |
 | \|- rows | object[] | 必须 | 当前页记录 |
-| \|- \|- id | string | 必须 | 主评论 ID |
-| \|- \|- userId | string | 必须 | 发言人 ID |
+| \|- \|- id | number | 必须 | 主评论 ID |
+| \|- \|- userId | number | 必须 | 发言人 ID |
 | \|- \|- nickname | string | 必须 | 发言人昵称 |
 | \|- \|- avatar | string | 非必须 | 头像地址 |
 | \|- \|- content | string | 必须 | 正文 |
 | \|- \|- createTime | string | 必须 | 发表时间 |
 | \|- \|- replies | object[] | 必须 | 本条主评论下的全部可见回复 |
-| \|- \|- \|- id | string | 必须 | 回复 ID |
-| \|- \|- \|- rootId | string | 必须 | 主评论 ID |
-| \|- \|- \|- replyId | string | 必须 | 直接回复目标 ID |
-| \|- \|- \|- userId | string | 必须 | 回复人 ID |
+| \|- \|- \|- id | number | 必须 | 回复 ID |
+| \|- \|- \|- rootId | number | 必须 | 主评论 ID |
+| \|- \|- \|- replyId | number | 必须 | 直接回复目标 ID |
+| \|- \|- \|- userId | number | 必须 | 回复人 ID |
 | \|- \|- \|- nickname | string | 必须 | 回复人昵称 |
 | \|- \|- \|- avatar | string | 非必须 | 头像地址 |
 | \|- \|- \|- content | string | 必须 | 回复内容 |
@@ -1588,18 +1590,18 @@ GET /api/blog/articles/101/comments?pageNum=1&pageSize=10
     "total": 1,
     "rows": [
       {
-        "id": "301",
-        "userId": "18",
+        "id": 301,
+        "userId": 18,
         "nickname": "小林",
         "avatar": "https://img.example.com/avatar/lin.webp",
         "content": "桥边的小路有多长？",
         "createTime": "2026-05-19 08:30:00",
         "replies": [
           {
-            "id": "302",
-            "rootId": "301",
-            "replyId": "301",
-            "userId": "12",
+            "id": 302,
+            "rootId": 301,
+            "replyId": 301,
+            "userId": 12,
             "nickname": "叶舟",
             "avatar": "https://img.example.com/avatar/ye.webp",
             "content": "从桥头到河湾约两公里。",
@@ -1637,9 +1639,9 @@ GET /api/blog/articles/101/comments?pageNum=1&pageSize=10
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| articleId | string | 必须 | 路径，文章 ID |
+| articleId | number | 必须 | 路径，文章 ID |
 | content | string | 必须 | 请求体，评论或回复正文，最多 2000 个字符 |
-| replyId | string | 非必须 | 请求体，同篇文章下已通过的评论或回复 ID |
+| replyId | number | 非必须 | 请求体，同篇文章下已通过的评论或回复 ID |
 
 请求参数样例：
 
@@ -1650,7 +1652,7 @@ POST /api/blog/articles/101/comments
 ```json
 {
   "content": "这条小路适合骑车吗？",
-  "replyId": "301"
+  "replyId": 301
 }
 ```
 
@@ -1665,7 +1667,7 @@ POST /api/blog/articles/101/comments
 | code | number | 必须 | 响应码，200 表示成功 |
 | msg | string | 必须 | 提示信息 |
 | data | object | 必须 | 返回数据 |
-| \|- id | string | 必须 | 新评论或回复 ID |
+| \|- id | number | 必须 | 新评论或回复 ID |
 | \|- status | number | 必须 | 0 待审核，1 已通过 |
 
 响应数据样例：
@@ -1675,7 +1677,7 @@ POST /api/blog/articles/101/comments
   "code": 200,
   "msg": "success",
   "data": {
-    "id": "303",
+    "id": 303,
     "status": 0
   }
 }
@@ -1704,7 +1706,7 @@ POST /api/blog/articles/101/comments
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| articleId | string | 必须 | 文章 ID |
+| articleId | number | 必须 | 文章 ID |
 
 请求参数样例：
 
@@ -1757,7 +1759,7 @@ POST /api/blog/articles/101/like
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| articleId | string | 必须 | 文章 ID |
+| articleId | number | 必须 | 文章 ID |
 
 请求参数样例：
 
@@ -1839,18 +1841,18 @@ GET /api/blog/messages?pageNum=1&pageSize=10
 | data | object | 必须 | 分页结果 |
 | \|- total | number | 必须 | 符合条件的总条数 |
 | \|- rows | object[] | 必须 | 当前页记录 |
-| \|- \|- id | string | 必须 | 主留言 ID |
-| \|- \|- userId | string | 必须 | 发言人 ID |
+| \|- \|- id | number | 必须 | 主留言 ID |
+| \|- \|- userId | number | 必须 | 发言人 ID |
 | \|- \|- nickname | string | 必须 | 发言人昵称 |
 | \|- \|- avatar | string | 非必须 | 头像地址 |
 | \|- \|- content | string | 必须 | 留言正文 |
 | \|- \|- isPrivate | number | 必须 | 是否私密，1 是，0 否 |
 | \|- \|- createTime | string | 必须 | 发表时间 |
 | \|- \|- replies | object[] | 必须 | 管理员回复，继承主留言的可见范围 |
-| \|- \|- \|- id | string | 必须 | 回复 ID |
-| \|- \|- \|- rootId | string | 必须 | 主留言 ID |
-| \|- \|- \|- replyId | string | 必须 | 直接回复目标 ID |
-| \|- \|- \|- userId | string | 必须 | 管理员 ID |
+| \|- \|- \|- id | number | 必须 | 回复 ID |
+| \|- \|- \|- rootId | number | 必须 | 主留言 ID |
+| \|- \|- \|- replyId | number | 必须 | 直接回复目标 ID |
+| \|- \|- \|- userId | number | 必须 | 管理员 ID |
 | \|- \|- \|- nickname | string | 必须 | 管理员昵称 |
 | \|- \|- \|- avatar | string | 非必须 | 头像地址 |
 | \|- \|- \|- content | string | 必须 | 回复正文 |
@@ -1866,8 +1868,8 @@ GET /api/blog/messages?pageNum=1&pageSize=10
     "total": 1,
     "rows": [
       {
-        "id": "401",
-        "userId": "18",
+        "id": 401,
+        "userId": 18,
         "nickname": "小林",
         "avatar": "https://img.example.com/avatar/lin.webp",
         "content": "希望增加一篇夜景拍摄笔记。",
@@ -1875,10 +1877,10 @@ GET /api/blog/messages?pageNum=1&pageSize=10
         "createTime": "2026-05-19 08:30:00",
         "replies": [
           {
-            "id": "402",
-            "rootId": "401",
-            "replyId": "401",
-            "userId": "1",
+            "id": 402,
+            "rootId": 401,
+            "replyId": 401,
+            "userId": 1,
             "nickname": "青叶",
             "avatar": "https://img.example.com/avatar/green.webp",
             "content": "下周六更新。",
@@ -1943,7 +1945,7 @@ POST /api/blog/messages
 | code | number | 必须 | 响应码，200 表示成功 |
 | msg | string | 必须 | 提示信息 |
 | data | object | 必须 | 返回数据 |
-| \|- id | string | 必须 | 新留言 ID |
+| \|- id | number | 必须 | 新留言 ID |
 | \|- status | number | 必须 | 0 待审核，1 已通过 |
 
 响应数据样例：
@@ -1953,7 +1955,7 @@ POST /api/blog/messages
   "code": 200,
   "msg": "success",
   "data": {
-    "id": "403",
+    "id": 403,
     "status": 0
   }
 }
@@ -2000,10 +2002,10 @@ GET /api/blog/links
 | code | number | 必须 | 响应码，200 表示成功 |
 | msg | string | 必须 | 提示信息 |
 | data | object[] | 必须 | 有可见友链的分组 |
-| \|- groupId | string | 非必须 | 分组 ID，未分组为空 |
+| \|- groupId | number | 非必须 | 分组 ID，未分组为空 |
 | \|- groupName | string | 必须 | 分组名称，无分组显示“未分组” |
 | \|- links | object[] | 必须 | 本组可见友链 |
-| \|- \|- id | string | 必须 | 友链 ID |
+| \|- \|- id | number | 必须 | 友链 ID |
 | \|- \|- name | string | 必须 | 网站名称 |
 | \|- \|- url | string | 必须 | 网站 HTTP(S) 地址 |
 | \|- \|- description | string | 非必须 | 网站简介 |
@@ -2017,11 +2019,11 @@ GET /api/blog/links
   "msg": "success",
   "data": [
     {
-      "groupId": "9",
+      "groupId": 9,
       "groupName": "摄影",
       "links": [
         {
-          "id": "501",
+          "id": 501,
           "name": "山间小站",
           "url": "https://hill.example.com",
           "description": "徒步与摄影",
@@ -2088,7 +2090,7 @@ POST /api/blog/links
 | --- | --- | --- | --- |
 | code | number | 必须 | 响应码，200 表示成功 |
 | msg | string | 必须 | 提示信息 |
-| data | string | 必须 | 申请 ID |
+| data | number | 必须 | 申请 ID |
 
 响应数据样例：
 
@@ -2096,7 +2098,7 @@ POST /api/blog/links
 {
   "code": 200,
   "msg": "success",
-  "data": "501"
+  "data": 501
 }
 ```
 
@@ -2228,7 +2230,7 @@ POST /api/me/subscription
 | --- | --- | --- | --- |
 | code | number | 必须 | 响应码，200 表示成功 |
 | msg | string | 必须 | 提示信息 |
-| data | string | 必须 | 订阅用户 ID |
+| data | number | 必须 | 订阅用户 ID |
 
 响应数据样例：
 
@@ -2236,7 +2238,7 @@ POST /api/me/subscription
 {
   "code": 200,
   "msg": "success",
-  "data": "18"
+  "data": 18
 }
 ```
 

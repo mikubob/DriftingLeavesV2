@@ -5,7 +5,6 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
-import java.math.BigInteger;
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -19,10 +18,10 @@ import java.util.List;
 public class ArticleListVO {
 
     // 文章 ID
-    private String id;
+    private Long id;
 
     // 作者 ID
-    private String authorId;
+    private Long authorId;
 
     // 作者昵称
     private String authorName;
@@ -40,11 +39,11 @@ public class ArticleListVO {
     private String cover;
 
     // 分类 ID，空表示未分类
-    private String categoryId;
+    private Long categoryId;
 
     // 关联标签 ID
     @Builder.Default
-    private List<String> tagIds = List.of();
+    private List<Long> tagIds = List.of();
 
     // 文章类型
     private Integer articleType;
@@ -62,7 +61,7 @@ public class ArticleListVO {
     private Integer status;
 
     // 累计阅读量
-    private BigInteger visitCount;
+    private Long visitCount;
 
     // 首次发布时间
     private LocalDateTime publishTime;

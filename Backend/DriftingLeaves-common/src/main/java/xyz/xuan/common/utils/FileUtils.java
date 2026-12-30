@@ -32,8 +32,12 @@ public class FileUtils {
         }
         int lastSeparatorIndex = Math.max(filename.lastIndexOf('/'), filename.lastIndexOf('\\'));
         String originalFilename = filename.substring(lastSeparatorIndex + 1).strip();
-        if (StrUtil.equalsAny(originalFilename, "", ".", "..") || originalFilename.length() > 255
-                || originalFilename.codePoints().anyMatch(Character::isISOControl)) {
+        boolean reservedName = StrUtil.equalsAny(originalFilename, "", ".", "..");
+        if (reservedName || originalFilename.length() > 255) {
+            throw new BusinessException(400, "文件名无效");
+        }
+        boolean hasControlCharacter = originalFilename.codePoints().anyMatch(Character::isISOControl);
+        if (hasControlCharacter) {
             throw new BusinessException(400, "文件名无效");
         }
         return originalFilename;
@@ -76,12 +80,23 @@ public class FileUtils {
      * @return 是否合法
      */
     public boolean isValidObjectKey(String objectKey) {
-        if (objectKey == null || objectKey.isBlank() || objectKey.length() > 512) {
+        if (objectKey == null || objectKey.isBlank()) {
+            return false;
+        }
+        if (objectKey.length() > 512) {
             return false;
         }
         var objectKeyParts = StrUtil.split(objectKey, '/');
-        return objectKeyParts.getLast().length() <= 255
-                && objectKeyParts.stream().allMatch(OBJECT_KEY_PART_PATTERN.asMatchPredicate());
+        String filename = objectKeyParts.getLast();
+        if (filename.length() > 255) {
+            return false;
+        }
+        for (String part : objectKeyParts) {
+            if (!ReUtil.isMatch(OBJECT_KEY_PART_PATTERN, part)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /**

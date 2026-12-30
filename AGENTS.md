@@ -7,6 +7,8 @@
 - 面向单管理员的个人博客，只实现本次需求。按四端接口约定开发，变更时同步更新相关说明、示例和数据库脚本。
 - 按业务顺序直接写，失败时尽早返回或抛出业务异常。仅为复用或理清主流程拆方法，避免逐层转发和重复封装。不给极低概率场景预设多套兜底逻辑。
 - 条件分支用清晰的 `if` 判断，不用三元表达式。
+- 数据库查询、写入和权限检查先单独执行，用业务名称接收结果，再判断，如 `if (!permissionExists)`。禁止把查询链或写操作直接放进条件或断言。
+- `if`、布尔 `return` 和筛选回调一次只表达一个判断。遇到多项规则、混用 `&&` 和 `||`、连续取反或多层调用时，按业务顺序提前返回，或拆成含义明确的局部变量。保留短路顺序，避免提前执行查询或访问空对象。简单的判空和范围判断可以合写。
 - 类名写清业务对象和用途。同一业务对象在各端和各层沿用同一个名称，如文章评论统一用 `ArticleComment`。方法名用动词开头，必要时补充查询条件，如 `getCurrentUserProfile`、`getRouteTreeByUserId`。
 - 变量和参数用完整的业务名称，如 `userId`、`passwordLoginDTO`、`routeById`，避免用 `uid`、`dto`、`map` 等让人猜含义的简写。保留 ID、IP、URL、DTO、VO 等通用缩写，沿用接口和框架约定的名称。
 - 依赖注入统一用 `@RequiredArgsConstructor` 和 `private final`。
@@ -19,7 +21,9 @@
 
 - Controller 按端分包，负责接参、声明权限和包装响应。各端复用 Service，返回业务数据或 `void`。业务逻辑和事务放在 ServiceImpl，Mapper 负责数据访问。
 - DTO 用注解校验格式和长度。业务层按需检查数据归属、状态和关联关系。避免重复鉴权、重复校验和无用的写后回查。
-- 优先用 Hutool。单个对象统一用 `BeanUtil.copyProperties()`，集合统一用 `BeanUtil.copyToList()`。只复制同名同义字段，差异字段显式处理。身份、权限等受控字段由服务端赋值。VO 中业务 ID 用十进制字符串，计数用数字。
+- 优先用 Hutool。单个对象统一用 `BeanUtil.copyProperties()`，集合统一用 `BeanUtil.copyToList()`。只复制同名同义字段，差异字段显式处理。身份、权限等受控字段由服务端赋值。
+- 数据库业务 ID 用 `BIGINT`，Java 各层统一用 `Long`，ID 列表用 `List<Long>`，新增返回 ID 用 `ResponseResult<Long>`。入参用 `@Positive`，必填项加 `@NotNull`，批量操作逐项校验。四端 JSON 和文档示例统一使用数字，前端用 `number`。验证码标识、访客 UUID、第三方账号标识和可记录 IP 的操作日志目标标识仍用字符串。
+- 文章阅读量 `visitCount` 和文件字节数 `sizeBytes` 用 `Long`，数据库用 `BIGINT` 并限制为非负数。接口返回 JSON 整数，允许为 0。
 - 优先用 MyBatis-Plus 的 CRUD、Lambda 条件和分页。新增与修改权限不同时分开处理。批量查询关联数据，不再封装通用 CRUD，不引入 JDBC 查询或 PageHelper。
 - 多表联查、聚合等复杂 SQL 使用原生 MyBatis Mapper XML，Mapper 接口只声明方法，不用注解内联 SQL。XML 与 Mapper 同名，命名空间对应接口全限定名，语句 ID 对应方法名。表名能说明含义时直接用表名，自关联时按业务角色取别名，如 `reply_message` 和 `parent_message`。用 `#{}` 绑定参数，必要时用中文注释解释筛选、去重等业务规则。
 

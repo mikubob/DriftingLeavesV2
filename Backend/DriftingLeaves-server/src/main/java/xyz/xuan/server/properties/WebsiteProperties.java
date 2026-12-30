@@ -9,8 +9,6 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.validation.annotation.Validated;
 
 import java.net.URI;
-import java.util.Objects;
-import java.util.stream.Stream;
 
 /**
  * 四端站点地址
@@ -40,9 +38,21 @@ public class WebsiteProperties {
      */
     @AssertTrue(message = "站点地址须为含主机名的 HTTP 或 HTTPS 基址")
     public boolean isAddressValid() {
-        return Stream.of(admin, blog, home, cv).filter(Objects::nonNull).allMatch(address ->
-                StrUtil.equalsAnyIgnoreCase(address.getScheme(), "http", "https")
-                        && address.getHost() != null
-                        && ArrayUtil.isAllNull(address.getUserInfo(), address.getQuery(), address.getFragment()));
+        for (URI address : new URI[]{admin, blog, home, cv}) {
+            if (address == null) {
+                continue;
+            }
+            if (!StrUtil.equalsAnyIgnoreCase(address.getScheme(), "http", "https")) {
+                return false;
+            }
+            if (address.getHost() == null) {
+                return false;
+            }
+            boolean isBaseUrl = ArrayUtil.isAllNull(address.getUserInfo(), address.getQuery(), address.getFragment());
+            if (!isBaseUrl) {
+                return false;
+            }
+        }
+        return true;
     }
 }

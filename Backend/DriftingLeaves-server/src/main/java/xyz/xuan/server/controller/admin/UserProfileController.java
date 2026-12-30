@@ -26,6 +26,7 @@ public class UserProfileController {
      */
     @GetMapping
     public ResponseResult<UserProfileVO> getCurrentUserProfile() {
-        return ResponseResult.ok(userService.getCurrentUserProfile(SaManager.getStpLogic("admin")));
+        UserProfileVO userProfile = userService.getCurrentUserProfile(SaManager.getStpLogic("admin"));
+        return ResponseResult.ok(userProfile);
     }
 }

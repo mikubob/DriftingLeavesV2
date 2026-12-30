@@ -1,5 +1,7 @@
 package xyz.xuan.pojo.entity;
 
+import com.baomidou.mybatisplus.annotation.FieldStrategy;
+import com.baomidou.mybatisplus.annotation.TableField;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -23,30 +25,36 @@ public class Menu extends BaseEntity {
     private String title;
 
     // 图标名称
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private String icon;
 
     // 前端路由路径
     private String path;
 
     // 页面组件
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private String component;
 
     // 重定向路由
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private String redirect;
 
     // 固定页签，1 是，0 否
     private Integer affix;
 
     // 父菜单 ID，顶层为空
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private Long parentId;
 
     // 路由名称，用于页面缓存和按名称跳转
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private String name;
 
     // 在导航中隐藏，1 是，0 否
     private Integer hideInMenu;
 
     // iframe 加载地址或外链地址
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private String url;
 
     // 隐藏面包屑，1 是，0 否
@@ -59,6 +67,7 @@ public class Menu extends BaseEntity {
     private Integer keepAlive;
 
     // 外链打开方式
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private String target;
 
     // 菜单禁用，1 是，0 否

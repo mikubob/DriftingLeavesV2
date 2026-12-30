@@ -28,8 +28,8 @@ public class MarkdownUtils {
          */
         @Override
         public boolean isSafeAttribute(String tag, Element element, Attribute attribute) {
-            if ("img".equals(tag) && "src".equals(attribute.getKey())
-                    && FileUtils.isValidObjectKey(attribute.getValue())) {
+            boolean imageSource = "img".equals(tag) && "src".equals(attribute.getKey());
+            if (imageSource && FileUtils.isValidObjectKey(attribute.getValue())) {
                 return true;
             }
             return super.isSafeAttribute(tag, element, attribute);
@@ -49,7 +49,9 @@ public class MarkdownUtils {
         if (markdown == null || markdown.isBlank()) {
             return "";
         }
-        return sanitizeHtml(HTML_RENDERER.render(MARKDOWN_PARSER.parse(markdown)));
+        var document = MARKDOWN_PARSER.parse(markdown);
+        String html = HTML_RENDERER.render(document);
+        return sanitizeHtml(html);
     }
 
     /**

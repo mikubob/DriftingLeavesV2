@@ -54,7 +54,8 @@ public class ImageUtils {
         if (uploadedImage == null || uploadedImage.isEmpty()) {
             throw new BusinessException(400, "上传图片不能为空");
         }
-        if (uploadedImage.getSize() > imageProperties.getMaxSize().toBytes()) {
+        long maxSizeBytes = imageProperties.getMaxSize().toBytes();
+        if (uploadedImage.getSize() > maxSizeBytes) {
             throw new BusinessException(400, "图片大小超过限制");
         }
         String extension = FileUtils.getExtension(uploadedImage.getOriginalFilename());
@@ -62,7 +63,8 @@ public class ImageUtils {
         if ("jpg".equals(extension)) {
             imageFormat = "jpeg";
         }
-        if (!imageProperties.getAllowedFormats().contains(imageFormat)) {
+        boolean formatAllowed = imageProperties.getAllowedFormats().contains(imageFormat);
+        if (!formatAllowed) {
             throw new BusinessException(400, "不支持的图片格式");
         }
         // 以文件内容识别格式，不依赖客户端提交的 Content-Type
@@ -81,9 +83,15 @@ public class ImageUtils {
                 int width = imageReader.getWidth(0);
                 int height = imageReader.getHeight(0);
                 int maxDimension = imageProperties.getMaxDimension();
+                if (width <= 0 || width > maxDimension) {
+                    throw new BusinessException(400, "图片尺寸超过限制");
+                }
+                if (height <= 0 || height > maxDimension) {
+                    throw new BusinessException(400, "图片尺寸超过限制");
+                }
                 // 在解码前限制内存占用，使用长整型计算像素数
-                if (width <= 0 || height <= 0 || width > maxDimension || height > maxDimension
-                        || (long) width * height > imageProperties.getMaxPixels()) {
+                long pixelCount = (long) width * height;
+                if (pixelCount > imageProperties.getMaxPixels()) {
                     throw new BusinessException(400, "图片尺寸超过限制");
                 }
                 imageReader.read(0);

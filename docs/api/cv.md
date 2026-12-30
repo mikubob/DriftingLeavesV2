@@ -8,7 +8,9 @@
 
 - 请求路径已含基址 `/api`。公开访问，无需登录。可选的 `Authorization: Bearer <token>` 只识别博客令牌，后台令牌不关联访问身份。
 - 统一返回 `code`、`msg`、`data`。HTTP 状态与 `code` 相同。200 成功，400 参数错误，401 未登录或凭据失效，403 无权访问，404 未找到，409 数据冲突，429 请求过于频繁，500 服务异常。
-- 业务 ID 返回正整数的十进制字符串，不带前导零，最大值为 `9223372036854775807`。数量、大小和状态使用 JSON 数字。枚举只接受表中列出的值。
+- 业务接口响应携带 `Cache-Control: no-store`，浏览器和代理不得缓存。
+- 业务 ID 为正整数，后端使用 `Long`，前端使用 `number`。JSON 中的 ID 和 ID 数组元素均不加引号，可空 ID 保留 `null`。访问上报和心跳使用浏览器生成的 UUID 字符串 `visitorKey`。
+- 数量、大小和状态使用 JSON 数字。枚举只接受表中列出的值。超过 `9007199254740991` 的整数在 JavaScript 中可能丢失精度。
 - 访问上报的站点、路径与 UUID 按[访问和心跳约定](./home.md#traffic)校验。格式错误或字段超长返回 400。
 - 跨域请求须来自允许的站点。按需携带 `Authorization`、`Content-Type`、`Accept`。
 - 日期时间统一使用北京时间，精确到秒，格式为 `yyyy-MM-dd HH:mm:ss`。纯日期格式为 `yyyy-MM-dd`。
@@ -109,10 +111,10 @@ GET /api/cv/experiences
 | code | number | 必须 | 响应码，200 表示成功 |
 | msg | string | 必须 | 提示信息 |
 | data | object[] | 必须 | 经历类型列表 |
-| \|- typeId | string | 必须 | 经历类型 ID |
+| \|- typeId | number | 必须 | 经历类型 ID |
 | \|- typeName | string | 必须 | 经历类型名称 |
 | \|- experiences | object[] | 必须 | 该类型的经历 |
-| \|- \|- id | string | 必须 | 经历 ID |
+| \|- \|- id | number | 必须 | 经历 ID |
 | \|- \|- title | string | 必须 | 标题 |
 | \|- \|- subtitle | string | 非必须 | 副标题 |
 | \|- \|- logo | string | 非必须 | 经历 Logo 地址 |
@@ -129,11 +131,11 @@ GET /api/cv/experiences
   "msg": "success",
   "data": [
     {
-      "typeId": "11",
+      "typeId": 11,
       "typeName": "项目经历",
       "experiences": [
         {
-          "id": "101",
+          "id": 101,
           "title": "山野手记",
           "subtitle": "独立开发",
           "logo": "https://img.example.com/cv/field.webp",
@@ -186,10 +188,10 @@ GET /api/cv/skills
 | code | number | 必须 | 响应码，200 表示成功 |
 | msg | string | 必须 | 提示信息 |
 | data | object[] | 必须 | 技能分组列表 |
-| \|- groupId | string | 必须 | 技能分组 ID |
+| \|- groupId | number | 必须 | 技能分组 ID |
 | \|- groupName | string | 必须 | 技能分组名称 |
 | \|- skills | object[] | 必须 | 该组的技能 |
-| \|- \|- id | string | 必须 | 技能 ID |
+| \|- \|- id | number | 必须 | 技能 ID |
 | \|- \|- name | string | 必须 | 技能名称 |
 | \|- \|- description | string | 非必须 | 技能说明 |
 | \|- \|- proficiency | number | 必须 | 熟练度，0 到 100 的整数 |
@@ -204,11 +206,11 @@ GET /api/cv/skills
   "msg": "success",
   "data": [
     {
-      "groupId": "21",
+      "groupId": 21,
       "groupName": "后端开发",
       "skills": [
         {
-          "id": "201",
+          "id": 201,
           "name": "Java",
           "description": "编写 Web 接口",
           "proficiency": 85,

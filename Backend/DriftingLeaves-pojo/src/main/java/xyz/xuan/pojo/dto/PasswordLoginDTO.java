@@ -46,6 +46,10 @@ public class PasswordLoginDTO {
      */
     @AssertTrue
     public boolean isPasswordWithinLimit() {
-        return password == null || password.getBytes(StandardCharsets.UTF_8).length <= 72;
+        if (password == null) {
+            return true;
+        }
+        int byteLength = password.getBytes(StandardCharsets.UTF_8).length;
+        return byteLength <= 72;
     }
 }

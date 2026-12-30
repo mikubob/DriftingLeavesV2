@@ -28,7 +28,7 @@ public class MenuRouteController {
      */
     @GetMapping
     public ResponseResult<List<MenuRouteVO>> getCurrentUserRouteTree() {
-        long userId = SaManager.getStpLogic("admin").getLoginIdAsLong();
+        Long userId = SaManager.getStpLogic("admin").getLoginIdAsLong();
         return ResponseResult.ok(menuService.getRouteTreeByUserId(userId));
     }
 }

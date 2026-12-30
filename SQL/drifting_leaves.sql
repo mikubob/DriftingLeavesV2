@@ -1,4 +1,5 @@
 -- DriftingLeaves 初始化脚本（MySQL 8.0.13+），执行前请选择目标空库。
+-- MySQL 8.0.16 起执行 CHECK 约束，涵盖阅读量、文件字节数、经历日期和技能熟练度。
 -- 表名采用小写单数和下划线，按业务对象或关联关系命名。端的访问范围由菜单和权限决定。
 -- 只有文章可以移入回收站。其他删除直接执行 DELETE，显隐、启停和审核状态只控制业务行为。
 -- 表间通过 ID 关联，不建外键。后端在同一事务中检查引用、处理关联数据并删除目标记录。
@@ -160,7 +161,7 @@ CREATE TABLE article (
     visibility      TINYINT         NOT NULL DEFAULT 0 COMMENT '0 公开，1 登录可见，2 私密（作者和管理员可见）',
     is_top          TINYINT         NOT NULL DEFAULT 0 COMMENT '是否置顶，1 是，0 否',
     allow_comment   TINYINT         NOT NULL DEFAULT 1 COMMENT '是否允许评论，1 是，0 否',
-    visit_count     BIGINT UNSIGNED NOT NULL DEFAULT 0 COMMENT '阅读量',
+    visit_count     BIGINT          NOT NULL DEFAULT 0 COMMENT '阅读量',
     publish_time    DATETIME        DEFAULT NULL COMMENT '首次发布时间，重新发布时保留',
     first_public_time DATETIME      DEFAULT NULL COMMENT '首次公开发布时间，用于区分首次发布为私密或登录可见的文章',
     trash_time      DATETIME        DEFAULT NULL COMMENT '移入回收站时间，空表示未回收',
@@ -172,7 +173,8 @@ CREATE TABLE article (
     KEY idx_article_public (status, trash_time, visibility, is_top, publish_time, id),
     KEY idx_article_author (author_id, trash_time, update_time, id),
     KEY idx_article_category (category_id, status, trash_time, publish_time, id),
-    KEY idx_article_purge (purge_time, id)
+    KEY idx_article_purge (purge_time, id),
+    CHECK (visit_count >= 0)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_ci COMMENT='文章主表';
 
 -- 详情和编辑时按 article_id 读取正文。后端由 Markdown 渲染并过滤 HTML，
@@ -335,7 +337,7 @@ CREATE TABLE experience_type (
     UNIQUE KEY uk_experience_type_name (name)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_ci COMMENT='简历经历类型';
 
--- 保存时校验结束日期不早于开始日期。MySQL 8.0.16 起数据库也会执行 CHECK 约束。
+-- 保存时校验结束日期不早于开始日期。
 CREATE TABLE experience (
     id           BIGINT        NOT NULL AUTO_INCREMENT COMMENT '经历 ID',
     type_id      BIGINT        NOT NULL COMMENT '经历类型 ID',
@@ -492,7 +494,7 @@ CREATE TABLE `file` (
     original_name VARCHAR(255) NOT NULL COMMENT '上传时的原始文件名，不含本地路径',
     stored_name   VARCHAR(255) NOT NULL COMMENT '上传后的存储文件名，取对象键最后一段，含扩展名、不含目录',
     mime_type     VARCHAR(100) NOT NULL COMMENT '文件媒体类型，如 image/webp',
-    size_bytes    BIGINT UNSIGNED NOT NULL COMMENT '文件大小，单位为字节',
+    size_bytes    BIGINT       NOT NULL COMMENT '文件大小，单位为字节',
     purpose       VARCHAR(32)  NOT NULL COMMENT '上传用途，由上传入口确定，如 ARTICLE_COVER、ARTICLE_CONTENT、USER_AVATAR',
     business_id   BIGINT       DEFAULT NULL COMMENT '上传时对应的记录 ID，如文章 ID 或头像所属用户 ID，未知时为空',
     uploader_id   BIGINT       NOT NULL COMMENT '实际上传人 ID，取自登录会话，账号删除后保留原值',
@@ -500,7 +502,8 @@ CREATE TABLE `file` (
     PRIMARY KEY (id),
     UNIQUE KEY uk_file_object_key (object_key),
     KEY idx_file_time (create_time, id),
-    KEY idx_file_purpose_time (purpose, create_time, id)
+    KEY idx_file_purpose_time (purpose, create_time, id),
+    CHECK (size_bytes >= 0)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_ci COMMENT='OSS 上传文件';
 
 -- 初始设置、角色、菜单和权限
@@ -796,10 +799,12 @@ COMMIT;
 -- DELETE FROM role_permission WHERE role_id = :id;
 -- DELETE FROM `role` WHERE id = :id;
 
--- 3. 删除权限。
--- SELECT id FROM permission WHERE id = :id FOR UPDATE;
--- DELETE FROM role_permission WHERE permission_id = :id;
--- DELETE FROM permission WHERE id = :id;
+-- 3. 新增或编辑权限时检查所属菜单存在且启用。菜单停用不撤销已有动作权限。
+-- SELECT id, is_disable FROM menu WHERE id = :menu_id FOR SHARE;
+-- 批量删除权限，:permission_ids 只取本次查询返回的 ID，结果为空时结束。
+-- SELECT id FROM permission WHERE id IN (:ids) FOR UPDATE;
+-- DELETE FROM role_permission WHERE permission_id IN (:permission_ids);
+-- DELETE FROM permission WHERE id IN (:permission_ids);
 
 -- 4. 删除菜单前先移走子菜单和所属权限。任一查询仍有子项则停止删除。
 -- SELECT id FROM menu WHERE id = :id FOR UPDATE;

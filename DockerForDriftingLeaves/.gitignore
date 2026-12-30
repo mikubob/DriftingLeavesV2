@@ -1,0 +1,5 @@
+backend/*.jar
+html/*/dist/
+SSL/**
+!SSL/*/
+!SSL/*/.gitkeep
