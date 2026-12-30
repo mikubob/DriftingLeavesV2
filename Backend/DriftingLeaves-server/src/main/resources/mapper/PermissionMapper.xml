@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="xyz.xuan.server.mapper.PermissionMapper">
+
+    <!-- 只合并启用角色的有效权限，同一权限码只返回一次。 -->
+    <select id="selectPermissionKeysByUserId" resultType="string">
+        SELECT DISTINCT permission.permission_key
+        FROM user_role
+        JOIN `user` ON `user`.id = user_role.user_id AND `user`.status = 1
+        JOIN `role` ON `role`.id = user_role.role_id AND `role`.status = 1
+        JOIN role_permission ON role_permission.role_id = `role`.id
+        JOIN permission ON permission.id = role_permission.permission_id AND permission.status = 1
+        WHERE user_role.user_id = #{userId}
+    </select>
+</mapper>

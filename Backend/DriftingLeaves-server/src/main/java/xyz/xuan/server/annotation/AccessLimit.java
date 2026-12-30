@@ -13,12 +13,16 @@ import java.lang.annotation.Target;
 public @interface AccessLimit {
 
     /**
-     * @return 限流周期（秒）
+     * 设置同一 IP 访问当前接口的计数周期
+     *
+     * @return 限流周期，单位为秒
      */
     int seconds();
 
     /**
-     * @return 周期内最大访问次数
+     * 限制一个计数周期内的请求次数
+     *
+     * @return 同一 IP 允许的最大请求次数
      */
     int maxCount();
 }

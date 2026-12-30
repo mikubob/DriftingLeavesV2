@@ -32,17 +32,17 @@ public class OssConfig {
         ossProperties.validate();
 
         // V4 签名需要指定地域
-        ClientBuilderConfiguration config = new ClientBuilderConfiguration();
-        config.setSignatureVersion(SignVersion.V4);
-        config.setConnectionTimeout(ossProperties.getConnectTimeout());
-        config.setSocketTimeout(ossProperties.getSocketTimeout());
+        ClientBuilderConfiguration clientConfiguration = new ClientBuilderConfiguration();
+        clientConfiguration.setSignatureVersion(SignVersion.V4);
+        clientConfiguration.setConnectionTimeout(ossProperties.getConnectTimeout());
+        clientConfiguration.setSocketTimeout(ossProperties.getSocketTimeout());
 
         return OSSClientBuilder.create()
                 .endpoint(ossProperties.getEndpoint())
                 .region(ossProperties.getRegion())
                 .credentialsProvider(new DefaultCredentialProvider(
                         ossProperties.getAccessKeyId(), ossProperties.getAccessKeySecret()))
-                .clientConfiguration(config)
+                .clientConfiguration(clientConfiguration)
                 .build();
     }
 }

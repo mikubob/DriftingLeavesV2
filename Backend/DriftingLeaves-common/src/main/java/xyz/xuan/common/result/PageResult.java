@@ -1,26 +1,36 @@
 package xyz.xuan.common.result;
 
 import com.baomidou.mybatisplus.core.metadata.IPage;
+import lombok.Data;
 
 import java.util.List;
 
 /**
  * 统一分页结果
  *
- * @param total 符合条件的总条数
- * @param rows  当前页记录
- * @param <T>   记录类型
+ * @param <T> 当前页记录类型
  */
-public record PageResult<T>(long total, List<T> rows) {
+@Data
+public class PageResult<T> {
+
+    // 符合查询条件的总条数
+    private final long total;
+
+    // 当前页记录，空页返回空数组
+    private final List<T> rows;
 
     /**
-     * 空页统一返回空数组
+     * 创建分页结果，保留查询时的记录顺序
+     *
+     * @param total 符合查询条件的总条数
+     * @param rows  当前页记录
      */
-    public PageResult {
+    public PageResult(long total, List<T> rows) {
+        this.total = total;
         if (rows == null) {
-            rows = List.of();
+            this.rows = List.of();
         } else {
-            rows = List.copyOf(rows);
+            this.rows = List.copyOf(rows);
         }
     }
 

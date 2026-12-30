@@ -14,9 +14,14 @@ import java.util.List;
 @Service("permissionService")
 public class PermissionServiceImpl extends ServiceImpl<PermissionMapper, Permission> implements PermissionService {
 
-    /** {@inheritDoc} */
+    /**
+     * 合并用户各角色授予的有效权限
+     *
+     * @param userId 用户 ID
+     * @return 去重后的权限码列表，账号停用时返回空列表
+     */
     @Override
-    public List<String> getPermissionListByUserId(Long userId) {
+    public List<String> getPermissionKeysByUserId(Long userId) {
         return baseMapper.selectPermissionKeysByUserId(userId);
     }
 }

@@ -1,8 +1,16 @@
 package xyz.xuan.server.controller.admin;
 
+import cn.dev33.satoken.SaManager;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import xyz.xuan.common.result.ResponseResult;
+import xyz.xuan.pojo.dto.PasswordLoginDTO;
+import xyz.xuan.pojo.vo.LoginTokenVO;
+import xyz.xuan.server.annotation.AccessLimit;
 import xyz.xuan.server.service.UserService;
 
 /**
@@ -14,4 +22,27 @@ import xyz.xuan.server.service.UserService;
 public class AuthController {
 
     private final UserService userService;
+
+    /**
+     * 使用用户名或已验证的邮箱登录后台
+     *
+     * @param passwordLoginDTO 登录账号和密码
+     * @return 后台令牌及剩余有效时间
+     */
+    @PostMapping("/login")
+    @AccessLimit(seconds = 60, maxCount = 10)
+    public ResponseResult<LoginTokenVO> loginWithPassword(@Valid @RequestBody PasswordLoginDTO passwordLoginDTO) {
+        return ResponseResult.ok(userService.loginWithPassword(passwordLoginDTO, SaManager.getStpLogic("admin")));
+    }
+
+    /**
+     * 退出后台，仅注销本次请求携带的令牌
+     *
+     * @return 退出结果
+     */
+    @PostMapping("/logout")
+    public ResponseResult<Void> logout() {
+        SaManager.getStpLogic("admin").logout();
+        return ResponseResult.ok();
+    }
 }

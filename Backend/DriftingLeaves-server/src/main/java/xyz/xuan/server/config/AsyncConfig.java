@@ -38,7 +38,7 @@ public class AsyncConfig implements AsyncConfigurer {
      */
     @Override
     public AsyncUncaughtExceptionHandler getAsyncUncaughtExceptionHandler() {
-        return (exception, method, params) ->
+        return (exception, method, methodArguments) ->
                 log.error("异步任务 {} 执行失败 {}", method.getName(), exception.getClass().getSimpleName());
     }
 }

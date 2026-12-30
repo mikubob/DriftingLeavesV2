@@ -14,7 +14,7 @@ import java.time.LocalDateTime;
  */
 @Component
 @RequiredArgsConstructor
-public class MyMetaObjectHandler implements MetaObjectHandler {
+public class EntityTimestampHandler implements MetaObjectHandler {
 
     private final Clock clock;
 

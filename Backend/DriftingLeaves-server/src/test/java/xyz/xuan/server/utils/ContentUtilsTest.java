@@ -47,7 +47,7 @@ class ContentUtilsTest {
      */
     @Test
     void sanitizeHtml() {
-        String html = MarkdownUtils.sanitize("""
+        String html = MarkdownUtils.sanitizeHtml("""
                 <script>alert(1)</script><a href="javascript:alert(1)">链接</a>
                 <img src="data:text/html,example" onerror="alert(1)">
                 <img src="../private/image.png"><img src="https://img.example.com/cover.png">
@@ -60,18 +60,18 @@ class ContentUtilsTest {
      * 区分本地文件名、存储文件名和对象键
      */
     @Test
-    void fileNames() {
+    void verifyFileNamesAndObjectKeys() {
         assertThat(FileUtils.getOriginalName("C:\\fakepath\\河岸.01.PNG")).isEqualTo("河岸.01.PNG");
         assertThat(FileUtils.getExtension("/tmp/河岸.01.PNG")).isEqualTo("png");
-        String name = FileUtils.generateStoredName("PNG");
-        assertThat(name).matches("[0-9a-f]{32}\\.png");
-        assertThat(FileUtils.getStoredName("articles/content/" + name)).isEqualTo(name);
-        assertThat(FileUtils.getStoredName(name)).isEqualTo(name);
+        String storedFilename = FileUtils.generateStoredName("PNG");
+        assertThat(storedFilename).matches("[0-9a-f]{32}\\.png");
+        assertThat(FileUtils.getStoredName("articles/content/" + storedFilename)).isEqualTo(storedFilename);
+        assertThat(FileUtils.getStoredName(storedFilename)).isEqualTo(storedFilename);
         assertThat(FileUtils.isValidObjectKey("a".repeat(255))).isTrue();
         assertThat(FileUtils.isValidObjectKey("a".repeat(256))).isFalse();
-        for (String key : new String[]{"../a.png", "a//b", "a\\b", "/a.png", "https://example.com/a",
+        for (String invalidObjectKey : new String[]{"../a.png", "a//b", "a\\b", "/a.png", "https://example.com/a",
                 "a.png?signature=1", "a/%2e%2e/b", "a/"}) {
-            assertThat(FileUtils.isValidObjectKey(key)).as(key).isFalse();
+            assertThat(FileUtils.isValidObjectKey(invalidObjectKey)).as(invalidObjectKey).isFalse();
         }
         assertThatThrownBy(() -> FileUtils.getOriginalName("bad\0.png")).isInstanceOf(BusinessException.class);
         assertThatThrownBy(() -> FileUtils.generateStoredName("../png")).isInstanceOf(BusinessException.class);
@@ -88,31 +88,33 @@ class ContentUtilsTest {
         BufferedImage image = new BufferedImage(5, 3, BufferedImage.TYPE_INT_RGB);
         ByteArrayOutputStream output = new ByteArrayOutputStream();
         ImageIO.write(image, "png", output);
-        byte[] png = output.toByteArray();
-        var file = new MockMultipartFile("file", "river.PNG", "application/octet-stream", png);
-        ImageProperties limits = new ImageProperties();
-        limits.setMaxSize(DataSize.ofBytes(png.length));
-        limits.setMaxDimension(5);
-        limits.setMaxPixels(15);
-        limits.setAllowedFormats(Set.of("png", "jpeg"));
-        ImageUtils imageUtils = new ImageUtils(limits);
-        assertThat(imageUtils.validate(file))
+        byte[] pngBytes = output.toByteArray();
+        var uploadedImage = new MockMultipartFile("file", "river.PNG", "application/octet-stream", pngBytes);
+        ImageProperties imageProperties = new ImageProperties();
+        imageProperties.setMaxSize(DataSize.ofBytes(pngBytes.length));
+        imageProperties.setMaxDimension(5);
+        imageProperties.setMaxPixels(15);
+        imageProperties.setAllowedFormats(Set.of("png", "jpeg"));
+        ImageUtils imageUtils = new ImageUtils(imageProperties);
+        assertThat(imageUtils.validateUploadedImage(uploadedImage))
                 .isEqualTo(new ImageUtils.ImageInfo("png", "image/png", 5, 3));
 
-        var fake = new MockMultipartFile("file", "river.jpg", "image/jpeg", png);
-        var broken = new MockMultipartFile("file", "river.png", "image/png", Arrays.copyOf(png, 33));
-        assertThatThrownBy(() -> imageUtils.validate(fake)).isInstanceOf(BusinessException.class);
-        assertThatThrownBy(() -> imageUtils.validate(broken)).isInstanceOf(BusinessException.class);
+        var mismatchedImage = new MockMultipartFile("file", "river.jpg", "image/jpeg", pngBytes);
+        var truncatedImage = new MockMultipartFile("file", "river.png", "image/png", Arrays.copyOf(pngBytes, 33));
+        assertThatThrownBy(() -> imageUtils.validateUploadedImage(mismatchedImage))
+                .isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> imageUtils.validateUploadedImage(truncatedImage))
+                .isInstanceOf(BusinessException.class);
 
-        limits.setMaxSize(DataSize.ofBytes(png.length - 1));
-        assertThatThrownBy(() -> imageUtils.validate(file)).hasMessage("图片大小超过限制");
-        limits.setMaxSize(DataSize.ofBytes(png.length));
-        limits.setMaxDimension(4);
-        assertThatThrownBy(() -> imageUtils.validate(file)).hasMessage("图片尺寸超过限制");
-        limits.setMaxDimension(5);
-        limits.setMaxPixels(14);
-        assertThatThrownBy(() -> imageUtils.validate(file)).hasMessage("图片尺寸超过限制");
-        limits.setAllowedFormats(Set.of("jpeg"));
-        assertThatThrownBy(() -> imageUtils.validate(file)).hasMessage("不支持的图片格式");
+        imageProperties.setMaxSize(DataSize.ofBytes(pngBytes.length - 1));
+        assertThatThrownBy(() -> imageUtils.validateUploadedImage(uploadedImage)).hasMessage("图片大小超过限制");
+        imageProperties.setMaxSize(DataSize.ofBytes(pngBytes.length));
+        imageProperties.setMaxDimension(4);
+        assertThatThrownBy(() -> imageUtils.validateUploadedImage(uploadedImage)).hasMessage("图片尺寸超过限制");
+        imageProperties.setMaxDimension(5);
+        imageProperties.setMaxPixels(14);
+        assertThatThrownBy(() -> imageUtils.validateUploadedImage(uploadedImage)).hasMessage("图片尺寸超过限制");
+        imageProperties.setAllowedFormats(Set.of("jpeg"));
+        assertThatThrownBy(() -> imageUtils.validateUploadedImage(uploadedImage)).hasMessage("不支持的图片格式");
     }
 }

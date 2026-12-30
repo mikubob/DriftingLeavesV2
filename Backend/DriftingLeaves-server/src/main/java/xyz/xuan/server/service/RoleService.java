@@ -16,5 +16,5 @@ public interface RoleService extends IService<Role> {
      * @param userId 用户 ID
      * @return 角色标识列表
      */
-    List<String> getRoleListByUserId(Long userId);
+    List<String> getRoleKeysByUserId(Long userId);
 }

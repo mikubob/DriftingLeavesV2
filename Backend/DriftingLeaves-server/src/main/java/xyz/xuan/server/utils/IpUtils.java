@@ -33,7 +33,7 @@ public class IpUtils {
      * @throws BusinessException 地址格式错误
      */
     public String normalize(String ip) {
-        return NetUtil.toAddressString(parse(ip));
+        return NetUtil.toAddressString(parseIpAddress(ip));
     }
 
     /**
@@ -44,7 +44,7 @@ public class IpUtils {
      * @throws BusinessException 地址格式错误
      */
     public byte[] toBytes(String ip) {
-        return parse(ip).getAddress();
+        return parseIpAddress(ip).getAddress();
     }
 
     /**
@@ -55,7 +55,7 @@ public class IpUtils {
      * @throws BusinessException 地址长度错误
      */
     public String fromBytes(byte[] address) {
-        return NetUtil.toAddressString(toAddress(address));
+        return NetUtil.toAddressString(toInetAddress(address));
     }
 
     /**
@@ -66,11 +66,11 @@ public class IpUtils {
      * @throws BusinessException 地址格式错误
      */
     public boolean isInternalIp(String ip) {
-        InetAddress address = parse(ip);
-        byte[] bytes = address.getAddress();
+        InetAddress address = parseIpAddress(ip);
+        byte[] addressBytes = address.getAddress();
         // IPv6 唯一本地地址 fc00::/7
         return address.isAnyLocalAddress() || address.isLoopbackAddress() || address.isSiteLocalAddress()
-                || address.isLinkLocalAddress() || (bytes.length == 16 && (bytes[0] & 0xfe) == 0xfc);
+                || address.isLinkLocalAddress() || (addressBytes.length == 16 && (addressBytes[0] & 0xfe) == 0xfc);
     }
 
     /**
@@ -80,11 +80,11 @@ public class IpUtils {
      * @return 地址对象
      * @throws BusinessException 地址格式错误
      */
-    private InetAddress parse(String ip) {
+    private InetAddress parseIpAddress(String ip) {
         if (ip == null || ip.isBlank() || ip.contains("%") || ip.startsWith("[")) {
             throw new BusinessException(400, "IP 地址格式错误");
         }
-        return toAddress(NetUtil.createByteArrayFromIpAddressString(ip));
+        return toInetAddress(NetUtil.createByteArrayFromIpAddressString(ip));
     }
 
     /**
@@ -94,7 +94,7 @@ public class IpUtils {
      * @return 地址对象
      * @throws BusinessException 地址长度错误
      */
-    private InetAddress toAddress(byte[] address) {
+    private InetAddress toInetAddress(byte[] address) {
         try {
             return InetAddress.getByAddress(address);
         } catch (UnknownHostException exception) {

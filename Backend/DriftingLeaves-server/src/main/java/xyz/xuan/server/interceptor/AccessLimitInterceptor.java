@@ -45,19 +45,21 @@ public class AccessLimitInterceptor implements HandlerInterceptor {
      */
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) {
-        if (!(handler instanceof HandlerMethod method)) {
+        if (!(handler instanceof HandlerMethod handlerMethod)) {
             return true;
         }
-        AccessLimit limit = method.getMethodAnnotation(AccessLimit.class);
-        if (limit == null) {
+        AccessLimit accessLimit = handlerMethod.getMethodAnnotation(AccessLimit.class);
+        if (accessLimit == null) {
             return true;
         }
 
         // 同一接口的不同路径参数共用限额
-        Object path = request.getAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE);
-        String key = "dl:" + environment + ":limit:" + request.getMethod() + ":" + path + ":" + IpUtils.getClientIp(request);
-        Long count = stringRedisTemplate.execute(COUNT_REQUESTS, List.of(key), String.valueOf(limit.seconds()));
-        if (count == null || count > limit.maxCount()) {
+        Object pathPattern = request.getAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE);
+        String rateLimitKey = "dl:" + environment + ":limit:" + request.getMethod()
+                + ":" + pathPattern + ":" + IpUtils.getClientIp(request);
+        Long requestCount = stringRedisTemplate.execute(COUNT_REQUESTS, List.of(rateLimitKey),
+                String.valueOf(accessLimit.seconds()));
+        if (requestCount == null || requestCount > accessLimit.maxCount()) {
             throw new BusinessException(429, "请求过于频繁");
         }
         return true;

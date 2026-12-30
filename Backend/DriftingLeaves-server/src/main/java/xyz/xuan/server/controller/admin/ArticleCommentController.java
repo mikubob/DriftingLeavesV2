@@ -8,10 +8,10 @@ import org.springframework.web.bind.annotation.RestController;
 /**
  * 评论管理接口
  */
-@RestController
+@RestController("adminArticleCommentController")
 @RequestMapping("/admin/comments")
 @RequiredArgsConstructor
-public class CommentController {
+public class ArticleCommentController {
 
     private final ArticleCommentService articleCommentService;
 }

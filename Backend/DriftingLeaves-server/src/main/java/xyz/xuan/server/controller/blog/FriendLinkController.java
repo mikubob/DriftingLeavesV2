@@ -8,7 +8,7 @@ import org.springframework.web.bind.annotation.RestController;
 /**
  * 友情链接接口
  */
-@RestController
+@RestController("blogFriendLinkController")
 @RequestMapping("/blog/links")
 @RequiredArgsConstructor
 public class FriendLinkController {

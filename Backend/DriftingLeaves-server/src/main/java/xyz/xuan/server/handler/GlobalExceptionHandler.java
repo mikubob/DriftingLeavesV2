@@ -31,8 +31,8 @@ public class GlobalExceptionHandler {
      * @return 业务错误响应
      */
     @ExceptionHandler(BusinessException.class)
-    public ResponseEntity<ResponseResult<Void>> handleBusiness(BusinessException exception) {
-        return error(exception.getCode(), exception.getMessage());
+    public ResponseEntity<ResponseResult<Void>> handleBusinessException(BusinessException exception) {
+        return buildErrorResponse(exception.getCode(), exception.getMessage());
     }
 
     /**
@@ -41,8 +41,8 @@ public class GlobalExceptionHandler {
      * @return 未登录响应
      */
     @ExceptionHandler(NotLoginException.class)
-    public ResponseEntity<ResponseResult<Void>> handleNotLogin() {
-        return error(401, "请先登录");
+    public ResponseEntity<ResponseResult<Void>> handleNotLoggedIn() {
+        return buildErrorResponse(401, "请先登录");
     }
 
     /**
@@ -52,7 +52,7 @@ public class GlobalExceptionHandler {
      */
     @ExceptionHandler({NotPermissionException.class, NotRoleException.class})
     public ResponseEntity<ResponseResult<Void>> handleAccessDenied() {
-        return error(403, "无操作权限");
+        return buildErrorResponse(403, "无操作权限");
     }
 
     /**
@@ -61,8 +61,8 @@ public class GlobalExceptionHandler {
      * @return 数据冲突响应
      */
     @ExceptionHandler(DataIntegrityViolationException.class)
-    public ResponseEntity<ResponseResult<Void>> handleConflict() {
-        return error(409, "数据约束冲突");
+    public ResponseEntity<ResponseResult<Void>> handleDataConflict() {
+        return buildErrorResponse(409, "数据约束冲突");
     }
 
     /**
@@ -72,8 +72,8 @@ public class GlobalExceptionHandler {
      */
     @ExceptionHandler({ConstraintViolationException.class, MethodArgumentNotValidException.class,
             TypeMismatchException.class, HttpMessageNotReadableException.class})
-    public ResponseEntity<ResponseResult<Void>> handleValidation() {
-        return error(400, "请求参数错误");
+    public ResponseEntity<ResponseResult<Void>> handleValidationFailure() {
+        return buildErrorResponse(400, "请求参数错误");
     }
 
     /**
@@ -82,8 +82,8 @@ public class GlobalExceptionHandler {
      * @return 上传错误响应
      */
     @ExceptionHandler(MultipartException.class)
-    public ResponseEntity<ResponseResult<Void>> handleUpload() {
-        return error(400, "上传文件无效或超限");
+    public ResponseEntity<ResponseResult<Void>> handleUploadFailure() {
+        return buildErrorResponse(400, "上传文件无效或超限");
     }
 
     /**
@@ -96,24 +96,24 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ResponseResult<Void>> handleException(Exception exception) {
         // 保留 Spring MVC 的 4xx 状态码
         if (exception instanceof ErrorResponse response && response.getStatusCode().is4xxClientError()) {
-            int status = response.getStatusCode().value();
-            if (status == 404) {
-                return error(status, "请求地址不存在");
+            int statusCode = response.getStatusCode().value();
+            if (statusCode == 404) {
+                return buildErrorResponse(statusCode, "请求地址不存在");
             }
-            return error(status, "请求参数或方法错误");
+            return buildErrorResponse(statusCode, "请求参数或方法错误");
         }
         log.error("请求处理失败 {}", exception.getClass().getSimpleName());
-        return error(500, "服务异常");
+        return buildErrorResponse(500, "服务异常");
     }
 
     /**
      * 构建错误响应
      *
-     * @param status  HTTP 状态码
-     * @param message 错误信息
+     * @param statusCode HTTP 状态码
+     * @param message    错误信息
      * @return 错误响应
      */
-    private ResponseEntity<ResponseResult<Void>> error(int status, String message) {
-        return ResponseEntity.status(status).body(new ResponseResult<>(status, message, null));
+    private ResponseEntity<ResponseResult<Void>> buildErrorResponse(int statusCode, String message) {
+        return ResponseEntity.status(statusCode).body(new ResponseResult<>(statusCode, message, null));
     }
 }

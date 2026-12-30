@@ -15,9 +15,9 @@ import org.jsoup.safety.Safelist;
 @UtilityClass
 public class MarkdownUtils {
 
-    private final Parser PARSER = Parser.builder().build();
-    private final HtmlRenderer RENDERER = HtmlRenderer.builder().build();
-    private final Safelist SAFELIST = new Safelist(Safelist.relaxed()) {
+    private final Parser MARKDOWN_PARSER = Parser.builder().build();
+    private final HtmlRenderer HTML_RENDERER = HtmlRenderer.builder().build();
+    private final Safelist HTML_SAFELIST = new Safelist(Safelist.relaxed()) {
         /**
          * 正文图片允许使用本站的稳定对象键
          *
@@ -49,7 +49,7 @@ public class MarkdownUtils {
         if (markdown == null || markdown.isBlank()) {
             return "";
         }
-        return sanitize(RENDERER.render(PARSER.parse(markdown)));
+        return sanitizeHtml(HTML_RENDERER.render(MARKDOWN_PARSER.parse(markdown)));
     }
 
     /**
@@ -58,10 +58,10 @@ public class MarkdownUtils {
      * @param html HTML 片段
      * @return 过滤后的 HTML
      */
-    public String sanitize(String html) {
+    public String sanitizeHtml(String html) {
         if (html == null || html.isBlank()) {
             return "";
         }
-        return Jsoup.clean(html, "", SAFELIST, new Document.OutputSettings().prettyPrint(false));
+        return Jsoup.clean(html, "", HTML_SAFELIST, new Document.OutputSettings().prettyPrint(false));
     }
 }

@@ -9,10 +9,10 @@ import org.springframework.web.bind.annotation.RestController;
 /**
  * 友链管理接口
  */
-@RestController
+@RestController("adminFriendLinkController")
 @RequestMapping("/admin/links")
 @RequiredArgsConstructor
-public class LinkController {
+public class FriendLinkController {
 
     private final FriendLinkService friendLinkService;
     private final FileRecordService fileRecordService;

@@ -23,12 +23,12 @@ public class MybatisPlusConfig {
      */
     @Bean
     public MybatisPlusInterceptor mybatisPlusInterceptor() {
-        MybatisPlusInterceptor interceptor = new MybatisPlusInterceptor();
-        interceptor.addInnerInterceptor(new BlockAttackInnerInterceptor());
+        MybatisPlusInterceptor mybatisPlusInterceptor = new MybatisPlusInterceptor();
+        mybatisPlusInterceptor.addInnerInterceptor(new BlockAttackInnerInterceptor());
         // 最后添加分页插件
-        PaginationInnerInterceptor pagination = new PaginationInnerInterceptor(DbType.MYSQL);
-        pagination.setMaxLimit(PageQuery.MAX_PAGE_SIZE);
-        interceptor.addInnerInterceptor(pagination);
-        return interceptor;
+        PaginationInnerInterceptor paginationInterceptor = new PaginationInnerInterceptor(DbType.MYSQL);
+        paginationInterceptor.setMaxLimit(PageQuery.MAX_PAGE_SIZE);
+        mybatisPlusInterceptor.addInnerInterceptor(paginationInterceptor);
+        return mybatisPlusInterceptor;
     }
 }

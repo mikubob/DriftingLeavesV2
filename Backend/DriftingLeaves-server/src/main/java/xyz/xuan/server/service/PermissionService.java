@@ -16,5 +16,5 @@ public interface PermissionService extends IService<Permission> {
      * @param userId 用户 ID
      * @return 去重后的权限码列表
      */
-    List<String> getPermissionListByUserId(Long userId);
+    List<String> getPermissionKeysByUserId(Long userId);
 }

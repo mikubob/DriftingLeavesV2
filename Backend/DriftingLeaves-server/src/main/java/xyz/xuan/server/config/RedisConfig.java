@@ -26,7 +26,7 @@ public class RedisConfig {
     @Bean
     public RedisTemplate<String, Object> redisTemplate(RedisConnectionFactory connectionFactory) {
         // 仅允许还原项目对象和常用数据类型
-        var typeValidator = BasicPolymorphicTypeValidator.builder()
+        var polymorphicTypeValidator = BasicPolymorphicTypeValidator.builder()
                 .allowIfSubType("xyz.xuan.")
                 .allowIfSubType("java.time.")
                 .allowIfSubType(Number.class)
@@ -35,7 +35,7 @@ public class RedisConfig {
                 .build();
         var jsonSerializer = GenericJacksonJsonRedisSerializer.builder()
                 .customize(TimeConfig::configureJsonTime)
-                .enableDefaultTyping(typeValidator)
+                .enableDefaultTyping(polymorphicTypeValidator)
                 .build();
 
         RedisTemplate<String, Object> redisTemplate = new RedisTemplate<>();

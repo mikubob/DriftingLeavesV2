@@ -454,7 +454,7 @@ CREATE TABLE login_log (
     id             BIGINT       NOT NULL AUTO_INCREMENT COMMENT '登录日志 ID',
     user_id        BIGINT       DEFAULT NULL COMMENT '登录用户 ID，失败时无法识别用户则为空',
     login_entry    VARCHAR(32)  NOT NULL COMMENT '服务端按登录接口记录入口，BLOG 或 ADMIN',
-    login_method   VARCHAR(32)  NOT NULL COMMENT '登录方式，如用户名、邮箱、GitHub、Gitee',
+    login_method   VARCHAR(32)  NOT NULL COMMENT '登录方式，USERNAME、EMAIL、GITHUB 或 GITEE',
     success        TINYINT      NOT NULL COMMENT '登录结果，1 成功，0 失败',
     failure_reason VARCHAR(255) DEFAULT NULL COMMENT '业务失败原因原文，成功时为空',
     ip_address     VARCHAR(45)  NOT NULL COMMENT '登录 IP',
@@ -728,28 +728,28 @@ INSERT INTO permission (menu_id, permission_key, permission_desc) VALUES
 
 -- 管理员获得全部初始菜单和操作权限，普通用户不分配后台权限。
 INSERT INTO role_menu (role_id, menu_id)
-SELECT r.id, m.id
-FROM `role` r CROSS JOIN menu m
-WHERE r.role_key = 'ADMIN';
+SELECT `role`.id, menu.id
+FROM `role` CROSS JOIN menu
+WHERE `role`.role_key = 'ADMIN';
 
 INSERT INTO role_permission (role_id, permission_id)
-SELECT r.id, p.id
-FROM `role` r CROSS JOIN permission p
-WHERE r.role_key = 'ADMIN';
+SELECT `role`.id, permission.id
+FROM `role` CROSS JOIN permission
+WHERE `role`.role_key = 'ADMIN';
 
 -- 作者可见后台首页、内容管理目录及其文章和评论页面。
 INSERT INTO role_menu (role_id, menu_id)
-SELECT r.id, m.id
-FROM `role` r CROSS JOIN menu m
-WHERE r.role_key = 'AUTHOR' AND m.id IN (1, 3, 31, 32);
+SELECT `role`.id, menu.id
+FROM `role` CROSS JOIN menu
+WHERE `role`.role_key = 'AUTHOR' AND menu.id IN (1, 3, 31, 32);
 
 -- 后端须按登录用户校验文章归属。作者投稿须送审，修改已上线文章时立即下架，
 -- 由管理员重新审核通过后展示。作者只能查看和回复本人文章下已通过的评论。
 -- 作者回复按站点评论审核开关处理，作者可以单独查询自己回复的审核进度。
 INSERT INTO role_permission (role_id, permission_id)
-SELECT r.id, p.id
-FROM `role` r CROSS JOIN permission p
-WHERE r.role_key = 'AUTHOR' AND p.permission_key IN (
+SELECT `role`.id, permission.id
+FROM `role` CROSS JOIN permission
+WHERE `role`.role_key = 'AUTHOR' AND permission.permission_key IN (
     'admin:access',
     'blog:article:list:own',
     'blog:article:search:own',
@@ -834,14 +834,15 @@ COMMIT;
 -- LIMIT :page_size OFFSET :offset;
 
 -- 2. 阅读详情才关联正文。匿名时 :user_id 为 NULL，:can_read_private_article 要求 admin:access 和 blog:article:details。
--- SELECT a.id, a.title, a.author_id, a.category_id, a.summary, a.cover, a.article_type,
---        a.original_author, a.source_url, a.publish_time, c.content_html,
---        IF(s.comment_enabled = 1 AND a.allow_comment = 1, 1, 0) AS allow_comment
--- FROM article a JOIN article_content c ON c.article_id = a.id
--- LEFT JOIN site_setting s ON s.id = 1
--- WHERE a.slug = :slug AND a.status = 2 AND a.trash_time IS NULL
---   AND (a.visibility = 0 OR (a.visibility = 1 AND :user_id IS NOT NULL)
---        OR (a.visibility = 2 AND (a.author_id = :user_id OR :can_read_private_article = 1)));
+-- SELECT article.id, article.title, article.author_id, article.category_id,
+--        article.summary, article.cover, article.article_type,
+--        article.original_author, article.source_url, article.publish_time, article_content.content_html,
+--        IF(site_setting.comment_enabled = 1 AND article.allow_comment = 1, 1, 0) AS allow_comment
+-- FROM article JOIN article_content ON article_content.article_id = article.id
+-- LEFT JOIN site_setting ON site_setting.id = 1
+-- WHERE article.slug = :slug AND article.status = 2 AND article.trash_time IS NULL
+--   AND (article.visibility = 0 OR (article.visibility = 1 AND :user_id IS NOT NULL)
+--        OR (article.visibility = 2 AND (article.author_id = :user_id OR :can_read_private_article = 1)));
 
 -- 3. 新增草稿。后端先渲染并过滤 Markdown 得到 :content_html，再用同一连接提交事务。
 -- START TRANSACTION;
@@ -859,7 +860,8 @@ COMMIT;
 -- 4. 作者修改本人文章并送审。下列步骤在一个事务内执行，任何一步失败均回滚。
 -- 先校验本人归属、回收和待审状态，不能重复送审。检查不通过时不更新正文或标签。
 -- START TRANSACTION;
--- SELECT id, category_id FROM article WHERE id = :id AND author_id = :user_id AND trash_time IS NULL AND status IN (0, 2, 3, 4) FOR UPDATE;
+-- SELECT id, category_id FROM article
+-- WHERE id = :id AND author_id = :user_id AND trash_time IS NULL AND status IN (0, 2, 3, 4) FOR UPDATE;
 -- UPDATE article
 -- SET title = :title, slug = :slug, summary = :summary, cover = :cover, category_id = :category_id,
 --     article_type = :article_type, original_author = :original_author, source_url = :source_url,
@@ -921,22 +923,25 @@ COMMIT;
 -- 避免删除讨论时插入新回复。若文章关闭评论则终止发言，管理员免审也不能绕过开关。
 -- SELECT id, allow_comment FROM article
 -- WHERE id = :article_id AND status = 2 AND trash_time IS NULL FOR UPDATE;
---
 -- 主评论按站点设置决定初始状态。用户 ID 来自会话，前端不能指定审核结果。
 -- INSERT INTO article_comment (article_id, user_id, content, status)
--- SELECT a.id, :user_id, :content, IF(s.comment_review = 0, 1, 0)
--- FROM article a JOIN site_setting s ON s.id = 1
--- WHERE a.id = :article_id AND a.status = 2 AND a.trash_time IS NULL
---   AND a.allow_comment = 1 AND s.comment_enabled = 1;
---
+-- SELECT article.id, :user_id, :content, IF(site_setting.comment_review = 0, 1, 0)
+-- FROM article JOIN site_setting ON site_setting.id = 1
+-- WHERE article.id = :article_id AND article.status = 2 AND article.trash_time IS NULL
+--   AND article.allow_comment = 1 AND site_setting.comment_enabled = 1;
 -- 回复时只接受同一文章下已通过的目标，插入 0 行表示目标不可回复。
 -- :admin_reply 仅在后台具有 admin:access 和 blog:comment:reply 并以管理身份回复时为 1。普通用户和作者的回复遵循评论审核开关。
 -- INSERT INTO article_comment (article_id, user_id, root_id, reply_id, content, status)
--- SELECT c.article_id, :user_id, COALESCE(c.root_id, c.id), c.id, :content,
---        IF(:admin_reply = 1 OR s.comment_review = 0, 1, 0)
--- FROM article_comment c JOIN article a ON a.id = c.article_id JOIN site_setting s ON s.id = 1
--- WHERE c.id = :reply_id AND c.article_id = :article_id AND c.status = 1
---   AND a.status = 2 AND a.trash_time IS NULL AND a.allow_comment = 1 AND s.comment_enabled = 1;
+-- SELECT article_comment.article_id, :user_id,
+--        COALESCE(article_comment.root_id, article_comment.id), article_comment.id, :content,
+--        IF(:admin_reply = 1 OR site_setting.comment_review = 0, 1, 0)
+-- FROM article_comment
+-- JOIN article ON article.id = article_comment.article_id
+-- JOIN site_setting ON site_setting.id = 1
+-- WHERE article_comment.id = :reply_id AND article_comment.article_id = :article_id
+--   AND article_comment.status = 1
+--   AND article.status = 2 AND article.trash_time IS NULL
+--   AND article.allow_comment = 1 AND site_setting.comment_enabled = 1;
 
 -- 2. 先按文章详情的可见性规则检查阅读权限。主评论分页，再批量取本页的全部回复。
 -- SELECT id, user_id, content, create_time FROM article_comment
@@ -947,9 +952,11 @@ COMMIT;
 -- ORDER BY root_id, create_time, id;
 
 -- 3. 作者单独查询自己在本人文章下的回复进度，不放宽公开列表的审核条件。
--- SELECT c.id, c.status, c.create_time FROM article_comment c JOIN article a ON a.id = c.article_id
--- WHERE a.author_id = :user_id AND c.user_id = :user_id AND c.article_id = :article_id
---   AND c.reply_id IS NOT NULL ORDER BY c.create_time DESC, c.id DESC;
+-- SELECT article_comment.id, article_comment.status, article_comment.create_time FROM article_comment
+-- JOIN article ON article.id = article_comment.article_id
+-- WHERE article.author_id = :user_id AND article_comment.user_id = :user_id
+--   AND article_comment.article_id = :article_id
+--   AND article_comment.reply_id IS NOT NULL ORDER BY article_comment.create_time DESC, article_comment.id DESC;
 -- 管理员只能对待审核记录作出通过或驳回决定。
 -- UPDATE article_comment SET status = :decision
 -- WHERE id = :id AND status = 0 AND :decision IN (1, 2);
@@ -960,8 +967,8 @@ COMMIT;
 -- WITH RECURSIVE branch AS (
 --     SELECT id FROM article_comment WHERE article_id = :article_id AND id = :id
 --     UNION ALL
---     SELECT c.id FROM article_comment c JOIN branch b ON c.reply_id = b.id
---     WHERE c.article_id = :article_id
+--     SELECT article_comment.id FROM article_comment JOIN branch ON article_comment.reply_id = branch.id
+--     WHERE article_comment.article_id = :article_id
 -- )
 -- SELECT id FROM branch;
 -- 后端将查询结果绑定为 :branch_ids，结果为空则跳过删除。
@@ -972,10 +979,11 @@ COMMIT;
 -- 1. 点赞和取消前由后端确认登录。:user_id 和 :can_read_private_article 均从登录会话及权限获取。
 -- 仅允许给当前可读的已发布文章点赞，重复请求保留原点赞时间。
 -- INSERT INTO article_like (article_id, user_id)
--- SELECT a.id, :user_id FROM article a
--- WHERE a.id = :article_id AND a.status = 2 AND a.trash_time IS NULL
+-- SELECT article.id, :user_id FROM article
+-- WHERE article.id = :article_id AND article.status = 2 AND article.trash_time IS NULL
 --   AND :user_id IS NOT NULL
---   AND (a.visibility IN (0, 1) OR (a.visibility = 2 AND (a.author_id = :user_id OR :can_read_private_article = 1)))
+--   AND (article.visibility IN (0, 1)
+--   OR (article.visibility = 2 AND (article.author_id = :user_id OR :can_read_private_article = 1)))
 -- ON DUPLICATE KEY UPDATE create_time = article_like.create_time;
 
 -- 2. 只取消本人的点赞，重复取消不会影响其他记录。
@@ -1005,11 +1013,13 @@ COMMIT;
 -- WHERE root_id IS NULL AND status = 1
 --   AND (is_private = 0 OR user_id = :user_id OR :can_read_private_message = 1)
 -- ORDER BY create_time DESC, id DESC LIMIT :page_size OFFSET :offset;
--- SELECT c.id, c.root_id, c.reply_id, c.user_id, c.content, c.create_time
--- FROM guestbook_message c JOIN guestbook_message r ON r.id = c.root_id
--- WHERE r.id IN (:root_ids) AND r.root_id IS NULL AND r.status = 1
---   AND (r.is_private = 0 OR r.user_id = :user_id OR :can_read_private_message = 1)
---   AND c.status = 1 ORDER BY c.root_id, c.create_time, c.id;
+-- SELECT reply_message.id, reply_message.root_id, reply_message.reply_id,
+--        reply_message.user_id, reply_message.content, reply_message.create_time
+-- FROM guestbook_message AS reply_message
+-- JOIN guestbook_message AS root_message ON root_message.id = reply_message.root_id
+-- WHERE root_message.id IN (:root_ids) AND root_message.root_id IS NULL AND root_message.status = 1
+--   AND (root_message.is_private = 0 OR root_message.user_id = :user_id OR :can_read_private_message = 1)
+--   AND reply_message.status = 1 ORDER BY reply_message.root_id, reply_message.create_time, reply_message.id;
 
 -- 4. 管理员审核主留言。通过私密留言不会将它变为公开留言。
 -- UPDATE guestbook_message SET status = :decision
@@ -1020,12 +1030,14 @@ COMMIT;
 -- START TRANSACTION;
 -- SELECT id FROM guestbook_message WHERE id = :root_id AND root_id IS NULL FOR UPDATE;
 -- INSERT INTO guestbook_message (user_id, root_id, reply_id, content, status)
--- SELECT :user_id, r.id, t.id, :content, 1
--- FROM guestbook_message t JOIN guestbook_message r ON r.id = COALESCE(t.root_id, t.id)
--- JOIN site_setting s ON s.id = 1 AND s.guestbook_enabled = 1
--- WHERE :can_reply = 1 AND (r.is_private = 0 OR r.user_id = :user_id OR :can_read_private_message = 1)
---   AND :user_id IS NOT NULL AND t.id = :reply_id AND r.id = :root_id
---   AND r.root_id IS NULL AND r.status = 1 AND t.status = 1;
+-- SELECT :user_id, root_message.id, target_message.id, :content, 1
+-- FROM guestbook_message AS target_message
+-- JOIN guestbook_message AS root_message ON root_message.id = COALESCE(target_message.root_id, target_message.id)
+-- JOIN site_setting ON site_setting.id = 1 AND site_setting.guestbook_enabled = 1
+-- WHERE :can_reply = 1 AND (root_message.is_private = 0 OR root_message.user_id = :user_id
+--   OR :can_read_private_message = 1)
+--   AND :user_id IS NOT NULL AND target_message.id = :reply_id AND root_message.id = :root_id
+--   AND root_message.root_id IS NULL AND root_message.status = 1 AND target_message.status = 1;
 -- COMMIT;
 
 -- 6. 删除主留言时删除整段讨论，删除回复时仅删除该分支。
@@ -1036,7 +1048,9 @@ COMMIT;
 -- WITH RECURSIVE branch AS (
 --     SELECT id FROM guestbook_message WHERE id = :id AND COALESCE(root_id, id) = :root_id AND :can_delete = 1
 --     UNION ALL
---     SELECT c.id FROM guestbook_message c JOIN branch b ON c.reply_id = b.id WHERE c.root_id = :root_id
+--     SELECT guestbook_message.id FROM guestbook_message
+-- JOIN branch ON guestbook_message.reply_id = branch.id
+-- WHERE guestbook_message.root_id = :root_id
 -- )
 -- SELECT id FROM branch;
 -- 后端将查询结果绑定为 :branch_ids，结果为空则跳过删除。
@@ -1047,13 +1061,17 @@ COMMIT;
 -- 1. 申请人由登录会话确定，要求当前邮箱已验证。用户不能指定审核结果或排序。
 -- POST /api/blog/links 按客户端 IP 限流，每 60 秒最多 10 次，超限返回 429。计数在 Redis 维护。
 -- INSERT INTO friend_link (user_id, name, url, description, logo)
--- SELECT u.id, :name, :url, :description, :logo FROM `user` u
--- JOIN site_setting s ON s.id = 1 AND s.link_apply_enabled = 1
--- WHERE u.id = :user_id AND u.status = 1 AND u.email IS NOT NULL AND TRIM(u.email) <> '' AND u.email_verified_time IS NOT NULL;
+-- SELECT `user`.id, :name, :url, :description, :logo FROM `user`
+-- JOIN site_setting ON site_setting.id = 1 AND site_setting.link_apply_enabled = 1
+-- WHERE `user`.id = :user_id AND `user`.status = 1 AND `user`.email IS NOT NULL
+--   AND TRIM(`user`.email) <> '' AND `user`.email_verified_time IS NOT NULL;
 
 -- 2. 管理员审核时读取申请人当前已验证的邮箱，公开接口不返回申请人资料。
--- SELECT f.id, f.name, f.url, f.description, f.logo, f.status, u.email AS contact_email
--- FROM friend_link f LEFT JOIN `user` u ON u.id = f.user_id AND u.email_verified_time IS NOT NULL WHERE f.id = :id;
+-- SELECT friend_link.id, friend_link.name, friend_link.url, friend_link.description,
+--        friend_link.logo, friend_link.status, `user`.email AS contact_email
+-- FROM friend_link
+-- LEFT JOIN `user` ON `user`.id = friend_link.user_id AND `user`.email_verified_time IS NOT NULL
+-- WHERE friend_link.id = :id;
 -- UPDATE friend_link SET status = :decision, group_id = :group_id
 -- WHERE id = :id AND status = 0 AND :decision IN (1, 2);
 
@@ -1062,10 +1080,12 @@ COMMIT;
 -- VALUES (:name, :url, :description, :logo, :group_id, :order_num, :is_visible, 1);
 
 -- 4. 仅展示可见且审核通过的友链，未分组排在最后。
--- SELECT f.id, f.name, f.url, f.description, f.logo, f.group_id, g.name AS group_name
--- FROM friend_link f LEFT JOIN friend_link_group g ON g.id = f.group_id
--- WHERE f.status = 1 AND f.is_visible = 1
--- ORDER BY g.id IS NULL, g.order_num, g.id, f.order_num, f.id;
+-- SELECT friend_link.id, friend_link.name, friend_link.url, friend_link.description,
+--        friend_link.logo, friend_link.group_id, friend_link_group.name AS group_name
+-- FROM friend_link LEFT JOIN friend_link_group ON friend_link_group.id = friend_link.group_id
+-- WHERE friend_link.status = 1 AND friend_link.is_visible = 1
+-- ORDER BY friend_link_group.id IS NULL, friend_link_group.order_num, friend_link_group.id,
+--          friend_link.order_num, friend_link.id;
 
 -- 5. 删除分组前将组内友链转为未分组。
 -- SELECT id FROM friend_link_group WHERE id = :group_id FOR UPDATE;
@@ -1074,11 +1094,14 @@ COMMIT;
 
 -- 站点设置操作示例（仅供后端实现参考，不随初始化执行）
 -- 1. Blog 和 Home 共用公开资料。图片对象键由后端转换成展示地址。
--- SELECT s.site_name, s.description, s.logo, s.favicon, s.record_info, s.start_time,
---        s.header_notification, s.sidebar_announcement, s.footer_copyright,
---        s.comment_enabled, s.guestbook_enabled, s.link_apply_enabled,
---        p.nickname, p.avatar, p.intro, p.card_background
--- FROM site_setting s LEFT JOIN owner_profile p ON p.site_id = s.id WHERE s.id = 1;
+-- SELECT site_setting.site_name, site_setting.description, site_setting.logo,
+--        site_setting.favicon, site_setting.record_info, site_setting.start_time,
+--        site_setting.header_notification, site_setting.sidebar_announcement, site_setting.footer_copyright,
+--        site_setting.comment_enabled, site_setting.guestbook_enabled, site_setting.link_apply_enabled,
+--        owner_profile.nickname, owner_profile.avatar, owner_profile.intro, owner_profile.card_background
+-- FROM site_setting
+-- LEFT JOIN owner_profile ON owner_profile.site_id = site_setting.id
+-- WHERE site_setting.id = 1;
 
 -- 2. 管理员分别维护网站资料、站长资料和功能开关。修改公开资料不会改变审核或回收站设置。
 -- UPDATE site_setting
@@ -1111,10 +1134,12 @@ COMMIT;
 
 -- CV 经历操作示例（仅供后端实现参考，不随初始化执行）
 -- 1. 公开页面只展示可见经历，按类型分组。日期显示为 2025.09.01，结束日期为空显示“至今”。
--- SELECT t.id AS type_id, t.name AS type_name, e.id, e.title, e.subtitle, e.logo,
---        e.content_md, e.external_url, e.start_date, e.end_date
--- FROM experience_type t JOIN experience e ON e.type_id = t.id
--- WHERE e.is_visible = 1 ORDER BY t.order_num, t.id, e.order_num, e.id;
+-- SELECT experience_type.id AS type_id, experience_type.name AS type_name,
+--        experience.id, experience.title, experience.subtitle, experience.logo,
+--        experience.content_md, experience.external_url, experience.start_date, experience.end_date
+-- FROM experience_type JOIN experience ON experience.type_id = experience_type.id
+-- WHERE experience.is_visible = 1
+-- ORDER BY experience_type.order_num, experience_type.id, experience.order_num, experience.id;
 
 -- 2. 管理员维护类型。删除仍有经历的类型前，先将这些经历改到其他类型。
 -- SELECT id, name, order_num FROM experience_type ORDER BY order_num, id;
@@ -1139,10 +1164,10 @@ COMMIT;
 
 -- CV 技能操作示例（仅供后端实现参考，不随初始化执行）
 -- 1. 只展示可见技能。无可见技能的分组不展示，同一排序值按 ID 稳定排列。
--- SELECT g.id AS group_id, g.name AS group_name, s.id, s.name, s.description,
---        s.proficiency, s.icon_type, s.icon
--- FROM skill_group g JOIN skill s ON s.group_id = g.id
--- WHERE s.is_visible = 1 ORDER BY g.order_num, g.id, s.order_num, s.id;
+-- SELECT skill_group.id AS group_id, skill_group.name AS group_name, skill.id, skill.name, skill.description,
+--        skill.proficiency, skill.icon_type, skill.icon
+-- FROM skill_group JOIN skill ON skill.group_id = skill_group.id
+-- WHERE skill.is_visible = 1 ORDER BY skill_group.order_num, skill_group.id, skill.order_num, skill.id;
 
 -- 2. 管理员维护分组。删除分组前先移走组内技能，包括隐藏的技能。
 -- SELECT id, name, order_num FROM skill_group ORDER BY order_num, id;
@@ -1166,9 +1191,9 @@ COMMIT;
 -- 1. 用户操作的 :user_id 来自登录会话。首次订阅前先绑定并验证邮箱，三个偏好由用户分别选择。
 -- 账号换绑时，邮箱和验证时间在同一事务内更新。未经验证的邮箱不得接收订阅邮件。
 -- INSERT INTO subscription (user_id, notify_article, notify_comment_reply, notify_guestbook_reply)
--- SELECT u.id, :notify_article, :notify_comment_reply, :notify_guestbook_reply
--- FROM `user` u WHERE u.id = :user_id AND u.status = 1
---   AND u.email IS NOT NULL AND u.email_verified_time IS NOT NULL;
+-- SELECT `user`.id, :notify_article, :notify_comment_reply, :notify_guestbook_reply
+-- FROM `user` WHERE `user`.id = :user_id AND `user`.status = 1
+--   AND `user`.email IS NOT NULL AND `user`.email_verified_time IS NOT NULL;
 
 -- 2. 修改本人偏好。退订不删除记录，重复退订不改写原退订时间。
 -- UPDATE subscription SET notify_article = :notify_article, notify_comment_reply = :notify_comment_reply,
@@ -1177,55 +1202,65 @@ COMMIT;
 -- WHERE user_id = :user_id AND is_subscribed = 1;
 
 -- 3. 重新订阅时沿用原偏好，保留上次退订时间和管理员暂停状态。
--- UPDATE subscription s JOIN `user` u ON u.id = s.user_id
--- SET s.is_subscribed = 1, s.subscribe_time = :now
--- WHERE s.user_id = :user_id AND s.is_subscribed = 0 AND u.status = 1
---   AND u.email IS NOT NULL AND u.email_verified_time IS NOT NULL;
+-- UPDATE subscription JOIN `user` ON `user`.id = subscription.user_id
+-- SET subscription.is_subscribed = 1, subscription.subscribe_time = :now
+-- WHERE subscription.user_id = :user_id AND subscription.is_subscribed = 0 AND `user`.status = 1
+--   AND `user`.email IS NOT NULL AND `user`.email_verified_time IS NOT NULL;
 
 -- 4. 管理员暂停或恢复投递，不能代替用户订阅。
--- UPDATE subscription SET is_disabled = :is_disabled WHERE user_id = :target_user_id AND :is_disabled IN (0, 1);
+-- UPDATE subscription SET is_disabled = :is_disabled
+-- WHERE user_id = :target_user_id AND :is_disabled IN (0, 1);
 
 -- 5. 首次公开事件提交后按用户 ID 分批读取收件人，发送前再次排除已下架、回收或非公开的文章。
--- SELECT s.user_id, u.email FROM subscription s JOIN `user` u ON u.id = s.user_id
--- JOIN article a ON a.id = :article_id
--- WHERE s.is_subscribed = 1 AND s.is_disabled = 0 AND s.notify_article = 1
---   AND u.status = 1 AND u.email IS NOT NULL AND u.email_verified_time IS NOT NULL
---   AND a.status = 2 AND a.visibility = 0 AND a.trash_time IS NULL AND a.first_public_time IS NOT NULL
---   AND s.subscribe_time <= a.first_public_time AND s.user_id > :last_user_id
--- ORDER BY s.user_id LIMIT :batch_size;
+-- SELECT subscription.user_id, `user`.email FROM subscription JOIN `user` ON `user`.id = subscription.user_id
+-- JOIN article ON article.id = :article_id
+-- WHERE subscription.is_subscribed = 1 AND subscription.is_disabled = 0 AND subscription.notify_article = 1
+--   AND `user`.status = 1 AND `user`.email IS NOT NULL AND `user`.email_verified_time IS NOT NULL
+--   AND article.status = 2 AND article.visibility = 0 AND article.trash_time IS NULL
+--   AND article.first_public_time IS NOT NULL
+--   AND subscription.subscribe_time <= article.first_public_time AND subscription.user_id > :last_user_id
+-- ORDER BY subscription.user_id LIMIT :batch_size;
 
 -- 6. 回复首次通过审核或免审写入成功后，仅通知被直接回复的人，排除自己回复自己。
 -- 文章评论回复发送前还须确认收件人仍有文章阅读权限。:id 为新回复 ID。
--- SELECT u.email FROM article_comment c
--- JOIN article_comment p ON p.id = c.reply_id AND p.article_id = c.article_id
--- JOIN article a ON a.id = c.article_id
--- JOIN subscription s ON s.user_id = p.user_id JOIN `user` u ON u.id = s.user_id
--- WHERE c.id = :id AND c.status = 1 AND c.user_id <> p.user_id
---   AND p.status = 1 AND a.status = 2 AND a.trash_time IS NULL
---   AND (a.visibility IN (0, 1) OR (a.visibility = 2 AND (a.author_id = u.id OR EXISTS (
---       SELECT 1 FROM user_role ur JOIN `role` ro ON ro.id = ur.role_id AND ro.status = 1
---       JOIN role_permission rp ON rp.role_id = ro.id JOIN permission pm ON pm.id = rp.permission_id
---       WHERE ur.user_id = u.id AND pm.status = 1 AND pm.permission_key IN ('admin:access', 'blog:article:details')
---       GROUP BY ur.user_id HAVING COUNT(DISTINCT pm.permission_key) = 2
+-- SELECT `user`.email FROM article_comment AS reply_comment
+-- JOIN article_comment AS parent_comment ON parent_comment.id = reply_comment.reply_id
+--   AND parent_comment.article_id = reply_comment.article_id
+-- JOIN article ON article.id = reply_comment.article_id
+-- JOIN subscription ON subscription.user_id = parent_comment.user_id
+-- JOIN `user` ON `user`.id = subscription.user_id
+-- WHERE reply_comment.id = :id AND reply_comment.status = 1 AND reply_comment.user_id <> parent_comment.user_id
+--   AND parent_comment.status = 1 AND article.status = 2 AND article.trash_time IS NULL
+--   AND (article.visibility IN (0, 1) OR (article.visibility = 2 AND (article.author_id = `user`.id OR EXISTS (
+--       SELECT 1 FROM user_role JOIN `role` ON `role`.id = user_role.role_id AND `role`.status = 1
+--       JOIN role_permission ON role_permission.role_id = `role`.id
+--       JOIN permission ON permission.id = role_permission.permission_id
+--       WHERE user_role.user_id = `user`.id AND permission.status = 1
+--          AND permission.permission_key IN ('admin:access', 'blog:article:details')
+--       GROUP BY user_role.user_id HAVING COUNT(DISTINCT permission.permission_key) = 2
 --   ))))
---   AND s.is_subscribed = 1 AND s.is_disabled = 0 AND s.notify_comment_reply = 1
---   AND u.status = 1 AND u.email IS NOT NULL AND u.email_verified_time IS NOT NULL;
+--   AND subscription.is_subscribed = 1 AND subscription.is_disabled = 0 AND subscription.notify_comment_reply = 1
+--   AND `user`.status = 1 AND `user`.email IS NOT NULL AND `user`.email_verified_time IS NOT NULL;
 
 -- 7. 私密留言仅通知有权查看该讨论的被回复人，邮件不附私密正文。
--- SELECT u.email FROM guestbook_message c
--- JOIN guestbook_message p ON p.id = c.reply_id AND COALESCE(p.root_id, p.id) = c.root_id
--- JOIN guestbook_message r ON r.id = c.root_id
--- JOIN subscription s ON s.user_id = p.user_id JOIN `user` u ON u.id = s.user_id
--- WHERE c.id = :id AND c.status = 1 AND c.user_id <> p.user_id
---   AND p.status = 1 AND r.status = 1
---   AND (r.is_private = 0 OR r.user_id = p.user_id OR EXISTS (
---       SELECT 1 FROM user_role ur JOIN `role` ro ON ro.id = ur.role_id AND ro.status = 1
---       JOIN role_permission rp ON rp.role_id = ro.id JOIN permission pm ON pm.id = rp.permission_id
---       WHERE ur.user_id = u.id AND pm.status = 1 AND pm.permission_key IN ('admin:access', 'blog:leave-word:details')
---       GROUP BY ur.user_id HAVING COUNT(DISTINCT pm.permission_key) = 2
+-- SELECT `user`.email FROM guestbook_message AS reply_message
+-- JOIN guestbook_message AS parent_message ON parent_message.id = reply_message.reply_id
+--   AND COALESCE(parent_message.root_id, parent_message.id) = reply_message.root_id
+-- JOIN guestbook_message AS root_message ON root_message.id = reply_message.root_id
+-- JOIN subscription ON subscription.user_id = parent_message.user_id
+-- JOIN `user` ON `user`.id = subscription.user_id
+-- WHERE reply_message.id = :id AND reply_message.status = 1 AND reply_message.user_id <> parent_message.user_id
+--   AND parent_message.status = 1 AND root_message.status = 1
+--   AND (root_message.is_private = 0 OR root_message.user_id = parent_message.user_id OR EXISTS (
+--       SELECT 1 FROM user_role JOIN `role` ON `role`.id = user_role.role_id AND `role`.status = 1
+--       JOIN role_permission ON role_permission.role_id = `role`.id
+--       JOIN permission ON permission.id = role_permission.permission_id
+--       WHERE user_role.user_id = `user`.id AND permission.status = 1
+--          AND permission.permission_key IN ('admin:access', 'blog:leave-word:details')
+--       GROUP BY user_role.user_id HAVING COUNT(DISTINCT permission.permission_key) = 2
 --   ))
---   AND s.is_subscribed = 1 AND s.is_disabled = 0 AND s.notify_guestbook_reply = 1
---   AND u.status = 1 AND u.email IS NOT NULL AND u.email_verified_time IS NOT NULL;
+--   AND subscription.is_subscribed = 1 AND subscription.is_disabled = 0 AND subscription.notify_guestbook_reply = 1
+--   AND `user`.status = 1 AND `user`.email IS NOT NULL AND `user`.email_verified_time IS NOT NULL;
 
 -- 访问统计操作示例（仅供后端实现参考，不随初始化执行）
 -- 1. 服务端核验来源站点、访问 IP 和文章阅读权限。只保留路径与来源域名，不保存完整 URL、查询串或原始 UA。
@@ -1256,11 +1291,11 @@ COMMIT;
 -- GROUP BY DATE(view_time) ORDER BY visit_date;
 
 -- 4. 单站文章排行按实际打开次数统计，重复访问不去重。
--- SELECT p.article_id, a.title, COUNT(*) AS views
--- FROM page_view p JOIN article a ON a.id = p.article_id
--- WHERE p.site = :site AND p.view_time >= :start_time AND p.view_time < :end_time
---   AND (a.visibility <> 2 OR a.author_id = :user_id OR :can_read_private_article = 1)
--- GROUP BY p.article_id, a.title ORDER BY views DESC, p.article_id LIMIT :page_size;
+-- SELECT page_view.article_id, article.title, COUNT(*) AS views
+-- FROM page_view JOIN article ON article.id = page_view.article_id
+-- WHERE page_view.site = :site AND page_view.view_time >= :start_time AND page_view.view_time < :end_time
+--   AND (article.visibility <> 2 OR article.author_id = :user_id OR :can_read_private_article = 1)
+-- GROUP BY page_view.article_id, article.title ORDER BY views DESC, page_view.article_id LIMIT :page_size;
 
 -- 5. 按站点分批清理指定时间前的访问明细。清理会影响历史统计，不扣减文章累计阅读量。
 -- DELETE FROM page_view WHERE site = :site AND view_time < :cutoff ORDER BY view_time, id LIMIT 500;
@@ -1283,11 +1318,14 @@ COMMIT;
 -- DELETE FROM ip_block WHERE ip_address = INET6_ATON(:ip);
 
 -- 登录和操作日志示例（仅供后端实现参考，不随初始化执行）
--- 1. 登录成功或失败后记录结果。失败原因保留业务原文，不拼接密码、验证码或令牌。
+-- 1. 认证成功时在同一事务更新最近登录信息和写入日志。认证失败只写日志，保留业务原因原文。
+-- UPDATE `user` SET last_login_time = :now, last_login_ip = :ip, last_login_location = :region
+-- WHERE id = :user_id;
+-- 登录入口取自服务端。无法识别账号时 user_id 为空，不记录密码、验证码或令牌。
 -- INSERT INTO login_log (user_id, login_entry, login_method, success, failure_reason,
---                        ip_address, region, browser, device_type)
+--                        ip_address, region, browser, device_type, login_time)
 -- VALUES (:user_id, :login_entry, :login_method, :success, :failure_reason,
---         :ip, :region, :browser, :device_type);
+--         :ip, :region, :browser, :device_type, :now);
 
 -- 2. 只记录后台写操作。操作人从会话取得，在业务事务结果确定后独立记录，避免失败日志随业务回滚。
 -- INSERT INTO operation_log (user_id, action, target_type, target_id, success, failure_reason, ip_address)

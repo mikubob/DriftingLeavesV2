@@ -34,7 +34,7 @@ import java.util.Set;
 @RequiredArgsConstructor
 public class OperationLogAspect {
 
-    private static final Set<String> WRITE_METHODS = Set.of("POST", "PUT", "PATCH", "DELETE");
+    private static final Set<String> WRITE_HTTP_METHODS = Set.of("POST", "PUT", "PATCH", "DELETE");
 
     private final HttpServletRequest request;
     private final OperationLogService operationLogService;
@@ -49,8 +49,8 @@ public class OperationLogAspect {
      * @throws Throwable 接口异常
      */
     @Around("@annotation(operation)")
-    public Object record(ProceedingJoinPoint joinPoint, LogOperation operation) throws Throwable {
-        if (!request.getServletPath().startsWith("/admin/") || !WRITE_METHODS.contains(request.getMethod())) {
+    public Object recordOperation(ProceedingJoinPoint joinPoint, LogOperation operation) throws Throwable {
+        if (!request.getServletPath().startsWith("/admin/") || !WRITE_HTTP_METHODS.contains(request.getMethod())) {
             return joinPoint.proceed();
         }
 
@@ -64,19 +64,19 @@ public class OperationLogAspect {
                 .build();
 
         try {
-            Object result = joinPoint.proceed();
-            Object body = result;
-            boolean httpError = false;
-            if (result instanceof ResponseEntity<?> response) {
-                body = response.getBody();
-                httpError = response.getStatusCode().isError();
+            Object controllerResult = joinPoint.proceed();
+            Object responseBody = controllerResult;
+            boolean hasHttpError = false;
+            if (controllerResult instanceof ResponseEntity<?> response) {
+                responseBody = response.getBody();
+                hasHttpError = response.getStatusCode().isError();
             }
-            if (body instanceof ResponseResult<?> responseResult && responseResult.code() >= 400) {
-                operationLog.setFailureReason(responseResult.msg());
-            } else if (!httpError) {
+            if (responseBody instanceof ResponseResult<?> responseResult && responseResult.getCode() >= 400) {
+                operationLog.setFailureReason(responseResult.getMsg());
+            } else if (!hasHttpError) {
                 operationLog.setSuccess(1);
             }
-            return result;
+            return controllerResult;
         } catch (BusinessException exception) {
             operationLog.setFailureReason(exception.getMessage());
             throw exception;
@@ -84,9 +84,9 @@ public class OperationLogAspect {
             // 日志写入失败不影响业务结果
             try {
                 // 业务回滚时仍保留操作记录
-                TransactionTemplate transaction = new TransactionTemplate(transactionManager);
-                transaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
-                transaction.executeWithoutResult(status -> operationLogService.save(operationLog));
+                TransactionTemplate logTransaction = new TransactionTemplate(transactionManager);
+                logTransaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+                logTransaction.executeWithoutResult(status -> operationLogService.save(operationLog));
             } catch (RuntimeException exception) {
                 log.error("操作日志写入失败 {}", exception.getClass().getSimpleName());
             }
@@ -100,8 +100,8 @@ public class OperationLogAspect {
      * @return 目标标识
      */
     private String getTargetId(String variableName) {
-        Object variables = request.getAttribute(HandlerMapping.URI_TEMPLATE_VARIABLES_ATTRIBUTE);
-        if (variables instanceof Map<?, ?> pathVariables) {
+        Object pathVariablesAttribute = request.getAttribute(HandlerMapping.URI_TEMPLATE_VARIABLES_ATTRIBUTE);
+        if (pathVariablesAttribute instanceof Map<?, ?> pathVariables) {
             return (String) pathVariables.get(variableName);
         }
         return null;

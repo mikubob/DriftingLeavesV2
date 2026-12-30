@@ -16,8 +16,8 @@ import java.util.regex.Pattern;
 @UtilityClass
 public class FileUtils {
 
-    private final Pattern KEY_PART = Pattern.compile("[a-zA-Z0-9_-][a-zA-Z0-9_.-]*");
-    private final Pattern EXTENSION = Pattern.compile("[a-zA-Z0-9]{1,16}");
+    private final Pattern OBJECT_KEY_PART_PATTERN = Pattern.compile("[a-zA-Z0-9_-][a-zA-Z0-9_.-]*");
+    private final Pattern FILE_EXTENSION_PATTERN = Pattern.compile("[a-zA-Z0-9]{1,16}");
 
     /**
      * 去掉上传时携带的本地路径，保留原文件名
@@ -30,13 +30,13 @@ public class FileUtils {
         if (filename == null) {
             throw new BusinessException(400, "文件名不能为空");
         }
-        int separator = Math.max(filename.lastIndexOf('/'), filename.lastIndexOf('\\'));
-        String name = filename.substring(separator + 1).strip();
-        if (StrUtil.equalsAny(name, "", ".", "..") || name.length() > 255
-                || name.codePoints().anyMatch(Character::isISOControl)) {
+        int lastSeparatorIndex = Math.max(filename.lastIndexOf('/'), filename.lastIndexOf('\\'));
+        String originalFilename = filename.substring(lastSeparatorIndex + 1).strip();
+        if (StrUtil.equalsAny(originalFilename, "", ".", "..") || originalFilename.length() > 255
+                || originalFilename.codePoints().anyMatch(Character::isISOControl)) {
             throw new BusinessException(400, "文件名无效");
         }
-        return name;
+        return originalFilename;
     }
 
     /**
@@ -47,12 +47,12 @@ public class FileUtils {
      * @throws BusinessException 文件名无效
      */
     public String getExtension(String filename) {
-        String name = getOriginalName(filename);
-        int dot = name.lastIndexOf('.');
-        if (dot <= 0) {
+        String originalFilename = getOriginalName(filename);
+        int lastDotIndex = originalFilename.lastIndexOf('.');
+        if (lastDotIndex <= 0) {
             return "";
         }
-        return name.substring(dot + 1).toLowerCase(Locale.ROOT);
+        return originalFilename.substring(lastDotIndex + 1).toLowerCase(Locale.ROOT);
     }
 
     /**
@@ -63,7 +63,7 @@ public class FileUtils {
      * @throws BusinessException 扩展名无效
      */
     public String generateStoredName(String extension) {
-        if (!ReUtil.isMatch(EXTENSION, extension)) {
+        if (!ReUtil.isMatch(FILE_EXTENSION_PATTERN, extension)) {
             throw new BusinessException(400, "文件扩展名无效");
         }
         return IdUtil.simpleUUID() + "." + extension.toLowerCase(Locale.ROOT);
@@ -79,8 +79,9 @@ public class FileUtils {
         if (objectKey == null || objectKey.isBlank() || objectKey.length() > 512) {
             return false;
         }
-        var parts = StrUtil.split(objectKey, '/');
-        return parts.getLast().length() <= 255 && parts.stream().allMatch(KEY_PART.asMatchPredicate());
+        var objectKeyParts = StrUtil.split(objectKey, '/');
+        return objectKeyParts.getLast().length() <= 255
+                && objectKeyParts.stream().allMatch(OBJECT_KEY_PART_PATTERN.asMatchPredicate());
     }
 
     /**

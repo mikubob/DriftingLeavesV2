@@ -11,7 +11,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/admin/link-groups")
 @RequiredArgsConstructor
-public class LinkGroupController {
+public class FriendLinkGroupController {
 
     private final FriendLinkGroupService friendLinkGroupService;
 }

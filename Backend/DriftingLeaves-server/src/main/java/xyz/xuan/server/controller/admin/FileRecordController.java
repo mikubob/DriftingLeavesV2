@@ -1,17 +1,17 @@
 package xyz.xuan.server.controller.admin;
 
-import xyz.xuan.server.service.MenuService;
+import xyz.xuan.server.service.FileRecordService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * 后台路由菜单接口
+ * 文件管理接口
  */
 @RestController
-@RequestMapping("/admin/routes")
+@RequestMapping("/admin/files")
 @RequiredArgsConstructor
-public class RouteController {
+public class FileRecordController {
 
-    private final MenuService menuService;
+    private final FileRecordService fileRecordService;
 }

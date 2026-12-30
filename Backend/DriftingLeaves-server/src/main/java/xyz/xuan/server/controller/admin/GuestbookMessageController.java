@@ -8,10 +8,10 @@ import org.springframework.web.bind.annotation.RestController;
 /**
  * 留言管理接口
  */
-@RestController
+@RestController("adminGuestbookMessageController")
 @RequestMapping("/admin/messages")
 @RequiredArgsConstructor
-public class MessageController {
+public class GuestbookMessageController {
 
     private final GuestbookMessageService guestbookMessageService;
 }

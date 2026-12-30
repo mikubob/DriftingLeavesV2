@@ -47,7 +47,7 @@ public class TimeConfig implements WebMvcConfigurer {
     @Bean
     public static BeanPostProcessor timeZoneProcessor() {
         TimeZone.setDefault(TimeZone.getTimeZone(ZONE_ID));
-        String offset = ZONE_ID.getRules().getOffset(Instant.now()).getId();
+        String zoneOffset = ZONE_ID.getRules().getOffset(Instant.now()).getId();
         return new BeanPostProcessor() {
             /**
              * 在连接池初始化前设置每个新连接的时区
@@ -59,7 +59,7 @@ public class TimeConfig implements WebMvcConfigurer {
             @Override
             public Object postProcessBeforeInitialization(Object bean, String beanName) {
                 if (bean instanceof DruidDataSource dataSource) {
-                    dataSource.setConnectionInitSqls(List.of("SET time_zone = '" + offset + "'"));
+                    dataSource.setConnectionInitSqls(List.of("SET time_zone = '" + zoneOffset + "'"));
                 }
                 return bean;
             }
@@ -89,13 +89,13 @@ public class TimeConfig implements WebMvcConfigurer {
     /**
      * 统一接口和业务缓存的日期时间读写
      *
-     * @param builder JSON 映射器构建器
+     * @param jsonMapperBuilder JSON 映射器构建器
      */
-    public static void configureJsonTime(JsonMapper.Builder builder) {
-        SimpleModule module = new SimpleModule();
-        module.addSerializer(LocalDateTime.class, new LocalDateTimeSerializer(DATE_TIME_FORMATTER));
-        module.addDeserializer(LocalDateTime.class, new LocalDateTimeDeserializer(DATE_TIME_FORMATTER));
-        builder.defaultTimeZone(TimeZone.getTimeZone(ZONE_ID)).addModule(module);
+    public static void configureJsonTime(JsonMapper.Builder jsonMapperBuilder) {
+        SimpleModule dateTimeModule = new SimpleModule();
+        dateTimeModule.addSerializer(LocalDateTime.class, new LocalDateTimeSerializer(DATE_TIME_FORMATTER));
+        dateTimeModule.addDeserializer(LocalDateTime.class, new LocalDateTimeDeserializer(DATE_TIME_FORMATTER));
+        jsonMapperBuilder.defaultTimeZone(TimeZone.getTimeZone(ZONE_ID)).addModule(dateTimeModule);
     }
 
     /**

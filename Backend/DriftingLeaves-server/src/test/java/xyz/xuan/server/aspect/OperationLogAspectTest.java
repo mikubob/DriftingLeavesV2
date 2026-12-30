@@ -43,30 +43,32 @@ class OperationLogAspectTest {
         PlatformTransactionManager transactionManager = mock(PlatformTransactionManager.class);
         TransactionStatus transactionStatus = mock(TransactionStatus.class);
         when(transactionManager.getTransaction(any())).thenReturn(transactionStatus);
-        OperationLogAspect aspect = new OperationLogAspect(request, operationLogService, transactionManager);
+        OperationLogAspect operationLogAspect = new OperationLogAspect(
+                request, operationLogService, transactionManager);
         LogOperation operation = mock(LogOperation.class);
         when(operation.targetVariable()).thenReturn("id");
         ProceedingJoinPoint joinPoint = mock(ProceedingJoinPoint.class);
-        BusinessException failure = new BusinessException(409, "文章已移入回收站");
-        when(joinPoint.proceed()).thenThrow(failure);
+        BusinessException businessException = new BusinessException(409, "文章已移入回收站");
+        when(joinPoint.proceed()).thenThrow(businessException);
 
-        StpLogic admin = mock(StpLogic.class);
-        when(admin.getLoginIdAsLong()).thenReturn(7L);
-        try (var session = mockStatic(SaManager.class)) {
-            session.when(() -> SaManager.getStpLogic("admin")).thenReturn(admin);
-            assertThatThrownBy(() -> aspect.record(joinPoint, operation)).isSameAs(failure);
+        StpLogic adminStpLogic = mock(StpLogic.class);
+        when(adminStpLogic.getLoginIdAsLong()).thenReturn(7L);
+        try (var saManagerMock = mockStatic(SaManager.class)) {
+            saManagerMock.when(() -> SaManager.getStpLogic("admin")).thenReturn(adminStpLogic);
+            assertThatThrownBy(() -> operationLogAspect.recordOperation(joinPoint, operation))
+                    .isSameAs(businessException);
         }
 
         verify(transactionManager).getTransaction(argThat(definition ->
                 definition.getPropagationBehavior() == TransactionDefinition.PROPAGATION_REQUIRES_NEW));
         verify(transactionManager).commit(transactionStatus);
-        var captured = ArgumentCaptor.forClass(OperationLog.class);
-        verify(operationLogService).save(captured.capture());
-        OperationLog operationLog = captured.getValue();
+        var operationLogCaptor = ArgumentCaptor.forClass(OperationLog.class);
+        verify(operationLogService).save(operationLogCaptor.capture());
+        OperationLog operationLog = operationLogCaptor.getValue();
         assertThat(operationLog.getUserId()).isEqualTo(7L);
         assertThat(operationLog.getIpAddress()).isEqualTo("192.0.2.10");
         assertThat(operationLog.getTargetId()).isEqualTo("101");
         assertThat(operationLog.getSuccess()).isZero();
-        assertThat(operationLog.getFailureReason()).isEqualTo(failure.getMessage());
+        assertThat(operationLog.getFailureReason()).isEqualTo(businessException.getMessage());
     }
 }

@@ -11,7 +11,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/blog/archives")
 @RequiredArgsConstructor
-public class ArchiveController {
+public class ArticleArchiveController {
 
     private final ArticleService articleService;
 }

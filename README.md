@@ -1,6 +1,8 @@
 # DriftingLeaves
 
-后端使用 Java 21、Spring Boot 4.1.2、UTF-8 和 Maven。当前已完成公共配置和 MVC 分层，仅提供健康检查。
+后端使用 Java 21、Spring Boot 4.1.2、UTF-8 和 Maven。当前提供健康检查、博客与后台密码登录、退出、本人信息和后台路由菜单。
+
+按[接口开发分批清单](docs/api/batches.md)查看每批涉及的四端接口和验收要点。
 
 ## 构建与启动
 
@@ -33,15 +35,18 @@ curl.exe -i http://127.0.0.1:8080/api/health
 
 ## MVC 分层
 
-[Controller](Backend/DriftingLeaves-server/src/main/java/xyz/xuan/server/controller) 按 `admin`、`blog`、`cv`、`home` 分包，类名省略端名前缀。跨包重名时，通过 `@RestController("adminArticleController")` 等显式指定 Bean 名。统一使用 `@RequiredArgsConstructor` 注入 Service。类级路径沿用[四端接口文档](docs/api/index.html)，公共前缀 `/api` 由应用配置统一添加。当前未声明具体接口方法。
+[Controller](Backend/DriftingLeaves-server/src/main/java/xyz/xuan/server/controller) 按 `admin`、`blog`、`cv`、`home` 分包，类名省略端名前缀。跨包重名时，通过 `@RestController("adminArticleController")` 等显式指定 Bean 名。统一使用 `@RequiredArgsConstructor` 注入 Service。类级路径沿用[四端接口文档](docs/api/index.html)，公共前缀 `/api` 由应用配置统一添加。
 
-博客和后台各自提供 `AuthController` 和 `ProfileController`。两端共用账号，分别登录和退出。以下路径为接口约定，尚未实现业务方法。
+博客和后台各自提供 `AuthController` 和 `UserProfileController`。两端共用账号，分别登录和退出。以下接口需要 MySQL 和 Redis。初始化脚本只预置角色、菜单和权限，不预置账号或密码。
 
 | 功能 | 博客 | 后台 |
 | --- | --- | --- |
 | 密码登录 | [POST /api/auth/login](docs/api/blog.md#login) | [POST /api/admin/auth/login](docs/api/admin.md#login) |
 | 退出当前会话 | [POST /api/auth/logout](docs/api/blog.md#logout) | [POST /api/admin/auth/logout](docs/api/admin.md#logout) |
 | 当前用户 | [GET /api/me](docs/api/blog.md#me) | [GET /api/admin/me](docs/api/admin.md#me) |
+| 本人路由菜单 | — | [GET /api/admin/routes](docs/api/admin.md#routes) |
+
+使用用户名或已验证邮箱登录，密码按原值进行 BCrypt 校验。每个 IP 在每个登录入口 60 秒内最多请求 10 次。本人信息中的头像根据 OSS 对象键即时生成 1 小时有效的签名地址，无头像时返回 `null`，无需配置 OSS。
 
 `/site`、`/social-links`、`/page-views` 和 `/heartbeat` 归入 `home` 包，其他端直接复用这些路径。
 
@@ -81,7 +86,7 @@ curl.exe -i http://127.0.0.1:8080/api/health
 
 [实体目录](Backend/DriftingLeaves-pojo/src/main/java/xyz/xuan/pojo/entity) 对应[初始化脚本](SQL/drifting_leaves.sql)中的 32 张表。表名沿用 MyBatis-Plus 的驼峰转下划线规则，仅 `User`、`Role` 和 `FileRecord` 显式指定表名。自增主键沿用全局配置，业务主键使用 `IdType.INPUT`。关联表使用自增 `id` 作为主键，并通过联合唯一索引防止重复关联。脚本仅在全新的独立 MySQL 空库执行一次。
 
-同时具有创建时间和通用更新时间的实体可继承 [BaseEntity](Backend/DriftingLeaves-pojo/src/main/java/xyz/xuan/pojo/entity/BaseEntity.java)。[MyMetaObjectHandler](Backend/DriftingLeaves-server/src/main/java/xyz/xuan/server/handler/MyMetaObjectHandler.java) 按北京时间填充空的 `createTime` 和 `updateTime`，更新实体时只刷新 `updateTime`。仅有创建时间的实体可单独给该字段标注 `@TableField(fill = FieldFill.INSERT)`。
+同时具有创建时间和通用更新时间的实体可继承 [BaseEntity](Backend/DriftingLeaves-pojo/src/main/java/xyz/xuan/pojo/entity/BaseEntity.java)。[EntityTimestampHandler](Backend/DriftingLeaves-server/src/main/java/xyz/xuan/server/handler/EntityTimestampHandler.java) 按北京时间填充空的 `createTime` 和 `updateTime`，更新实体时只刷新 `updateTime`。仅有创建时间的实体可单独给该字段标注 `@TableField(fill = FieldFill.INSERT)`。
 
 文章修改时间由保存操作维护，文章实体不继承该基类。阅读计数、发布时间、封禁到期时间和审计时间各自按表结构与业务规则处理。
 
@@ -89,7 +94,7 @@ curl.exe -i http://127.0.0.1:8080/api/health
 
 [common 工具包](Backend/DriftingLeaves-common/src/main/java/xyz/xuan/common/utils) 提供离线归属地查询、文件名和对象键处理、Markdown 渲染与 HTML 过滤。正文图片可以使用 `articles/content/7f3a9c2e.webp` 这样的稳定对象键。
 
-[server 工具包](Backend/DriftingLeaves-server/src/main/java/xyz/xuan/server/utils) 负责客户端 IP 规范化、浏览器和设备识别、上传图片校验。注入 `ImageUtils` 后调用 `imageUtils.validate(file)`，按 [ImageProperties](Backend/DriftingLeaves-server/src/main/java/xyz/xuan/server/properties/ImageProperties.java) 校验文件大小、图片宽高、总像素和实际格式。单文件大小上限与 Spring 的 multipart 配置共用。
+[server 工具包](Backend/DriftingLeaves-server/src/main/java/xyz/xuan/server/utils) 负责客户端 IP 规范化、浏览器和设备识别、上传图片校验。注入 `ImageUtils` 后调用 `imageUtils.validateUploadedImage(file)`，按 [ImageProperties](Backend/DriftingLeaves-server/src/main/java/xyz/xuan/server/properties/ImageProperties.java) 校验文件大小、图片宽高、总像素和实际格式。单文件大小上限与 Spring 的 multipart 配置共用。
 
 归属地查询使用 [ip2region 3.x 离线库](Backend/DriftingLeaves-common/src/main/resources/ip2region)。IPv4 和 IPv6 数据随 common 模块打包，各自在首次查询时加载。调用 `AddressUtils.getRegion(IpUtils.toBytes(ip))` 读取国家、省份和城市，查不到的字段为空。查询不访问网络，结果仅代表该版数据库记录的网络出口归属地。
 
@@ -114,8 +119,10 @@ curl.exe -i http://127.0.0.1:8080/api/health
 
 ## 操作日志
 
-在后台写接口上添加 `@LogOperation(action = "编辑", targetType = "文章")`。[操作日志切面](Backend/DriftingLeaves-server/src/main/java/xyz/xuan/server/aspect/OperationLogAspect.java) 默认从路径变量 `id` 读取目标标识，可用 `targetVariable` 指定其他变量名。日志独立写入，保留业务失败原因，不采集完整请求、响应或原始异常。登录日志由后续登录流程记录。
+在后台写接口上添加 `@LogOperation(action = "编辑", targetType = "文章")`。[操作日志切面](Backend/DriftingLeaves-server/src/main/java/xyz/xuan/server/aspect/OperationLogAspect.java) 默认从路径变量 `id` 读取目标标识，可用 `targetVariable` 指定其他变量名。日志独立写入，保留业务失败原因，不采集完整请求、响应或原始异常。
+
+两端密码认证成功或失败时写入 `login_log`，成功时同步更新账号最近登录时间、IP 和所在地。参数校验和限流在认证前完成，400 和 429 不产生登录记录。
 
 [OssProperties](Backend/DriftingLeaves-server/src/main/java/xyz/xuan/server/properties/OssProperties.java) 绑定 `app.oss` 下的参数。[OssConfig](Backend/DriftingLeaves-server/src/main/java/xyz/xuan/server/config/OssConfig.java) 在首次使用客户端时调用属性校验并创建客户端，应用关闭时释放资源。访问节点与地域需匹配。
 
-登录、第三方回调、邮件发送和文件上传尚未实现，接口约定见[四端文档](docs/api/index.html)。
+注册、第三方回调、邮件发送和文件上传尚未实现，接口约定见[四端文档](docs/api/index.html)。

@@ -1,10 +1,34 @@
-CREATE TABLE `user` (id BIGINT PRIMARY KEY, status INT);
+CREATE TABLE `user` (
+    id BIGINT PRIMARY KEY, status INT, username VARCHAR(64), nickname VARCHAR(64),
+    password_hash VARCHAR(255), email VARCHAR(254), email_verified_time DATETIME,
+    avatar VARCHAR(512), intro VARCHAR(500), last_login_time DATETIME, last_login_ip VARCHAR(45),
+    last_login_location VARCHAR(192), create_time DATETIME, update_time DATETIME
+);
+CREATE TABLE user_oauth (user_id BIGINT, source VARCHAR(32));
+CREATE TABLE login_log (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY, user_id BIGINT, login_entry VARCHAR(32), login_method VARCHAR(32),
+    success INT, failure_reason VARCHAR(255), ip_address VARCHAR(45), region VARCHAR(192),
+    browser VARCHAR(64), device_type VARCHAR(32), login_time DATETIME
+);
 CREATE TABLE `role` (id BIGINT PRIMARY KEY, role_key VARCHAR(64), status INT);
 CREATE TABLE permission (id BIGINT PRIMARY KEY, permission_key VARCHAR(100), status INT);
 CREATE TABLE user_role (user_id BIGINT, role_id BIGINT);
 CREATE TABLE role_permission (role_id BIGINT, permission_id BIGINT);
-INSERT INTO `user` VALUES (7, 1), (8, 0), (9, 1);
-INSERT INTO `role` VALUES (1, 'ADMIN', 1), (2, 'EDITOR', 1), (3, 'DISABLED', 0);
+CREATE TABLE menu (id BIGINT PRIMARY KEY, parent_id BIGINT, order_num INT, is_disable INT, hide_in_menu INT);
+CREATE TABLE role_menu (role_id BIGINT, menu_id BIGINT);
+
+INSERT INTO `user` (id, status, username, nickname, email, email_verified_time) VALUES
+    (7, 1, 'admin', '管理员', NULL, NULL),
+    (8, 0, 'disabled', '停用', NULL, NULL),
+    (9, 1, 'reader', '读者', 'reader@example.com', NULL),
+    (10, 1, 'author', '作者', 'author@example.com', CURRENT_TIMESTAMP);
+-- 独立测试库密码为两端各带一个空格的 password
+UPDATE `user` SET password_hash = '$2a$04$eaBjXL21Si6XUgOLpNRRTOJ3ieBgi/nwXPR.SDOssVpA2xkHK0VFy';
+INSERT INTO user_oauth VALUES (10, 'GITHUB');
+INSERT INTO `role` VALUES (1, 'ADMIN', 1), (2, 'AUTHOR', 1), (3, 'DISABLED', 0), (4, 'USER', 1);
 INSERT INTO permission VALUES (1, 'admin:access', 1), (2, 'article:edit', 1), (3, 'article:delete', 0);
-INSERT INTO user_role VALUES (7, 1), (7, 2), (7, 3), (8, 1), (9, 2), (9, 3);
-INSERT INTO role_permission VALUES (1, 1), (1, 2), (2, 2), (2, 3), (3, 1);
+INSERT INTO user_role VALUES (7, 1), (7, 2), (7, 3), (8, 1), (9, 4), (9, 3), (10, 2);
+INSERT INTO role_permission VALUES (1, 1), (1, 2), (2, 1), (2, 2), (2, 3), (3, 1);
+INSERT INTO menu VALUES (1, NULL, 1, 0, 0), (3, NULL, 3, 0, 0), (31, 3, 1, 0, 0),
+    (32, 3, 1, 0, 1), (4, NULL, 4, 1, 0), (41, 4, 1, 0, 0), (5, NULL, 5, 0, 0);
+INSERT INTO role_menu VALUES (2, 1), (2, 3), (2, 32), (2, 31), (2, 4), (2, 41), (1, 1), (1, 5);

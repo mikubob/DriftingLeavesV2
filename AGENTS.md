@@ -7,15 +7,21 @@
 - 面向单管理员的个人博客，只实现本次需求。按四端接口约定开发，变更时同步更新相关说明、示例和数据库脚本。
 - 按业务顺序直接写，失败时尽早返回或抛出业务异常。仅为复用或理清主流程拆方法，避免逐层转发和重复封装。不给极低概率场景预设多套兜底逻辑。
 - 条件分支用清晰的 `if` 判断，不用三元表达式。
-- 变量名清晰完整。依赖注入统一用 `@RequiredArgsConstructor` 和 `private final`。
-- 类和方法写简短中文 JavaDoc，按需对齐 `@param`、`@return`、`@throws`。实体字段用简短中文行注释。方法内只解释业务原因，不逐步复述代码。
+- 类名写清业务对象和用途。同一业务对象在各端和各层沿用同一个名称，如文章评论统一用 `ArticleComment`。方法名用动词开头，必要时补充查询条件，如 `getCurrentUserProfile`、`getRouteTreeByUserId`。
+- 变量和参数用完整的业务名称，如 `userId`、`passwordLoginDTO`、`routeById`，避免用 `uid`、`dto`、`map` 等让人猜含义的简写。保留 ID、IP、URL、DTO、VO 等通用缩写，沿用接口和框架约定的名称。
+- 依赖注入统一用 `@RequiredArgsConstructor` 和 `private final`。
+- 实体、DTO、VO、公共响应和工具类返回的数据对象统一用普通 Java 类配合 Lombok，按需添加 `@Data`、构造器等注解，不使用 `record`。密码、令牌等敏感字段排除在 `toString` 之外。
+- 参考 RuYu 的写法，中文表述简洁。每级缩进 4 个空格，左大括号不换行。长链式调用按方法换行，对齐各行的点号。不同业务段落之间留一行。
+- 类和方法使用多行中文 JavaDoc，接口和实现类分别写清用途。说明与标签之间空一行，用 `@param` 逐个说明参数并对齐，按需补充 `@return` 和 `@throws`。禁止单行 JavaDoc 或只写 `{@inheritDoc}`。
+- 实体、DTO、VO 等数据对象的字段上方用 `//` 简述含义，必要时注明单位、状态值和空值含义。方法内可补充关键业务规则和原因，不逐行复述代码。
 
 ## 分层与数据处理
 
 - Controller 按端分包，负责接参、声明权限和包装响应。各端复用 Service，返回业务数据或 `void`。业务逻辑和事务放在 ServiceImpl，Mapper 负责数据访问。
 - DTO 用注解校验格式和长度。业务层按需检查数据归属、状态和关联关系。避免重复鉴权、重复校验和无用的写后回查。
 - 优先用 Hutool。单个对象统一用 `BeanUtil.copyProperties()`，集合统一用 `BeanUtil.copyToList()`。只复制同名同义字段，差异字段显式处理。身份、权限等受控字段由服务端赋值。VO 中业务 ID 用十进制字符串，计数用数字。
-- 优先用 MyBatis-Plus 的 CRUD、Lambda 条件和分页。新增与修改权限不同时分开处理。批量查询关联数据，复杂查询再写自定义 SQL。不再封装通用 CRUD，不引入 JDBC 查询或 PageHelper。
+- 优先用 MyBatis-Plus 的 CRUD、Lambda 条件和分页。新增与修改权限不同时分开处理。批量查询关联数据，不再封装通用 CRUD，不引入 JDBC 查询或 PageHelper。
+- 多表联查、聚合等复杂 SQL 使用原生 MyBatis Mapper XML，Mapper 接口只声明方法，不用注解内联 SQL。XML 与 Mapper 同名，命名空间对应接口全限定名，语句 ID 对应方法名。表名能说明含义时直接用表名，自关联时按业务角色取别名，如 `reply_message` 和 `parent_message`。用 `#{}` 绑定参数，必要时用中文注释解释筛选、去重等业务规则。
 
 ## 事务与性能
 

@@ -8,7 +8,7 @@ import org.springframework.web.bind.annotation.RestController;
 /**
  * 留言板接口
  */
-@RestController
+@RestController("blogGuestbookMessageController")
 @RequestMapping("/blog/messages")
 @RequiredArgsConstructor
 public class GuestbookMessageController {

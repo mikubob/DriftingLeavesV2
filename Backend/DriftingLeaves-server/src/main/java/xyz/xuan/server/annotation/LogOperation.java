@@ -13,17 +13,23 @@ import java.lang.annotation.Target;
 public @interface LogOperation {
 
     /**
-     * @return 操作名称
+     * 指定本次后台操作的名称
+     *
+     * @return 操作名称，如新增、编辑或删除
      */
     String action();
 
     /**
-     * @return 操作对象类型
+     * 指定本次操作涉及的业务对象
+     *
+     * @return 对象类型，如文章或评论
      */
     String targetType();
 
     /**
-     * @return 目标标识的路径变量名
+     * 指定从请求路径中读取操作对象标识的变量
+     *
+     * @return 路径变量名，默认为 id
      */
     String targetVariable() default "id";
 }

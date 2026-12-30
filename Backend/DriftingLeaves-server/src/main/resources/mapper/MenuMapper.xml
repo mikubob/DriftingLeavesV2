@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="xyz.xuan.server.mapper.MenuMapper">
+
+    <!-- 多个角色可以授予同一菜单。隐藏项仍可跳转，只过滤禁用的菜单。 -->
+    <select id="selectAuthorizedMenusByUserId" resultType="xyz.xuan.pojo.entity.Menu">
+        SELECT DISTINCT menu.*
+        FROM user_role
+        JOIN `role` ON `role`.id = user_role.role_id AND `role`.status = 1
+        JOIN role_menu ON role_menu.role_id = `role`.id
+        JOIN menu ON menu.id = role_menu.menu_id AND menu.is_disable = 0
+        WHERE user_role.user_id = #{userId}
+        ORDER BY menu.order_num, menu.id
+    </select>
+</mapper>

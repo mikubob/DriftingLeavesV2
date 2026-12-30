@@ -14,9 +14,14 @@ import java.util.List;
 @Service("roleService")
 public class RoleServiceImpl extends ServiceImpl<RoleMapper, Role> implements RoleService {
 
-    /** {@inheritDoc} */
+    /**
+     * 查询当前账号已启用的角色
+     *
+     * @param userId 用户 ID
+     * @return 角色标识列表，账号停用时返回空列表
+     */
     @Override
-    public List<String> getRoleListByUserId(Long userId) {
+    public List<String> getRoleKeysByUserId(Long userId) {
         return baseMapper.selectRoleKeysByUserId(userId);
     }
 }

@@ -30,7 +30,9 @@ public class SaTokenConfig implements WebMvcConfigurer, StpInterface {
     private final RoleService roleService;
 
     /**
-     * 博客会话，供 StpUtil 和未指定类型的鉴权注解使用
+     * 配置默认登录类型，供 StpUtil 和未指定类型的鉴权注解使用
+     *
+     * @return 博客会话管理对象
      */
     @Bean
     @Primary
@@ -39,7 +41,9 @@ public class SaTokenConfig implements WebMvcConfigurer, StpInterface {
     }
 
     /**
-     * 后台独立会话
+     * 配置后台登录类型，使后台令牌与博客令牌相互独立
+     *
+     * @return 后台会话管理对象
      */
     @Bean
     public StpLogic adminStpLogic() {
@@ -53,12 +57,12 @@ public class SaTokenConfig implements WebMvcConfigurer, StpInterface {
      */
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
-        StpLogic admin = adminStpLogic();
-        registry.addInterceptor(authorize(blogStpLogic()::checkLogin))
+        StpLogic adminStpLogic = adminStpLogic();
+        registry.addInterceptor(createAccessInterceptor(blogStpLogic()::checkLogin))
                 .addPathPatterns("/me", "/me/**", "/auth/logout");
-        registry.addInterceptor(authorize(admin::checkLogin))
+        registry.addInterceptor(createAccessInterceptor(adminStpLogic::checkLogin))
                 .addPathPatterns("/admin/auth/logout");
-        registry.addInterceptor(authorize(() -> admin.checkPermission("admin:access")))
+        registry.addInterceptor(createAccessInterceptor(() -> adminStpLogic.checkPermission("admin:access")))
                 .addPathPatterns("/admin/**")
                 .excludePathPatterns("/admin/auth/login", "/admin/auth/logout");
 
@@ -69,13 +73,13 @@ public class SaTokenConfig implements WebMvcConfigurer, StpInterface {
     /**
      * 校验控制器请求，跳过跨域预检
      *
-     * @param check 校验规则
+     * @param accessCheck 校验规则
      * @return 路径拦截器
      */
-    private SaInterceptor authorize(Runnable check) {
+    private SaInterceptor createAccessInterceptor(Runnable accessCheck) {
         return new SaInterceptor(handler -> {
             if (handler instanceof HandlerMethod) {
-                check.run();
+                accessCheck.run();
             }
         }).isAnnotation(false);
     }
@@ -89,9 +93,9 @@ public class SaTokenConfig implements WebMvcConfigurer, StpInterface {
      */
     @Override
     public List<String> getPermissionList(Object loginId, String loginType) {
-        Long userId = getUserId(loginId);
+        Long userId = parseUserId(loginId);
         if (userId != null) {
-            return permissionService.getPermissionListByUserId(userId);
+            return permissionService.getPermissionKeysByUserId(userId);
         }
         return List.of();
     }
@@ -105,9 +109,9 @@ public class SaTokenConfig implements WebMvcConfigurer, StpInterface {
      */
     @Override
     public List<String> getRoleList(Object loginId, String loginType) {
-        Long userId = getUserId(loginId);
+        Long userId = parseUserId(loginId);
         if (userId != null) {
-            return roleService.getRoleListByUserId(userId);
+            return roleService.getRoleKeysByUserId(userId);
         }
         return List.of();
     }
@@ -118,14 +122,14 @@ public class SaTokenConfig implements WebMvcConfigurer, StpInterface {
      * @param loginId 登录标识
      * @return 正整数用户 ID，格式无效时返回空值
      */
-    private Long getUserId(Object loginId) {
-        String value = String.valueOf(loginId);
-        Long userId = Convert.toLong(value);
+    private Long parseUserId(Object loginId) {
+        String loginIdText = String.valueOf(loginId);
+        Long userId = Convert.toLong(loginIdText);
         if (userId == null || userId <= 0) {
             return null;
         }
         // 避免 Hutool 将 7xyz 等标识解析为其他账号的 ID
-        if (!userId.toString().equals(value)) {
+        if (!userId.toString().equals(loginIdText)) {
             return null;
         }
         return userId;
