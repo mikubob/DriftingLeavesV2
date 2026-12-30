@@ -8,40 +8,90 @@ spring:
     name: drifting-leaves
   sql:
     init:
-      mode: never # 初始化脚本只在确认过的独立空库手动执行
+      mode: never # 仅在独立空库手动初始化
 
-  # 默认使用回环地址的占位端口，避免误用本机日常实例。接入时显式指定独立资源。
+  # 默认使用本机占位端口，避免误连
   datasource:
     type: com.alibaba.druid.pool.DruidDataSource
     url: ${DL_DB_URL:jdbc:mysql://127.0.0.1:1/drifting_leaves}
     username: ${DL_DB_USERNAME:}
     password: ${DL_DB_PASSWORD:}
     druid:
-      initial-size: 0 # 启动时不建立物理连接
+      initial-size: 0 # 启动时不建立连接
       min-idle: 0
       max-active: ${DL_DB_MAX_ACTIVE:10}
+      max-wait: ${DL_DB_WAIT_MS:3000}
+      connect-timeout: 3000
+      socket-timeout: 10000
+      connection-init-sqls: "SET time_zone = '+08:00'"
       validation-query: SELECT 1
   data:
     redis:
       host: ${DL_REDIS_HOST:127.0.0.1}
       port: ${DL_REDIS_PORT:1}
+      connect-timeout: 2s
+      timeout: 3s
       database: ${DL_REDIS_DATABASE:0}
       username: ${DL_REDIS_USERNAME:}
       password: ${DL_REDIS_PASSWORD:}
 
-# 遵循接口文档的 Authorization 请求头约定。登录和鉴权在后续批次实现。
+  jackson:
+    time-zone: Asia/Shanghai
+    deserialization:
+      accept-float-as-int: false # 禁止小数转整数
+  servlet:
+    multipart:
+      max-file-size: 10MB
+      max-request-size: 11MB
+  # 异步线程池与任务队列
+  task:
+    execution:
+      thread-name-prefix: dl-event-
+      pool:
+        core-size: 2
+        max-size: 6
+        queue-capacity: 200
+      shutdown:
+        await-termination: true
+
+  mail:
+    host: ${DL_MAIL_HOST:}
+    port: ${DL_MAIL_PORT:587}
+    username: ${DL_MAIL_USERNAME:}
+    password: ${DL_MAIL_PASSWORD:}
+    properties:
+      mail.smtp:
+        auth: true
+        starttls.required: true
+        connectiontimeout: 5000
+        timeout: 10000
+        writetimeout: 10000
+
+# 标注填充策略的时间字段由 MyBatis-Plus 写入，其余沿用表默认值
+mybatis-plus:
+  mapper-locations: classpath*:/mapper/**/*.xml
+  configuration:
+    map-underscore-to-camel-case: true
+  global-config:
+    db-config:
+      id-type: auto
+
+# 多端共享账号，令牌独立签发
 sa-token:
   token-name: Authorization
   token-prefix: Bearer
+  timeout: ${DL_SESSION_SECONDS:7200}
+  is-concurrent: true
+  is-share: false
   is-read-cookie: false
   is-read-body: false
 
-# Actuator 仅公开 /api/health，只检查应用能否响应，不探测 MySQL 或 Redis。
+# 仅开放 /api/health，不探测外部服务
 management:
   endpoint:
     health:
       probes:
-        enabled: false # 暂不单独暴露存活和就绪探针
+        enabled: false # 关闭存活和就绪探针
   endpoints:
     web:
       base-path: /
@@ -53,14 +103,39 @@ management:
     ping:
       enabled: true
 
-# 以下仅预留项目配置，当前不创建 OSS 客户端，也不发起第三方授权。
+logging:
+  level:
+    root: ${DL_LOG_LEVEL:INFO}
+    org.springframework.web: WARN
+    com.xuan.mapper: INFO
+    # 避免记录带签名的地址
+    com.aliyun.oss: "OFF"
+    me.zhyd.oauth: "OFF"
+    org.apache.http: WARN
+  file:
+    name: ${DL_LOG_FILE:logs/drifting-leaves.log}
+  logback:
+    rollingpolicy:
+      max-file-size: 20MB
+      max-history: 14
+      total-size-cap: 1GB
+
 app:
+  environment: ${DL_ENV:dev}
+  # 跨域来源用逗号分隔，留空仅允许同源
+  origins: ${DL_ORIGINS:}
+
+  # OSS 使用 V4 签名，超时单位为毫秒
   oss:
+    connect-timeout: 3000
+    socket-timeout: 10000
     endpoint: ${DL_OSS_ENDPOINT:}
     region: ${DL_OSS_REGION:}
     bucket: ${DL_OSS_BUCKET:}
     access-key-id: ${DL_OSS_ACCESS_KEY_ID:}
     access-key-secret: ${DL_OSS_ACCESS_KEY_SECRET:}
+
+  # 预留第三方登录参数
   justauth:
     github:
       client-id: ${DL_GITHUB_CLIENT_ID:}

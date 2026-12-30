@@ -2,7 +2,7 @@
 
 管理员[创建账号](#users-add)并[分配作者角色](#user-roles)。作者[新建文章](#article-add)并送审，管理员在原管理页[审核文章](#article-review)和[审核回复](#comments-review)。
 
-[1. 后台登录与导航](#auth)　[2. 用户与角色分配](#users)　[3. 角色与授权](#roles)　[4. 动作权限](#permissions)　[5. 菜单管理](#menus)　[6. 分类管理](#categories)　[7. 标签管理](#tags)　[8. 文章管理、审核与回收站](#articles)　[9. 评论管理](#comments)　[10. 留言管理](#messages)　[11. 友链与分组](#links)　[12. 站点设置与站长资料](#site)　[13. 社交链接](#social-links)　[14. 订阅管理](#subscriptions)　[15. CV 经历类型与经历](#experiences)　[16. CV 技能分组与技能](#skills)　[17. 分站统计与访问记录](#traffic)　[18. 访客与 IP 封禁](#visitors)　[19. 登录日志](#login-logs)　[20. 操作日志](#operation-logs)　[21. 业务图片上传](#images)
+[1. 后台登录与导航](#auth)　[2. 用户与角色分配](#users)　[3. 角色与授权](#roles)　[4. 动作权限](#permissions)　[5. 菜单管理](#menus)　[6. 分类管理](#categories)　[7. 标签管理](#tags)　[8. 文章管理、审核与回收站](#articles)　[9. 评论管理](#comments)　[10. 留言管理](#messages)　[11. 友链与分组](#links)　[12. 站点设置与站长资料](#site)　[13. 社交链接](#social-links)　[14. 订阅管理](#subscriptions)　[15. CV 经历类型与经历](#experiences)　[16. CV 技能分组与技能](#skills)　[17. 分站统计与访问记录](#traffic)　[18. 访客与 IP 封禁](#visitors)　[19. 登录日志](#login-logs)　[20. 操作日志](#operation-logs)　[21. 业务图片上传](#images)　[22. 文件管理](#files)
 
 **调用约定**
 
@@ -30,7 +30,7 @@
 
 | 初始角色 | 菜单节点 | 权限项 | 使用范围 |
 | --- | --- | --- | --- |
-| ADMIN 管理员 | 25 | 160 | 按实际授权管理全站 |
+| ADMIN 管理员 | 26 | 163 | 按实际授权管理全站 |
 | AUTHOR 作者 | 4 | 13 | 后台首页、内容管理、文章管理、评论管理 |
 | USER 普通用户 | 0 | 0 | 仅前台 |
 
@@ -205,7 +205,7 @@ GET /api/me
 >
 > 请求方式：GET
 >
-> 接口描述：按有效角色菜单授权返回启用且未删除的节点，子节点按同级顺序、ID 升序。
+> 接口描述：按有效角色菜单授权返回启用的节点，子节点按同级顺序、ID 升序。
 >
 > 访问权限：`admin:access`
 
@@ -251,7 +251,6 @@ GET /api/admin/routes
 | \|- isDisable | number | 必须 | 0 启用，1 禁用 |
 | \|- createTime | string | 必须 | 创建时间 |
 | \|- updateTime | string | 必须 | 更新时间 |
-| \|- isDeleted | number | 必须 | 是否已逻辑删除，1 是，0 否 |
 | \|- children | object[] | 必须 | 子节点，字段与当前节点相同 |
 
 响应数据样例：
@@ -281,7 +280,6 @@ GET /api/admin/routes
       "isDisable": 0,
       "createTime": "2026-05-16T09:00:00",
       "updateTime": "2026-05-18T10:30:00",
-      "isDeleted": 0,
       "children": []
     },
     {
@@ -304,7 +302,6 @@ GET /api/admin/routes
       "isDisable": 0,
       "createTime": "2026-05-16T09:00:00",
       "updateTime": "2026-05-18T10:30:00",
-      "isDeleted": 0,
       "children": [
         {
           "id": "31",
@@ -326,7 +323,6 @@ GET /api/admin/routes
           "isDisable": 0,
           "createTime": "2026-05-16T09:00:00",
           "updateTime": "2026-05-18T10:30:00",
-          "isDeleted": 0,
           "children": []
         },
         {
@@ -349,7 +345,6 @@ GET /api/admin/routes
           "isDisable": 0,
           "createTime": "2026-05-16T09:00:00",
           "updateTime": "2026-05-18T10:30:00",
-          "isDeleted": 0,
           "children": []
         }
       ]
@@ -1705,7 +1700,7 @@ POST /api/admin/permissions
 {
   "code": 200,
   "msg": "success",
-  "data": "161"
+  "data": "164"
 }
 ```
 
@@ -1916,6 +1911,7 @@ DELETE /api/admin/permissions
 | 25 | 系统管理 / 站点设置 | `/system/website` | [网站与站长](#site) |
 | 26 | 系统管理 / 社交链接 | `/system/social-link` | [三端共用](#social-links) |
 | 27 | 系统管理 / 邮件订阅 | `/system/subscription` | [投递状态](#subscriptions) |
+| 28 | 系统管理 / 文件管理 | `/system/file` | [查询、预览与删除](#files) |
 | 31 | 内容管理 / 文章管理 | `/content/article` | [投稿、审核与回收](#articles) |
 | 32 | 内容管理 / 评论管理 | `/content/comment` | [审核与回复](#comments) |
 | 33 | 内容管理 / 分类管理 | `/content/category` | [单层分类](#categories) |
@@ -1940,7 +1936,7 @@ DELETE /api/admin/permissions
 >
 > 请求方式：GET
 >
-> 接口描述：返回未删除的完整菜单树，包含停用和导航隐藏的节点。搜索时保留匹配节点及其上级目录。
+> 接口描述：返回完整菜单树，包含停用和导航隐藏的节点。搜索时保留匹配节点及其上级目录。
 >
 > 访问权限：浏览用 `system:menu:list`，按条件筛选用 `system:menu:search`
 
@@ -1991,7 +1987,6 @@ GET /api/admin/menus?keyword=Dashboard
 | \|- isDisable | number | 必须 | 0 启用，1 禁用 |
 | \|- createTime | string | 必须 | 创建时间 |
 | \|- updateTime | string | 必须 | 更新时间 |
-| \|- isDeleted | number | 必须 | 是否已逻辑删除，1 是，0 否 |
 | \|- children | object[] | 必须 | 子节点，字段与当前节点相同 |
 
 响应数据样例：
@@ -2021,7 +2016,6 @@ GET /api/admin/menus?keyword=Dashboard
       "isDisable": 0,
       "createTime": "2026-05-16T09:00:00",
       "updateTime": "2026-05-18T10:30:00",
-      "isDeleted": 0,
       "children": []
     }
   ]
@@ -2089,7 +2083,6 @@ GET /api/admin/menus/1
 | \|- isDisable | number | 必须 | 0 启用，1 禁用 |
 | \|- createTime | string | 必须 | 创建时间 |
 | \|- updateTime | string | 必须 | 更新时间 |
-| \|- isDeleted | number | 必须 | 是否已逻辑删除，1 是，0 否 |
 
 响应数据样例：
 
@@ -2116,8 +2109,7 @@ GET /api/admin/menus/1
     "orderNum": 1,
     "isDisable": 0,
     "createTime": "2026-05-16T09:00:00",
-    "updateTime": "2026-05-18T10:30:00",
-    "isDeleted": 0
+    "updateTime": "2026-05-18T10:30:00"
   }
 }
 ```
@@ -2372,7 +2364,7 @@ PUT /api/admin/menus/63/status
 >
 > 请求方式：DELETE
 >
-> 接口描述：先移走子菜单和所属权限。删除时解除角色菜单关联并标记为已删除。
+> 接口描述：先移走子菜单和所属权限。解除角色菜单关联后删除菜单记录。
 >
 > 访问权限：`system:menu:delete`
 
@@ -2419,7 +2411,7 @@ DELETE /api/admin/menus/63
 <a id="categories"></a>
 ## 6. 分类管理
 
-分类只有一层，每篇文章最多选一个。名称和别名在未删除的分类中分别唯一。隐藏仍占用，逻辑删除后可复用。作者通过[编辑选项](#article-options)选择已有项目。
+分类只有一层，每篇文章最多选一个。名称和别名在分类表中分别唯一。隐藏仍占用，删除后可复用。作者通过[编辑选项](#article-options)选择已有项目。
 
 [6.1 查询与搜索分类](#categories-list) · [6.2 查询分类详情](#categories-detail) · [6.3 新增分类](#categories-add) · [6.4 编辑分类](#categories-edit) · [6.5 调整分类顺序](#categories-order) · [6.6 显示或隐藏分类](#categories-visible) · [6.7 删除分类](#categories-delete)
 
@@ -2834,7 +2826,7 @@ PUT /api/admin/categories/visibility
 >
 > 请求方式：DELETE
 >
-> 接口描述：批量逻辑删除，已删除的 ID 跳过。同时清空关联文章的分类，保留文章。
+> 接口描述：先清空关联文章的分类，再批量删除分类。保留文章，跳过不存在的 ID。
 >
 > 访问权限：`blog:category:delete`
 
@@ -2889,7 +2881,7 @@ DELETE /api/admin/categories
 <a id="tags"></a>
 ## 7. 标签管理
 
-每篇文章可以选择多个标签。名称和别名在未删除的标签中分别唯一。隐藏仍占用，逻辑删除后可复用。作者通过[编辑选项](#article-options)选择已有项目。
+每篇文章可以选择多个标签。名称和别名在标签表中分别唯一。隐藏仍占用，删除后可复用。作者通过[编辑选项](#article-options)选择已有项目。
 
 [7.1 查询与搜索标签](#tags-list) · [7.2 查询标签详情](#tags-detail) · [7.3 新增标签](#tags-add) · [7.4 编辑标签](#tags-edit) · [7.5 调整标签顺序](#tags-order) · [7.6 显示或隐藏标签](#tags-visible) · [7.7 删除标签](#tags-delete)
 
@@ -3304,7 +3296,7 @@ PUT /api/admin/tags/visibility
 >
 > 请求方式：DELETE
 >
-> 接口描述：批量逻辑删除，已删除的 ID 跳过。同时解除文章与标签的关联，保留文章。
+> 接口描述：先解除文章与标签的关联，再批量删除标签。保留文章，跳过不存在的 ID。
 >
 > 访问权限：`blog:tag:delete`
 
@@ -3497,7 +3489,7 @@ GET /api/admin/articles?pageNum=1&pageSize=10&inTrash=0&status=2
 >
 > 请求方式：GET
 >
-> 接口描述：一次获取可见且未删除的单层分类和标签，按显示顺序、ID 升序。
+> 接口描述：一次获取可见的单层分类和标签，按显示顺序、ID 升序。
 >
 > 访问权限：`blog:article:options`
 
@@ -4160,7 +4152,7 @@ DELETE /api/admin/articles
 <a id="comments"></a>
 ## 9. 评论管理
 
-普通用户与作者的回复遵循评论审核开关，管理员以管理身份回复免审。主评论和回复均要求文章已发布、未回收且可读，全站和本文评论开关都开启。关闭开关后可继续查看已有讨论。 回复前先核对目标，删除时连同下级一起隐藏。
+普通用户与作者的回复遵循评论审核开关，管理员以管理身份回复免审。主评论和回复均要求文章已发布、未回收且可读，全站和本文评论开关都开启。关闭开关后可继续查看已有讨论。删除评论时一并删除其全部下级回复。
 
 [9.1 查询文章评论和回复](#comments-list) · [9.2 查询评论上下文](#comments-detail) · [9.3 回复文章评论](#comments-reply) · [9.4 查询本人回复的审核进度](#comments-progress) · [9.5 审核评论和回复](#comments-review) · [9.6 删除评论](#comments-delete)
 
@@ -4173,7 +4165,7 @@ DELETE /api/admin/articles
 >
 > 请求方式：GET
 >
-> 接口描述：管理员可查未隐藏的评论和回复。作者只看本人文章下已通过的内容。
+> 接口描述：管理员可查评论和回复。作者只看本人文章下已通过的内容。
 >
 > 访问权限：全站浏览用 `blog:comment:list`，搜索用 `blog:comment:search`。作者用 `blog:comment:list:own`
 
@@ -4327,7 +4319,7 @@ GET /api/admin/comments/302
 }
 ```
 
-**常见错误**　404 评论不存在或已隐藏。
+**常见错误**　404 评论不存在。
 
 <a id="comments-reply"></a>
 ### 9.3 回复文章评论
@@ -4338,7 +4330,7 @@ GET /api/admin/comments/302
 >
 > 请求方式：POST
 >
-> 接口描述：路径 ID 为直接目标，主评论由服务端推导。只能回复同篇文章下已通过且未隐藏的评论或回复。
+> 接口描述：路径 ID 为直接目标，主评论由服务端推导。只能回复同篇文章下已通过的评论或回复。
 >
 > 访问权限：管理回复用 `blog:comment:reply`，作者用 `blog:comment:reply:own`
 
@@ -4405,7 +4397,7 @@ POST /api/admin/comments/301/replies
 >
 > 请求方式：GET
 >
-> 接口描述：只查本人文章下由自己发出的未隐藏回复，可以看到待审核、已通过和已驳回状态。
+> 接口描述：只查本人文章下由自己发出的回复，可以看到待审核、已通过和已驳回状态。
 >
 > 访问权限：`blog:comment:progress:own`
 
@@ -4478,7 +4470,7 @@ GET /api/admin/comments/my-replies?pageNum=1&pageSize=10&articleId=101
 >
 > 请求方式：PUT
 >
-> 接口描述：批量处理仍待审核、未隐藏的评论或回复。
+> 接口描述：批量处理仍待审核的评论或回复。
 >
 > 访问权限：`blog:comment:review`
 
@@ -4543,7 +4535,7 @@ PUT /api/admin/comments/review
 >
 > 请求方式：DELETE
 >
-> 接口描述：按直接回复关系隐藏所选记录及全部下级，包括待审核回复。其他并列分支保留。
+> 接口描述：永久删除所选评论及其全部下级回复，包括待审核回复。保留其他分支。
 >
 > 访问权限：`blog:comment:delete`
 
@@ -4611,7 +4603,7 @@ DELETE /api/admin/comments
 >
 > 请求方式：GET
 >
-> 接口描述：分页查看未隐藏的主留言和管理员回复。私密筛选按主留言计算。
+> 接口描述：分页查看主留言和管理员回复。私密筛选按主留言计算。
 >
 > 访问权限：浏览用 `blog:leave-word:list`，按条件筛选用 `blog:leave-word:search`
 
@@ -4761,7 +4753,7 @@ GET /api/admin/messages/403
 }
 ```
 
-**常见错误**　404 留言已隐藏或不可见。
+**常见错误**　404 留言不存在或不可见。
 
 <a id="messages-review"></a>
 ### 10.3 审核主留言
@@ -4772,7 +4764,7 @@ GET /api/admin/messages/403
 >
 > 请求方式：PUT
 >
-> 接口描述：仅管理员可处理未隐藏且待审核的主留言。通过私密留言仍只对留言人和管理员可见。
+> 接口描述：仅管理员可处理待审核的主留言。通过私密留言仍只对留言人和管理员可见。
 >
 > 访问权限：`blog:leave-word:review`
 
@@ -4835,7 +4827,7 @@ PUT /api/admin/messages/review
 >
 > 请求方式：POST
 >
-> 接口描述：仅管理员可回复，保存即通过。目标和所属主留言都须已通过且未隐藏。
+> 接口描述：仅管理员可回复，保存即通过。目标和所属主留言都须已通过。
 >
 > 访问权限：管理员且有 `blog:leave-word:reply`
 
@@ -4886,7 +4878,7 @@ POST /api/admin/messages/403/replies
 }
 ```
 
-**常见错误**　403 留言已关闭或无权回复，404 目标未通过或已隐藏。
+**常见错误**　403 留言已关闭或无权回复，404 目标未通过或已删除。
 
 <a id="messages-delete"></a>
 ### 10.5 删除留言
@@ -4897,7 +4889,7 @@ POST /api/admin/messages/403/replies
 >
 > 请求方式：DELETE
 >
-> 接口描述：删除主留言时隐藏整段讨论。删除回复时只隐藏该回复和它的全部下级。
+> 接口描述：删除主留言时永久删除整段讨论。删除回复时只删除该回复及其全部下级。
 >
 > 访问权限：`blog:leave-word:delete`
 
@@ -8851,8 +8843,8 @@ GET /api/admin/statistics/pending
 | msg | string | 必须 | 提示信息 |
 | data | object | 必须 | 返回数据 |
 | \|- articles | number | 非必须 | 未回收的待审稿件数 |
-| \|- comments | number | 非必须 | 未隐藏的待审评论和回复数 |
-| \|- messages | number | 非必须 | 未隐藏的待审主留言数 |
+| \|- comments | number | 非必须 | 待审评论和回复数 |
+| \|- messages | number | 非必须 | 待审主留言数 |
 | \|- links | number | 非必须 | 待审友链申请数 |
 
 响应数据样例：
@@ -9374,7 +9366,7 @@ DELETE /api/admin/ip-blocks?ip=192.0.2.8
 <a id="login-logs"></a>
 ## 19. 登录日志
 
-记录登录成功和失败。失败原因不包含输入的用户名、密码或验证码。两类日志分别授权，共用[日志保留天数](#log-retention)。不返回令牌、原始异常或完整请求和响应。
+记录登录成功和失败。失败时记录业务失败原因原文。两类日志分别授权，共用[日志保留天数](#log-retention)。有对应权限的人可查看全部审计字段原值。日志不采集密码、验证码、令牌、原始异常或完整请求和响应。
 
 <a id="login-logs-list"></a>
 ### 19.1 查询与搜索登录日志
@@ -9432,7 +9424,7 @@ GET /api/admin/login-logs?pageNum=1&pageSize=10&startTime=2026-05-18T00:00:00&en
 | \|- \|- loginEntry | string | 必须 | 入口，BLOG 或 ADMIN |
 | \|- \|- loginMethod | string | 必须 | USERNAME 用户名，EMAIL 邮箱，GITHUB 或 GITEE |
 | \|- \|- success | number | 必须 | 1 成功，0 失败 |
-| \|- \|- failureReason | string | 非必须 | 已脱敏的失败原因，成功为空 |
+| \|- \|- failureReason | string | 非必须 | 业务失败原因原文，成功时为空 |
 | \|- \|- ipAddress | string | 必须 | 事件发生时的 IP |
 | \|- \|- region | string | 非必须 | 登录地区 |
 | \|- \|- browser | string | 非必须 | 浏览器 |
@@ -9513,7 +9505,7 @@ GET /api/admin/login-logs/801
 | \|- loginEntry | string | 必须 | 入口，BLOG 或 ADMIN |
 | \|- loginMethod | string | 必须 | USERNAME 用户名，EMAIL 邮箱，GITHUB 或 GITEE |
 | \|- success | number | 必须 | 1 成功，0 失败 |
-| \|- failureReason | string | 非必须 | 已脱敏的失败原因，成功为空 |
+| \|- failureReason | string | 非必须 | 业务失败原因原文，成功时为空 |
 | \|- ipAddress | string | 必须 | 事件发生时的 IP |
 | \|- region | string | 非必须 | 登录地区 |
 | \|- browser | string | 非必须 | 浏览器 |
@@ -9547,7 +9539,7 @@ GET /api/admin/login-logs/801
 <a id="operation-logs"></a>
 ## 20. 操作日志
 
-只记录后台写操作，包括新增、编辑、删除、审核、授权和封禁等。业务结果确定后独立记录，失败也保留脱敏摘要。两类日志分别授权，共用[日志保留天数](#log-retention)。不返回令牌、原始异常或完整请求和响应。
+只记录后台写操作，包括新增、编辑、删除、审核、授权和封禁等。业务结果确定后独立记录，失败时保留业务失败原因原文。两类日志分别授权，共用[日志保留天数](#log-retention)。有对应权限的人可查看全部审计字段原值。日志不采集密码、验证码、令牌、原始异常或完整请求和响应。
 
 <a id="operation-logs-list"></a>
 ### 20.1 查询与搜索操作日志
@@ -9607,7 +9599,7 @@ GET /api/admin/operation-logs?pageNum=1&pageSize=10&startTime=2026-05-18T00:00:0
 | \|- \|- targetType | string | 必须 | 对象类型 |
 | \|- \|- targetId | string | 非必须 | 目标标识，可以是 ID 或 IP，批量时可空 |
 | \|- \|- success | number | 必须 | 1 成功，0 失败 |
-| \|- \|- failureReason | string | 非必须 | 已脱敏的失败原因，成功为空 |
+| \|- \|- failureReason | string | 非必须 | 业务失败原因原文，成功时为空 |
 | \|- \|- ipAddress | string | 必须 | 事件发生时的 IP |
 | \|- \|- operationTime | string | 必须 | 操作时间 |
 
@@ -9684,7 +9676,7 @@ GET /api/admin/operation-logs/901
 | \|- targetType | string | 必须 | 对象类型 |
 | \|- targetId | string | 非必须 | 目标标识，可以是 ID 或 IP，批量时可空 |
 | \|- success | number | 必须 | 1 成功，0 失败 |
-| \|- failureReason | string | 非必须 | 已脱敏的失败原因，成功为空 |
+| \|- failureReason | string | 非必须 | 业务失败原因原文，成功时为空 |
 | \|- ipAddress | string | 必须 | 事件发生时的 IP |
 | \|- operationTime | string | 必须 | 操作时间 |
 
@@ -9713,7 +9705,7 @@ GET /api/admin/operation-logs/901
 <a id="images"></a>
 ## 21. 业务图片上传
 
-每次用 `multipart/form-data` 上传一张图片，样例中 `@image.webp` 表示本地文件。先上传，再把 `key` 填入对应表单，`url` 用于预览。公开页面使用后端返回的图片地址，私有图片按访问权限生成短期地址，表单不保存临时签名。登录用户直接更换本人头像见 [Blog 2.3](./blog.md#avatar)。
+每次用 `multipart/form-data` 上传一张图片，样例中 `@image.webp` 表示本地文件。先上传，再把 `key` 填入对应表单，`url` 用于预览。公开页面使用后端返回的图片地址，私有图片按访问权限生成短期地址，表单不保存临时签名。登录用户直接更换本人头像见 [Blog 2.3](./blog.md#avatar)。上传成功的图片统一登记到[文件管理](#files)。
 
 [21.1 上传文章封面或正文图片](#article-image) · [21.2 上传用户头像](#user-image) · [21.3 上传友链 Logo](#link-image) · [21.4 上传网站或站长图片](#site-image) · [21.5 上传社交图标或二维码](#social-image) · [21.6 上传经历 Logo](#experience-image) · [21.7 上传技能图标](#skill-image)
 
@@ -9730,7 +9722,7 @@ GET /api/admin/operation-logs/901
 >
 > 访问权限：新稿用 `blog:article:add`，已有稿件用 `blog:article:update` 或 `blog:article:update:own`
 
-封面填 `cover`。正文插图在 Markdown 中引用稳定对象键，例如 `![河岸](articles/content/river.webp)`，展示时再解析为图片地址。
+封面填 `cover`。正文插图在 Markdown 中引用稳定对象键，例如 `![河岸](articles/content/7f3a9c2e.webp)`，展示时再解析为图片地址。
 
 #### 21.1.2 请求参数
 
@@ -10154,3 +10146,240 @@ file=@image.webp
 ```
 
 **常见错误**　400 图片格式、大小或用途无效，403 无权上传，500 上传失败。
+
+<a id="files"></a>
+## 22. 文件管理
+
+进入 **系统管理 → 文件管理**，可按原文件名或存储文件名搜索图片，也可按上传用途和时间筛选，点击预览或勾选删除。初始仅管理员拥有这些权限。作者和普通用户仍从各自的业务入口上传。
+
+[22.1 查询文件](#files-list) · [22.2 预览文件](#files-preview) · [22.3 删除文件](#files-delete)
+
+**上传时记录什么**
+
+[业务图片上传](#images)和[本人头像上传](./blog.md#avatar)成功后，每个 OSS 对象在 [文件表](../../SQL/drifting_leaves.sql#L479) 中登记一次。外部图片链接不登记。用途由服务端根据上传入口和 `kind` 确定。
+
+| 上传入口 | kind | purpose | 列表显示 |
+| --- | --- | --- | --- |
+| 文章图片 | COVER | ARTICLE_COVER | 文章封面 |
+| 文章图片 | CONTENT | ARTICLE_CONTENT | 文章正文插图 |
+| 本人或后台用户头像 | — | USER_AVATAR | 用户头像 |
+| 友链图片 | — | LINK_LOGO | 友链 Logo |
+| 网站或站长图片 | LOGO | SITE_LOGO | 网站 Logo |
+| 网站或站长图片 | FAVICON | SITE_FAVICON | 浏览器图标 |
+| 网站或站长图片 | AVATAR | OWNER_AVATAR | 站长头像 |
+| 网站或站长图片 | BACKGROUND | OWNER_BACKGROUND | 站长资料卡背景 |
+| 社交图片 | ICON | SOCIAL_ICON | 社交图标 |
+| 社交图片 | QR | SOCIAL_QR | 社交二维码 |
+| 经历图片 | — | EXPERIENCE_LOGO | 经历 Logo |
+| 技能图片 | — | SKILL_ICON | 技能图标 |
+
+`purpose` 说明上传用途，`businessId` 说明文件是给哪条记录上传的。例如用户 12 编辑文章 101 时上传正文插图，`purpose` 为 `ARTICLE_CONTENT`，`businessId` 为 `"101"`，`uploaderId` 为 `"12"`。更换本人头像时，`businessId` 为头像所属用户 ID。上传时还没有对应记录或不知道其 ID，就留空，后续无需回填。该字段不参与删除判断。
+
+**文件名如何保存**
+
+上传 `river.webp` 后，若服务端生成的 OSS 对象键为 `articles/content/7f3a9c2e.webp`，则原文件名 `originalName` 为 `river.webp`，存储文件名 `storedName` 为 `7f3a9c2e.webp`。两者都含扩展名。预览和删除仍由后端按文件 ID 查完整对象键。
+
+<a id="files-list"></a>
+### 22.1 查询文件
+
+#### 22.1.1 基本信息
+
+> 请求路径：/api/admin/files
+>
+> 请求方式：GET
+>
+> 接口描述：分页查询已上传文件，按上传时间、文件 ID 倒序排列。
+>
+> 访问权限：`system:file:list`
+
+#### 22.1.2 请求参数
+
+参数格式：查询参数
+
+参数说明：
+
+| 参数名 | 类型 | 是否必须 | 备注 |
+| --- | --- | --- | --- |
+| pageNum | number | 非必须 | 页码，默认 1 |
+| pageSize | number | 非必须 | 每页条数，默认 10 |
+| keyword | string | 非必须 | 原文件名或存储文件名关键字 |
+| purpose | string | 非必须 | 上传用途，取值见本节对照表 |
+| startTime | string | 非必须 | 上传起始时间，包含 |
+| endTime | string | 非必须 | 上传结束时间，不包含 |
+
+请求参数样例：
+
+```http
+GET /api/admin/files?pageNum=1&pageSize=10&purpose=ARTICLE_CONTENT&keyword=river
+```
+
+#### 22.1.3 响应数据
+
+参数格式：application/json
+
+参数说明：
+
+| 参数名 | 类型 | 是否必须 | 备注 |
+| --- | --- | --- | --- |
+| code | number | 必须 | 响应码，200 表示成功 |
+| msg | string | 必须 | 提示信息 |
+| data | object | 必须 | 分页结果 |
+| \|- total | number | 必须 | 符合条件的总条数 |
+| \|- rows | object[] | 必须 | 当前页记录 |
+| \|- \|- id | string | 必须 | 文件 ID，用于预览和删除 |
+| \|- \|- originalName | string | 必须 | 原文件名 |
+| \|- \|- storedName | string | 必须 | 上传后的存储文件名，含扩展名，不含目录 |
+| \|- \|- mimeType | string | 必须 | 文件媒体类型 |
+| \|- \|- sizeBytes | number | 必须 | 文件大小，单位为字节 |
+| \|- \|- purpose | string | 必须 | 上传时的用途 |
+| \|- \|- businessId | string | 非必须 | 上传时对应的记录 ID，如文章 ID 或头像所属用户 ID |
+| \|- \|- uploaderId | string | 必须 | 实际上传人的用户 ID |
+| \|- \|- createTime | string | 必须 | 上传时间 |
+
+响应数据样例：
+
+```json
+{
+  "code": 200,
+  "msg": "success",
+  "data": {
+    "total": 1,
+    "rows": [
+      {
+        "id": "801",
+        "originalName": "river.webp",
+        "storedName": "7f3a9c2e.webp",
+        "mimeType": "image/webp",
+        "sizeBytes": 184320,
+        "purpose": "ARTICLE_CONTENT",
+        "businessId": "101",
+        "uploaderId": "12",
+        "createTime": "2026-05-18T10:15:00"
+      }
+    ]
+  }
+}
+```
+
+**常见错误**　400 分页、用途或时间范围无效。
+
+<a id="files-preview"></a>
+### 22.2 预览文件
+
+#### 22.2.1 基本信息
+
+> 请求路径：/api/admin/files/{id}/preview
+>
+> 请求方式：GET
+>
+> 接口描述：按文件 ID 获取图片预览地址，在文件管理页打开大图。
+>
+> 访问权限：`system:file:preview`
+
+后端从文件表取对象键。私有图片返回短期签名地址，过期后重新请求预览即可。
+
+#### 22.2.2 请求参数
+
+参数格式：路径参数
+
+参数说明：
+
+| 参数名 | 类型 | 是否必须 | 备注 |
+| --- | --- | --- | --- |
+| id | string | 必须 | 文件 ID |
+
+请求参数样例：
+
+```http
+GET /api/admin/files/801/preview
+```
+
+#### 22.2.3 响应数据
+
+参数格式：application/json
+
+参数说明：
+
+| 参数名 | 类型 | 是否必须 | 备注 |
+| --- | --- | --- | --- |
+| code | number | 必须 | 响应码，200 表示成功 |
+| msg | string | 必须 | 提示信息 |
+| data | object | 必须 | 预览信息 |
+| \|- url | string | 必须 | 图片预览地址 |
+
+响应数据样例：
+
+```json
+{
+  "code": 200,
+  "msg": "success",
+  "data": {
+    "url": "https://img.example.com/articles/content/7f3a9c2e.webp"
+  }
+}
+```
+
+**常见错误**　403 无预览权限，404 文件记录或 OSS 对象不存在。
+
+<a id="files-delete"></a>
+### 22.3 永久删除文件
+
+#### 22.3.1 基本信息
+
+> 请求路径：/api/admin/files
+>
+> 请求方式：DELETE
+>
+> 接口描述：按 ID 删除一个或多个文件。即使文章、头像等仍在使用该文件，也允许直接删除。
+>
+> 访问权限：`system:file:delete`
+
+**删除后原页面可能缺图。** 系统保留文章正文、封面、头像等原业务字段，不检查引用，也不自动替换图片。删除文件不经过文章回收站。
+
+后端逐个按文件 ID 读取对象键。OSS 删除成功或对象已不存在时，物理删除文件记录。记录已删除时跳过。OSS 删除失败时保留相应记录，可以用原 ID 列表重试。
+
+#### 22.3.2 请求参数
+
+参数格式：application/json
+
+参数说明：
+
+| 参数名 | 类型 | 是否必须 | 备注 |
+| --- | --- | --- | --- |
+| ids | string[] | 必须 | 文件 ID 列表，单个删除时传一项 |
+
+请求参数样例：
+
+```http
+DELETE /api/admin/files
+```
+
+```json
+{
+  "ids": ["801"]
+}
+```
+
+#### 22.3.3 响应数据
+
+参数格式：application/json
+
+参数说明：
+
+| 参数名 | 类型 | 是否必须 | 备注 |
+| --- | --- | --- | --- |
+| code | number | 必须 | 响应码，200 表示成功 |
+| msg | string | 必须 | 提示信息 |
+| data | null | 非必须 | 操作成功，无返回内容 |
+
+响应数据样例：
+
+```json
+{
+  "code": 200,
+  "msg": "success",
+  "data": null
+}
+```
+
+**常见错误**　400 未选择文件，403 无删除权限，500 有文件删除失败，已成功删除的文件不回滚。

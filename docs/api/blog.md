@@ -1326,7 +1326,7 @@ X-Referrer-Host: search.example.com
 >
 > 请求方式：GET
 >
-> 接口描述：仅返回可见且未删除的分类，按显示顺序、ID 升序。点击后将 slug 作为 categorySlug 传给文章列表。
+> 接口描述：仅返回可见的分类，按显示顺序、ID 升序。点击后将 slug 作为 categorySlug 传给文章列表。
 >
 > 访问权限：按文章阅读范围
 
@@ -1384,7 +1384,7 @@ GET /api/blog/categories
 >
 > 请求方式：GET
 >
-> 接口描述：仅返回可见且未删除的标签，按显示顺序、ID 升序。点击后将 slug 作为 tagSlug 传给文章列表。
+> 接口描述：仅返回可见的标签，按显示顺序、ID 升序。点击后将 slug 作为 tagSlug 传给文章列表。
 >
 > 访问权限：按文章阅读范围
 
@@ -1520,7 +1520,7 @@ GET /api/blog/archives?pageNum=1&pageSize=10&month=2026-05
 >
 > 请求方式：GET
 >
-> 接口描述：主评论按发表时间、ID 倒序分页。各级回复平铺在主评论下，按时间、ID 升序。只含已通过且未隐藏的记录。
+> 接口描述：主评论按发表时间、ID 倒序分页。各级回复平铺在主评论下，按时间、ID 升序。只含已通过的记录。
 >
 > 访问权限：按文章阅读范围
 
@@ -1634,7 +1634,7 @@ GET /api/blog/articles/101/comments?pageNum=1&pageSize=10
 | --- | --- | --- | --- |
 | articleId | string | 必须 | 路径，文章 ID |
 | content | string | 必须 | 请求体，评论或回复正文 |
-| replyId | string | 非必须 | 请求体，同篇文章下已通过且未隐藏的评论或回复 ID |
+| replyId | string | 非必须 | 请求体，同篇文章下已通过的评论或回复 ID |
 
 请求参数样例：
 
@@ -1802,7 +1802,7 @@ DELETE /api/blog/articles/101/like
 >
 > 访问权限：游客可读公开讨论。私密讨论仅主留言人和管理员可读
 
-只展示已通过且未隐藏的讨论。`total` 只统计当前读者可见的主留言。
+只展示已通过的讨论。`total` 只统计当前读者可见的主留言。
 
 #### 6.1.2 请求参数
 

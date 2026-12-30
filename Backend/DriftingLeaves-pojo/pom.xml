@@ -16,11 +16,18 @@
             <artifactId>DriftingLeaves-common</artifactId>
             <version>${project.version}</version>
         </dependency>
-        <!-- 实体映射和 DTO 校验只需要注解，数据库和校验实现由 server 引入。 -->
+        <!-- 实体映射与参数校验注解 -->
         <dependency>
             <groupId>com.baomidou</groupId>
             <artifactId>mybatis-plus-annotation</artifactId>
             <version>${mybatis-plus.version}</version>
+        </dependency>
+        <!-- 编译 @TableField 时需要 JdbcType，运行时由 server 提供 -->
+        <dependency>
+            <groupId>org.mybatis</groupId>
+            <artifactId>mybatis</artifactId>
+            <version>${mybatis.version}</version>
+            <scope>provided</scope>
         </dependency>
         <dependency>
             <groupId>jakarta.validation</groupId>

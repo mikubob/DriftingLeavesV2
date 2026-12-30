@@ -4,7 +4,7 @@
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
     <modelVersion>4.0.0</modelVersion>
 
-    <!-- 继承 Boot 的依赖和插件管理，编译时按 java.version 设置 release 并保留参数名。 -->
+    <!-- 继承 Spring Boot 依赖和插件管理 -->
     <parent>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-starter-parent</artifactId>
@@ -23,15 +23,16 @@
         <module>DriftingLeaves-server</module>
     </modules>
 
-    <!-- Spring 各模块、MySQL、Redis 客户端、Lombok 和测试框架沿用 Boot 的版本管理。 -->
+    <!-- 通用依赖版本由 Spring Boot 管理 -->
     <properties>
         <java.version>21</java.version>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
 
-        <!-- 子模块统一引用这些版本，Hutool 各组件、MyBatis-Plus 各组件分别保持一致。 -->
+        <!-- 统一第三方组件版本 -->
         <hutool.version>5.8.48</hutool.version>
         <mybatis-plus.version>3.5.17</mybatis-plus.version>
+        <mybatis.version>3.5.19</mybatis.version>
         <druid.version>1.2.28</druid.version>
         <sa-token.version>1.46.0</sa-token.version>
         <justauth.version>1.16.7</justauth.version>
@@ -43,7 +44,7 @@
     </properties>
 
     <dependencies>
-        <!-- 三个模块都可用 Lombok 生成样板代码，仅编译时需要。 -->
+        <!-- Lombok 仅在编译时使用 -->
         <dependency>
             <groupId>org.projectlombok</groupId>
             <artifactId>lombok</artifactId>

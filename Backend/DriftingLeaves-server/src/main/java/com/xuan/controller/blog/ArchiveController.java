@@ -1,0 +1,17 @@
+package com.xuan.controller.blog;
+
+import com.xuan.service.ArticleService;
+import lombok.RequiredArgsConstructor;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+/**
+ * 文章归档接口
+ */
+@RestController
+@RequestMapping("/blog/archives")
+@RequiredArgsConstructor
+public class ArchiveController {
+
+    private final ArticleService articleService;
+}

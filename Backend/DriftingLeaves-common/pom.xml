@@ -11,14 +11,14 @@
     <artifactId>DriftingLeaves-common</artifactId>
 
     <dependencies>
-        <!-- 字符串、集合和日期等通用工具，无需启动 Spring 容器。 -->
+        <!-- Hutool 通用工具 -->
         <dependency>
             <groupId>cn.hutool</groupId>
             <artifactId>hutool-core</artifactId>
             <version>${hutool.version}</version>
         </dependency>
 
-        <!-- 文章和简历共用 Markdown 渲染能力，生成的 HTML 再由 jsoup 按允许列表过滤。 -->
+        <!-- Markdown 渲染与 HTML 过滤 -->
         <dependency>
             <groupId>org.commonmark</groupId>
             <artifactId>commonmark</artifactId>
@@ -30,7 +30,7 @@
             <version>${jsoup.version}</version>
         </dependency>
 
-        <!-- 登录和访问统计共用 IP 归属地查询，启用时需另备离线 xdb 数据文件。 -->
+        <!-- IP 归属地查询，需离线 xdb 文件 -->
         <dependency>
             <groupId>org.lionsoul</groupId>
             <artifactId>ip2region</artifactId>
