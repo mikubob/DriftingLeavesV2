@@ -11,6 +11,13 @@
     <artifactId>DriftingLeaves-common</artifactId>
 
     <dependencies>
+        <!-- 文件名和离线地区数据处理 -->
+        <dependency>
+            <groupId>cn.hutool</groupId>
+            <artifactId>hutool-core</artifactId>
+            <version>${hutool.version}</version>
+        </dependency>
+
         <!-- 分页结果转换使用 IPage，运行时由 server 提供 -->
         <dependency>
             <groupId>com.baomidou</groupId>

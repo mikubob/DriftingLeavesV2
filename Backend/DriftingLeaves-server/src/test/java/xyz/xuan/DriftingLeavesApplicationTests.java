@@ -13,6 +13,7 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import xyz.xuan.common.result.PageResult;
 import xyz.xuan.common.result.ResponseResult;
 import xyz.xuan.pojo.dto.PageQuery;
+import xyz.xuan.pojo.entity.Article;
 import xyz.xuan.pojo.entity.Category;
 import xyz.xuan.pojo.entity.OperationLog;
 import xyz.xuan.pojo.vo.admin.ArticleListVO;
@@ -151,6 +152,10 @@ class DriftingLeavesApplicationTests {
         assertThat(category.getUpdateTime()).isAfter(previous);
         assertThat(category.getUpdateTime().getNano()).isZero();
         assertThat(category.getCreateTime()).isEqualTo(created);
+
+        Article article = Article.builder().updateTime(previous).build();
+        handler.updateFill(configuration.newMetaObject(article));
+        assertThat(article.getUpdateTime()).isEqualTo(previous);
     }
 
     /**
@@ -195,6 +200,8 @@ class DriftingLeavesApplicationTests {
         assertThat(((DruidDataSource) dataSource).getCreateCount()).isZero();
         assertThat(((DruidDataSource) dataSource).getConnectionInitSqls()).contains("SET time_zone = '+08:00'");
         assertThat(sqlSessionFactory.getConfiguration()).isInstanceOf(MybatisConfiguration.class);
+        assertThat(sqlSessionFactory.getConfiguration().isMapUnderscoreToCamelCase()).isTrue();
+        assertThat(TableInfoHelper.getTableInfo(OperationLog.class).getTableName()).isEqualTo("operation_log");
         assertThat(sqlSessionFactory.getConfiguration().hasMapper(CategoryMapper.class)).isTrue();
         assertThat(SaManager.getSaTokenDao()).isInstanceOf(SaTokenDaoForRedisTemplate.class);
         assertThat(SaManager.getStpInterface()).isInstanceOf(SaTokenConfig.class);

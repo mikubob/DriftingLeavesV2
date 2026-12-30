@@ -71,7 +71,7 @@ curl.exe -i http://127.0.0.1:8080/api/health
 
 ## 实体与公共字段
 
-[实体目录](Backend/DriftingLeaves-pojo/src/main/java/xyz/xuan/pojo/entity) 对应[初始化脚本](SQL/drifting_leaves.sql)中的 32 张表。自增主键沿用全局配置，业务主键使用 `IdType.INPUT`。关联表使用自增 `id` 作为主键，并通过联合唯一索引防止重复关联。脚本仅在全新的独立 MySQL 空库执行一次。
+[实体目录](Backend/DriftingLeaves-pojo/src/main/java/xyz/xuan/pojo/entity) 对应[初始化脚本](SQL/drifting_leaves.sql)中的 32 张表。表名沿用 MyBatis-Plus 的驼峰转下划线规则，仅 `User`、`Role` 和 `FileRecord` 显式指定表名。自增主键沿用全局配置，业务主键使用 `IdType.INPUT`。关联表使用自增 `id` 作为主键，并通过联合唯一索引防止重复关联。脚本仅在全新的独立 MySQL 空库执行一次。
 
 同时具有创建时间和通用更新时间的实体可继承 [BaseEntity](Backend/DriftingLeaves-pojo/src/main/java/xyz/xuan/pojo/entity/BaseEntity.java)。[MyMetaObjectHandler](Backend/DriftingLeaves-server/src/main/java/xyz/xuan/server/handler/MyMetaObjectHandler.java) 按北京时间填充空的 `createTime` 和 `updateTime`，更新实体时只刷新 `updateTime`。仅有创建时间的实体可单独给该字段标注 `@TableField(fill = FieldFill.INSERT)`。
 

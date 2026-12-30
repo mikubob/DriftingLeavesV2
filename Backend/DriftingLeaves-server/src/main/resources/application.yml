@@ -70,11 +70,8 @@ spring:
         timeout: 10000
         writetimeout: 10000
 
-# 标注填充策略的时间字段由 MyBatis-Plus 写入，其余沿用表默认值
+# 默认使用数据库自增主键
 mybatis-plus:
-  mapper-locations: classpath*:/mapper/**/*.xml
-  configuration:
-    map-underscore-to-camel-case: true
   global-config:
     db-config:
       id-type: auto

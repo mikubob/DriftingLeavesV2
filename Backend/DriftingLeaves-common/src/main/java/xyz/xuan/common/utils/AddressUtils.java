@@ -1,5 +1,7 @@
 package xyz.xuan.common.utils;
 
+import cn.hutool.core.util.StrUtil;
+import lombok.experimental.UtilityClass;
 import org.lionsoul.ip2region.xdb.Searcher;
 import org.lionsoul.ip2region.xdb.Version;
 
@@ -11,13 +13,11 @@ import java.util.stream.Stream;
 /**
  * IP 归属地离线查询
  */
-public final class AddressUtils {
+@UtilityClass
+public class AddressUtils {
 
-    private static final System.Logger LOGGER = System.getLogger(AddressUtils.class.getName());
-    private static final Region UNKNOWN = new Region(null, null, null);
-
-    private AddressUtils() {
-    }
+    private final System.Logger LOGGER = System.getLogger(AddressUtils.class.getName());
+    private final Region UNKNOWN = new Region(null, null, null);
 
     /**
      * 访问统计使用的国家、省份和城市
@@ -46,7 +46,7 @@ public final class AddressUtils {
      * @param address 规范化后的 IP 字节
      * @return 归属地，未查到的字段为空
      */
-    public static Region getRegion(byte[] address) {
+    public Region getRegion(byte[] address) {
         if (address == null || (address.length != 4 && address.length != 16)) {
             return UNKNOWN;
         }
@@ -55,12 +55,8 @@ public final class AddressUtils {
             return UNKNOWN;
         }
         try {
-            String result = searcher.search(address);
-            if (result == null) {
-                return UNKNOWN;
-            }
             // ip2region 3.x 默认字段为国家、省份、城市、运营商和国家代码
-            String[] fields = result.split("\\|", -1);
+            String[] fields = StrUtil.splitToArray(searcher.search(address), "|");
             if (fields.length < 3) {
                 return UNKNOWN;
             }
@@ -78,7 +74,7 @@ public final class AddressUtils {
      * @param path    类路径下的离线库
      * @return 内存查询器，加载失败时为空
      */
-    private static Searcher load(Version version, String path) {
+    private Searcher load(Version version, String path) {
         try (InputStream input = AddressUtils.class.getResourceAsStream(path)) {
             if (input == null) {
                 LOGGER.log(System.Logger.Level.WARNING, "未找到 IP 归属地库 {0}", path);
@@ -104,9 +100,9 @@ public final class AddressUtils {
      * @param field 地区字段
      * @return 有效名称或空值
      */
-    private static String normalize(String field) {
+    private String normalize(String field) {
         String value = field.strip();
-        return value.isEmpty() || "0".equals(value) || "Reserved".equalsIgnoreCase(value) ? null : value;
+        return StrUtil.equalsAnyIgnoreCase(value, "", "0", "Reserved") ? null : value;
     }
 
     /**
@@ -115,7 +111,7 @@ public final class AddressUtils {
      * @param field 省市字段
      * @return 统计展示名称
      */
-    private static String shortName(String field) {
+    private String shortName(String field) {
         String name = normalize(field);
         return name == null ? null : name.replaceFirst("(壮族自治区|维吾尔自治区|回族自治区|自治区|特别行政区|省|市)$", "");
     }

@@ -1,5 +1,6 @@
 package xyz.xuan.common.utils;
 
+import lombok.experimental.UtilityClass;
 import org.commonmark.parser.Parser;
 import org.commonmark.renderer.html.HtmlRenderer;
 import org.jsoup.Jsoup;
@@ -11,11 +12,12 @@ import org.jsoup.safety.Safelist;
 /**
  * 文章和经历的 Markdown 渲染与 HTML 过滤
  */
-public final class MarkdownUtils {
+@UtilityClass
+public class MarkdownUtils {
 
-    private static final Parser PARSER = Parser.builder().build();
-    private static final HtmlRenderer RENDERER = HtmlRenderer.builder().build();
-    private static final Safelist SAFELIST = new Safelist(Safelist.relaxed()) {
+    private final Parser PARSER = Parser.builder().build();
+    private final HtmlRenderer RENDERER = HtmlRenderer.builder().build();
+    private final Safelist SAFELIST = new Safelist(Safelist.relaxed()) {
         /**
          * 正文图片允许使用本站的稳定对象键
          *
@@ -37,16 +39,13 @@ public final class MarkdownUtils {
             .addProtocols("a", "href", "#")
             .addEnforcedAttribute("a", "rel", "nofollow noopener noreferrer");
 
-    private MarkdownUtils() {
-    }
-
     /**
      * 渲染 Markdown 并过滤生成的 HTML
      *
      * @param markdown Markdown 原文
      * @return 过滤后的 HTML
      */
-    public static String toHtml(String markdown) {
+    public String toHtml(String markdown) {
         if (markdown == null || markdown.isBlank()) {
             return "";
         }
@@ -59,7 +58,7 @@ public final class MarkdownUtils {
      * @param html HTML 片段
      * @return 过滤后的 HTML
      */
-    public static String sanitize(String html) {
+    public String sanitize(String html) {
         if (html == null || html.isBlank()) {
             return "";
         }

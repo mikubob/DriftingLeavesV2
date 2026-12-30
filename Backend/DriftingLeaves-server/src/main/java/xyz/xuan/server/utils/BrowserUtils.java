@@ -3,16 +3,15 @@ package xyz.xuan.server.utils;
 import cn.hutool.http.useragent.UserAgent;
 import cn.hutool.http.useragent.UserAgentUtil;
 import jakarta.servlet.http.HttpServletRequest;
+import lombok.experimental.UtilityClass;
 
 import java.util.Locale;
 
 /**
  * 浏览器和设备识别
  */
-public final class BrowserUtils {
-
-    private BrowserUtils() {
-    }
+@UtilityClass
+public class BrowserUtils {
 
     /**
      * 登录和访问统计使用的客户端信息
@@ -30,7 +29,7 @@ public final class BrowserUtils {
      * @param request 当前请求
      * @return 客户端信息，无法识别的字段为空
      */
-    public static ClientInfo parse(HttpServletRequest request) {
+    public ClientInfo parse(HttpServletRequest request) {
         String header = request.getHeader("User-Agent");
         if (header == null || header.isBlank()) {
             return new ClientInfo(null, null, null);
@@ -51,7 +50,7 @@ public final class BrowserUtils {
      * @param header 原始 User-Agent
      * @return 设备类型
      */
-    private static String getDeviceType(UserAgent agent, String header) {
+    private String getDeviceType(UserAgent agent, String header) {
         String value = header.toLowerCase(Locale.ROOT);
         if (agent.getPlatform().isIPad() || value.contains("tablet")
                 || (value.contains("android") && !value.contains("mobile"))) {

@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.handlers.MetaObjectHandler;
 import lombok.RequiredArgsConstructor;
 import org.apache.ibatis.reflection.MetaObject;
 import org.springframework.stereotype.Component;
+import xyz.xuan.pojo.entity.BaseEntity;
 
 import java.time.Clock;
 import java.time.LocalDateTime;
@@ -36,11 +37,9 @@ public class MyMetaObjectHandler implements MetaObjectHandler {
      */
     @Override
     public void updateFill(MetaObject metaObject) {
-        // 先查询再更新时，实体中可能保留旧的更新时间
-        boolean autoUpdate = findTableInfo(metaObject).getFieldList().stream()
-                .anyMatch(field -> field.isWithUpdateFill() && "updateTime".equals(field.getProperty()));
-        if (autoUpdate) {
-            setFieldValByName("updateTime", LocalDateTime.now(clock), metaObject);
+        // 文章修改时间由保存操作维护，不参与通用更新
+        if (metaObject.getOriginalObject() instanceof BaseEntity entity) {
+            entity.setUpdateTime(LocalDateTime.now(clock));
         }
     }
 }

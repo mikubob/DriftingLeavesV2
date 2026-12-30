@@ -1,8 +1,9 @@
 package xyz.xuan.server.utils;
 
-import xyz.xuan.common.exception.BusinessException;
 import io.netty.util.NetUtil;
 import jakarta.servlet.http.HttpServletRequest;
+import lombok.experimental.UtilityClass;
+import xyz.xuan.common.exception.BusinessException;
 
 import java.net.InetAddress;
 import java.net.UnknownHostException;
@@ -10,10 +11,8 @@ import java.net.UnknownHostException;
 /**
  * 客户端 IP 获取和地址转换
  */
-public final class IpUtils {
-
-    private IpUtils() {
-    }
+@UtilityClass
+public class IpUtils {
 
     /**
      * 获取由容器按可信代理配置还原的客户端地址
@@ -21,7 +20,7 @@ public final class IpUtils {
      * @param request 当前请求
      * @return 规范化的 IP 地址
      */
-    public static String getClientIp(HttpServletRequest request) {
+    public String getClientIp(HttpServletRequest request) {
         // 转发头由 Tomcat 统一处理，业务代码只读取连接地址
         return normalize(request.getRemoteAddr());
     }
@@ -33,7 +32,7 @@ public final class IpUtils {
      * @return 规范化的 IP 地址
      * @throws BusinessException 地址格式错误
      */
-    public static String normalize(String ip) {
+    public String normalize(String ip) {
         return NetUtil.toAddressString(parse(ip));
     }
 
@@ -44,7 +43,7 @@ public final class IpUtils {
      * @return IPv4 的 4 字节或 IPv6 的 16 字节
      * @throws BusinessException 地址格式错误
      */
-    public static byte[] toBytes(String ip) {
+    public byte[] toBytes(String ip) {
         return parse(ip).getAddress();
     }
 
@@ -55,7 +54,7 @@ public final class IpUtils {
      * @return 规范化的 IP 地址
      * @throws BusinessException 地址长度错误
      */
-    public static String fromBytes(byte[] address) {
+    public String fromBytes(byte[] address) {
         return NetUtil.toAddressString(toAddress(address));
     }
 
@@ -66,7 +65,7 @@ public final class IpUtils {
      * @return 是否为本地地址
      * @throws BusinessException 地址格式错误
      */
-    public static boolean isInternalIp(String ip) {
+    public boolean isInternalIp(String ip) {
         InetAddress address = parse(ip);
         byte[] bytes = address.getAddress();
         // IPv6 唯一本地地址 fc00::/7
@@ -81,7 +80,7 @@ public final class IpUtils {
      * @return 地址对象
      * @throws BusinessException 地址格式错误
      */
-    private static InetAddress parse(String ip) {
+    private InetAddress parse(String ip) {
         if (ip == null || ip.isBlank() || ip.contains("%") || ip.startsWith("[")) {
             throw new BusinessException(400, "IP 地址格式错误");
         }
@@ -95,7 +94,7 @@ public final class IpUtils {
      * @return 地址对象
      * @throws BusinessException 地址长度错误
      */
-    private static InetAddress toAddress(byte[] address) {
+    private InetAddress toAddress(byte[] address) {
         try {
             return InetAddress.getByAddress(address);
         } catch (UnknownHostException exception) {

@@ -13,7 +13,6 @@ import javax.imageio.stream.MemoryCacheImageInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.Iterator;
-import java.util.Locale;
 
 /**
  * 上传图片校验
@@ -63,7 +62,7 @@ public class ImageUtils {
             }
             ImageReader reader = readers.next();
             try {
-                if (!format.equals(reader.getFormatName().toLowerCase(Locale.ROOT))) {
+                if (!format.equalsIgnoreCase(reader.getFormatName())) {
                     throw new BusinessException(400, "图片格式与扩展名不符");
                 }
                 reader.setInput(stream, true, true);

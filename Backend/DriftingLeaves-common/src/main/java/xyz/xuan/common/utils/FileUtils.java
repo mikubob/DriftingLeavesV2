@@ -1,21 +1,23 @@
 package xyz.xuan.common.utils;
 
+import cn.hutool.core.io.file.FileNameUtil;
+import cn.hutool.core.util.IdUtil;
+import cn.hutool.core.util.ReUtil;
+import cn.hutool.core.util.StrUtil;
+import lombok.experimental.UtilityClass;
 import xyz.xuan.common.exception.BusinessException;
 
 import java.util.Locale;
-import java.util.UUID;
 import java.util.regex.Pattern;
 
 /**
  * 上传文件名和 OSS 对象键处理
  */
-public final class FileUtils {
+@UtilityClass
+public class FileUtils {
 
-    private static final Pattern KEY_PART = Pattern.compile("[a-zA-Z0-9_-][a-zA-Z0-9_.-]*");
-    private static final Pattern EXTENSION = Pattern.compile("[a-zA-Z0-9]{1,16}");
-
-    private FileUtils() {
-    }
+    private final Pattern KEY_PART = Pattern.compile("[a-zA-Z0-9_-][a-zA-Z0-9_.-]*");
+    private final Pattern EXTENSION = Pattern.compile("[a-zA-Z0-9]{1,16}");
 
     /**
      * 去掉上传时携带的本地路径，保留原文件名
@@ -24,13 +26,13 @@ public final class FileUtils {
      * @return 不含路径的文件名
      * @throws BusinessException 文件名无效
      */
-    public static String getOriginalName(String filename) {
+    public String getOriginalName(String filename) {
         if (filename == null) {
             throw new BusinessException(400, "文件名不能为空");
         }
         int separator = Math.max(filename.lastIndexOf('/'), filename.lastIndexOf('\\'));
         String name = filename.substring(separator + 1).strip();
-        if (name.isEmpty() || name.equals(".") || name.equals("..") || name.length() > 255
+        if (StrUtil.equalsAny(name, "", ".", "..") || name.length() > 255
                 || name.codePoints().anyMatch(Character::isISOControl)) {
             throw new BusinessException(400, "文件名无效");
         }
@@ -44,7 +46,7 @@ public final class FileUtils {
      * @return 不含点号的扩展名，无扩展名时返回空串
      * @throws BusinessException 文件名无效
      */
-    public static String getExtension(String filename) {
+    public String getExtension(String filename) {
         String name = getOriginalName(filename);
         int dot = name.lastIndexOf('.');
         return dot > 0 ? name.substring(dot + 1).toLowerCase(Locale.ROOT) : "";
@@ -57,11 +59,11 @@ public final class FileUtils {
      * @return 含扩展名的存储文件名
      * @throws BusinessException 扩展名无效
      */
-    public static String generateStoredName(String extension) {
-        if (extension == null || !EXTENSION.matcher(extension).matches()) {
+    public String generateStoredName(String extension) {
+        if (!ReUtil.isMatch(EXTENSION, extension)) {
             throw new BusinessException(400, "文件扩展名无效");
         }
-        return UUID.randomUUID().toString().replace("-", "") + "." + extension.toLowerCase(Locale.ROOT);
+        return IdUtil.simpleUUID() + "." + extension.toLowerCase(Locale.ROOT);
     }
 
     /**
@@ -70,16 +72,12 @@ public final class FileUtils {
      * @param objectKey 对象键
      * @return 是否合法
      */
-    public static boolean isValidObjectKey(String objectKey) {
+    public boolean isValidObjectKey(String objectKey) {
         if (objectKey == null || objectKey.isBlank() || objectKey.length() > 512) {
             return false;
         }
-        for (String part : objectKey.split("/", -1)) {
-            if (!KEY_PART.matcher(part).matches()) {
-                return false;
-            }
-        }
-        return objectKey.length() - objectKey.lastIndexOf('/') - 1 <= 255;
+        var parts = StrUtil.split(objectKey, '/');
+        return parts.getLast().length() <= 255 && parts.stream().allMatch(KEY_PART.asMatchPredicate());
     }
 
     /**
@@ -89,10 +87,10 @@ public final class FileUtils {
      * @return 不含目录的存储文件名
      * @throws BusinessException 对象键无效
      */
-    public static String getStoredName(String objectKey) {
+    public String getStoredName(String objectKey) {
         if (!isValidObjectKey(objectKey)) {
             throw new BusinessException(400, "文件对象键无效");
         }
-        return objectKey.substring(objectKey.lastIndexOf('/') + 1);
+        return FileNameUtil.getName(objectKey);
     }
 }

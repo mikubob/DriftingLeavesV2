@@ -66,12 +66,16 @@ class ContentUtilsTest {
         String name = FileUtils.generateStoredName("PNG");
         assertThat(name).matches("[0-9a-f]{32}\\.png");
         assertThat(FileUtils.getStoredName("articles/content/" + name)).isEqualTo(name);
+        assertThat(FileUtils.getStoredName(name)).isEqualTo(name);
+        assertThat(FileUtils.isValidObjectKey("a".repeat(255))).isTrue();
+        assertThat(FileUtils.isValidObjectKey("a".repeat(256))).isFalse();
         for (String key : new String[]{"../a.png", "a//b", "a\\b", "/a.png", "https://example.com/a",
                 "a.png?signature=1", "a/%2e%2e/b", "a/"}) {
             assertThat(FileUtils.isValidObjectKey(key)).as(key).isFalse();
         }
         assertThatThrownBy(() -> FileUtils.getOriginalName("bad\0.png")).isInstanceOf(BusinessException.class);
         assertThatThrownBy(() -> FileUtils.generateStoredName("../png")).isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> FileUtils.generateStoredName(null)).isInstanceOf(BusinessException.class);
     }
 
     /**
