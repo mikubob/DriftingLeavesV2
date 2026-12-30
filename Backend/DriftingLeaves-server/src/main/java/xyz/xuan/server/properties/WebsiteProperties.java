@@ -1,10 +1,11 @@
 package xyz.xuan.server.properties;
 
+import cn.hutool.core.util.ArrayUtil;
+import cn.hutool.core.util.StrUtil;
 import jakarta.validation.constraints.AssertTrue;
 import lombok.Getter;
 import lombok.Setter;
 import org.springframework.boot.context.properties.ConfigurationProperties;
-import org.springframework.stereotype.Component;
 import org.springframework.validation.annotation.Validated;
 
 import java.net.URI;
@@ -16,7 +17,6 @@ import java.util.stream.Stream;
  */
 @Getter
 @Setter
-@Component
 @Validated
 @ConfigurationProperties(prefix = "app.website")
 public class WebsiteProperties {
@@ -41,8 +41,8 @@ public class WebsiteProperties {
     @AssertTrue(message = "站点地址须为含主机名的 HTTP 或 HTTPS 基址")
     public boolean isAddressValid() {
         return Stream.of(admin, blog, home, cv).filter(Objects::nonNull).allMatch(address ->
-                ("http".equalsIgnoreCase(address.getScheme()) || "https".equalsIgnoreCase(address.getScheme()))
-                        && address.getHost() != null && address.getUserInfo() == null
-                        && address.getQuery() == null && address.getFragment() == null);
+                StrUtil.equalsAnyIgnoreCase(address.getScheme(), "http", "https")
+                        && address.getHost() != null
+                        && ArrayUtil.isAllNull(address.getUserInfo(), address.getQuery(), address.getFragment()));
     }
 }

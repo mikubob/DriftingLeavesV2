@@ -8,7 +8,10 @@
 
 - 请求路径已含基址 `/api`。公开访问，无需登录。已有会话可带请求头 `Authorization: Bearer <token>`。
 - 统一返回 `code`、`msg`、`data`。HTTP 状态与 `code` 相同。200 成功，400 参数错误，401 未登录或凭据失效，403 无权访问，404 未找到，409 数据冲突，429 请求过于频繁，500 服务异常。
-- 业务 ID 使用十进制字符串。日期时间统一使用北京时间，精确到秒，格式为 `yyyy-MM-dd HH:mm:ss`。纯日期格式为 `yyyy-MM-dd`。
+- 业务 ID 返回正整数的十进制字符串，不带前导零，最大值为 `9223372036854775807`。数量、大小和状态使用 JSON 数字。枚举只接受表中列出的值。
+- 访问上报的站点、路径与 UUID 按[访问和心跳约定](#traffic)校验。格式错误或字段超长返回 400。
+- 跨域请求须来自允许的站点。按需携带 `Authorization`、`Content-Type`、`Accept`。
+- 日期时间统一使用北京时间，精确到秒，格式为 `yyyy-MM-dd HH:mm:ss`。纯日期格式为 `yyyy-MM-dd`。
 - 展示列表一次返回全部数据，无需分页。可空项用 `null` 表示，本端没有资料编辑接口。
 - 响应表中的“非必须”允许值为空。嵌套行属于上一级对象或数组元素。
 
@@ -25,7 +28,7 @@
 <a id="public"></a>
 ## 1. 站点和社交链接
 
-Home 和 [Blog](./blog.md#shared) 共用站点资料。[CV](./cv.md#shared) 也使用下方的社交链接。图片字段直接用于展示，值为空时跳过该图片。
+Home 和 [Blog](./blog.md#shared) 共用站点资料。[CV](./cv.md#shared) 也使用下方的社交链接。图片字段为可直接使用的地址，值为空时跳过。后台表单中的对象键和预览字段不在公开响应中返回。内置图标按名称加载，自定义图标及二维码使用图片地址。
 
 <a id="site"></a>
 ### 1.1 查询网站和站长资料
@@ -72,7 +75,7 @@ GET /api/site
 | \|- footerCopyright | string | 非必须 | 页脚版权 |
 | \|- commentEnabled | number | 必须 | 评论和回复，1 开启，0 关闭 |
 | \|- guestbookEnabled | number | 必须 | 留言和回复，1 开启，0 关闭 |
-| \|- linkApplyEnabled | number | 必须 | 友链申请，1 开启，0 关闭 |
+| \|- linkApplyEnabled | number | 必须 | 友链申请，1 开启，0 关闭，申请还需登录并验证邮箱 |
 | \|- owner | object | 必须 | 公开资料卡 |
 | \|- \|- nickname | string | 非必须 | 站长公开昵称 |
 | \|- \|- avatar | string | 非必须 | 站长头像地址 |
@@ -199,7 +202,7 @@ GET /api/social-links
 <a id="traffic"></a>
 ## 2. 页面访问与在线心跳
 
-三个站点共用这两个接口。浏览器首次访问时生成随机 UUID，保存在本地，后续请求复用。服务端核对来源站点和实际 IP。登录用户可带令牌关联本次访问，过去的匿名记录保持不变。
+三个站点共用这两个接口。浏览器首次访问时生成随机 UUID，保存在本地，后续请求复用。服务端核对来源站点和实际 IP。`site` 须与配置的来源站点匹配。普通访问与文章阅读均按成功请求计数，同一页面的多个组件共用一次上报，避免自动重试。登录用户可带令牌关联本次访问，过去的匿名记录保持不变。
 
 <a id="views"></a>
 ### 2.1 记录一次页面访问
@@ -225,9 +228,9 @@ GET /api/social-links
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
 | site | string | 必须 | 站点，HOME、CV 或 BLOG |
-| visitorKey | string | 必须 | 浏览器持久化的随机 UUID |
-| pagePath | string | 必须 | 站内路径，去掉域名、查询串和片段 |
-| referrerHost | string | 非必须 | 来源域名，直接访问可留空 |
+| visitorKey | string | 必须 | 浏览器持久化的随机 UUID，36 位小写标准格式，包含短横线 |
+| pagePath | string | 必须 | 站内路径，去掉域名、查询串和片段，以 / 开头，最多 1024 个字符 |
+| referrerHost | string | 非必须 | 来源域名，直接访问可留空，仅主机名，最多 253 个字符 |
 
 请求参数样例：
 
@@ -292,7 +295,7 @@ POST /api/page-views
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
 | site | string | 必须 | 站点，HOME、CV 或 BLOG |
-| visitorKey | string | 必须 | 浏览器持久化的随机 UUID |
+| visitorKey | string | 必须 | 浏览器持久化的随机 UUID，36 位小写标准格式，包含短横线 |
 
 请求参数样例：
 

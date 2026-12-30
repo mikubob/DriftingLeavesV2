@@ -97,6 +97,12 @@
             <artifactId>spring-security-crypto</artifactId>
         </dependency>
 
+        <!-- Hutool 基础工具 -->
+        <dependency>
+            <groupId>cn.hutool</groupId>
+            <artifactId>hutool-core</artifactId>
+            <version>${hutool.version}</version>
+        </dependency>
         <!-- 图形验证码与邮件服务 -->
         <dependency>
             <groupId>cn.hutool</groupId>

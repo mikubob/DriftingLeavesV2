@@ -20,6 +20,7 @@ import xyz.xuan.server.config.SaTokenConfig;
 import xyz.xuan.server.mapper.CategoryMapper;
 import xyz.xuan.server.properties.ImageProperties;
 import xyz.xuan.server.properties.OssProperties;
+import xyz.xuan.server.properties.VerificationProperties;
 import xyz.xuan.server.properties.WebsiteProperties;
 import jakarta.validation.Validator;
 import org.apache.ibatis.builder.MapperBuilderAssistant;
@@ -46,6 +47,7 @@ import tools.jackson.databind.json.JsonMapper;
 import javax.sql.DataSource;
 import java.math.BigInteger;
 import java.net.URI;
+import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
@@ -62,6 +64,10 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
         "spring.datasource.url=jdbc:mysql://127.0.0.1:1/drifting_leaves_test",
         "spring.data.redis.host=127.0.0.1",
         "spring.data.redis.port=1",
+        "DL_ORIGINS=https://blog.example.com",
+        "DL_CAPTCHA_TTL=90s",
+        "DL_EMAIL_CODE_TTL=4m",
+        "DL_OAUTH_STATE_TTL=3m",
         "DL_OSS_ENDPOINT=https://oss.example.com",
         "DL_OSS_REGION=cn-hangzhou",
         "DL_OSS_BUCKET=test-bucket",
@@ -89,6 +95,36 @@ class DriftingLeavesApplicationTests {
         client.get().uri("/api/health").exchange()
                 .expectStatus().isOk()
                 .expectBody().jsonPath("$.status").isEqualTo("UP");
+    }
+
+    /**
+     * 验证文章阅读请求头可通过跨域预检
+     *
+     * @param port 测试端口
+     */
+    @Test
+    void allowArticleHeaders(@LocalServerPort int port) {
+        RestTestClient client = RestTestClient.bindToServer().baseUrl("http://127.0.0.1:" + port).build();
+        client.options().uri("/api/blog/articles/spring-walk")
+                .header("Origin", "https://blog.example.com")
+                .header("Access-Control-Request-Method", "GET")
+                .header("Access-Control-Request-Headers", "X-Visitor-Key, X-Referrer-Host")
+                .exchange()
+                .expectStatus().isOk()
+                .expectHeader().valueEquals("Access-Control-Allow-Origin", "https://blog.example.com")
+                .expectHeader().valueEquals("Access-Control-Allow-Headers", "X-Visitor-Key, X-Referrer-Host");
+    }
+
+    /**
+     * 验证各类有效期可独立配置
+     *
+     * @param verification 验证配置
+     */
+    @Test
+    void verificationProperties(@Autowired VerificationProperties verification) {
+        assertThat(verification.getCaptchaTtl()).isEqualTo(Duration.ofSeconds(90));
+        assertThat(verification.getEmailCodeTtl()).isEqualTo(Duration.ofMinutes(4));
+        assertThat(verification.getOauthStateTtl()).isEqualTo(Duration.ofMinutes(3));
     }
 
     /**
@@ -282,6 +318,34 @@ class DriftingLeavesApplicationTests {
         assertThat(website.getBlog()).isEqualTo(URI.create("https://blog.example.com"));
         assertThat(website.getHome()).isEqualTo(URI.create("https://example.com"));
         assertThat(website.getCv()).isEqualTo(URI.create("https://example.com/cv"));
+    }
+
+    /**
+     * 验证站点可独立配置，基址只允许 HTTP 或 HTTPS 和可选路径
+     */
+    @Test
+    void websiteBaseAddresses() {
+        WebsiteProperties website = new WebsiteProperties();
+        website.setBlog(URI.create("HTTP://example.com/blog"));
+        assertThat(website.isAddressValid()).isTrue();
+        for (String address : List.of("ftp://example.com", "https:/blog", "https://user@example.com",
+                "https://example.com?", "https://example.com#")) {
+            website.setHome(URI.create(address));
+            assertThat(website.isAddressValid()).as(address).isFalse();
+        }
+    }
+
+    /**
+     * 验证图片大小上限必填且为正数
+     */
+    @Test
+    void imageSizeLimit() {
+        ImageProperties image = new ImageProperties();
+        assertThat(image.isMaxSizeValid()).isFalse();
+        image.setMaxSize(DataSize.ofBytes(0));
+        assertThat(image.isMaxSizeValid()).isFalse();
+        image.setMaxSize(DataSize.ofBytes(1));
+        assertThat(image.isMaxSizeValid()).isTrue();
     }
 
     /**

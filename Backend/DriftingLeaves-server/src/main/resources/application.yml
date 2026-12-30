@@ -135,6 +135,12 @@ app:
     home: ${DL_HOME_URL:}
     cv: ${DL_CV_URL:}
 
+  # 图形验证码、邮箱验证码和第三方授权状态的有效期
+  verification:
+    captcha-ttl: ${DL_CAPTCHA_TTL:2m}
+    email-code-ttl: ${DL_EMAIL_CODE_TTL:5m}
+    oauth-state-ttl: ${DL_OAUTH_STATE_TTL:5m}
+
   # 图片校验与 multipart 共用单文件大小上限
   image:
     max-size: ${DL_IMAGE_MAX_SIZE:10MB}

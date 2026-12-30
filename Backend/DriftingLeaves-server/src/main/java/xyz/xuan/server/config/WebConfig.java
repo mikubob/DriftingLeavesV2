@@ -43,6 +43,6 @@ public class WebConfig implements WebMvcConfigurer {
         registry.addMapping("/**")
                 .allowedOrigins(allowedOrigins)
                 .allowedMethods("GET", "POST", "PUT", "DELETE", "OPTIONS")
-                .allowedHeaders("Authorization", "Content-Type", "Accept");
+                .allowedHeaders("Authorization", "Content-Type", "Accept", "X-Visitor-Key", "X-Referrer-Host");
     }
 }

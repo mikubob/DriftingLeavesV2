@@ -56,6 +56,7 @@ curl.exe -i http://127.0.0.1:8080/api/health
 | 阿里云 OSS | `DL_OSS_ENDPOINT`、`DL_OSS_REGION`、`DL_OSS_BUCKET`、`DL_OSS_ACCESS_KEY_ID`、`DL_OSS_ACCESS_KEY_SECRET` |
 | JustAuth | 分别以 `DL_GITHUB_` 和 `DL_GITEE_` 为前缀，后接 `CLIENT_ID`、`CLIENT_SECRET`、`REDIRECT_URI` |
 | 会话与限流 | `DL_ENV` 隔离会话和限流计数，`DL_SESSION_SECONDS` 默认 7200 秒 |
+| 验证有效期 | 图形验证码 `DL_CAPTCHA_TTL` 默认 `2m`，邮箱验证码 `DL_EMAIL_CODE_TTL` 默认 `5m`，第三方授权状态 `DL_OAUTH_STATE_TTL` 默认 `5m`。均须至少 1 秒 |
 | 跨域 | `DL_ORIGINS` 填写完整来源，多个来源用逗号分隔，留空时只允许同源访问 |
 | 四端地址 | `DL_ADMIN_URL`、`DL_BLOG_URL`、`DL_HOME_URL`、`DL_CV_URL` 分别填写对应站点的 HTTP(S) 基址，允许留空，独立于跨域白名单 |
 | 图片和请求大小 | `DL_IMAGE_MAX_SIZE` 默认 10MB，`DL_MAX_REQUEST_SIZE` 默认 11MB，调整时需为表单字段和边界留出空间 |
@@ -96,7 +97,9 @@ curl.exe -i http://127.0.0.1:8080/api/health
 
 `StpInterface` 的角色和权限查询暂时返回空列表，已登录用户也无法通过后台权限校验。角色和权限模块完成后，在 `SaTokenConfig` 的两处 TODO 复用对应的 Mapper。
 
-在控制器方法上添加 `@AccessLimit(seconds = 60, maxCount = 10)`，即可限制同一 IP 每分钟访问该接口 10 次。超限返回 429。计数使用 Spring Boot 提供的 `StringRedisTemplate`，只对标注的方法生效。限流和操作日志共用 `IpUtils.getClientIp`。反向代理部署时，边缘代理应覆盖客户端传入的转发头，由 Tomcat 按可信代理配置解析 `X-Forwarded-For`。
+[友链申请](docs/api/blog.md#link-apply)约定在 `POST /api/blog/links` 方法上使用 `@AccessLimit(seconds = 60, maxCount = 10)`。[邮箱验证码](docs/api/blog.md#email-codes)发送方法使用 `@AccessLimit(seconds = 60, maxCount = 1)`。两个接口各自按 IP 计数，超限返回 429。计数使用 `StringRedisTemplate`，只对标注的方法生效。当前尚未声明这两个业务方法。
+
+限流和操作日志共用 `IpUtils.getClientIp`。反向代理部署时，边缘代理应覆盖客户端传入的转发头，由 Tomcat 按可信代理配置解析 `X-Forwarded-For`。跨域读取文章时，[WebConfig](Backend/DriftingLeaves-server/src/main/java/xyz/xuan/server/config/WebConfig.java) 允许白名单站点携带 `X-Visitor-Key` 和 `X-Referrer-Host`。
 
 ## 操作日志
 

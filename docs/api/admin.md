@@ -8,9 +8,12 @@
 
 - 请求路径已含基址 `/api`。登录后使用请求头 `Authorization: Bearer <token>`。后台入口还要有 `admin:access`。
 - 统一返回 `code`、`msg`、`data`。HTTP 状态与 `code` 相同。200 成功，400 参数错误，401 未登录或凭据失效，403 无权访问，404 未找到，409 数据冲突，429 请求过于频繁，500 服务异常。
-- 业务 ID 使用十进制字符串。日期时间统一使用北京时间，精确到秒，格式为 `yyyy-MM-dd HH:mm:ss`。纯日期格式为 `yyyy-MM-dd`。查询参数中的空格编码为 `%20`。
+- 业务 ID 传正整数的十进制字符串，不带前导零，最大值为 `9223372036854775807`。数量、大小和状态使用 JSON 数字。枚举只接受表中列出的值。
+- 必填文本去除首尾空白后不能为空。密码、验证码和授权票据按原值校验。参数格式错误、超长或超出范围返回 400。
+- 跨域请求须来自允许的站点。按需携带 `Authorization`、`Content-Type`、`Accept`。
+- 日期时间统一使用北京时间，精确到秒，格式为 `yyyy-MM-dd HH:mm:ss`。纯日期格式为 `yyyy-MM-dd`。查询参数中的空格编码为 `%20`。
 - 分页传正整数 `pageNum`、`pageSize`，默认 1、10。`pageSize` 最大为 100，超出返回 400。`data.total` 为总条数，`data.rows` 为本页数组，空页返回 `[]`。
-- 新增通常返回 ID，修改和删除成功返回 `data: null`。PUT 提交对应表单的完整内容。可空字段传 `null` 清除，允许清空的列表传 `[]`。
+- 新增通常返回 ID，修改和删除成功返回 `data: null`。PUT 提交对应表单的完整内容。可空字段传 `null` 清除，允许清空的列表传 `[]`。关键字去除首尾空白，空串按未筛选处理，最多 100 个字符。
 - 响应表中的“非必须”允许值为空。嵌套行属于上一级对象或数组元素。
 
 **失败样例**
@@ -36,7 +39,15 @@
 
 账号可有多个角色。合并启用角色的有效授权并去重，菜单和操作权限分开计算。兼有全站和本人权限时，该动作可处理全站数据。仅有本人权限时，单条、搜索和批量操作都按登录用户限定归属。
 
-列表和搜索共用 GET。只传分页用列表权限，带筛选条件用搜索权限，特殊情况在接口中说明。批量删除传非空 ID 数组，普通删除跳过不存在的项。
+列表和搜索共用 GET。只传分页用列表权限，带筛选条件用搜索权限，特殊情况在接口中说明。忽略仅含空白的筛选条件。`admin:access` 只控制后台入口，具体动作以启用角色授予的权限码为准。
+
+修改本人角色、停用账号或删除授权前，先确认保留可用的后台入口和管理权限。
+
+**批量操作**
+
+- `ids` 和排序 `items` 每次提交 1～100 项。非法 ID、空数组、超过上限或排序 ID 重复返回 400。普通 ID 列表去重后处理，排序只更新提交的项。
+- 全量覆盖的 `roleIds`、`menuIds`、`permissionIds`、`tagIds` 必须传数组，去重保存，允许 `[]` 清空。它们不受批量操作的 100 项上限限制。
+- 普通删除跳过不存在的记录。其他操作缺少目标或关联项返回 404，越权返回 403，状态冲突返回 409。数据库批量写入整批成功或整批回滚。[文件删除](#files-delete)按文件逐项处理，可用原列表重试。
 
 [1.1 登录后台](#login) · [1.2 查询当前账号与权限](#me) · [1.3 查询本人的路由菜单树](#routes) · [1.4 退出后台](#logout)
 
@@ -53,7 +64,7 @@
 >
 > 访问权限：公开提交，进入后台需 `admin:access`
 
-Admin 和 Blog 使用同一套 Sa-Token 会话。`loginEntry` 用于区分入口，不授予后台权限。
+Admin 和 Blog 使用同一套 Sa-Token 会话。`loginEntry` 用于区分入口，不授予后台权限。账号匹配和密码约束与 [Blog 登录](./blog.md#login)一致。后台创建、修改账号也遵循[用户名规则](./blog.md#register)。
 
 #### 1.1.2 请求参数
 
@@ -64,7 +75,7 @@ Admin 和 Blog 使用同一套 Sa-Token 会话。`loginEntry` 用于区分入口
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
 | loginEntry | string | 必须 | 登录入口，BLOG 或 ADMIN |
-| account | string | 必须 | 用户名或已验证邮箱 |
+| account | string | 必须 | 用户名或已验证邮箱，含 @ 时只按邮箱查询 |
 | password | string | 必须 | 本站密码 |
 
 请求参数样例：
@@ -432,7 +443,7 @@ POST /api/auth/logout
 | --- | --- | --- | --- |
 | pageNum | number | 非必须 | 页码，默认 1 |
 | pageSize | number | 非必须 | 每页条数，默认 10，最多 100 |
-| keyword | string | 非必须 | 用户名、昵称或邮箱 |
+| keyword | string | 非必须 | 用户名、昵称或邮箱，最多 100 个字符 |
 | status | number | 非必须 | 1 启用，0 禁用 |
 | roleId | string | 非必须 | 角色 ID |
 
@@ -460,6 +471,7 @@ GET /api/admin/users?pageNum=1&pageSize=10&keyword=ye
 | \|- \|- nickname | string | 必须 | 昵称 |
 | \|- \|- email | string | 非必须 | 当前绑定邮箱 |
 | \|- \|- avatar | string | 非必须 | 头像对象键 |
+| \|- \|- avatarUrl | string | 非必须 | 头像预览地址 |
 | \|- \|- intro | string | 非必须 | 个人简介 |
 | \|- \|- emailVerifiedTime | string | 非必须 | 当前邮箱的验证时间，未验证时为空 |
 | \|- \|- status | number | 必须 | 1 启用，0 禁用 |
@@ -484,6 +496,7 @@ GET /api/admin/users?pageNum=1&pageSize=10&keyword=ye
         "nickname": "叶舟",
         "email": "ye@example.com",
         "avatar": "avatar/ye.webp",
+        "avatarUrl": "https://img.example.com/avatar/ye.webp",
         "intro": "记录河岸的四季。",
         "emailVerifiedTime": "2026-05-16 09:00:00",
         "status": 1,
@@ -545,6 +558,7 @@ GET /api/admin/users/12
 | \|- nickname | string | 必须 | 昵称 |
 | \|- email | string | 非必须 | 当前绑定邮箱 |
 | \|- avatar | string | 非必须 | 头像对象键 |
+| \|- avatarUrl | string | 非必须 | 头像预览地址 |
 | \|- intro | string | 非必须 | 个人简介 |
 | \|- emailVerifiedTime | string | 非必须 | 当前邮箱的验证时间，未验证时为空 |
 | \|- status | number | 必须 | 1 启用，0 禁用 |
@@ -567,6 +581,7 @@ GET /api/admin/users/12
     "nickname": "叶舟",
     "email": "ye@example.com",
     "avatar": "avatar/ye.webp",
+    "avatarUrl": "https://img.example.com/avatar/ye.webp",
     "intro": "记录河岸的四季。",
     "emailVerifiedTime": "2026-05-16 09:00:00",
     "status": 1,
@@ -607,12 +622,12 @@ GET /api/admin/users/12
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| username | string | 必须 | 用户名 |
-| nickname | string | 必须 | 昵称 |
-| email | string | 非必须 | 当前绑定邮箱 |
-| avatar | string | 非必须 | 头像对象键 |
-| intro | string | 非必须 | 个人简介 |
-| password | string | 必须 | 初始密码 |
+| username | string | 必须 | 用户名，限汉字、英文字母、数字、下划线和短横线，1～64 个字符 |
+| nickname | string | 必须 | 昵称，最多 64 个字符 |
+| email | string | 非必须 | 当前绑定邮箱，最多 254 个字符 |
+| avatar | string | 非必须 | 头像对象键，最多 512 个字符 |
+| intro | string | 非必须 | 个人简介，最多 500 个字符 |
+| password | string | 必须 | 初始密码，8～64 个字符，UTF-8 最多 72 字节 |
 
 请求参数样例：
 
@@ -677,11 +692,11 @@ POST /api/admin/users
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
 | id | string | 必须 | 路径，用户 ID |
-| username | string | 必须 | 请求体，用户名 |
-| nickname | string | 必须 | 请求体，昵称 |
-| email | string | 非必须 | 请求体，当前绑定邮箱 |
-| avatar | string | 非必须 | 请求体，头像对象键 |
-| intro | string | 非必须 | 请求体，个人简介 |
+| username | string | 必须 | 请求体，用户名，限汉字、英文字母、数字、下划线和短横线，1～64 个字符 |
+| nickname | string | 必须 | 请求体，昵称，最多 64 个字符 |
+| email | string | 非必须 | 请求体，当前绑定邮箱，最多 254 个字符 |
+| avatar | string | 非必须 | 请求体，头像对象键，最多 512 个字符 |
+| intro | string | 非必须 | 请求体，个人简介，最多 500 个字符 |
 
 请求参数样例：
 
@@ -806,7 +821,7 @@ PUT /api/admin/users/12/status
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| ids | string[] | 必须 | 用户 ID 列表，至少一项 |
+| ids | string[] | 必须 | 用户 ID 列表，每次 1～100 项 |
 
 请求参数样例：
 
@@ -940,7 +955,7 @@ PUT /api/admin/users/12/roles
 | --- | --- | --- | --- |
 | pageNum | number | 非必须 | 页码，默认 1 |
 | pageSize | number | 非必须 | 每页条数，默认 10，最多 100 |
-| keyword | string | 非必须 | 角色名或标识 |
+| keyword | string | 非必须 | 角色名或标识，最多 100 个字符 |
 | status | number | 非必须 | 1 启用，0 禁用 |
 
 请求参数样例：
@@ -1111,10 +1126,10 @@ GET /api/admin/roles/2
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| roleName | string | 必须 | 角色名称 |
-| roleKey | string | 必须 | 唯一角色标识 |
+| roleName | string | 必须 | 角色名称，最多 64 个字符 |
+| roleKey | string | 必须 | 唯一角色标识，最多 64 个字符 |
 | orderNum | number | 必须 | 显示顺序 |
-| remark | string | 非必须 | 角色备注 |
+| remark | string | 非必须 | 角色备注，最多 255 个字符 |
 
 请求参数样例：
 
@@ -1177,10 +1192,10 @@ POST /api/admin/roles
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
 | id | string | 必须 | 路径，角色 ID |
-| roleName | string | 必须 | 请求体，角色名称 |
-| roleKey | string | 必须 | 请求体，唯一角色标识 |
+| roleName | string | 必须 | 请求体，角色名称，最多 64 个字符 |
+| roleKey | string | 必须 | 请求体，唯一角色标识，最多 64 个字符 |
 | orderNum | number | 必须 | 请求体，显示顺序 |
-| remark | string | 非必须 | 请求体，角色备注 |
+| remark | string | 非必须 | 请求体，角色备注，最多 255 个字符 |
 
 请求参数样例：
 
@@ -1302,7 +1317,7 @@ PUT /api/admin/roles/2/status
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| ids | string[] | 必须 | 角色 ID 列表，至少一项 |
+| ids | string[] | 必须 | 角色 ID 列表，每次 1～100 项 |
 
 请求参数样例：
 
@@ -1515,7 +1530,7 @@ PUT /api/admin/roles/2/permissions
 | --- | --- | --- | --- |
 | pageNum | number | 非必须 | 页码，默认 1 |
 | pageSize | number | 非必须 | 每页条数，默认 10，最多 100 |
-| keyword | string | 非必须 | 权限码或说明 |
+| keyword | string | 非必须 | 权限码或说明，最多 100 个字符 |
 | menuId | string | 非必须 | 所属菜单 ID |
 | status | number | 非必须 | 1 启用，0 禁用 |
 
@@ -1665,8 +1680,8 @@ GET /api/admin/permissions/67
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
 | menuId | string | 必须 | 所属菜单 ID |
-| permissionKey | string | 必须 | 唯一操作权限码 |
-| permissionDesc | string | 必须 | 权限说明 |
+| permissionKey | string | 必须 | 唯一操作权限码，最多 100 个字符 |
+| permissionDesc | string | 必须 | 权限说明，最多 100 个字符 |
 
 请求参数样例：
 
@@ -1729,8 +1744,8 @@ POST /api/admin/permissions
 | --- | --- | --- | --- |
 | id | string | 必须 | 路径，权限 ID |
 | menuId | string | 必须 | 请求体，所属菜单 ID |
-| permissionKey | string | 必须 | 请求体，唯一操作权限码 |
-| permissionDesc | string | 必须 | 请求体，权限说明 |
+| permissionKey | string | 必须 | 请求体，唯一操作权限码，最多 100 个字符 |
+| permissionDesc | string | 必须 | 请求体，权限说明，最多 100 个字符 |
 
 请求参数样例：
 
@@ -1851,7 +1866,7 @@ PUT /api/admin/permissions/67/status
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| ids | string[] | 必须 | 权限 ID 列表，至少一项 |
+| ids | string[] | 必须 | 权限 ID 列表，每次 1～100 项 |
 
 请求参数样例：
 
@@ -1948,7 +1963,7 @@ DELETE /api/admin/permissions
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| keyword | string | 非必须 | 标题或路由名 |
+| keyword | string | 非必须 | 标题或路由名，最多 100 个字符 |
 | isDisable | number | 非必须 | 0 启用，1 禁用 |
 
 请求参数样例：
@@ -2139,20 +2154,20 @@ GET /api/admin/menus/1
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| title | string | 必须 | 菜单标题 |
-| icon | string | 非必须 | 图标名 |
-| path | string | 必须 | 前端路由路径 |
-| component | string | 非必须 | 页面组件。目录用 RouteView，内嵌页用 Iframe |
-| redirect | string | 非必须 | 重定向路径 |
+| title | string | 必须 | 菜单标题，最多 50 个字符 |
+| icon | string | 非必须 | 图标名，最多 50 个字符 |
+| path | string | 必须 | 前端路由路径，最多 255 个字符 |
+| component | string | 非必须 | 页面组件。目录用 RouteView，内嵌页用 Iframe，最多 255 个字符 |
+| redirect | string | 非必须 | 重定向路径，最多 255 个字符 |
 | affix | number | 必须 | 是否固定页签，1 是，0 否 |
 | parentId | string | 非必须 | 父菜单 ID，顶层为空 |
-| name | string | 非必须 | 路由名，用于缓存和跳转 |
+| name | string | 非必须 | 路由名，用于缓存和跳转，最多 255 个字符 |
 | hideInMenu | number | 必须 | 是否隐藏导航项，1 是，0 否 |
-| url | string | 非必须 | 内嵌页或外链的 HTTP(S) 网址 |
+| url | string | 非必须 | 内嵌页或外链的 HTTP(S) 网址，最多 255 个字符 |
 | hideInBreadcrumb | number | 必须 | 是否隐藏面包屑，1 是，0 否 |
 | hideChildrenInMenu | number | 必须 | 是否隐藏子菜单，1 是，0 否 |
 | keepAlive | number | 必须 | 是否缓存页面，1 是，0 否 |
-| target | string | 非必须 | 外链打开方式，如 _blank、_self、_parent |
+| target | string | 非必须 | 外链打开方式，如 _blank、_self、_parent，最多 255 个字符 |
 | orderNum | number | 必须 | 同级显示顺序 |
 
 请求参数样例：
@@ -2229,20 +2244,20 @@ POST /api/admin/menus
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
 | id | string | 必须 | 路径，菜单 ID |
-| title | string | 必须 | 请求体，菜单标题 |
-| icon | string | 非必须 | 请求体，图标名 |
-| path | string | 必须 | 请求体，前端路由路径 |
-| component | string | 非必须 | 请求体，页面组件。目录用 RouteView，内嵌页用 Iframe |
-| redirect | string | 非必须 | 请求体，重定向路径 |
+| title | string | 必须 | 请求体，菜单标题，最多 50 个字符 |
+| icon | string | 非必须 | 请求体，图标名，最多 50 个字符 |
+| path | string | 必须 | 请求体，前端路由路径，最多 255 个字符 |
+| component | string | 非必须 | 请求体，页面组件。目录用 RouteView，内嵌页用 Iframe，最多 255 个字符 |
+| redirect | string | 非必须 | 请求体，重定向路径，最多 255 个字符 |
 | affix | number | 必须 | 请求体，是否固定页签，1 是，0 否 |
 | parentId | string | 非必须 | 请求体，父菜单 ID，顶层为空 |
-| name | string | 非必须 | 请求体，路由名，用于缓存和跳转 |
+| name | string | 非必须 | 请求体，路由名，用于缓存和跳转，最多 255 个字符 |
 | hideInMenu | number | 必须 | 请求体，是否隐藏导航项，1 是，0 否 |
-| url | string | 非必须 | 请求体，内嵌页或外链的 HTTP(S) 网址 |
+| url | string | 非必须 | 请求体，内嵌页或外链的 HTTP(S) 网址，最多 255 个字符 |
 | hideInBreadcrumb | number | 必须 | 请求体，是否隐藏面包屑，1 是，0 否 |
 | hideChildrenInMenu | number | 必须 | 请求体，是否隐藏子菜单，1 是，0 否 |
 | keepAlive | number | 必须 | 请求体，是否缓存页面，1 是，0 否 |
-| target | string | 非必须 | 请求体，外链打开方式，如 _blank、_self、_parent |
+| target | string | 非必须 | 请求体，外链打开方式，如 _blank、_self、_parent，最多 255 个字符 |
 | orderNum | number | 必须 | 请求体，同级显示顺序 |
 
 请求参数样例：
@@ -2438,7 +2453,7 @@ DELETE /api/admin/menus/63
 | --- | --- | --- | --- |
 | pageNum | number | 非必须 | 页码，默认 1 |
 | pageSize | number | 非必须 | 每页条数，默认 10，最多 100 |
-| keyword | string | 非必须 | 名称或别名 |
+| keyword | string | 非必须 | 名称或别名，最多 100 个字符 |
 | isVisible | number | 非必须 | 1 显示，0 隐藏 |
 
 请求参数样例：
@@ -2586,8 +2601,8 @@ GET /api/admin/categories/5
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| name | string | 必须 | 分类名称 |
-| slug | string | 必须 | 分类别名 |
+| name | string | 必须 | 分类名称，最多 64 个字符 |
+| slug | string | 必须 | 分类别名，最多 128 个字符，使用小写英文字母和数字，可用单个短横线连接各段 |
 
 请求参数样例：
 
@@ -2648,8 +2663,8 @@ POST /api/admin/categories
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
 | id | string | 必须 | 路径，分类 ID |
-| name | string | 必须 | 请求体，分类名称 |
-| slug | string | 必须 | 请求体，分类别名 |
+| name | string | 必须 | 请求体，分类名称，最多 64 个字符 |
+| slug | string | 必须 | 请求体，分类别名，最多 128 个字符，使用小写英文字母和数字，可用单个短横线连接各段 |
 
 请求参数样例：
 
@@ -2709,7 +2724,7 @@ PUT /api/admin/categories/5
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| items | object[] | 必须 | 排序项，至少一项 |
+| items | object[] | 必须 | 排序项，每次 1～100 项 |
 | \|- id | string | 必须 | 分类 ID |
 | \|- orderNum | number | 必须 | 显示顺序，数值越小越靠前 |
 
@@ -2775,7 +2790,7 @@ PUT /api/admin/categories/order
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| ids | string[] | 必须 | 分类 ID 列表，至少一项 |
+| ids | string[] | 必须 | 分类 ID 列表，每次 1～100 项 |
 | isVisible | number | 必须 | 1 显示，0 隐藏 |
 
 请求参数样例：
@@ -2838,7 +2853,7 @@ PUT /api/admin/categories/visibility
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| ids | string[] | 必须 | 分类 ID 列表，至少一项 |
+| ids | string[] | 必须 | 分类 ID 列表，每次 1～100 项 |
 
 请求参数样例：
 
@@ -2908,7 +2923,7 @@ DELETE /api/admin/categories
 | --- | --- | --- | --- |
 | pageNum | number | 非必须 | 页码，默认 1 |
 | pageSize | number | 非必须 | 每页条数，默认 10，最多 100 |
-| keyword | string | 非必须 | 名称或别名 |
+| keyword | string | 非必须 | 名称或别名，最多 100 个字符 |
 | isVisible | number | 非必须 | 1 显示，0 隐藏 |
 
 请求参数样例：
@@ -3056,8 +3071,8 @@ GET /api/admin/tags/8
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| name | string | 必须 | 标签名称 |
-| slug | string | 必须 | 标签别名 |
+| name | string | 必须 | 标签名称，最多 64 个字符 |
+| slug | string | 必须 | 标签别名，最多 128 个字符，使用小写英文字母和数字，可用单个短横线连接各段 |
 
 请求参数样例：
 
@@ -3118,8 +3133,8 @@ POST /api/admin/tags
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
 | id | string | 必须 | 路径，标签 ID |
-| name | string | 必须 | 请求体，标签名称 |
-| slug | string | 必须 | 请求体，标签别名 |
+| name | string | 必须 | 请求体，标签名称，最多 64 个字符 |
+| slug | string | 必须 | 请求体，标签别名，最多 128 个字符，使用小写英文字母和数字，可用单个短横线连接各段 |
 
 请求参数样例：
 
@@ -3179,7 +3194,7 @@ PUT /api/admin/tags/8
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| items | object[] | 必须 | 排序项，至少一项 |
+| items | object[] | 必须 | 排序项，每次 1～100 项 |
 | \|- id | string | 必须 | 标签 ID |
 | \|- orderNum | number | 必须 | 显示顺序，数值越小越靠前 |
 
@@ -3245,7 +3260,7 @@ PUT /api/admin/tags/order
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| ids | string[] | 必须 | 标签 ID 列表，至少一项 |
+| ids | string[] | 必须 | 标签 ID 列表，每次 1～100 项 |
 | isVisible | number | 必须 | 1 显示，0 隐藏 |
 
 请求参数样例：
@@ -3308,7 +3323,7 @@ PUT /api/admin/tags/visibility
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| ids | string[] | 必须 | 标签 ID 列表，至少一项 |
+| ids | string[] | 必须 | 标签 ID 列表，每次 1～100 项 |
 
 请求参数样例：
 
@@ -3351,7 +3366,7 @@ DELETE /api/admin/tags
 <a id="articles"></a>
 ## 8. 文章管理、审核与回收站
 
-文章的状态、阅读范围和回收状态分别判断。作者保存自己的上线稿时，旧内容立即从前台撤下。再次通过审核后才恢复展示。
+文章的状态、阅读范围和回收状态分别判断。私密文章的管理阅读权要求同时具备 `admin:access` 和 `blog:article:details`，作者本人按归属读取。统计排行和访问明细也遵守此规则。作者保存自己的上线稿时，旧内容立即从前台撤下。重新审核通过或由管理员按下方规则发布后才恢复展示。
 
 | 操作 | 文章状态 | 前台结果 |
 | --- | --- | --- |
@@ -3361,7 +3376,11 @@ DELETE /api/admin/tags
 | 移入回收站 | 保留原状态及关联，写入回收时间 | 立即不可读 |
 | 从回收站恢复 | 0 草稿 | 清除驳回原因、回收和到期时间，保留两项首次时间 |
 
-首次发布记录 `publishTime`。首次满足已发布、公开且未回收时才写 `firstPublicTime`，提交成功后触发[新文章通知](./blog.md#subscription)。登录可见或私密文章后来转为公开也适用。编辑、重新发布或恢复后重审不会重复发送。
+保存或送审仅限未回收的文章。保存草稿可从任意状态转为草稿。本人可从草稿、已发布、已驳回或已下架送审。待审稿需修改时先保存为草稿再送审。送审清空驳回原因。管理员编辑他人文章时只允许保存草稿。
+
+审核只接受待审稿。直接发布只接受草稿和已下架文章，已驳回的稿件应先修改保存。下架只接受已发布文章。重复送审、重复发布或下架、非法状态转换均返回 409。回收站中只能查看、恢复或永久删除。
+
+`updateTime` 表示最近一次保存稿件的时间，含新建和编辑送审。审核、上下架、回收、恢复、阅读和互动均不修改它。首次发布记录 `publishTime`。首次满足已发布、公开且未回收时才写 `firstPublicTime`，提交成功后触发[新文章通知](./blog.md#subscription)。登录可见或私密文章后来转为公开也适用。编辑、重新发布或恢复后重审不会重复发送。
 
 [8.1 查询、搜索文章与回收站](#article-list) · [8.2 查询文章编辑选项](#article-options) · [8.3 回显文章和审核进度](#article-detail) · [8.4 新建文章并选择是否送审](#article-add) · [8.5 编辑文章并选择是否重新送审](#article-edit) · [8.6 审核文章](#article-review) · [8.7 直接发布或下架文章](#article-publish) · [8.8 移入回收站或恢复为草稿](#article-trash) · [8.9 设置回收站保留天数](#article-retention) · [8.10 永久删除回收站文章](#article-purge)
 
@@ -3391,7 +3410,7 @@ DELETE /api/admin/tags
 | pageNum | number | 非必须 | 页码，默认 1 |
 | pageSize | number | 非必须 | 每页条数，默认 10，最多 100 |
 | inTrash | number | 非必须 | 0 普通列表，1 回收站，默认 0 |
-| keyword | string | 非必须 | 标题关键字 |
+| keyword | string | 非必须 | 标题关键字，最多 100 个字符 |
 | status | number | 非必须 | 状态，见本节状态表 |
 | authorId | string | 非必须 | 作者 ID，仅限全站搜索 |
 | visibility | number | 非必须 | 0 公开，1 登录可见，2 私密 |
@@ -3436,8 +3455,8 @@ GET /api/admin/articles?pageNum=1&pageSize=10&inTrash=0&status=2
 | \|- \|- trashTime | string | 非必须 | 回收时间，空表示未回收 |
 | \|- \|- purgeTime | string | 非必须 | 本次到期时间，空表示不自动清理或未回收 |
 | \|- \|- createTime | string | 必须 | 创建时间 |
-| \|- \|- updateTime | string | 必须 | 更新时间 |
-| \|- \|- coverUrl | string | 非必须 | 封面预览地址 |
+| \|- \|- updateTime | string | 必须 | 最近一次保存稿件的时间 |
+| \|- \|- coverUrl | string | 非必须 | 封面预览地址，无封面或文件已删除时为空 |
 
 响应数据样例：
 
@@ -3489,11 +3508,11 @@ GET /api/admin/articles?pageNum=1&pageSize=10&inTrash=0&status=2
 >
 > 请求方式：GET
 >
-> 接口描述：一次获取可见的单层分类和标签，按显示顺序、ID 升序。
+> 接口描述：只返回可见分类和标签，按显示顺序、ID 升序。隐藏的原有关联由文章详情回显。
 >
 > 访问权限：`blog:article:options`
 
-作者只能选用已有项目。
+新增关联只能选用现有可见项。编辑时可保留或移除原有隐藏项，移除后不能重新选用。新选隐藏项返回 409，分类或标签不存在返回 404。
 
 #### 8.2.2 请求参数
 
@@ -3561,7 +3580,7 @@ GET /api/admin/articles/options
 >
 > 请求方式：GET
 >
-> 接口描述：编辑页读取 Markdown 和当前审核信息。查看回收站稿件时只读，不增加阅读量。
+> 接口描述：编辑页读取 Markdown、审核信息和已有分类标签。隐藏项标记为隐藏，只能保留或移除。查看回收站稿件时只读，不增加阅读量。
 >
 > 访问权限：全站用 `blog:article:details`，仅本人用 `blog:article:details:own`
 
@@ -3602,7 +3621,13 @@ GET /api/admin/articles/101
 | \|- summary | string | 非必须 | 文章摘要 |
 | \|- cover | string | 非必须 | 封面对象键 |
 | \|- categoryId | string | 非必须 | 单个分类 ID，空表示未分类 |
+| \|- categoryName | string | 非必须 | 原分类名称，未分类时为空 |
+| \|- categoryVisible | number | 非必须 | 原分类 1 可见，0 隐藏，未分类时为空 |
 | \|- tagIds | string[] | 必须 | 关联标签 ID 列表 |
+| \|- tags | object[] | 必须 | 按 tagIds 顺序回显原有关联，含隐藏项，无标签时为 [] |
+| \|- \|- id | string | 必须 | 标签 ID |
+| \|- \|- name | string | 必须 | 标签名称 |
+| \|- \|- isVisible | number | 必须 | 1 可见，0 隐藏 |
 | \|- articleType | number | 必须 | 1 原创，2 转载，3 翻译 |
 | \|- visibility | number | 必须 | 0 公开，1 登录可见，2 仅作者和管理员可见 |
 | \|- isTop | number | 必须 | 是否置顶，1 是，0 否 |
@@ -3613,13 +3638,13 @@ GET /api/admin/articles/101
 | \|- trashTime | string | 非必须 | 回收时间，空表示未回收 |
 | \|- purgeTime | string | 非必须 | 本次到期时间，空表示不自动清理或未回收 |
 | \|- createTime | string | 必须 | 创建时间 |
-| \|- updateTime | string | 必须 | 更新时间 |
+| \|- updateTime | string | 必须 | 最近一次保存稿件的时间 |
 | \|- originalAuthor | string | 非必须 | 转载或翻译时填写原作者 |
 | \|- sourceUrl | string | 非必须 | 转载或翻译时填写原文链接 |
 | \|- contentMd | string | 必须 | Markdown 正文 |
 | \|- rejectReason | string | 非必须 | 本次驳回原因 |
 | \|- firstPublicTime | string | 非必须 | 首次公开时间 |
-| \|- coverUrl | string | 非必须 | 封面预览地址 |
+| \|- coverUrl | string | 非必须 | 封面预览地址，无封面或文件已删除时为空 |
 
 响应数据样例：
 
@@ -3636,8 +3661,17 @@ GET /api/admin/articles/101
     "summary": "周末的河岸。",
     "cover": "articles/cover/spring.webp",
     "categoryId": "5",
+    "categoryName": "随笔",
+    "categoryVisible": 1,
     "tagIds": [
       "8"
+    ],
+    "tags": [
+      {
+        "id": "8",
+        "name": "散步",
+        "isVisible": 0
+      }
     ],
     "articleType": 1,
     "visibility": 0,
@@ -3685,18 +3719,18 @@ GET /api/admin/articles/101
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| title | string | 必须 | 文章标题 |
-| slug | string | 必须 | 唯一网址别名 |
-| summary | string | 非必须 | 文章摘要 |
-| cover | string | 非必须 | 封面对象键 |
+| title | string | 必须 | 文章标题，最多 255 个字符 |
+| slug | string | 必须 | 唯一网址别名，最多 191 个字符，使用小写英文字母和数字，可用单个短横线连接各段 |
+| summary | string | 非必须 | 文章摘要，最多 500 个字符 |
+| cover | string | 非必须 | 封面对象键，最多 512 个字符 |
 | categoryId | string | 非必须 | 单个分类 ID，空表示未分类 |
 | tagIds | string[] | 必须 | 标签 ID，去重保存，[] 表示无标签 |
 | articleType | number | 必须 | 1 原创，2 转载，3 翻译 |
-| originalAuthor | string | 非必须 | 转载或翻译时填写原作者 |
-| sourceUrl | string | 非必须 | 转载或翻译时填写原文链接 |
+| originalAuthor | string | 非必须 | 转载或翻译时填写原作者，最多 128 个字符 |
+| sourceUrl | string | 非必须 | 转载或翻译时填写原文链接，仅允许 HTTP(S)，最多 2048 个字符 |
 | visibility | number | 必须 | 0 公开，1 登录可见，2 仅作者和管理员可见 |
 | allowComment | number | 必须 | 本文是否允许评论，1 是，0 否 |
-| contentMd | string | 必须 | Markdown 正文 |
+| contentMd | string | 必须 | Markdown 正文，UTF-8 最多 1 MB |
 | submit | number | 必须 | 0 保存为草稿，1 同时提交本人文章审核 |
 
 请求参数样例：
@@ -3747,7 +3781,7 @@ POST /api/admin/articles
 }
 ```
 
-**常见错误**　403 无新增或送审权限，409 别名已占用。
+**常见错误**　403 无新增或送审权限，404 分类或标签不存在，409 别名已占用或选中了隐藏项。
 
 <a id="article-edit"></a>
 ### 8.5 编辑文章并选择是否重新送审
@@ -3758,11 +3792,11 @@ POST /api/admin/articles
 >
 > 请求方式：PUT
 >
-> 接口描述：完整保存现有稿件。保存草稿立即撤下已上线内容，送审后立即转为待审核。
+> 接口描述：完整保存现有稿件，已上线内容立即撤下。待审稿不能重复送审，须先保存为草稿。
 >
 > 访问权限：全站用 `blog:article:update`，仅本人用 `blog:article:update:own`。提交本人稿件另需 `blog:article:submit`
 
-示例为作者重新送审，省略 `isTop`。只可编辑未回收的文章，保留作者和阅读量。正文和来源沿用[新建文章](#article-add)的规则。管理员编辑他人稿件时先存为草稿，再[直接发布](#article-publish)。
+示例为作者重新送审，省略 `isTop`，保留已关联但后来隐藏的标签 `8`。只可编辑未回收的文章，保留作者和阅读量。正文和来源沿用[新建文章](#article-add)的规则。管理员编辑他人稿件时先存为草稿，再[直接发布](#article-publish)。
 
 #### 8.5.2 请求参数
 
@@ -3773,18 +3807,18 @@ POST /api/admin/articles
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
 | id | string | 必须 | 路径，文章 ID |
-| title | string | 必须 | 请求体，文章标题 |
-| slug | string | 必须 | 请求体，唯一网址别名 |
-| summary | string | 非必须 | 请求体，文章摘要 |
-| cover | string | 非必须 | 请求体，封面对象键 |
-| categoryId | string | 非必须 | 请求体，单个分类 ID，空表示未分类 |
-| tagIds | string[] | 必须 | 请求体，标签 ID，去重保存，[] 表示无标签 |
+| title | string | 必须 | 请求体，文章标题，最多 255 个字符 |
+| slug | string | 必须 | 请求体，唯一网址别名，最多 191 个字符，使用小写英文字母和数字，可用单个短横线连接各段 |
+| summary | string | 非必须 | 请求体，文章摘要，最多 500 个字符 |
+| cover | string | 非必须 | 请求体，封面对象键，最多 512 个字符 |
+| categoryId | string | 非必须 | 请求体，单个分类 ID，空表示未分类，可保留原隐藏分类 |
+| tagIds | string[] | 必须 | 请求体，标签 ID，去重保存，[] 表示无标签，可保留原隐藏标签 |
 | articleType | number | 必须 | 请求体，1 原创，2 转载，3 翻译 |
-| originalAuthor | string | 非必须 | 请求体，转载或翻译时填写原作者 |
-| sourceUrl | string | 非必须 | 请求体，转载或翻译时填写原文链接 |
+| originalAuthor | string | 非必须 | 请求体，转载或翻译时填写原作者，最多 128 个字符 |
+| sourceUrl | string | 非必须 | 请求体，转载或翻译时填写原文链接，仅允许 HTTP(S)，最多 2048 个字符 |
 | visibility | number | 必须 | 请求体，0 公开，1 登录可见，2 仅作者和管理员可见 |
 | allowComment | number | 必须 | 请求体，本文是否允许评论，1 是，0 否 |
-| contentMd | string | 必须 | 请求体，Markdown 正文 |
+| contentMd | string | 必须 | 请求体，Markdown 正文，UTF-8 最多 1 MB |
 | submit | number | 必须 | 请求体，0 保存为草稿，1 同时提交本人文章审核 |
 | isTop | number | 非必须 | 请求体，全站编辑可传 1 置顶、0 取消。作者省略，保留原值 |
 
@@ -3836,7 +3870,7 @@ PUT /api/admin/articles/101
 }
 ```
 
-**常见错误**　409 别名已占用或稿件已回收，403 无相应的编辑、置顶或送审权限。
+**常见错误**　404 分类或标签不存在，409 别名已占用、新增隐藏关联、重复送审或稿件已回收，403 无相应的编辑、置顶或送审权限。
 
 <a id="article-review"></a>
 ### 8.6 审核文章
@@ -3863,7 +3897,7 @@ PUT /api/admin/articles/101
 | --- | --- | --- | --- |
 | id | string | 必须 | 路径，文章 ID |
 | decision | number | 必须 | 请求体，2 通过并发布，3 驳回 |
-| rejectReason | string | 非必须 | 请求体，驳回时必填，通过时为空 |
+| rejectReason | string | 非必须 | 请求体，驳回时必填，通过时为空，最多 500 个字符 |
 
 请求参数样例：
 
@@ -3911,7 +3945,7 @@ PUT /api/admin/articles/101/review
 >
 > 请求方式：PUT
 >
-> 接口描述：管理员可直接发布已保存的稿件，也可以下架已发布文章。两项操作都保留首次发布时间。
+> 接口描述：仅可直接发布草稿或已下架文章，仅可下架已发布文章。首次发布写入发布时间，后续保留。
 >
 > 访问权限：发布用 `blog:article:publish`，下架用 `blog:article:offline`
 
@@ -3985,7 +4019,7 @@ PUT /api/admin/articles/101/publication
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| ids | string[] | 必须 | 文章 ID 列表，至少一项 |
+| ids | string[] | 必须 | 文章 ID 列表，每次 1～100 项 |
 | inTrash | number | 必须 | 1 移入回收站，0 恢复为草稿 |
 
 请求参数样例：
@@ -4050,7 +4084,7 @@ PUT /api/admin/articles/trash
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| articleTrashDays | number | 必须 | 回收站保留天数，0 不自动清理 |
+| articleTrashDays | number | 必须 | 回收站保留天数，0 不自动清理，允许 0～65535 的整数 |
 
 请求参数样例：
 
@@ -4109,7 +4143,7 @@ PUT /api/admin/articles/trash-days
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| ids | string[] | 必须 | 回收站文章 ID 列表，至少一项 |
+| ids | string[] | 必须 | 回收站文章 ID 列表，每次 1～100 项 |
 
 请求参数样例：
 
@@ -4152,7 +4186,7 @@ DELETE /api/admin/articles
 <a id="comments"></a>
 ## 9. 评论管理
 
-普通用户与作者的回复遵循评论审核开关，管理员以管理身份回复免审。主评论和回复均要求文章已发布、未回收且可读，全站和本文评论开关都开启。关闭开关后可继续查看已有讨论。删除评论时一并删除其全部下级回复。
+普通用户与作者的回复遵循评论审核开关，管理员通过后台以管理身份回复免审。主评论和回复均要求文章已发布、未回收且可读，全站和本文评论开关都开启。关闭开关后可继续查看已有讨论。删除评论时一并删除其全部下级回复。
 
 [9.1 查询文章评论和回复](#comments-list) · [9.2 查询评论上下文](#comments-detail) · [9.3 回复文章评论](#comments-reply) · [9.4 查询本人回复的审核进度](#comments-progress) · [9.5 审核评论和回复](#comments-review) · [9.6 删除评论](#comments-delete)
 
@@ -4169,7 +4203,7 @@ DELETE /api/admin/articles
 >
 > 访问权限：全站浏览用 `blog:comment:list`，搜索用 `blog:comment:search`。作者用 `blog:comment:list:own`
 
-作者可按本人文章的 `articleId` 筛选。查自己的待审和驳回回复用[回复进度](#comments-progress)。
+只有 `blog:comment:list:own` 时允许按本人文章的 `articleId` 筛选。使用 `keyword` 或 `status` 另需 `blog:comment:search`。查自己的待审和驳回回复用[回复进度](#comments-progress)。
 
 #### 9.1.2 请求参数
 
@@ -4181,7 +4215,7 @@ DELETE /api/admin/articles
 | --- | --- | --- | --- |
 | pageNum | number | 非必须 | 页码，默认 1 |
 | pageSize | number | 非必须 | 每页条数，默认 10，最多 100 |
-| keyword | string | 非必须 | 正文关键字 |
+| keyword | string | 非必须 | 正文关键字，仅全站搜索可用，最多 100 个字符 |
 | status | number | 非必须 | 0 待审核，1 已通过，2 已驳回。仅全站搜索可用 |
 | articleId | string | 非必须 | 所属文章 ID |
 
@@ -4334,7 +4368,7 @@ GET /api/admin/comments/302
 >
 > 访问权限：管理回复用 `blog:comment:reply`，作者用 `blog:comment:reply:own`
 
-示例为作者回复本人文章。默认待审，关闭评论审核后新回复直接通过。管理员回复直接通过，两种身份都受两个评论开放开关限制。
+只有通过后台以 `blog:comment:reply` 回复才免审。仅有 `blog:comment:reply:own` 时须核对文章归属。示例为作者回复本人文章。默认待审，关闭评论审核后新回复直接通过。管理员回复直接通过，两种身份都受两个评论开放开关限制。
 
 #### 9.3.2 请求参数
 
@@ -4345,7 +4379,7 @@ GET /api/admin/comments/302
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
 | id | string | 必须 | 路径，直接回复的评论 ID |
-| content | string | 必须 | 请求体，回复正文 |
+| content | string | 必须 | 请求体，回复正文，最多 2000 个字符 |
 
 请求参数样例：
 
@@ -4484,7 +4518,7 @@ GET /api/admin/comments/my-replies?pageNum=1&pageSize=10&articleId=101
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| ids | string[] | 必须 | 评论和回复 ID 列表，至少一项 |
+| ids | string[] | 必须 | 评论和回复 ID 列表，每次 1～100 项 |
 | decision | number | 必须 | 1 通过，2 驳回 |
 
 请求参数样例：
@@ -4547,7 +4581,7 @@ PUT /api/admin/comments/review
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| ids | string[] | 必须 | 评论 ID 列表，至少一项 |
+| ids | string[] | 必须 | 评论 ID 列表，每次 1～100 项 |
 
 请求参数样例：
 
@@ -4590,7 +4624,7 @@ DELETE /api/admin/comments
 <a id="messages"></a>
 ## 10. 留言管理
 
-主留言决定整段讨论是否私密。只有主留言人和管理员能查看私密内容，列表、详情、回复以及通知均按主留言判断。管理员还要具备对应动作权限。
+主留言决定整段讨论是否私密。主留言人可查看本人的讨论。管理查看私密内容需 `admin:access` 和 `blog:leave-word:details`，后台列表、审核、回复、删除还须具备各自动作权限。无管理查看权时，列表及计数排除其他人的私密讨论。
 
 [10.1 查询与搜索留言](#messages-list) · [10.2 查询留言与回复详情](#messages-detail) · [10.3 审核主留言](#messages-review) · [10.4 管理员回复留言](#messages-reply) · [10.5 删除留言](#messages-delete)
 
@@ -4617,7 +4651,7 @@ DELETE /api/admin/comments
 | --- | --- | --- | --- |
 | pageNum | number | 非必须 | 页码，默认 1 |
 | pageSize | number | 非必须 | 每页条数，默认 10，最多 100 |
-| keyword | string | 非必须 | 正文关键字 |
+| keyword | string | 非必须 | 正文关键字，最多 100 个字符 |
 | status | number | 非必须 | 0 待审核，1 已通过，2 已驳回 |
 | isPrivate | number | 非必须 | 1 私密，0 公开 |
 
@@ -4776,7 +4810,7 @@ GET /api/admin/messages/403
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| ids | string[] | 必须 | 主留言 ID 列表，至少一项 |
+| ids | string[] | 必须 | 主留言 ID 列表，每次 1～100 项 |
 | decision | number | 必须 | 1 通过，2 驳回 |
 
 请求参数样例：
@@ -4829,7 +4863,7 @@ PUT /api/admin/messages/review
 >
 > 接口描述：仅管理员可回复，保存即通过。目标和所属主留言都须已通过。
 >
-> 访问权限：管理员且有 `blog:leave-word:reply`
+> 访问权限：`blog:leave-word:reply`，处理他人的私密讨论另需 `blog:leave-word:details`
 
 示例假定主留言已通过审核。回复继承主留言的私密范围。只通知有权查看的直接被回复人，邮件不附私密正文。
 
@@ -4842,7 +4876,7 @@ PUT /api/admin/messages/review
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
 | id | string | 必须 | 路径，要回复的主留言或管理员回复 ID |
-| content | string | 必须 | 请求体，回复正文 |
+| content | string | 必须 | 请求体，回复正文，最多 2000 个字符 |
 
 请求参数样例：
 
@@ -4901,7 +4935,7 @@ POST /api/admin/messages/403/replies
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| ids | string[] | 必须 | 留言 ID 列表，至少一项 |
+| ids | string[] | 必须 | 留言 ID 列表，每次 1～100 项 |
 
 请求参数样例：
 
@@ -4944,7 +4978,7 @@ DELETE /api/admin/messages
 <a id="links"></a>
 ## 11. 友链与分组
 
-[Blog 友链申请](./blog.md#link-apply)默认待审，后台可直接添加。前台只展示审核通过且可见的友链。分组和组内友链各自排序，未分组放在最后。
+[Blog 友链申请](./blog.md#link-apply)要求邮箱已验证，同一 IP 每 60 秒最多申请 10 次。申请默认待审，后台可直接添加。前台只展示审核通过且可见的友链。分组和组内友链各自排序，未分组放在最后。
 
 [11.1 查询友链分组](#link-groups-list) · [11.2 新增友链分组](#link-groups-add) · [11.3 修改友链分组](#link-groups-edit) · [11.4 调整友链分组顺序](#link-groups-order) · [11.5 删除友链分组](#link-groups-delete) · [11.6 查询与搜索友链](#links-list) · [11.7 查询友链详情](#links-detail) · [11.8 新增友链](#links-add) · [11.9 编辑友链](#links-edit) · [11.10 调整友链顺序](#links-order) · [11.11 显示或隐藏友链](#links-visible) · [11.12 删除友链](#links-delete) · [11.13 审核友链申请](#links-review)
 
@@ -5025,7 +5059,7 @@ GET /api/admin/link-groups
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| name | string | 必须 | 友链分组名称，不能重名 |
+| name | string | 必须 | 友链分组名称，不能重名，最多 64 个字符 |
 
 请求参数样例：
 
@@ -5085,7 +5119,7 @@ POST /api/admin/link-groups
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
 | id | string | 必须 | 路径，友链分组 ID |
-| name | string | 必须 | 请求体，友链分组名称，不能重名 |
+| name | string | 必须 | 请求体，友链分组名称，不能重名，最多 64 个字符 |
 
 请求参数样例：
 
@@ -5144,7 +5178,7 @@ PUT /api/admin/link-groups/9
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| items | object[] | 必须 | 排序项，至少一项 |
+| items | object[] | 必须 | 排序项，每次 1～100 项 |
 | \|- id | string | 必须 | 友链分组 ID |
 | \|- orderNum | number | 必须 | 显示顺序，数值越小越靠前 |
 
@@ -5210,7 +5244,7 @@ PUT /api/admin/link-groups/order
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| ids | string[] | 必须 | 友链分组 ID 列表，至少一项 |
+| ids | string[] | 必须 | 友链分组 ID 列表，每次 1～100 项 |
 
 请求参数样例：
 
@@ -5273,7 +5307,7 @@ DELETE /api/admin/link-groups
 | --- | --- | --- | --- |
 | pageNum | number | 非必须 | 页码，默认 1 |
 | pageSize | number | 非必须 | 每页条数，默认 10，最多 100 |
-| keyword | string | 非必须 | 网站名称或网址 |
+| keyword | string | 非必须 | 网站名称或网址，最多 100 个字符 |
 | status | number | 非必须 | 0 待审核，1 已通过，2 已驳回 |
 | groupId | string | 非必须 | 分组 ID |
 | isVisible | number | 非必须 | 1 显示，0 隐藏 |
@@ -5302,6 +5336,7 @@ GET /api/admin/links?pageNum=1&pageSize=10&groupId=9
 | \|- \|- url | string | 必须 | 网站 HTTP(S) 地址 |
 | \|- \|- description | string | 非必须 | 网站简介 |
 | \|- \|- logo | string | 非必须 | Logo 对象键或稳定图片地址 |
+| \|- \|- logoUrl | string | 非必须 | Logo 预览地址 |
 | \|- \|- groupId | string | 非必须 | 分组 ID，空表示未分组 |
 | \|- \|- orderNum | number | 必须 | 显示顺序，数值越小越靠前 |
 | \|- \|- isVisible | number | 必须 | 是否显示，1 是，0 否 |
@@ -5324,6 +5359,7 @@ GET /api/admin/links?pageNum=1&pageSize=10&groupId=9
         "url": "https://hill.example.com",
         "description": "徒步与摄影",
         "logo": "https://hill.example.com/logo.png",
+        "logoUrl": "https://hill.example.com/logo.png",
         "groupId": "9",
         "orderNum": 1,
         "isVisible": 1,
@@ -5383,6 +5419,7 @@ GET /api/admin/links/501
 | \|- url | string | 必须 | 网站 HTTP(S) 地址 |
 | \|- description | string | 非必须 | 网站简介 |
 | \|- logo | string | 非必须 | Logo 对象键或稳定图片地址 |
+| \|- logoUrl | string | 非必须 | Logo 预览地址 |
 | \|- groupId | string | 非必须 | 分组 ID，空表示未分组 |
 | \|- orderNum | number | 必须 | 显示顺序，数值越小越靠前 |
 | \|- isVisible | number | 必须 | 是否显示，1 是，0 否 |
@@ -5390,7 +5427,7 @@ GET /api/admin/links/501
 | \|- createTime | string | 必须 | 创建时间 |
 | \|- updateTime | string | 必须 | 更新时间 |
 | \|- userId | string | 非必须 | 申请人 ID，直接添加或账号删除时为空 |
-| \|- contactEmail | string | 非必须 | 申请人当前绑定邮箱，无申请人或未绑定时为空 |
+| \|- contactEmail | string | 非必须 | 申请人当前已验证邮箱，账号不存在或邮箱未验证时为空 |
 
 响应数据样例：
 
@@ -5404,6 +5441,7 @@ GET /api/admin/links/501
     "url": "https://hill.example.com",
     "description": "徒步与摄影",
     "logo": "https://hill.example.com/logo.png",
+    "logoUrl": "https://hill.example.com/logo.png",
     "groupId": "9",
     "orderNum": 1,
     "isVisible": 1,
@@ -5441,10 +5479,10 @@ GET /api/admin/links/501
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| name | string | 必须 | 网站名称 |
-| url | string | 必须 | 网站 HTTP(S) 地址 |
-| description | string | 非必须 | 网站简介 |
-| logo | string | 非必须 | Logo 对象键或稳定图片地址 |
+| name | string | 必须 | 网站名称，最多 100 个字符 |
+| url | string | 必须 | 网站 HTTP(S) 地址，最多 2048 个字符 |
+| description | string | 非必须 | 网站简介，最多 500 个字符 |
+| logo | string | 非必须 | Logo 对象键或稳定图片地址，最多 2048 个字符 |
 | groupId | string | 非必须 | 分组 ID，空表示未分组 |
 
 请求参数样例：
@@ -5509,10 +5547,10 @@ POST /api/admin/links
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
 | id | string | 必须 | 路径，友链 ID |
-| name | string | 必须 | 请求体，网站名称 |
-| url | string | 必须 | 请求体，网站 HTTP(S) 地址 |
-| description | string | 非必须 | 请求体，网站简介 |
-| logo | string | 非必须 | 请求体，Logo 对象键或稳定图片地址 |
+| name | string | 必须 | 请求体，网站名称，最多 100 个字符 |
+| url | string | 必须 | 请求体，网站 HTTP(S) 地址，最多 2048 个字符 |
+| description | string | 非必须 | 请求体，网站简介，最多 500 个字符 |
+| logo | string | 非必须 | 请求体，Logo 对象键或稳定图片地址，最多 2048 个字符 |
 | groupId | string | 非必须 | 请求体，分组 ID，空表示未分组 |
 
 请求参数样例：
@@ -5576,7 +5614,7 @@ PUT /api/admin/links/501
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| items | object[] | 必须 | 排序项，至少一项 |
+| items | object[] | 必须 | 排序项，每次 1～100 项 |
 | \|- id | string | 必须 | 友链 ID |
 | \|- orderNum | number | 必须 | 显示顺序，数值越小越靠前 |
 
@@ -5642,7 +5680,7 @@ PUT /api/admin/links/order
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| ids | string[] | 必须 | 友链 ID 列表，至少一项 |
+| ids | string[] | 必须 | 友链 ID 列表，每次 1～100 项 |
 | isVisible | number | 必须 | 1 显示，0 隐藏 |
 
 请求参数样例：
@@ -5693,7 +5731,7 @@ PUT /api/admin/links/visibility
 >
 > 请求方式：DELETE
 >
-> 接口描述：删除选中的友链，保留分组和申请人当天已用的申请次数。
+> 接口描述：删除选中的友链，保留分组。删除不影响申请接口的 IP 限流。
 >
 > 访问权限：`blog:link:delete`
 
@@ -5705,7 +5743,7 @@ PUT /api/admin/links/visibility
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| ids | string[] | 必须 | 友链 ID 列表，至少一项 |
+| ids | string[] | 必须 | 友链 ID 列表，每次 1～100 项 |
 
 请求参数样例：
 
@@ -5768,7 +5806,7 @@ DELETE /api/admin/links
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| ids | string[] | 必须 | 友链申请 ID 列表，至少一项 |
+| ids | string[] | 必须 | 友链申请 ID 列表，每次 1～100 项 |
 | decision | number | 必须 | 1 通过，2 驳回 |
 | groupId | string | 非必须 | 通过时分配的分组 ID，空表示未分组 |
 
@@ -5858,7 +5896,9 @@ GET /api/admin/site
 | \|- siteName | string | 必须 | 网站名称 |
 | \|- description | string | 非必须 | 网站简介 |
 | \|- logo | string | 非必须 | 网站 Logo 对象键 |
+| \|- logoUrl | string | 非必须 | Logo 预览地址 |
 | \|- favicon | string | 非必须 | 浏览器图标对象键 |
+| \|- faviconUrl | string | 非必须 | 网站图标预览地址 |
 | \|- recordInfo | string | 非必须 | 备案信息 |
 | \|- startTime | string | 非必须 | 建站时间 |
 | \|- headerNotification | string | 非必须 | 顶部通知 |
@@ -5867,11 +5907,13 @@ GET /api/admin/site
 | \|- owner | object | 必须 | 独立的站长资料卡 |
 | \|- \|- nickname | string | 非必须 | 站长公开昵称 |
 | \|- \|- avatar | string | 非必须 | 站长头像对象键 |
+| \|- \|- avatarUrl | string | 非必须 | 头像预览地址 |
 | \|- \|- intro | string | 非必须 | 站长简介 |
 | \|- \|- cardBackground | string | 非必须 | 资料卡背景图对象键 |
+| \|- \|- cardBackgroundUrl | string | 非必须 | 资料卡背景预览地址 |
 | \|- commentEnabled | number | 必须 | 评论和回复，1 开启，0 关闭 |
 | \|- guestbookEnabled | number | 必须 | 留言和回复，1 开启，0 关闭 |
-| \|- linkApplyEnabled | number | 必须 | 友链申请，1 开启，0 关闭 |
+| \|- linkApplyEnabled | number | 必须 | 友链申请，1 开启，0 关闭，申请还需登录并验证邮箱 |
 | \|- commentReview | number | 必须 | 评论和作者回复审核，1 开启，0 关闭 |
 | \|- guestbookReview | number | 必须 | 主留言审核，1 开启，0 关闭 |
 | \|- articleTrashDays | number | 必须 | 回收站保留天数，0 不自动清理 |
@@ -5887,7 +5929,9 @@ GET /api/admin/site
     "siteName": "DriftingLeaves",
     "description": "记录沿途风景和开发笔记。",
     "logo": "site/logo.webp",
+    "logoUrl": "https://img.example.com/site/logo.webp",
     "favicon": "site/favicon.png",
+    "faviconUrl": "https://img.example.com/site/favicon.png",
     "recordInfo": null,
     "startTime": "2025-09-01 00:00:00",
     "headerNotification": "欢迎来访",
@@ -5896,8 +5940,10 @@ GET /api/admin/site
     "owner": {
       "nickname": "青叶",
       "avatar": "owner/avatar.webp",
+      "avatarUrl": "https://img.example.com/owner/avatar.webp",
       "intro": "喜欢散步和写代码。",
-      "cardBackground": "owner/river.webp"
+      "cardBackground": "owner/river.webp",
+      "cardBackgroundUrl": "https://img.example.com/owner/river.webp"
     },
     "commentEnabled": 1,
     "guestbookEnabled": 1,
@@ -5933,15 +5979,15 @@ GET /api/admin/site
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| siteName | string | 必须 | 网站名称 |
-| description | string | 非必须 | 网站简介 |
-| logo | string | 非必须 | 网站 Logo 对象键 |
-| favicon | string | 非必须 | 浏览器图标对象键 |
-| recordInfo | string | 非必须 | 备案信息 |
+| siteName | string | 必须 | 网站名称，最多 100 个字符 |
+| description | string | 非必须 | 网站简介，最多 500 个字符 |
+| logo | string | 非必须 | 网站 Logo 对象键，最多 512 个字符 |
+| favicon | string | 非必须 | 浏览器图标对象键，最多 512 个字符 |
+| recordInfo | string | 非必须 | 备案信息，最多 255 个字符 |
 | startTime | string | 非必须 | 建站时间 |
-| headerNotification | string | 非必须 | 顶部通知 |
-| sidebarAnnouncement | string | 非必须 | 侧栏公告 |
-| footerCopyright | string | 非必须 | 页脚版权 |
+| headerNotification | string | 非必须 | 顶部通知，最多 255 个字符 |
+| sidebarAnnouncement | string | 非必须 | 侧栏公告，最多 1000 个字符 |
+| footerCopyright | string | 非必须 | 页脚版权，最多 255 个字符 |
 
 请求参数样例：
 
@@ -6008,10 +6054,10 @@ PUT /api/admin/site/profile
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| nickname | string | 非必须 | 站长公开昵称 |
-| avatar | string | 非必须 | 站长头像对象键 |
-| intro | string | 非必须 | 站长简介 |
-| cardBackground | string | 非必须 | 资料卡背景图对象键 |
+| nickname | string | 非必须 | 站长公开昵称，最多 64 个字符 |
+| avatar | string | 非必须 | 站长头像对象键，最多 512 个字符 |
+| intro | string | 非必须 | 站长简介，最多 500 个字符 |
+| cardBackground | string | 非必须 | 资料卡背景图对象键，最多 512 个字符 |
 
 请求参数样例：
 
@@ -6197,7 +6243,7 @@ PUT /api/admin/site/reviews
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| logRetentionDays | number | 必须 | 两类日志的保留天数，0 不自动清理 |
+| logRetentionDays | number | 必须 | 两类日志的保留天数，0 不自动清理，允许 0～65535 的整数 |
 
 请求参数样例：
 
@@ -6265,7 +6311,7 @@ PUT /api/admin/site/log-retention
 | --- | --- | --- | --- |
 | pageNum | number | 非必须 | 页码，默认 1 |
 | pageSize | number | 非必须 | 每页条数，默认 10，最多 100 |
-| keyword | string | 非必须 | 名称关键字 |
+| keyword | string | 非必须 | 名称关键字，最多 100 个字符 |
 | actionType | number | 非必须 | 动作类型，1 至 4 |
 | isVisible | number | 非必须 | 1 显示，0 隐藏 |
 
@@ -6292,8 +6338,10 @@ GET /api/admin/social-links?pageNum=1&pageSize=10&keyword=GitHub
 | \|- \|- name | string | 必须 | 链接名称 |
 | \|- \|- iconType | number | 必须 | 1 内置图标，2 自定义图片 |
 | \|- \|- icon | string | 必须 | 内置图标名或图片对象键 |
+| \|- \|- iconUrl | string | 非必须 | 自定义图标预览地址，内置图标为空 |
 | \|- \|- actionType | number | 必须 | 1 打开网址，2 发送邮件，3 展示二维码，4 复制账号 |
 | \|- \|- actionValue | string | 必须 | 依次为 HTTP(S) 网址、纯邮箱地址、二维码对象键或账号文本 |
+| \|- \|- actionUrl | string | 非必须 | 仅展示二维码时返回图片预览地址，其他动作为空 |
 | \|- \|- orderNum | number | 必须 | 显示顺序，数值越小越靠前 |
 | \|- \|- isVisible | number | 必须 | 是否显示，1 是，0 否 |
 | \|- \|- createTime | string | 必须 | 创建时间 |
@@ -6313,8 +6361,10 @@ GET /api/admin/social-links?pageNum=1&pageSize=10&keyword=GitHub
         "name": "GitHub",
         "iconType": 1,
         "icon": "github",
+        "iconUrl": null,
         "actionType": 1,
         "actionValue": "https://github.com/example",
+        "actionUrl": null,
         "orderNum": 1,
         "isVisible": 1,
         "createTime": "2026-05-16 09:00:00",
@@ -6371,8 +6421,10 @@ GET /api/admin/social-links/41
 | \|- name | string | 必须 | 链接名称 |
 | \|- iconType | number | 必须 | 1 内置图标，2 自定义图片 |
 | \|- icon | string | 必须 | 内置图标名或图片对象键 |
+| \|- iconUrl | string | 非必须 | 自定义图标预览地址，内置图标为空 |
 | \|- actionType | number | 必须 | 1 打开网址，2 发送邮件，3 展示二维码，4 复制账号 |
 | \|- actionValue | string | 必须 | 依次为 HTTP(S) 网址、纯邮箱地址、二维码对象键或账号文本 |
+| \|- actionUrl | string | 非必须 | 仅展示二维码时返回图片预览地址，其他动作为空 |
 | \|- orderNum | number | 必须 | 显示顺序，数值越小越靠前 |
 | \|- isVisible | number | 必须 | 是否显示，1 是，0 否 |
 | \|- createTime | string | 必须 | 创建时间 |
@@ -6389,8 +6441,10 @@ GET /api/admin/social-links/41
     "name": "GitHub",
     "iconType": 1,
     "icon": "github",
+    "iconUrl": null,
     "actionType": 1,
     "actionValue": "https://github.com/example",
+    "actionUrl": null,
     "orderNum": 1,
     "isVisible": 1,
     "createTime": "2026-05-16 09:00:00",
@@ -6422,11 +6476,11 @@ GET /api/admin/social-links/41
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| name | string | 必须 | 链接名称 |
+| name | string | 必须 | 链接名称，最多 64 个字符 |
 | iconType | number | 必须 | 1 内置图标，2 自定义图片 |
-| icon | string | 必须 | 内置图标名或图片对象键 |
+| icon | string | 必须 | 内置图标名或图片对象键，最多 512 个字符 |
 | actionType | number | 必须 | 1 打开网址，2 发送邮件，3 展示二维码，4 复制账号 |
-| actionValue | string | 必须 | 依次为 HTTP(S) 网址、纯邮箱地址、二维码对象键或账号文本 |
+| actionValue | string | 必须 | 依次为 HTTP(S) 网址、纯邮箱地址、二维码对象键或账号文本，最多 2048 个字符 |
 
 请求参数样例：
 
@@ -6490,11 +6544,11 @@ POST /api/admin/social-links
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
 | id | string | 必须 | 路径，社交链接 ID |
-| name | string | 必须 | 请求体，链接名称 |
+| name | string | 必须 | 请求体，链接名称，最多 64 个字符 |
 | iconType | number | 必须 | 请求体，1 内置图标，2 自定义图片 |
-| icon | string | 必须 | 请求体，内置图标名或图片对象键 |
+| icon | string | 必须 | 请求体，内置图标名或图片对象键，最多 512 个字符 |
 | actionType | number | 必须 | 请求体，1 打开网址，2 发送邮件，3 展示二维码，4 复制账号 |
-| actionValue | string | 必须 | 请求体，依次为 HTTP(S) 网址、纯邮箱地址、二维码对象键或账号文本 |
+| actionValue | string | 必须 | 请求体，依次为 HTTP(S) 网址、纯邮箱地址、二维码对象键或账号文本，最多 2048 个字符 |
 
 请求参数样例：
 
@@ -6557,7 +6611,7 @@ PUT /api/admin/social-links/41
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| items | object[] | 必须 | 排序项，至少一项 |
+| items | object[] | 必须 | 排序项，每次 1～100 项 |
 | \|- id | string | 必须 | 社交链接 ID |
 | \|- orderNum | number | 必须 | 显示顺序，数值越小越靠前 |
 
@@ -6623,7 +6677,7 @@ PUT /api/admin/social-links/order
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| ids | string[] | 必须 | 社交链接 ID 列表，至少一项 |
+| ids | string[] | 必须 | 社交链接 ID 列表，每次 1～100 项 |
 | isVisible | number | 必须 | 1 显示，0 隐藏 |
 
 请求参数样例：
@@ -6686,7 +6740,7 @@ PUT /api/admin/social-links/visibility
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| ids | string[] | 必须 | 社交链接 ID 列表，至少一项 |
+| ids | string[] | 必须 | 社交链接 ID 列表，每次 1～100 项 |
 
 请求参数样例：
 
@@ -6756,7 +6810,7 @@ DELETE /api/admin/social-links
 | --- | --- | --- | --- |
 | pageNum | number | 非必须 | 页码，默认 1 |
 | pageSize | number | 非必须 | 每页条数，默认 10，最多 100 |
-| keyword | string | 非必须 | 用户名或当前绑定邮箱 |
+| keyword | string | 非必须 | 用户名或当前绑定邮箱，最多 100 个字符 |
 | isSubscribed | number | 非必须 | 1 已订阅，0 已退订 |
 | isDisabled | number | 非必须 | 1 已暂停，0 正常 |
 
@@ -7097,7 +7151,7 @@ GET /api/admin/experience-types
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| name | string | 必须 | 经历类型名称，不能重名 |
+| name | string | 必须 | 经历类型名称，不能重名，最多 64 个字符 |
 
 请求参数样例：
 
@@ -7157,7 +7211,7 @@ POST /api/admin/experience-types
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
 | id | string | 必须 | 路径，经历类型 ID |
-| name | string | 必须 | 请求体，经历类型名称，不能重名 |
+| name | string | 必须 | 请求体，经历类型名称，不能重名，最多 64 个字符 |
 
 请求参数样例：
 
@@ -7216,7 +7270,7 @@ PUT /api/admin/experience-types/11
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| items | object[] | 必须 | 排序项，至少一项 |
+| items | object[] | 必须 | 排序项，每次 1～100 项 |
 | \|- id | string | 必须 | 经历类型 ID |
 | \|- orderNum | number | 必须 | 显示顺序，数值越小越靠前 |
 
@@ -7282,7 +7336,7 @@ PUT /api/admin/experience-types/order
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| ids | string[] | 必须 | 经历类型 ID 列表，至少一项 |
+| ids | string[] | 必须 | 经历类型 ID 列表，每次 1～100 项 |
 
 请求参数样例：
 
@@ -7346,7 +7400,7 @@ DELETE /api/admin/experience-types
 | pageNum | number | 非必须 | 页码，默认 1 |
 | pageSize | number | 非必须 | 每页条数，默认 10，最多 100 |
 | typeId | string | 非必须 | 经历类型 ID |
-| keyword | string | 非必须 | 标题或副标题 |
+| keyword | string | 非必须 | 标题或副标题，最多 100 个字符 |
 | isVisible | number | 非必须 | 1 显示，0 隐藏 |
 
 请求参数样例：
@@ -7373,6 +7427,7 @@ GET /api/admin/experiences?pageNum=1&pageSize=10&typeId=11
 | \|- \|- title | string | 必须 | 标题 |
 | \|- \|- subtitle | string | 非必须 | 副标题 |
 | \|- \|- logo | string | 非必须 | 经历 Logo 对象键 |
+| \|- \|- logoUrl | string | 非必须 | Logo 预览地址 |
 | \|- \|- externalUrl | string | 非必须 | HTTP(S) 外链 |
 | \|- \|- startDate | string | 必须 | 开始日期 |
 | \|- \|- endDate | string | 非必须 | 结束日期，空表示至今 |
@@ -7396,6 +7451,7 @@ GET /api/admin/experiences?pageNum=1&pageSize=10&typeId=11
         "title": "山野手记",
         "subtitle": "独立开发",
         "logo": "cv/field.webp",
+        "logoUrl": "https://img.example.com/cv/field.webp",
         "externalUrl": "https://example.com/field",
         "startDate": "2025-09-01",
         "endDate": null,
@@ -7456,6 +7512,7 @@ GET /api/admin/experiences/101
 | \|- title | string | 必须 | 标题 |
 | \|- subtitle | string | 非必须 | 副标题 |
 | \|- logo | string | 非必须 | 经历 Logo 对象键 |
+| \|- logoUrl | string | 非必须 | Logo 预览地址 |
 | \|- externalUrl | string | 非必须 | HTTP(S) 外链 |
 | \|- startDate | string | 必须 | 开始日期 |
 | \|- endDate | string | 非必须 | 结束日期，空表示至今 |
@@ -7477,6 +7534,7 @@ GET /api/admin/experiences/101
     "title": "山野手记",
     "subtitle": "独立开发",
     "logo": "cv/field.webp",
+    "logoUrl": "https://img.example.com/cv/field.webp",
     "externalUrl": "https://example.com/field",
     "startDate": "2025-09-01",
     "endDate": null,
@@ -7513,11 +7571,11 @@ GET /api/admin/experiences/101
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
 | typeId | string | 必须 | 经历类型 ID |
-| title | string | 必须 | 标题 |
-| subtitle | string | 非必须 | 副标题 |
-| logo | string | 非必须 | 经历 Logo 对象键 |
-| contentMd | string | 非必须 | Markdown 详情 |
-| externalUrl | string | 非必须 | HTTP(S) 外链 |
+| title | string | 必须 | 标题，最多 200 个字符 |
+| subtitle | string | 非必须 | 副标题，最多 200 个字符 |
+| logo | string | 非必须 | 经历 Logo 对象键，最多 512 个字符 |
+| contentMd | string | 非必须 | Markdown 详情，UTF-8 最多 65535 字节 |
+| externalUrl | string | 非必须 | HTTP(S) 外链，最多 2048 个字符 |
 | startDate | string | 必须 | 开始日期 |
 | endDate | string | 非必须 | 结束日期，空表示至今 |
 
@@ -7587,11 +7645,11 @@ POST /api/admin/experiences
 | --- | --- | --- | --- |
 | id | string | 必须 | 路径，经历 ID |
 | typeId | string | 必须 | 请求体，经历类型 ID |
-| title | string | 必须 | 请求体，标题 |
-| subtitle | string | 非必须 | 请求体，副标题 |
-| logo | string | 非必须 | 请求体，经历 Logo 对象键 |
-| contentMd | string | 非必须 | 请求体，Markdown 详情 |
-| externalUrl | string | 非必须 | 请求体，HTTP(S) 外链 |
+| title | string | 必须 | 请求体，标题，最多 200 个字符 |
+| subtitle | string | 非必须 | 请求体，副标题，最多 200 个字符 |
+| logo | string | 非必须 | 请求体，经历 Logo 对象键，最多 512 个字符 |
+| contentMd | string | 非必须 | 请求体，Markdown 详情，UTF-8 最多 65535 字节 |
+| externalUrl | string | 非必须 | 请求体，HTTP(S) 外链，最多 2048 个字符 |
 | startDate | string | 必须 | 请求体，开始日期 |
 | endDate | string | 非必须 | 请求体，结束日期，空表示至今 |
 
@@ -7659,7 +7717,7 @@ PUT /api/admin/experiences/101
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| items | object[] | 必须 | 排序项，至少一项 |
+| items | object[] | 必须 | 排序项，每次 1～100 项 |
 | \|- id | string | 必须 | 经历 ID |
 | \|- orderNum | number | 必须 | 显示顺序，数值越小越靠前 |
 
@@ -7725,7 +7783,7 @@ PUT /api/admin/experiences/order
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| ids | string[] | 必须 | 经历 ID 列表，至少一项 |
+| ids | string[] | 必须 | 经历 ID 列表，每次 1～100 项 |
 | isVisible | number | 必须 | 1 显示，0 隐藏 |
 
 请求参数样例：
@@ -7788,7 +7846,7 @@ PUT /api/admin/experiences/visibility
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| ids | string[] | 必须 | 经历 ID 列表，至少一项 |
+| ids | string[] | 必须 | 经历 ID 列表，每次 1～100 项 |
 
 请求参数样例：
 
@@ -7912,7 +7970,7 @@ GET /api/admin/skill-groups
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| name | string | 必须 | 技能分组名称，不能重名 |
+| name | string | 必须 | 技能分组名称，不能重名，最多 64 个字符 |
 
 请求参数样例：
 
@@ -7972,7 +8030,7 @@ POST /api/admin/skill-groups
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
 | id | string | 必须 | 路径，技能分组 ID |
-| name | string | 必须 | 请求体，技能分组名称，不能重名 |
+| name | string | 必须 | 请求体，技能分组名称，不能重名，最多 64 个字符 |
 
 请求参数样例：
 
@@ -8031,7 +8089,7 @@ PUT /api/admin/skill-groups/21
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| items | object[] | 必须 | 排序项，至少一项 |
+| items | object[] | 必须 | 排序项，每次 1～100 项 |
 | \|- id | string | 必须 | 技能分组 ID |
 | \|- orderNum | number | 必须 | 显示顺序，数值越小越靠前 |
 
@@ -8097,7 +8155,7 @@ PUT /api/admin/skill-groups/order
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| ids | string[] | 必须 | 技能分组 ID 列表，至少一项 |
+| ids | string[] | 必须 | 技能分组 ID 列表，每次 1～100 项 |
 
 请求参数样例：
 
@@ -8161,7 +8219,7 @@ DELETE /api/admin/skill-groups
 | pageNum | number | 非必须 | 页码，默认 1 |
 | pageSize | number | 非必须 | 每页条数，默认 10，最多 100 |
 | groupId | string | 非必须 | 分组 ID |
-| keyword | string | 非必须 | 技能名称 |
+| keyword | string | 非必须 | 技能名称，最多 100 个字符 |
 | isVisible | number | 非必须 | 1 显示，0 隐藏 |
 
 请求参数样例：
@@ -8190,6 +8248,7 @@ GET /api/admin/skills?pageNum=1&pageSize=10&groupId=21
 | \|- \|- proficiency | number | 必须 | 熟练度，0 到 100 的整数 |
 | \|- \|- iconType | number | 必须 | 1 内置图标，2 自定义图片 |
 | \|- \|- icon | string | 必须 | 内置图标名或图片对象键 |
+| \|- \|- iconUrl | string | 非必须 | 自定义图标预览地址，内置图标为空 |
 | \|- \|- orderNum | number | 必须 | 显示顺序，数值越小越靠前 |
 | \|- \|- isVisible | number | 必须 | 是否显示，1 是，0 否 |
 | \|- \|- createTime | string | 必须 | 创建时间 |
@@ -8212,6 +8271,7 @@ GET /api/admin/skills?pageNum=1&pageSize=10&groupId=21
         "proficiency": 85,
         "iconType": 2,
         "icon": "cv/java.webp",
+        "iconUrl": "https://img.example.com/cv/java.webp",
         "orderNum": 1,
         "isVisible": 1,
         "createTime": "2026-05-16 09:00:00",
@@ -8271,6 +8331,7 @@ GET /api/admin/skills/201
 | \|- proficiency | number | 必须 | 熟练度，0 到 100 的整数 |
 | \|- iconType | number | 必须 | 1 内置图标，2 自定义图片 |
 | \|- icon | string | 必须 | 内置图标名或图片对象键 |
+| \|- iconUrl | string | 非必须 | 自定义图标预览地址，内置图标为空 |
 | \|- orderNum | number | 必须 | 显示顺序，数值越小越靠前 |
 | \|- isVisible | number | 必须 | 是否显示，1 是，0 否 |
 | \|- createTime | string | 必须 | 创建时间 |
@@ -8290,6 +8351,7 @@ GET /api/admin/skills/201
     "proficiency": 85,
     "iconType": 2,
     "icon": "cv/java.webp",
+    "iconUrl": "https://img.example.com/cv/java.webp",
     "orderNum": 1,
     "isVisible": 1,
     "createTime": "2026-05-16 09:00:00",
@@ -8322,11 +8384,11 @@ GET /api/admin/skills/201
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
 | groupId | string | 必须 | 技能分组 ID |
-| name | string | 必须 | 技能名称 |
-| description | string | 非必须 | 技能说明 |
+| name | string | 必须 | 技能名称，最多 64 个字符 |
+| description | string | 非必须 | 技能说明，最多 500 个字符 |
 | proficiency | number | 必须 | 熟练度，0 到 100 的整数 |
 | iconType | number | 必须 | 1 内置图标，2 自定义图片 |
-| icon | string | 必须 | 内置图标名或图片对象键 |
+| icon | string | 必须 | 内置图标名或图片对象键，最多 512 个字符 |
 
 请求参数样例：
 
@@ -8392,11 +8454,11 @@ POST /api/admin/skills
 | --- | --- | --- | --- |
 | id | string | 必须 | 路径，技能 ID |
 | groupId | string | 必须 | 请求体，技能分组 ID |
-| name | string | 必须 | 请求体，技能名称 |
-| description | string | 非必须 | 请求体，技能说明 |
+| name | string | 必须 | 请求体，技能名称，最多 64 个字符 |
+| description | string | 非必须 | 请求体，技能说明，最多 500 个字符 |
 | proficiency | number | 必须 | 请求体，熟练度，0 到 100 的整数 |
 | iconType | number | 必须 | 请求体，1 内置图标，2 自定义图片 |
-| icon | string | 必须 | 请求体，内置图标名或图片对象键 |
+| icon | string | 必须 | 请求体，内置图标名或图片对象键，最多 512 个字符 |
 
 请求参数样例：
 
@@ -8460,7 +8522,7 @@ PUT /api/admin/skills/201
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| items | object[] | 必须 | 排序项，至少一项 |
+| items | object[] | 必须 | 排序项，每次 1～100 项 |
 | \|- id | string | 必须 | 技能 ID |
 | \|- orderNum | number | 必须 | 显示顺序，数值越小越靠前 |
 
@@ -8526,7 +8588,7 @@ PUT /api/admin/skills/order
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| ids | string[] | 必须 | 技能 ID 列表，至少一项 |
+| ids | string[] | 必须 | 技能 ID 列表，每次 1～100 项 |
 | isVisible | number | 必须 | 1 显示，0 隐藏 |
 
 请求参数样例：
@@ -8589,7 +8651,7 @@ PUT /api/admin/skills/visibility
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| ids | string[] | 必须 | 技能 ID 列表，至少一项 |
+| ids | string[] | 必须 | 技能 ID 列表，每次 1～100 项 |
 
 请求参数样例：
 
@@ -9061,7 +9123,7 @@ DELETE /api/admin/page-views?site=BLOG&cutoff=2026-04-01%2000:00:00
 | pageNum | number | 非必须 | 页码，默认 1 |
 | pageSize | number | 非必须 | 每页条数，默认 10，最多 100 |
 | visitorId | string | 非必须 | 访客 ID |
-| visitorKey | string | 非必须 | 浏览器访客标识 |
+| visitorKey | string | 非必须 | 浏览器访客标识，36 位小写标准格式，包含短横线 |
 
 请求参数样例：
 
@@ -9269,7 +9331,7 @@ GET /api/admin/ip-blocks?pageNum=1&pageSize=10
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
 | ip | string | 必须 | 具体的 IPv4 或 IPv6 地址 |
-| reason | string | 非必须 | 封禁原因 |
+| reason | string | 非必须 | 封禁原因，最多 255 个字符 |
 | expireTime | string | 非必须 | 未来到期时间，空表示永久 |
 
 请求参数样例：
@@ -9705,7 +9767,11 @@ GET /api/admin/operation-logs/901
 <a id="images"></a>
 ## 21. 业务图片上传
 
-每次用 `multipart/form-data` 上传一张图片，样例中 `@image.webp` 表示本地文件。先上传，再把 `key` 填入对应表单，`url` 用于预览。公开页面使用后端返回的图片地址，私有图片按访问权限生成短期地址，表单不保存临时签名。登录用户直接更换本人头像见 [Blog 2.3](./blog.md#avatar)。上传成功的图片统一登记到[文件管理](#files)。
+后台上传与[本人头像](./blog.md#avatar)共用图片限制。默认允许 JPG、JPEG、PNG、GIF、WebP，单张最多 10 MB，宽高各不超过 8192 像素，总像素不超过 1600 万，整个表单最多 11 MB。服务端校验实际图片内容和扩展名，无法解码、格式不符或超限返回 400。部署时可调整限制。
+
+上传成功后返回 `key` 和 `url`。编辑表单只提交原字段中的对象键或允许的外部地址。后台列表和详情的预览地址（如 `avatarUrl`、`coverUrl`）只读，私有地址过期后重新获取。没有图片或文件已删除时预览返回 `null`，原字段保留。取消表单后已上传的文件留在文件管理中，按需手动删除。上传登记失败时清理本次新对象。
+
+每次用 `multipart/form-data` 上传一张图片，样例中 `@image.webp` 表示本地文件。公开页面使用后端返回的图片地址，私有图片按访问权限生成短期地址，表单不保存临时签名。登录用户直接更换本人头像见 [Blog 2.3](./blog.md#avatar)。上传成功的图片统一登记到[文件管理](#files)。
 
 [21.1 上传文章封面或正文图片](#article-image) · [21.2 上传用户头像](#user-image) · [21.3 上传友链 Logo](#link-image) · [21.4 上传网站或站长图片](#site-image) · [21.5 上传社交图标或二维码](#social-image) · [21.6 上传经历 Logo](#experience-image) · [21.7 上传技能图标](#skill-image)
 
@@ -9734,7 +9800,7 @@ GET /api/admin/operation-logs/901
 | --- | --- | --- | --- |
 | kind | string | 必须 | COVER 封面，CONTENT 正文插图 |
 | articleId | string | 非必须 | 编辑已有稿件时必填，新稿省略 |
-| file | file | 必须 | 图片文件 |
+| file | file | 必须 | 单张 JPG、JPEG、PNG、GIF 或 WebP。默认最多 10 MB，宽高各不超过 8192 像素，总像素不超过 1600 万 |
 
 请求参数样例：
 
@@ -9796,7 +9862,7 @@ file=@image.webp
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| file | file | 必须 | 图片文件 |
+| file | file | 必须 | 单张 JPG、JPEG、PNG、GIF 或 WebP。默认最多 10 MB，宽高各不超过 8192 像素，总像素不超过 1600 万 |
 
 请求参数样例：
 
@@ -9859,7 +9925,7 @@ file=@image.webp
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| file | file | 必须 | 图片文件 |
+| file | file | 必须 | 单张 JPG、JPEG、PNG、GIF 或 WebP。默认最多 10 MB，宽高各不超过 8192 像素，总像素不超过 1600 万 |
 
 请求参数样例：
 
@@ -9921,7 +9987,7 @@ file=@image.webp
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
 | kind | string | 必须 | LOGO 网站 Logo，FAVICON 浏览器图标，AVATAR 站长头像，BACKGROUND 资料卡背景 |
-| file | file | 必须 | 图片文件 |
+| file | file | 必须 | 单张 JPG、JPEG、PNG、GIF 或 WebP。默认最多 10 MB，宽高各不超过 8192 像素，总像素不超过 1600 万 |
 
 请求参数样例：
 
@@ -9984,7 +10050,7 @@ file=@image.webp
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
 | kind | string | 必须 | ICON 自定义图标，QR 二维码 |
-| file | file | 必须 | 图片文件 |
+| file | file | 必须 | 单张 JPG、JPEG、PNG、GIF 或 WebP。默认最多 10 MB，宽高各不超过 8192 像素，总像素不超过 1600 万 |
 
 请求参数样例：
 
@@ -10046,7 +10112,7 @@ file=@image.webp
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| file | file | 必须 | 图片文件 |
+| file | file | 必须 | 单张 JPG、JPEG、PNG、GIF 或 WebP。默认最多 10 MB，宽高各不超过 8192 像素，总像素不超过 1600 万 |
 
 请求参数样例：
 
@@ -10107,7 +10173,7 @@ file=@image.webp
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| file | file | 必须 | 图片文件 |
+| file | file | 必须 | 单张 JPG、JPEG、PNG、GIF 或 WebP。默认最多 10 MB，宽高各不超过 8192 像素，总像素不超过 1600 万 |
 
 请求参数样例：
 
@@ -10202,7 +10268,7 @@ file=@image.webp
 | --- | --- | --- | --- |
 | pageNum | number | 非必须 | 页码，默认 1 |
 | pageSize | number | 非必须 | 每页条数，默认 10，最多 100 |
-| keyword | string | 非必须 | 原文件名或存储文件名关键字 |
+| keyword | string | 非必须 | 原文件名或存储文件名关键字，最多 100 个字符 |
 | purpose | string | 非必须 | 上传用途，取值见本节对照表 |
 | startTime | string | 非必须 | 上传起始时间，包含 |
 | endTime | string | 非必须 | 上传结束时间，不包含 |
@@ -10346,7 +10412,7 @@ GET /api/admin/files/801/preview
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| ids | string[] | 必须 | 文件 ID 列表，单个删除时传一项 |
+| ids | string[] | 必须 | 文件 ID 列表，单个删除时传一项，每次 1～100 项 |
 
 请求参数样例：
 

@@ -2,11 +2,13 @@ package xyz.xuan;
 
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.boot.context.properties.ConfigurationPropertiesScan;
 
 /**
  * 项目启动类
  */
 @SpringBootApplication
+@ConfigurationPropertiesScan
 public class DriftingLeavesApplication {
 
     /**
