@@ -1,0 +1,219 @@
+# DriftingLeaves CV 简历接口设计
+
+简历页读取[经历](#experiences)、[技能](#skills)和[社交链接](./home.md#social)。页面展示成功后记录一次访问，切换页内标签无需重复上报。
+
+[1. 简历展示](#resume)　[共用接口](#shared)
+
+**调用约定**
+
+- 请求路径已含基址 `/api`。公开访问，无需登录。已有会话可带请求头 `Authorization: Bearer <token>`。
+- 统一返回 `code`、`msg`、`data`。HTTP 状态与 `code` 相同。200 成功，400 参数错误，401 未登录或凭据失效，403 无权访问，404 未找到，409 数据冲突，429 请求过于频繁，500 服务异常。
+- 业务 ID 使用十进制字符串。时间按北京时间，格式为 `yyyy-MM-ddTHH:mm:ss`，精确到毫秒时带 `.SSS`。日期为 `yyyy-MM-dd`。
+- 展示列表一次返回全部数据，无需分页。可空项用 `null` 表示，本端没有资料编辑接口。
+- 响应表中的“非必须”允许值为空。嵌套行属于上一级对象或数组元素。
+
+**失败样例**
+
+```json
+{
+  "code": 403,
+  "msg": "当前 IP 已被封禁",
+  "data": null
+}
+```
+
+<a id="shared"></a>
+**共用接口**
+
+| 用途 | 调用 | 参数与响应 |
+| --- | --- | --- |
+| 可见社交链接和图标 | `GET /api/social-links` | [Home 1.2](./home.md#social) |
+| 页面成功打开后上报一次 | `POST /api/page-views` | [Home 2.1](./home.md#views) |
+| 打开时及每 30 秒刷新在线状态 | `POST /api/heartbeat` | [Home 2.2](./home.md#heartbeat) |
+
+站点传 `CV`。社交链接按动作类型打开网址、发送邮件、展示二维码或复制账号。经历 Logo、技能和社交图标中的图片均使用返回的地址。
+
+`POST /api/page-views` 请求样例
+
+```json
+{
+  "site": "CV",
+  "visitorKey": "4a79c217-462a-43b4-85ef-7eb97e059938",
+  "pagePath": "/",
+  "referrerHost": null
+}
+```
+
+`POST /api/heartbeat` 请求样例
+
+```json
+{
+  "site": "CV",
+  "visitorKey": "4a79c217-462a-43b4-85ef-7eb97e059938"
+}
+```
+
+两次请求各自成功时均返回以下结果。
+
+```json
+{
+  "code": 200,
+  "msg": "success",
+  "data": null
+}
+```
+
+<a id="resume"></a>
+## 1. 简历展示
+
+两个接口都按组排序，再按组内条目排序。各层按 `orderNum` 升序，同序按 ID 升序。隐藏条目和没有可见条目的组不展示，没有数据时返回 `[]`。
+
+<a id="experiences"></a>
+### 1.1 按类型查询经历
+
+#### 1.1.1 基本信息
+
+> 请求路径：/api/cv/experiences
+>
+> 请求方式：GET
+>
+> 接口描述：一次取回经历类型和各类型下的可见经历。详情可直接展示。
+>
+> 访问权限：公开
+
+接口日期精确到日。前端将 `2025-09-01` 显示为 `2025.09.01`，结束日期为空时显示“2025.09.01 至今”。
+
+#### 1.1.2 请求参数
+
+无
+
+请求参数样例：
+
+```http
+GET /api/cv/experiences
+```
+
+#### 1.1.3 响应数据
+
+参数格式：application/json
+
+参数说明：
+
+| 参数名 | 类型 | 是否必须 | 备注 |
+| --- | --- | --- | --- |
+| code | number | 必须 | 响应码，200 表示成功 |
+| msg | string | 必须 | 提示信息 |
+| data | object[] | 必须 | 经历类型列表 |
+| \|- typeId | string | 必须 | 经历类型 ID |
+| \|- typeName | string | 必须 | 经历类型名称 |
+| \|- experiences | object[] | 必须 | 该类型的经历 |
+| \|- \|- id | string | 必须 | 经历 ID |
+| \|- \|- title | string | 必须 | 标题 |
+| \|- \|- subtitle | string | 非必须 | 副标题 |
+| \|- \|- logo | string | 非必须 | 经历 Logo 地址 |
+| \|- \|- externalUrl | string | 非必须 | HTTP(S) 外链 |
+| \|- \|- startDate | string | 必须 | 开始日期 |
+| \|- \|- endDate | string | 非必须 | 结束日期，空表示至今 |
+| \|- \|- contentHtml | string | 非必须 | 由 Markdown 渲染并过滤的 HTML |
+
+响应数据样例：
+
+```json
+{
+  "code": 200,
+  "msg": "success",
+  "data": [
+    {
+      "typeId": "11",
+      "typeName": "项目经历",
+      "experiences": [
+        {
+          "id": "101",
+          "title": "山野手记",
+          "subtitle": "独立开发",
+          "logo": "https://img.example.com/cv/field.webp",
+          "externalUrl": "https://example.com/field",
+          "startDate": "2025-09-01",
+          "endDate": null,
+          "contentHtml": "<p>开发了<strong>路线检索</strong>功能。</p>"
+        }
+      ]
+    }
+  ]
+}
+```
+
+**常见错误**　403 表示当前 IP 已被封禁。
+
+<a id="skills"></a>
+### 1.2 按分组查询技能
+
+#### 1.2.1 基本信息
+
+> 请求路径：/api/cv/skills
+>
+> 请求方式：GET
+>
+> 接口描述：一次取回分组和组内可见技能。内置图标按名称加载，自定义图标直接使用图片地址。
+>
+> 访问权限：公开
+
+样例的熟练度显示为 85%。0 和 100 都是有效值。
+
+#### 1.2.2 请求参数
+
+无
+
+请求参数样例：
+
+```http
+GET /api/cv/skills
+```
+
+#### 1.2.3 响应数据
+
+参数格式：application/json
+
+参数说明：
+
+| 参数名 | 类型 | 是否必须 | 备注 |
+| --- | --- | --- | --- |
+| code | number | 必须 | 响应码，200 表示成功 |
+| msg | string | 必须 | 提示信息 |
+| data | object[] | 必须 | 技能分组列表 |
+| \|- groupId | string | 必须 | 技能分组 ID |
+| \|- groupName | string | 必须 | 技能分组名称 |
+| \|- skills | object[] | 必须 | 该组的技能 |
+| \|- \|- id | string | 必须 | 技能 ID |
+| \|- \|- name | string | 必须 | 技能名称 |
+| \|- \|- description | string | 非必须 | 技能说明 |
+| \|- \|- proficiency | number | 必须 | 熟练度，0 到 100 的整数 |
+| \|- \|- iconType | number | 必须 | 1 内置图标，2 自定义图片 |
+| \|- \|- icon | string | 必须 | 内置图标名或图片地址 |
+
+响应数据样例：
+
+```json
+{
+  "code": 200,
+  "msg": "success",
+  "data": [
+    {
+      "groupId": "21",
+      "groupName": "后端开发",
+      "skills": [
+        {
+          "id": "201",
+          "name": "Java",
+          "description": "编写 Web 接口",
+          "proficiency": 85,
+          "iconType": 2,
+          "icon": "https://img.example.com/cv/java.webp"
+        }
+      ]
+    }
+  ]
+}
+```
+
+**常见错误**　403 表示当前 IP 已被封禁。

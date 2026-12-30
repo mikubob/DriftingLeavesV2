@@ -1,8 +1,27 @@
-target/
+# IDE 与本地系统文件
 .idea/
-*.iml
 .vscode/
-*.log
+*.iml
+.classpath
+.project
+.settings/
+.DS_Store
+Thumbs.db
+
+# 构建产物与运行日志
+target/
+out/
 logs/
+*.log
+*.log.*
+
+# 本地配置与密钥
 .env
-/config/application-local.*
+.env.*
+!.env.example
+application-local.*
+*.key
+*.pem
+*.p12
+*.pfx
+*.jks

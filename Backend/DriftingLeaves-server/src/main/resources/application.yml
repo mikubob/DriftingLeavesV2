@@ -1,0 +1,72 @@
+server:
+  port: ${SERVER_PORT:8080}
+  servlet:
+    context-path: /api
+
+spring:
+  application:
+    name: drifting-leaves
+  sql:
+    init:
+      mode: never # 初始化脚本只在确认过的独立空库手动执行
+
+  # 默认使用回环地址的占位端口，避免误用本机日常实例。接入时显式指定独立资源。
+  datasource:
+    type: com.alibaba.druid.pool.DruidDataSource
+    url: ${DL_DB_URL:jdbc:mysql://127.0.0.1:1/drifting_leaves}
+    username: ${DL_DB_USERNAME:}
+    password: ${DL_DB_PASSWORD:}
+    druid:
+      initial-size: 0 # 启动时不建立物理连接
+      min-idle: 0
+      max-active: ${DL_DB_MAX_ACTIVE:10}
+      validation-query: SELECT 1
+  data:
+    redis:
+      host: ${DL_REDIS_HOST:127.0.0.1}
+      port: ${DL_REDIS_PORT:1}
+      database: ${DL_REDIS_DATABASE:0}
+      username: ${DL_REDIS_USERNAME:}
+      password: ${DL_REDIS_PASSWORD:}
+
+# 遵循接口文档的 Authorization 请求头约定。登录和鉴权在后续批次实现。
+sa-token:
+  token-name: Authorization
+  token-prefix: Bearer
+  is-read-cookie: false
+  is-read-body: false
+
+# Actuator 仅公开 /api/health，只检查应用能否响应，不探测 MySQL 或 Redis。
+management:
+  endpoint:
+    health:
+      probes:
+        enabled: false # 暂不单独暴露存活和就绪探针
+  endpoints:
+    web:
+      base-path: /
+      exposure:
+        include: health
+  health:
+    defaults:
+      enabled: false
+    ping:
+      enabled: true
+
+# 以下仅预留项目配置，当前不创建 OSS 客户端，也不发起第三方授权。
+app:
+  oss:
+    endpoint: ${DL_OSS_ENDPOINT:}
+    region: ${DL_OSS_REGION:}
+    bucket: ${DL_OSS_BUCKET:}
+    access-key-id: ${DL_OSS_ACCESS_KEY_ID:}
+    access-key-secret: ${DL_OSS_ACCESS_KEY_SECRET:}
+  justauth:
+    github:
+      client-id: ${DL_GITHUB_CLIENT_ID:}
+      client-secret: ${DL_GITHUB_CLIENT_SECRET:}
+      redirect-uri: ${DL_GITHUB_REDIRECT_URI:}
+    gitee:
+      client-id: ${DL_GITEE_CLIENT_ID:}
+      client-secret: ${DL_GITEE_CLIENT_SECRET:}
+      redirect-uri: ${DL_GITEE_REDIRECT_URI:}

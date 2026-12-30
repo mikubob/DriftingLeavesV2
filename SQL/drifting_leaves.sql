@@ -1,0 +1,1223 @@
+-- DriftingLeaves 初始化脚本（MySQL 8.0.13+），执行前请选择目标空库。
+-- 表名采用小写单数和下划线，按业务对象或关联关系命名。端的访问范围由菜单和权限决定。
+
+CREATE TABLE `user` (
+    id                  BIGINT       NOT NULL AUTO_INCREMENT COMMENT '用户 ID',
+    username            VARCHAR(64)  NOT NULL COMMENT '登录用户名',
+    password_hash       VARCHAR(255) DEFAULT NULL COMMENT '密码哈希，未设置本站密码时为空',
+    email               VARCHAR(254) DEFAULT NULL COMMENT '邮箱，未绑定时为空',
+    email_verified_time DATETIME     DEFAULT NULL COMMENT '当前绑定邮箱的验证时间，解绑或换成未验证地址时清空',
+    nickname            VARCHAR(64)  NOT NULL COMMENT '显示昵称',
+    avatar              VARCHAR(512) DEFAULT NULL COMMENT '头像 OSS 对象键',
+    intro               VARCHAR(500) DEFAULT NULL COMMENT '个人简介',
+    status              TINYINT      NOT NULL DEFAULT 1 COMMENT '账号状态，1 启用，0 禁用',
+    last_login_time     DATETIME     DEFAULT NULL COMMENT '最近成功登录时间',
+    last_login_ip       VARCHAR(45)  DEFAULT NULL COMMENT '最近成功登录 IP，支持 IPv4 和 IPv6',
+    last_login_location VARCHAR(192) DEFAULT NULL COMMENT '最近成功登录 IP 所在地',
+    create_time         DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    update_time         DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_user_username (username),
+    UNIQUE KEY uk_user_email (email)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_ci COMMENT='用户';
+
+CREATE TABLE user_oauth (
+    id          BIGINT                  NOT NULL AUTO_INCREMENT COMMENT '绑定 ID',
+    user_id     BIGINT                  NOT NULL COMMENT '本站用户 ID',
+    source      ENUM('GITHUB', 'GITEE') NOT NULL COMMENT '第三方登录平台',
+    uuid        VARCHAR(255) COLLATE utf8mb4_bin NOT NULL COMMENT '平台用户唯一标识，使用平台返回的稳定 ID',
+    create_time DATETIME                NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '绑定时间',
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_oauth_user_source (user_id, source),
+    UNIQUE KEY uk_oauth_identity (source, uuid),
+    CONSTRAINT fk_oauth_user FOREIGN KEY (user_id) REFERENCES `user` (id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_ci COMMENT='第三方账号绑定';
+
+CREATE TABLE `role` (
+    id          BIGINT       NOT NULL AUTO_INCREMENT COMMENT '角色 ID',
+    role_name   VARCHAR(64)  NOT NULL COMMENT '角色名称',
+    role_key    VARCHAR(64)  NOT NULL COMMENT '角色标识',
+    status      TINYINT      NOT NULL DEFAULT 1 COMMENT '角色状态，1 启用，0 禁用',
+    order_num   INT          NOT NULL DEFAULT 0 COMMENT '显示顺序，数值越小越靠前',
+    remark      VARCHAR(255) DEFAULT NULL COMMENT '备注',
+    create_time DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    update_time DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_role_key (role_key)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_ci COMMENT='角色';
+
+CREATE TABLE user_role (
+    user_id BIGINT NOT NULL COMMENT '用户 ID',
+    role_id BIGINT NOT NULL COMMENT '角色 ID',
+    PRIMARY KEY (user_id, role_id),
+    KEY idx_user_role_role (role_id),
+    CONSTRAINT fk_user_role_user FOREIGN KEY (user_id) REFERENCES `user` (id) ON DELETE CASCADE,
+    CONSTRAINT fk_user_role_role FOREIGN KEY (role_id) REFERENCES `role` (id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_ci COMMENT='用户与角色关联';
+
+CREATE TABLE menu (
+    id                    BIGINT       NOT NULL AUTO_INCREMENT COMMENT '菜单 ID',
+    title                 VARCHAR(50)  NOT NULL COMMENT '菜单标题',
+    icon                  VARCHAR(50)  DEFAULT NULL COMMENT '图标名称',
+    path                  VARCHAR(255) NOT NULL COMMENT '前端路由路径',
+    component             VARCHAR(255) DEFAULT NULL COMMENT '页面组件，目录用 RouteView，内嵌页用 Iframe',
+    redirect              VARCHAR(255) DEFAULT NULL COMMENT '重定向路由',
+    affix                 TINYINT      NOT NULL DEFAULT 0 COMMENT '固定页签，1 是，0 否',
+    parent_id             BIGINT       DEFAULT NULL COMMENT '父菜单 ID，顶层为空',
+    name                  VARCHAR(255) DEFAULT NULL COMMENT '路由名称，用于页面缓存和按名称跳转',
+    hide_in_menu          TINYINT      NOT NULL DEFAULT 0 COMMENT '在导航中隐藏，1 是，0 否',
+    url                   VARCHAR(255) DEFAULT NULL COMMENT 'iframe 加载地址或外链地址',
+    hide_in_breadcrumb    TINYINT      NOT NULL DEFAULT 1 COMMENT '隐藏面包屑，1 是，0 否',
+    hide_children_in_menu TINYINT      NOT NULL DEFAULT 1 COMMENT '隐藏子菜单，1 是，0 否',
+    keep_alive            TINYINT      NOT NULL DEFAULT 1 COMMENT '缓存页面，1 是，0 否',
+    target                VARCHAR(255) DEFAULT NULL COMMENT '外链打开方式，如 _blank、_self、_parent',
+    is_disable            TINYINT      NOT NULL DEFAULT 0 COMMENT '菜单禁用，1 是，0 否',
+    order_num             INT          NOT NULL DEFAULT 1 COMMENT '同级显示顺序，数值越小越靠前',
+    create_time           DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    update_time           DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    is_deleted            TINYINT      NOT NULL DEFAULT 0 COMMENT '逻辑删除，1 是，0 否',
+    PRIMARY KEY (id),
+    KEY idx_menu_parent_order (parent_id, order_num),
+    CONSTRAINT fk_menu_parent FOREIGN KEY (parent_id) REFERENCES menu (id) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_ci COMMENT='后台菜单';
+
+CREATE TABLE role_menu (
+    role_id BIGINT NOT NULL COMMENT '角色 ID',
+    menu_id BIGINT NOT NULL COMMENT '菜单 ID',
+    PRIMARY KEY (role_id, menu_id),
+    KEY idx_role_menu_menu (menu_id),
+    CONSTRAINT fk_role_menu_role FOREIGN KEY (role_id) REFERENCES `role` (id) ON DELETE CASCADE,
+    CONSTRAINT fk_role_menu_menu FOREIGN KEY (menu_id) REFERENCES menu (id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_ci COMMENT='角色与后台菜单关联';
+
+CREATE TABLE permission (
+    id              BIGINT       NOT NULL AUTO_INCREMENT COMMENT '权限 ID',
+    menu_id         BIGINT       NOT NULL COMMENT '所属菜单 ID',
+    permission_desc VARCHAR(100) NOT NULL COMMENT '权限说明',
+    permission_key  VARCHAR(100) NOT NULL COMMENT '操作权限码',
+    status          TINYINT      NOT NULL DEFAULT 1 COMMENT '权限状态，1 启用，0 禁用',
+    create_time     DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    update_time     DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_permission_key (permission_key),
+    KEY idx_permission_menu_id (menu_id),
+    CONSTRAINT fk_permission_menu FOREIGN KEY (menu_id) REFERENCES menu (id) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_ci COMMENT='操作权限';
+
+CREATE TABLE role_permission (
+    role_id       BIGINT NOT NULL COMMENT '角色 ID',
+    permission_id BIGINT NOT NULL COMMENT '权限 ID',
+    PRIMARY KEY (role_id, permission_id),
+    KEY idx_role_permission_permission (permission_id),
+    CONSTRAINT fk_role_permission_role FOREIGN KEY (role_id) REFERENCES `role` (id) ON DELETE CASCADE,
+    CONSTRAINT fk_role_permission_permission FOREIGN KEY (permission_id) REFERENCES permission (id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_ci COMMENT='角色与操作权限关联';
+
+-- 文章可不选分类和标签，最多一个单层分类，可有多个标签。
+-- 名称和 slug 各自在本表内唯一。隐藏项仍占用名称和 slug。
+-- 逻辑删除后，NULLIF 让唯一索引的第二列为 NULL，允许多次删除后重新使用同名项。
+CREATE TABLE category (
+    id            BIGINT       NOT NULL AUTO_INCREMENT COMMENT '分类 ID',
+    category_name VARCHAR(64)  NOT NULL COMMENT '分类名称',
+    slug          VARCHAR(128) NOT NULL COMMENT '分类网址别名',
+    order_num     INT          NOT NULL DEFAULT 0 COMMENT '显示顺序，数值越小越靠前',
+    is_visible    TINYINT      NOT NULL DEFAULT 1 COMMENT '是否显示，1 显示，0 隐藏',
+    create_time   DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    update_time   DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    is_deleted    TINYINT      NOT NULL DEFAULT 0 COMMENT '逻辑删除，1 是，0 否',
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_category_name (category_name, (NULLIF(is_deleted, 1))),
+    UNIQUE KEY uk_category_slug (slug, (NULLIF(is_deleted, 1))),
+    KEY idx_category_visible_order (is_deleted, is_visible, order_num, id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_ci COMMENT='文章分类';
+
+CREATE TABLE tag (
+    id          BIGINT       NOT NULL AUTO_INCREMENT COMMENT '标签 ID',
+    tag_name    VARCHAR(64)  NOT NULL COMMENT '标签名称',
+    slug        VARCHAR(128) NOT NULL COMMENT '标签网址别名',
+    order_num   INT          NOT NULL DEFAULT 0 COMMENT '显示顺序，数值越小越靠前',
+    is_visible  TINYINT      NOT NULL DEFAULT 1 COMMENT '是否显示，1 显示，0 隐藏',
+    create_time DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    update_time DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    is_deleted  TINYINT      NOT NULL DEFAULT 0 COMMENT '逻辑删除，1 是，0 否',
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_tag_name (tag_name, (NULLIF(is_deleted, 1))),
+    UNIQUE KEY uk_tag_slug (slug, (NULLIF(is_deleted, 1))),
+    KEY idx_tag_visible_order (is_deleted, is_visible, order_num, id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_ci COMMENT='文章标签';
+
+-- 文章列表、归档和标题搜索只读主表。前台仅展示已发布、未回收且读者有权查看的文章。
+-- 作者修改已发布内容时立即转为草稿或待审核，管理员审核通过才重新展示。
+CREATE TABLE article (
+    id              BIGINT          NOT NULL AUTO_INCREMENT COMMENT '文章 ID',
+    author_id       BIGINT          NOT NULL COMMENT '作者用户 ID',
+    category_id     BIGINT          DEFAULT NULL COMMENT '分类 ID，空表示未分类',
+    title           VARCHAR(255)    NOT NULL COMMENT '标题',
+    slug            VARCHAR(191)    NOT NULL COMMENT '文章网址别名，回收期间保留',
+    summary         VARCHAR(500)    DEFAULT NULL COMMENT '文章摘要',
+    cover           VARCHAR(512)    DEFAULT NULL COMMENT '封面 OSS 对象键',
+    article_type    TINYINT         NOT NULL DEFAULT 1 COMMENT '1 原创，2 转载，3 翻译',
+    original_author VARCHAR(128)    DEFAULT NULL COMMENT '原作者',
+    source_url      VARCHAR(2048)   DEFAULT NULL COMMENT '原文链接',
+    status          TINYINT         NOT NULL DEFAULT 0 COMMENT '0 草稿，1 待审核，2 已发布，3 已驳回，4 已下架',
+    reject_reason   VARCHAR(500)    DEFAULT NULL COMMENT '本次审核驳回原因，重新提交时清空',
+    visibility      TINYINT         NOT NULL DEFAULT 0 COMMENT '0 公开，1 登录可见，2 私密（作者和管理员可见）',
+    is_top          TINYINT         NOT NULL DEFAULT 0 COMMENT '是否置顶，1 是，0 否',
+    allow_comment   TINYINT         NOT NULL DEFAULT 1 COMMENT '是否允许评论，1 是，0 否',
+    visit_count     BIGINT UNSIGNED NOT NULL DEFAULT 0 COMMENT '阅读量',
+    publish_time    DATETIME        DEFAULT NULL COMMENT '首次发布时间，重新发布时保留',
+    first_public_time DATETIME      DEFAULT NULL COMMENT '首次公开发布时间，用于区分首次发布为私密或登录可见的文章',
+    trash_time      DATETIME        DEFAULT NULL COMMENT '移入回收站时间，空表示未回收',
+    purge_time      DATETIME        DEFAULT NULL COMMENT '移入时确定的永久删除时间，空表示不自动删除',
+    create_time     DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    update_time     DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '文章修改时间，保存文章时更新，阅读计数不影响',
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_article_slug (slug),
+    KEY idx_article_public (status, trash_time, visibility, is_top, publish_time, id),
+    KEY idx_article_author (author_id, trash_time, update_time, id),
+    KEY idx_article_category (category_id, status, trash_time, publish_time, id),
+    KEY idx_article_purge (purge_time, id),
+    CONSTRAINT fk_article_author FOREIGN KEY (author_id) REFERENCES `user` (id) ON DELETE RESTRICT,
+    CONSTRAINT fk_article_category FOREIGN KEY (category_id) REFERENCES category (id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_ci COMMENT='文章主表';
+
+-- 详情和编辑时按 article_id 读取正文。后端由 Markdown 渲染并过滤 HTML，
+-- 每次保存时在同一事务写入主表、两份正文和标签关联。
+CREATE TABLE article_content (
+    article_id   BIGINT   NOT NULL COMMENT '文章 ID',
+    content_md   LONGTEXT NOT NULL COMMENT 'Markdown 原文',
+    content_html LONGTEXT NOT NULL COMMENT '后端渲染并过滤后的 HTML',
+    PRIMARY KEY (article_id),
+    CONSTRAINT fk_article_content_article FOREIGN KEY (article_id) REFERENCES article (id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_ci COMMENT='文章正文';
+
+-- 分类和标签采用逻辑删除，删除时由业务同时清空文章分类或解除标签关联。
+CREATE TABLE article_tag (
+    article_id BIGINT NOT NULL COMMENT '文章 ID',
+    tag_id     BIGINT NOT NULL COMMENT '标签 ID',
+    PRIMARY KEY (article_id, tag_id),
+    KEY idx_article_tag_tag (tag_id, article_id),
+    CONSTRAINT fk_article_tag_article FOREIGN KEY (article_id) REFERENCES article (id) ON DELETE CASCADE,
+    CONSTRAINT fk_article_tag_tag FOREIGN KEY (tag_id) REFERENCES tag (id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_ci COMMENT='文章与标签关联';
+
+-- 主评论的 root_id、reply_id 都为空。回复按 root_id 平铺，按 reply_id 追踪实际回复关系。
+-- 后端只接受直接回复目标，校验同篇文章后推导 root_id。评论单独删除时只做逻辑删除。
+CREATE TABLE article_comment (
+    id          BIGINT   NOT NULL AUTO_INCREMENT COMMENT '评论 ID',
+    article_id  BIGINT   NOT NULL COMMENT '所属文章 ID',
+    user_id     BIGINT   NOT NULL COMMENT '发表评论或回复的登录用户 ID',
+    root_id     BIGINT   DEFAULT NULL COMMENT '所属主评论 ID',
+    reply_id    BIGINT   DEFAULT NULL COMMENT '直接回复的评论 ID，可指向主评论或另一条回复',
+    content     TEXT     NOT NULL COMMENT '评论内容',
+    status      TINYINT  NOT NULL DEFAULT 0 COMMENT '0 待审核，1 已通过，2 已驳回',
+    is_deleted  TINYINT  NOT NULL DEFAULT 0 COMMENT '逻辑删除，1 隐藏，0 正常',
+    create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '发表时间',
+    update_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    PRIMARY KEY (id),
+    KEY idx_comment_thread (article_id, root_id, status, is_deleted, create_time, id),
+    KEY idx_comment_reply (article_id, reply_id),
+    KEY idx_comment_review (status, is_deleted, create_time, id),
+    KEY idx_comment_user (user_id, create_time, id),
+    CONSTRAINT fk_comment_article FOREIGN KEY (article_id) REFERENCES article (id) ON DELETE CASCADE,
+    CONSTRAINT fk_comment_user FOREIGN KEY (user_id) REFERENCES `user` (id) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_ci COMMENT='文章评论与回复';
+
+-- 仅保留当前有效的文章点赞。取消时删除对应行，再次点赞时记录新的点赞时间。
+CREATE TABLE article_like (
+    article_id  BIGINT   NOT NULL COMMENT '文章 ID',
+    user_id     BIGINT   NOT NULL COMMENT '点赞的登录用户 ID',
+    create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '点赞时间',
+    PRIMARY KEY (article_id, user_id),
+    KEY idx_article_like_user (user_id),
+    CONSTRAINT fk_article_like_article FOREIGN KEY (article_id) REFERENCES article (id) ON DELETE CASCADE,
+    CONSTRAINT fk_article_like_user FOREIGN KEY (user_id) REFERENCES `user` (id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_ci COMMENT='文章点赞';
+
+-- 留言板独立于文章。只有主留言设置公开或私密，所有回复的可见范围由主留言决定。
+CREATE TABLE guestbook_message (
+    id          BIGINT   NOT NULL AUTO_INCREMENT COMMENT '留言或回复 ID',
+    user_id     BIGINT   NOT NULL COMMENT '留言人或回复管理员的用户 ID',
+    root_id     BIGINT   DEFAULT NULL COMMENT '所属主留言 ID，主留言为空',
+    reply_id    BIGINT   DEFAULT NULL COMMENT '直接回复的留言或回复 ID，主留言为空',
+    content     TEXT     NOT NULL COMMENT '留言或回复内容',
+    is_private  TINYINT  DEFAULT NULL COMMENT '主留言 0 公开，1 私密，回复留空并继承主留言',
+    status      TINYINT  NOT NULL DEFAULT 0 COMMENT '0 待审核，1 已通过，2 已驳回',
+    is_deleted  TINYINT  NOT NULL DEFAULT 0 COMMENT '逻辑删除，1 隐藏，0 正常',
+    create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '发表时间',
+    update_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    PRIMARY KEY (id),
+    KEY idx_guestbook_message_thread (root_id, status, is_deleted, create_time, id),
+    KEY idx_guestbook_message_reply (reply_id),
+    KEY idx_guestbook_message_user (user_id, create_time, id),
+    CONSTRAINT fk_guestbook_message_user FOREIGN KEY (user_id) REFERENCES `user` (id) ON DELETE RESTRICT,
+    CONSTRAINT fk_guestbook_message_root FOREIGN KEY (root_id) REFERENCES guestbook_message (id) ON DELETE RESTRICT,
+    CONSTRAINT fk_guestbook_message_reply FOREIGN KEY (reply_id) REFERENCES guestbook_message (id) ON DELETE RESTRICT
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_ci COMMENT='留言板与管理员回复';
+
+-- 友链可暂不分组。删除分组或申请账号后保留友链，联系邮箱仅从申请账号读取。
+CREATE TABLE friend_link_group (
+    id          BIGINT      NOT NULL AUTO_INCREMENT COMMENT '分组 ID',
+    name        VARCHAR(64) NOT NULL COMMENT '分组名称',
+    order_num   INT         NOT NULL DEFAULT 0 COMMENT '分组顺序，数值越小越靠前',
+    create_time DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    update_time DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_friend_link_group_name (name)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_ci COMMENT='友链分组';
+
+CREATE TABLE friend_link (
+    id          BIGINT        NOT NULL AUTO_INCREMENT COMMENT '友链 ID',
+    user_id     BIGINT        DEFAULT NULL COMMENT '申请人 ID，管理员直接添加或申请账号删除后为空',
+    group_id    BIGINT        DEFAULT NULL COMMENT '所属分组 ID，空表示未分组',
+    name        VARCHAR(100)  NOT NULL COMMENT '网站名称',
+    url         VARCHAR(2048) NOT NULL COMMENT '网站地址',
+    description VARCHAR(500)  DEFAULT NULL COMMENT '网站简介',
+    logo        VARCHAR(2048) DEFAULT NULL COMMENT '网站头像或 Logo 地址',
+    status      TINYINT       NOT NULL DEFAULT 0 COMMENT '0 待审核，1 已通过，2 已驳回',
+    is_visible  TINYINT       NOT NULL DEFAULT 1 COMMENT '是否展示已通过的友链，1 显示，0 隐藏',
+    order_num   INT           NOT NULL DEFAULT 0 COMMENT '组内顺序，数值越小越靠前',
+    create_time DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    update_time DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    PRIMARY KEY (id),
+    KEY idx_friend_link_user (user_id),
+    KEY idx_friend_link_group (group_id, order_num, id),
+    KEY idx_friend_link_status (status, is_visible),
+    CONSTRAINT fk_friend_link_user FOREIGN KEY (user_id) REFERENCES `user` (id) ON DELETE SET NULL,
+    CONSTRAINT fk_friend_link_group FOREIGN KEY (group_id) REFERENCES friend_link_group (id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_ci COMMENT='友情链接';
+
+-- Blog 和 Home 共用 ID 为 1 的站点。开放开关只影响新增，审核开关决定新内容的初始状态。
+-- 调整回收站保留期时只更新此行，不重算已回收文章的 purge_time。
+CREATE TABLE site_setting (
+    id                  BIGINT            NOT NULL COMMENT '站点 ID',
+    site_name           VARCHAR(100)      NOT NULL COMMENT '网站名称',
+    description         VARCHAR(500)      DEFAULT NULL COMMENT '网站简介',
+    logo                VARCHAR(512)      DEFAULT NULL COMMENT '网站 Logo OSS 对象键',
+    favicon             VARCHAR(512)      DEFAULT NULL COMMENT '浏览器图标 OSS 对象键',
+    record_info         VARCHAR(255)      DEFAULT NULL COMMENT '网站备案信息',
+    start_time          DATETIME          DEFAULT NULL COMMENT '实际建站时间',
+    header_notification VARCHAR(255)      DEFAULT NULL COMMENT '顶部通知',
+    sidebar_announcement VARCHAR(1000)    DEFAULT NULL COMMENT '侧栏公告',
+    footer_copyright    VARCHAR(255)      DEFAULT NULL COMMENT '页脚版权信息',
+    comment_enabled     TINYINT           NOT NULL DEFAULT 1 COMMENT '允许新增文章评论和回复，1 开启，0 关闭',
+    guestbook_enabled   TINYINT           NOT NULL DEFAULT 1 COMMENT '允许新增留言和回复，1 开启，0 关闭',
+    link_apply_enabled  TINYINT           NOT NULL DEFAULT 1 COMMENT '允许用户申请友链，1 开启，0 关闭',
+    comment_review      TINYINT           NOT NULL DEFAULT 1 COMMENT '文章评论和回复审核，1 开启，0 关闭，管理员回复免审',
+    guestbook_review    TINYINT           NOT NULL DEFAULT 1 COMMENT '主留言审核，1 开启，0 关闭，管理员回复免审',
+    article_trash_days  SMALLINT UNSIGNED NOT NULL DEFAULT 7 COMMENT '新移入回收站的文章保留天数，0 关闭自动清理',
+    log_retention_days  SMALLINT UNSIGNED NOT NULL DEFAULT 90 COMMENT '登录和操作日志保留天数，0 关闭自动清理',
+    create_time         DATETIME          NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    update_time         DATETIME          NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    PRIMARY KEY (id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_ci COMMENT='站点设置';
+
+-- 每个站点一份公开资料，独立于登录账号。
+CREATE TABLE owner_profile (
+    site_id         BIGINT       NOT NULL COMMENT '站点 ID',
+    nickname        VARCHAR(64)  DEFAULT NULL COMMENT '站长公开昵称',
+    avatar          VARCHAR(512) DEFAULT NULL COMMENT '站长头像 OSS 对象键',
+    intro           VARCHAR(500) DEFAULT NULL COMMENT '站长个人简介',
+    card_background VARCHAR(512) DEFAULT NULL COMMENT '资料卡背景图 OSS 对象键',
+    create_time     DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    update_time     DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    PRIMARY KEY (site_id),
+    CONSTRAINT fk_owner_profile_site FOREIGN KEY (site_id) REFERENCES site_setting (id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_ci COMMENT='站长公开资料';
+
+-- Home、Blog、CV 共用同一组社交链接。仅保存站长主动公开的联系方式，与登录绑定无关。
+CREATE TABLE social_link (
+    id           BIGINT        NOT NULL AUTO_INCREMENT COMMENT '社交链接 ID',
+    name         VARCHAR(64)   NOT NULL COMMENT '平台或链接名称',
+    icon_type    TINYINT       NOT NULL DEFAULT 1 COMMENT '1 前端内置图标，2 自定义图片',
+    icon         VARCHAR(512)  NOT NULL COMMENT '内置图标名称或自定义图标 OSS 对象键',
+    action_type  TINYINT       NOT NULL COMMENT '1 打开网址，2 发送邮件，3 展示二维码，4 复制账号',
+    action_value VARCHAR(2048) NOT NULL COMMENT '按动作保存网址、公开邮箱、二维码 OSS 对象键或账号文本',
+    order_num    INT           NOT NULL DEFAULT 0 COMMENT '显示顺序，数值越小越靠前',
+    is_visible   TINYINT       NOT NULL DEFAULT 1 COMMENT '三端是否展示，1 显示，0 隐藏',
+    create_time  DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    update_time  DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    PRIMARY KEY (id),
+    KEY idx_social_link_visible_order (is_visible, order_num, id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_ci COMMENT='站长社交链接';
+
+-- 经历类型由管理员维护。先建立类型，再添加经历，类型和类型内的经历分别排序。
+CREATE TABLE experience_type (
+    id          BIGINT      NOT NULL AUTO_INCREMENT COMMENT '经历类型 ID',
+    name        VARCHAR(64) NOT NULL COMMENT '类型名称',
+    order_num   INT         NOT NULL DEFAULT 0 COMMENT '类型显示顺序，数值越小越靠前',
+    create_time DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    update_time DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_experience_type_name (name)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_ci COMMENT='简历经历类型';
+
+-- 保存时校验结束日期不早于开始日期。MySQL 8.0.16 起数据库也会执行 CHECK 约束。
+CREATE TABLE experience (
+    id           BIGINT        NOT NULL AUTO_INCREMENT COMMENT '经历 ID',
+    type_id      BIGINT        NOT NULL COMMENT '经历类型 ID',
+    title        VARCHAR(200)  NOT NULL COMMENT '标题，如学校、公司或项目名称',
+    subtitle     VARCHAR(200)  DEFAULT NULL COMMENT '副标题，如专业、职位或项目角色',
+    logo         VARCHAR(512)  DEFAULT NULL COMMENT 'Logo 的 OSS 对象键',
+    content_md   TEXT          DEFAULT NULL COMMENT 'Markdown 详情',
+    external_url VARCHAR(2048) DEFAULT NULL COMMENT '可选外部链接',
+    start_date   DATE          NOT NULL COMMENT '开始日期',
+    end_date     DATE          DEFAULT NULL COMMENT '结束日期，空表示至今',
+    order_num    INT           NOT NULL DEFAULT 0 COMMENT '类型内显示顺序，数值越小越靠前',
+    is_visible   TINYINT       NOT NULL DEFAULT 1 COMMENT '是否在 CV 展示，1 显示，0 隐藏',
+    create_time  DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    update_time  DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    PRIMARY KEY (id),
+    KEY idx_experience_type_visible_order (type_id, is_visible, order_num, id),
+    CONSTRAINT fk_experience_type FOREIGN KEY (type_id) REFERENCES experience_type (id) ON DELETE RESTRICT,
+    CHECK (end_date IS NULL OR end_date >= start_date)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_ci COMMENT='简历经历';
+
+-- 技能分组与经历类型独立维护。每项技能属于一个分组，分组和组内技能分别排序。
+CREATE TABLE skill_group (
+    id          BIGINT      NOT NULL AUTO_INCREMENT COMMENT '技能分组 ID',
+    name        VARCHAR(64) NOT NULL COMMENT '分组名称',
+    order_num   INT         NOT NULL DEFAULT 0 COMMENT '分组显示顺序，数值越小越靠前',
+    create_time DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    update_time DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_skill_group_name (name)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_ci COMMENT='简历技能分组';
+
+-- 保存时校验熟练度为 0 到 100 的整数，图标规则与 social_link 一致。
+CREATE TABLE skill (
+    id          BIGINT           NOT NULL AUTO_INCREMENT COMMENT '技能 ID',
+    group_id    BIGINT           NOT NULL COMMENT '所属技能分组 ID',
+    name        VARCHAR(64)      NOT NULL COMMENT '技能名称',
+    description VARCHAR(500)     DEFAULT NULL COMMENT '技能说明',
+    proficiency TINYINT UNSIGNED NOT NULL COMMENT '熟练度百分比，0 到 100',
+    icon_type   TINYINT          NOT NULL DEFAULT 1 COMMENT '1 前端内置图标，2 自定义图片',
+    icon        VARCHAR(512)     NOT NULL COMMENT '内置图标名称或自定义图标 OSS 对象键',
+    order_num   INT              NOT NULL DEFAULT 0 COMMENT '组内显示顺序，数值越小越靠前',
+    is_visible  TINYINT          NOT NULL DEFAULT 1 COMMENT '是否在 CV 展示，1 显示，0 隐藏',
+    create_time DATETIME         NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    update_time DATETIME         NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    PRIMARY KEY (id),
+    KEY idx_skill_group_visible_order (group_id, is_visible, order_num, id),
+    CONSTRAINT fk_skill_group FOREIGN KEY (group_id) REFERENCES skill_group (id) ON DELETE RESTRICT,
+    CHECK (proficiency BETWEEN 0 AND 100)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_ci COMMENT='简历技能';
+
+-- 每个登录用户一份订阅偏好。订阅和投递均使用账号当前已验证的邮箱。
+-- 用户退订与后台暂停独立，恢复其中一项不会撤销另一项。
+CREATE TABLE subscription (
+    user_id                BIGINT   NOT NULL COMMENT '订阅用户 ID',
+    notify_article         TINYINT  NOT NULL COMMENT '新文章通知，1 接收，0 关闭',
+    notify_comment_reply   TINYINT  NOT NULL COMMENT '评论回复通知，1 接收，0 关闭',
+    notify_guestbook_reply TINYINT  NOT NULL COMMENT '留言回复通知，1 接收，0 关闭',
+    is_subscribed          TINYINT  NOT NULL DEFAULT 1 COMMENT '用户订阅状态，1 已订阅，0 已退订',
+    is_disabled            TINYINT  NOT NULL DEFAULT 0 COMMENT '管理员暂停投递，1 暂停，0 正常',
+    subscribe_time         DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '最近一次订阅时间',
+    unsubscribe_time       DATETIME DEFAULT NULL COMMENT '最近一次退订时间，重新订阅时保留',
+    create_time            DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    update_time            DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+    PRIMARY KEY (user_id),
+    KEY idx_subscription_article (is_subscribed, is_disabled, notify_article, user_id),
+    CONSTRAINT fk_subscription_user FOREIGN KEY (user_id) REFERENCES `user` (id) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_ci COMMENT='邮件订阅及通知偏好';
+
+-- 浏览器随机标识只用于统计，登录身份取自服务端会话。在线人数由 Redis 心跳维护。
+CREATE TABLE visitor (
+    id               BIGINT      NOT NULL AUTO_INCREMENT COMMENT '访客 ID',
+    visitor_key      CHAR(36)    CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '浏览器持久化的随机 UUID',
+    last_ip          VARCHAR(45) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '服务端取得并规范化的最近访问 IP',
+    first_visit_time DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '首次访问时间',
+    last_visit_time  DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '最近访问时间',
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_visitor_key (visitor_key),
+    KEY idx_visitor_last_visit (last_visit_time, id),
+    KEY idx_visitor_last_ip (last_ip)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_ci COMMENT='访客';
+
+-- 每次打开页面写一条记录，保留访问时的地区和设备信息。原始 IP 只在访客表保存最近一次。
+CREATE TABLE page_view (
+    id             BIGINT                    NOT NULL AUTO_INCREMENT COMMENT '访问记录 ID',
+    site           ENUM('BLOG', 'HOME', 'CV') NOT NULL COMMENT '访问站点',
+    visitor_id     BIGINT                    NOT NULL COMMENT '访客 ID',
+    user_id        BIGINT                    DEFAULT NULL COMMENT '本次访问的登录用户 ID，匿名为空',
+    article_id     BIGINT                    DEFAULT NULL COMMENT '文章详情对应的文章 ID，其他页面为空',
+    page_path      VARCHAR(1024)             NOT NULL COMMENT '页面路径，去掉查询参数和片段',
+    referrer_host  VARCHAR(253)              DEFAULT NULL COMMENT '来源域名，直接访问或来源未知时为空',
+    country        VARCHAR(64)               DEFAULT NULL COMMENT '国家或地区',
+    province       VARCHAR(64)               DEFAULT NULL COMMENT '省份',
+    city           VARCHAR(64)               DEFAULT NULL COMMENT '城市',
+    browser        VARCHAR(64)               DEFAULT NULL COMMENT '浏览器名称',
+    device_type    VARCHAR(32)               DEFAULT NULL COMMENT '设备类型，如电脑、手机、平板',
+    view_time      DATETIME(3)               NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '访问时间',
+    PRIMARY KEY (id),
+    KEY idx_page_view_site_time (site, view_time, visitor_id),
+    KEY idx_page_view_time (view_time, id),
+    KEY idx_page_view_visitor (visitor_id, view_time),
+    KEY idx_page_view_user (user_id, view_time),
+    KEY idx_page_view_article (article_id, view_time),
+    CONSTRAINT fk_page_view_visitor FOREIGN KEY (visitor_id) REFERENCES visitor (id) ON DELETE RESTRICT,
+    CONSTRAINT fk_page_view_user FOREIGN KEY (user_id) REFERENCES `user` (id) ON DELETE SET NULL,
+    CONSTRAINT fk_page_view_article FOREIGN KEY (article_id) REFERENCES article (id) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_ci COMMENT='页面访问记录';
+
+-- 按 IP 而非访客标识封禁。地址固定在规则中，不随访客换网改变。
+CREATE TABLE ip_block (
+    ip_address  VARBINARY(16) NOT NULL COMMENT '封禁的 IPv4 或 IPv6 地址，用 INET6_ATON 转换',
+    reason      VARCHAR(255)  DEFAULT NULL COMMENT '封禁原因',
+    expire_time DATETIME(3)   DEFAULT NULL COMMENT '到期时间，空表示永久封禁',
+    create_time DATETIME(3)   NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '创建时间',
+    update_time DATETIME(3)   NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间',
+    PRIMARY KEY (ip_address),
+    KEY idx_ip_block_expire (expire_time)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_ci COMMENT='IP 封禁规则';
+
+-- 日志保留事件发生时的用户 ID，不跟随账号或业务记录删除。失败原因只写脱敏后的简短说明。
+-- 不记录密码、验证码、令牌、原始异常、完整请求体或响应体。
+CREATE TABLE login_log (
+    id             BIGINT       NOT NULL AUTO_INCREMENT COMMENT '登录日志 ID',
+    user_id        BIGINT       DEFAULT NULL COMMENT '登录用户 ID，失败时无法识别用户则为空',
+    login_entry    VARCHAR(32)  NOT NULL COMMENT '登录入口，如 BLOG、ADMIN',
+    login_method   VARCHAR(32)  NOT NULL COMMENT '登录方式，如用户名、邮箱、GitHub、Gitee',
+    success        TINYINT      NOT NULL COMMENT '登录结果，1 成功，0 失败',
+    failure_reason VARCHAR(255) DEFAULT NULL COMMENT '脱敏失败原因，成功时为空',
+    ip_address     VARCHAR(45)  NOT NULL COMMENT '登录 IP',
+    region         VARCHAR(192) DEFAULT NULL COMMENT '登录地区',
+    browser        VARCHAR(64)  DEFAULT NULL COMMENT '浏览器名称',
+    device_type    VARCHAR(32)  DEFAULT NULL COMMENT '设备类型',
+    login_time     DATETIME(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '登录时间',
+    PRIMARY KEY (id),
+    KEY idx_login_log_time (login_time, id),
+    KEY idx_login_log_user (user_id, login_time),
+    KEY idx_login_log_entry (login_entry, success, login_time)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_ci COMMENT='登录日志';
+
+CREATE TABLE operation_log (
+    id             BIGINT       NOT NULL AUTO_INCREMENT COMMENT '操作日志 ID',
+    user_id        BIGINT       NOT NULL COMMENT '后台操作人 ID',
+    action         VARCHAR(64)  NOT NULL COMMENT '写操作，如新增、编辑、删除、审核、授权、封禁',
+    target_type    VARCHAR(64)  NOT NULL COMMENT '操作对象类型，如文章、角色、IP 封禁规则',
+    target_id      VARCHAR(128) DEFAULT NULL COMMENT '目标标识，支持数字 ID 或 IP，批量操作可为空',
+    success        TINYINT      NOT NULL COMMENT '操作结果，1 成功，0 失败',
+    failure_reason VARCHAR(255) DEFAULT NULL COMMENT '脱敏失败原因，成功时为空',
+    ip_address     VARCHAR(45)  NOT NULL COMMENT '操作人 IP',
+    operation_time DATETIME(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '操作时间',
+    PRIMARY KEY (id),
+    KEY idx_operation_log_time (operation_time, id),
+    KEY idx_operation_log_user (user_id, operation_time),
+    KEY idx_operation_log_target (target_type, target_id, operation_time)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_ci COMMENT='后台写操作日志';
+
+-- 初始设置、角色、菜单和权限
+START TRANSACTION;
+
+INSERT INTO site_setting (id, site_name) VALUES (1, 'DriftingLeaves');
+INSERT INTO owner_profile (site_id) VALUES (1);
+
+INSERT INTO `role` (role_name, role_key, order_num) VALUES
+    ('管理员', 'ADMIN', 1),
+    ('作者', 'AUTHOR', 2),
+    ('普通用户', 'USER', 3);
+
+-- 目录展开子菜单，页面显示面包屑。文章和评论在各自的管理页审核。
+INSERT INTO menu (id, parent_id, title, name, path, component, redirect, icon, hide_in_breadcrumb, hide_children_in_menu, order_num) VALUES
+    (1, NULL, '后台首页', 'Dashboard', '/dashboard', '/dashboard', NULL, 'HomeOutlined', 1, 0, 1),
+    (2, NULL, '系统管理', 'System', '/system', 'RouteView', '/system/user', 'SettingOutlined', 0, 0, 2),
+    (3, NULL, '内容管理', 'Content', '/content', 'RouteView', '/content/article', 'FolderOutlined', 0, 0, 3),
+    (4, NULL, '简历管理', 'Cv', '/cv', 'RouteView', '/cv/experience', 'IdcardOutlined', 0, 0, 4),
+    (5, NULL, '访问管理', 'Traffic', '/traffic', 'RouteView', '/traffic/statistics', 'BarChartOutlined', 0, 0, 5),
+    (6, NULL, '日志管理', 'Log', '/log', 'RouteView', '/log/login', 'FileSearchOutlined', 0, 0, 6),
+    (21, 2, '用户管理', 'SystemUser', '/system/user', '/system/user', NULL, 'UserOutlined', 0, 0, 1),
+    (22, 2, '角色管理', 'SystemRole', '/system/role', '/system/role', NULL, 'TeamOutlined', 0, 0, 2),
+    (23, 2, '权限管理', 'SystemPermission', '/system/permission', '/system/permission', NULL, 'KeyOutlined', 0, 0, 3),
+    (24, 2, '菜单管理', 'SystemMenu', '/system/menu', '/system/menu', NULL, 'MenuOutlined', 0, 0, 4),
+    (25, 2, '站点设置', 'WebsiteSettings', '/system/website', '/system/website', NULL, 'SettingOutlined', 0, 0, 5),
+    (26, 2, '社交链接', 'SocialLink', '/system/social-link', '/system/social-link', NULL, 'ShareAltOutlined', 0, 0, 6),
+    (27, 2, '邮件订阅', 'Subscription', '/system/subscription', '/system/subscription', NULL, 'MailOutlined', 0, 0, 7),
+    (31, 3, '文章管理', 'ContentArticle', '/content/article', '/content/article', NULL, 'FileTextOutlined', 0, 0, 1),
+    (32, 3, '评论管理', 'ContentComment', '/content/comment', '/content/comment', NULL, 'CommentOutlined', 0, 0, 2),
+    (33, 3, '分类管理', 'ContentCategory', '/content/category', '/content/category', NULL, 'FolderOpenOutlined', 0, 0, 3),
+    (34, 3, '标签管理', 'ContentTag', '/content/tag', '/content/tag', NULL, 'TagsOutlined', 0, 0, 4),
+    (35, 3, '留言管理', 'ContentLeaveWord', '/content/leave-word', '/content/leave-word', NULL, 'MessageOutlined', 0, 0, 5),
+    (36, 3, '友链管理', 'ContentFriendLink', '/content/friend-link', '/content/friend-link', NULL, 'LinkOutlined', 0, 0, 6),
+    (41, 4, '经历管理', 'CvExperience', '/cv/experience', '/cv/experience', NULL, 'ProfileOutlined', 0, 0, 1),
+    (42, 4, '技能管理', 'CvSkill', '/cv/skill', '/cv/skill', NULL, 'ToolOutlined', 0, 0, 2),
+    (51, 5, '访问统计', 'TrafficStatistics', '/traffic/statistics', '/traffic/statistics', NULL, 'LineChartOutlined', 0, 0, 1),
+    (52, 5, '访客管理', 'TrafficVisitor', '/traffic/visitor', '/traffic/visitor', NULL, 'TeamOutlined', 0, 0, 2),
+    (61, 6, '登录日志', 'LoginLog', '/log/login', '/log/login', NULL, 'LoginOutlined', 0, 0, 1),
+    (62, 6, '操作日志', 'OperationLog', '/log/operation', '/log/operation', NULL, 'HistoryOutlined', 0, 0, 2);
+
+INSERT INTO permission (menu_id, permission_key, permission_desc) VALUES
+    (1, 'admin:access', '进入后台'),
+
+    (21, 'system:user:list', '用户列表'),
+    (21, 'system:user:search', '搜索用户'),
+    (21, 'system:user:details', '用户详情'),
+    (21, 'system:user:add', '新增用户'),
+    (21, 'system:user:update', '编辑用户'),
+    (21, 'system:user:status:update', '启停用户'),
+    (21, 'system:user:delete', '删除用户'),
+    (21, 'system:user:role:add', '分配用户角色'),
+    (21, 'system:user:role:delete', '撤销用户角色'),
+
+    (22, 'system:role:list', '角色列表'),
+    (22, 'system:role:search', '搜索角色'),
+    (22, 'system:role:details', '角色详情'),
+    (22, 'system:role:add', '新增角色'),
+    (22, 'system:role:update', '编辑角色'),
+    (22, 'system:role:status:update', '启停角色'),
+    (22, 'system:role:delete', '删除角色'),
+    (22, 'system:role:menu:assign', '分配或撤销角色菜单'),
+
+    (23, 'system:permission:list', '权限列表'),
+    (23, 'system:permission:search', '搜索权限'),
+    (23, 'system:permission:details', '权限详情'),
+    (23, 'system:permission:add', '新增权限'),
+    (23, 'system:permission:update', '编辑权限'),
+    (23, 'system:permission:status:update', '启停权限'),
+    (23, 'system:permission:delete', '删除权限'),
+    (23, 'system:permission:role:add', '授予角色权限'),
+    (23, 'system:permission:role:delete', '撤销角色权限'),
+
+    (24, 'system:menu:list', '菜单列表'),
+    (24, 'system:menu:search', '搜索菜单'),
+    (24, 'system:menu:details', '菜单详情'),
+    (24, 'system:menu:add', '新增菜单'),
+    (24, 'system:menu:update', '编辑菜单'),
+    (24, 'system:menu:status:update', '启停菜单'),
+    (24, 'system:menu:delete', '删除菜单'),
+
+    (25, 'system:website:details', '查看站点设置'),
+    (25, 'system:website:update', '编辑网站资料和公告'),
+    (25, 'system:website:owner:update', '编辑站长公开资料'),
+    (25, 'system:website:feature:update', '设置评论、留言和友链申请开放状态'),
+    (25, 'system:website:review:update', '设置文章评论和留言审核开关'),
+    (25, 'system:website:log-retention:update', '设置登录和操作日志保留天数'),
+
+    (26, 'system:social-link:list', '社交链接列表'),
+    (26, 'system:social-link:search', '搜索社交链接'),
+    (26, 'system:social-link:details', '社交链接详情'),
+    (26, 'system:social-link:add', '新增社交链接'),
+    (26, 'system:social-link:update', '编辑社交链接'),
+    (26, 'system:social-link:sort', '调整社交链接顺序'),
+    (26, 'system:social-link:visible', '显示或隐藏社交链接'),
+    (26, 'system:social-link:delete', '删除社交链接'),
+
+    (27, 'system:subscription:list', '订阅列表'),
+    (27, 'system:subscription:search', '搜索订阅'),
+    (27, 'system:subscription:details', '查看订阅详情'),
+    (27, 'system:subscription:status:update', '暂停或恢复邮件投递'),
+    (27, 'system:subscription:delete', '删除订阅记录'),
+
+    (31, 'blog:article:list:own', '本人文章列表'),
+    (31, 'blog:article:search:own', '搜索本人文章'),
+    (31, 'blog:article:details:own', '查看本人文章详情及审核进度'),
+    (31, 'blog:article:add', '新增本人文章'),
+    (31, 'blog:article:options', '文章编辑页选用已有的可见分类和标签'),
+    (31, 'blog:article:update:own', '修改本人文章'),
+    (31, 'blog:article:submit', '提交本人文章审核'),
+    (31, 'blog:article:trash:own', '将本人文章移入回收站'),
+    (31, 'blog:article:restore:own', '将本人回收站文章恢复为草稿'),
+    (31, 'blog:article:list', '全部文章列表'),
+    (31, 'blog:article:search', '搜索全部文章'),
+    (31, 'blog:article:details', '查看任意文章详情'),
+    (31, 'blog:article:update', '编辑任意文章'),
+    (31, 'blog:article:review', '审核文章'),
+    (31, 'blog:article:publish', '直接发布文章'),
+    (31, 'blog:article:offline', '下架文章'),
+    (31, 'blog:article:trash', '将任意文章移入回收站'),
+    (31, 'blog:article:restore', '将任意回收站文章恢复为草稿'),
+    (31, 'blog:article:delete', '永久删除回收站文章'),
+    (31, 'blog:article:trash:config', '设置回收站保留天数'),
+
+    (32, 'blog:comment:list:own', '查看本人文章下已通过的评论'),
+    (32, 'blog:comment:reply:own', '回复本人文章下已通过的评论，按站点设置审核'),
+    (32, 'blog:comment:progress:own', '查看本人回复的审核进度'),
+    (32, 'blog:comment:list', '全部评论列表'),
+    (32, 'blog:comment:search', '搜索全部评论'),
+    (32, 'blog:comment:details', '查看任意评论详情'),
+    (32, 'blog:comment:reply', '管理员回复任意文章的评论并直接公开'),
+    (32, 'blog:comment:review', '审核评论和回复'),
+    (32, 'blog:comment:delete', '隐藏评论及其全部下级回复'),
+
+    (33, 'blog:category:list', '分类列表'),
+    (33, 'blog:category:search', '搜索分类'),
+    (33, 'blog:category:details', '分类详情'),
+    (33, 'blog:category:add', '新增分类'),
+    (33, 'blog:category:update', '编辑分类'),
+    (33, 'blog:category:sort', '调整分类顺序'),
+    (33, 'blog:category:visible', '显示或隐藏分类'),
+    (33, 'blog:category:delete', '删除分类'),
+
+    (34, 'blog:tag:list', '标签列表'),
+    (34, 'blog:tag:search', '搜索标签'),
+    (34, 'blog:tag:details', '标签详情'),
+    (34, 'blog:tag:add', '新增标签'),
+    (34, 'blog:tag:update', '编辑标签'),
+    (34, 'blog:tag:sort', '调整标签顺序'),
+    (34, 'blog:tag:visible', '显示或隐藏标签'),
+    (34, 'blog:tag:delete', '删除标签'),
+
+    (35, 'blog:leave-word:list', '留言列表'),
+    (35, 'blog:leave-word:search', '搜索留言'),
+    (35, 'blog:leave-word:details', '查看留言和回复详情'),
+    (35, 'blog:leave-word:review', '审核留言'),
+    (35, 'blog:leave-word:reply', '管理员免审回复留言'),
+    (35, 'blog:leave-word:delete', '隐藏留言或回复及其全部下级回复'),
+
+    (36, 'blog:link:list', '友链列表'),
+    (36, 'blog:link:search', '搜索友链'),
+    (36, 'blog:link:details', '查看友链详情及申请人联系邮箱'),
+    (36, 'blog:link:add', '直接添加友链'),
+    (36, 'blog:link:update', '编辑友链及所属分组'),
+    (36, 'blog:link:review', '审核友链申请'),
+    (36, 'blog:link:sort', '调整友链顺序'),
+    (36, 'blog:link:visible', '显示或隐藏友链'),
+    (36, 'blog:link:delete', '删除友链'),
+    (36, 'blog:link:group:list', '友链分组列表'),
+    (36, 'blog:link:group:add', '新增友链分组'),
+    (36, 'blog:link:group:update', '编辑友链分组'),
+    (36, 'blog:link:group:sort', '调整友链分组顺序'),
+    (36, 'blog:link:group:delete', '删除友链分组'),
+
+    (41, 'cv:experience:list', '经历列表'),
+    (41, 'cv:experience:search', '搜索经历'),
+    (41, 'cv:experience:details', '经历详情'),
+    (41, 'cv:experience:add', '新增经历'),
+    (41, 'cv:experience:update', '编辑经历'),
+    (41, 'cv:experience:sort', '调整经历顺序'),
+    (41, 'cv:experience:visible', '显示或隐藏经历'),
+    (41, 'cv:experience:delete', '删除经历'),
+    (41, 'cv:experience:type:list', '经历类型列表'),
+    (41, 'cv:experience:type:add', '新增经历类型'),
+    (41, 'cv:experience:type:update', '编辑经历类型'),
+    (41, 'cv:experience:type:sort', '调整经历类型顺序'),
+    (41, 'cv:experience:type:delete', '删除经历类型'),
+
+    (42, 'cv:skill:list', '技能列表'),
+    (42, 'cv:skill:search', '搜索技能'),
+    (42, 'cv:skill:details', '技能详情'),
+    (42, 'cv:skill:add', '新增技能'),
+    (42, 'cv:skill:update', '编辑技能及所属分组'),
+    (42, 'cv:skill:sort', '调整组内技能顺序'),
+    (42, 'cv:skill:visible', '显示或隐藏技能'),
+    (42, 'cv:skill:delete', '删除技能'),
+    (42, 'cv:skill:group:list', '技能分组列表'),
+    (42, 'cv:skill:group:add', '新增技能分组'),
+    (42, 'cv:skill:group:update', '编辑技能分组'),
+    (42, 'cv:skill:group:sort', '调整技能分组顺序'),
+    (42, 'cv:skill:group:delete', '删除技能分组'),
+
+    (51, 'traffic:statistics:view', '查看分站访问统计及文章排行'),
+    (51, 'traffic:statistics:online', '查看在线人数'),
+    (51, 'traffic:page-view:list', '查看页面访问记录'),
+    (51, 'traffic:page-view:clear', '清理页面访问记录'),
+    (52, 'traffic:visitor:list', '访客列表'),
+    (52, 'traffic:visitor:search', '搜索访客'),
+    (52, 'traffic:visitor:details', '查看访客详情及最近访问 IP'),
+    (52, 'traffic:visitor:block:list', '查看 IP 封禁列表'),
+    (52, 'traffic:visitor:block', '封禁 IP'),
+    (52, 'traffic:visitor:unblock', '解除 IP 封禁'),
+
+    (61, 'log:login:list', '登录日志列表'),
+    (61, 'log:login:search', '搜索登录日志'),
+    (61, 'log:login:details', '登录日志详情'),
+    (62, 'log:operation:list', '操作日志列表'),
+    (62, 'log:operation:search', '搜索操作日志'),
+    (62, 'log:operation:details', '操作日志详情');
+
+-- 管理员获得全部初始菜单和操作权限，普通用户不分配后台权限。
+INSERT INTO role_menu (role_id, menu_id)
+SELECT r.id, m.id
+FROM `role` r CROSS JOIN menu m
+WHERE r.role_key = 'ADMIN';
+
+INSERT INTO role_permission (role_id, permission_id)
+SELECT r.id, p.id
+FROM `role` r CROSS JOIN permission p
+WHERE r.role_key = 'ADMIN';
+
+-- 作者可见后台首页、内容管理目录及其文章和评论页面。
+INSERT INTO role_menu (role_id, menu_id)
+SELECT r.id, m.id
+FROM `role` r CROSS JOIN menu m
+WHERE r.role_key = 'AUTHOR' AND m.id IN (1, 3, 31, 32);
+
+-- 后端须按登录用户校验文章归属。作者投稿须送审，修改已上线文章时立即下架，
+-- 由管理员重新审核通过后展示。作者只能查看和回复本人文章下已通过的评论。
+-- 作者回复按站点评论审核开关处理，作者可以单独查询自己回复的审核进度。
+INSERT INTO role_permission (role_id, permission_id)
+SELECT r.id, p.id
+FROM `role` r CROSS JOIN permission p
+WHERE r.role_key = 'AUTHOR' AND p.permission_key IN (
+    'admin:access',
+    'blog:article:list:own',
+    'blog:article:search:own',
+    'blog:article:details:own',
+    'blog:article:add',
+    'blog:article:options',
+    'blog:article:update:own',
+    'blog:article:submit',
+    'blog:article:trash:own',
+    'blog:article:restore:own',
+    'blog:comment:list:own',
+    'blog:comment:reply:own',
+    'blog:comment:progress:own'
+);
+
+COMMIT;
+
+-- 文章操作示例（仅供后端实现参考，不随初始化执行）
+-- :参数 表示绑定值。:user_id 取自登录会话，:now 是本次操作的统一时间。
+-- 操作权限由后端检查，作者写入还须匹配 author_id，不从表单获取操作者或审核状态。
+
+-- 1. 公开文章列表只读主表。登录可见文章的列表将 visibility = 0 改为 visibility IN (0, 1)。
+-- SELECT id, title, slug, author_id, category_id, summary, cover, is_top, visit_count, publish_time
+-- FROM article
+-- WHERE status = 2 AND trash_time IS NULL AND visibility = 0
+-- ORDER BY is_top DESC, publish_time DESC, id DESC
+-- LIMIT :page_size OFFSET :offset;
+
+-- 2. 阅读详情才关联正文。匿名时 :user_id 为 NULL，:is_admin 由后端根据权限确定。
+-- SELECT a.id, a.title, a.author_id, a.category_id, a.summary, a.cover, a.article_type,
+--        a.original_author, a.source_url, a.publish_time, c.content_html,
+--        IF(s.comment_enabled = 1 AND a.allow_comment = 1, 1, 0) AS allow_comment
+-- FROM article a JOIN article_content c ON c.article_id = a.id
+-- LEFT JOIN site_setting s ON s.id = 1
+-- WHERE a.slug = :slug AND a.status = 2 AND a.trash_time IS NULL
+--   AND (a.visibility = 0 OR (a.visibility = 1 AND :user_id IS NOT NULL)
+--        OR (a.visibility = 2 AND (a.author_id = :user_id OR :is_admin = 1)));
+
+-- 3. 新增草稿。后端先渲染并过滤 Markdown 得到 :content_html，再用同一连接提交事务。
+-- START TRANSACTION;
+-- INSERT INTO article (author_id, category_id, title, slug, summary, cover, article_type,
+--                      original_author, source_url, visibility, allow_comment)
+-- VALUES (:user_id, :category_id, :title, :slug, :summary, :cover, :article_type,
+--         :original_author, :source_url, :visibility, :allow_comment);
+-- SET @article_id = LAST_INSERT_ID();
+-- INSERT INTO article_content (article_id, content_md, content_html)
+-- VALUES (@article_id, :content_md, :content_html);
+-- 对去重后的标签 ID 批量执行下一句，无标签时跳过。
+-- INSERT INTO article_tag (article_id, tag_id) VALUES (@article_id, :tag_id);
+-- COMMIT;
+
+-- 4. 作者修改本人文章并送审。下列步骤在一个事务内执行，任何一步失败均回滚。
+-- 先锁定本人未回收的文章，若未查询到记录则回滚并终止，不得继续更新正文或标签。
+-- START TRANSACTION;
+-- SELECT id FROM article WHERE id = :id AND author_id = :user_id AND trash_time IS NULL FOR UPDATE;
+-- UPDATE article
+-- SET title = :title, slug = :slug, summary = :summary, cover = :cover, category_id = :category_id,
+--     article_type = :article_type, original_author = :original_author, source_url = :source_url,
+--     visibility = :visibility, allow_comment = :allow_comment, status = 1,
+--     reject_reason = NULL, update_time = :now
+-- WHERE id = :id AND author_id = :user_id AND trash_time IS NULL;
+-- UPDATE article_content SET content_md = :content_md, content_html = :content_html WHERE article_id = :id;
+-- DELETE FROM article_tag WHERE article_id = :id;
+-- 同新增草稿，按需批量插入选中的标签。
+-- INSERT INTO article_tag (article_id, tag_id) VALUES (:id, :tag_id);
+-- COMMIT;
+
+-- 5. 管理员审核，按结果执行其中一条。通过时保留首次发布时间。
+-- UPDATE article SET status = 2, reject_reason = NULL, publish_time = COALESCE(publish_time, :now),
+--                    update_time = :now WHERE id = :id AND status = 1 AND trash_time IS NULL;
+-- UPDATE article SET status = 3, reject_reason = :reason, update_time = :now
+-- WHERE id = :id AND status = 1 AND trash_time IS NULL;
+
+-- 审核通过、直接发布或变更阅读范围时，在同一事务中记录首次公开时间。
+-- 仅此语句更新了 1 行时才产生新文章通知，事务成功提交后再投递。
+-- UPDATE article SET first_public_time = :now
+-- WHERE id = :id AND status = 2 AND visibility = 0 AND trash_time IS NULL AND first_public_time IS NULL;
+
+-- 6. 管理员设置全站保留天数，仅影响以后移入的文章。0 表示新回收文章不自动清理。
+-- UPDATE site_setting SET article_trash_days = :days WHERE id = 1;
+
+-- 7. 作者回收本人文章。Spring Boot 读取设置，用 :now 加保留天数得到 :purge_time，
+-- 天数为 0 时传 NULL。重复回收不延长已有期限。管理员回收他人文章时另行校验管理权限。
+-- SELECT article_trash_days FROM site_setting WHERE id = 1;
+-- UPDATE article SET trash_time = :now, purge_time = :purge_time
+-- WHERE id = :id AND author_id = :user_id AND trash_time IS NULL;
+
+-- 8. 恢复为草稿，取消清理，保留正文、标签和首次发布时间。
+-- UPDATE article SET status = 0, reject_reason = NULL, trash_time = NULL, purge_time = NULL, update_time = :now
+-- WHERE id = :id AND author_id = :user_id AND trash_time IS NOT NULL;
+
+-- 9. 仅管理员可手动永久删除回收站文章。外键级联清理正文、评论、点赞和标签关联，保留标签本身。
+-- DELETE FROM article WHERE id = :id AND trash_time IS NOT NULL;
+
+-- 10. Spring Boot 定时任务按批清理，直接检查每篇文章的到期时间，不再读取全站设置。
+-- DELETE FROM article WHERE trash_time IS NOT NULL AND purge_time IS NOT NULL AND purge_time <= :now
+-- ORDER BY purge_time, id LIMIT 100;
+
+-- 评论操作示例（仅供后端实现参考，不随初始化执行）
+-- 1. 发表评论或回复前须登录并校验文章阅读权限。写入与删除都在事务中先锁定同一文章，
+-- 避免隐藏讨论时插入新回复。若文章关闭评论则终止发言，管理员免审也不能绕过开关。
+-- SELECT id, allow_comment FROM article
+-- WHERE id = :article_id AND status = 2 AND trash_time IS NULL FOR UPDATE;
+--
+-- 主评论按站点设置决定初始状态。用户 ID 来自会话，前端不能指定审核结果。
+-- INSERT INTO article_comment (article_id, user_id, content, status)
+-- SELECT a.id, :user_id, :content, IF(s.comment_review = 0, 1, 0)
+-- FROM article a JOIN site_setting s ON s.id = 1
+-- WHERE a.id = :article_id AND a.status = 2 AND a.trash_time IS NULL
+--   AND a.allow_comment = 1 AND s.comment_enabled = 1;
+--
+-- 回复时只接受同一文章下已通过且未删除的目标，插入 0 行表示目标不可回复。
+-- :admin_reply 仅在后端确认管理员以管理身份回复时为 1。普通用户和作者的回复遵循评论审核开关。
+-- INSERT INTO article_comment (article_id, user_id, root_id, reply_id, content, status)
+-- SELECT c.article_id, :user_id, COALESCE(c.root_id, c.id), c.id, :content,
+--        IF(:admin_reply = 1 OR s.comment_review = 0, 1, 0)
+-- FROM article_comment c JOIN article a ON a.id = c.article_id JOIN site_setting s ON s.id = 1
+-- WHERE c.id = :reply_id AND c.article_id = :article_id AND c.status = 1 AND c.is_deleted = 0
+--   AND a.status = 2 AND a.trash_time IS NULL AND a.allow_comment = 1 AND s.comment_enabled = 1;
+
+-- 2. 先按文章详情的可见性规则检查阅读权限。主评论分页，再批量取本页的全部回复。
+-- SELECT id, user_id, content, create_time FROM article_comment
+-- WHERE article_id = :article_id AND root_id IS NULL AND status = 1 AND is_deleted = 0
+-- ORDER BY create_time DESC, id DESC LIMIT :page_size OFFSET :offset;
+-- SELECT id, root_id, reply_id, user_id, content, create_time FROM article_comment
+-- WHERE article_id = :article_id AND root_id IN (:root_ids) AND status = 1 AND is_deleted = 0
+-- ORDER BY root_id, create_time, id;
+
+-- 3. 作者单独查询自己在本人文章下的回复进度，不放宽公开列表的审核条件。
+-- SELECT c.id, c.status, c.create_time FROM article_comment c JOIN article a ON a.id = c.article_id
+-- WHERE a.author_id = :user_id AND c.user_id = :user_id AND c.article_id = :article_id
+--   AND c.reply_id IS NOT NULL AND c.is_deleted = 0 ORDER BY c.create_time DESC, c.id DESC;
+-- 管理员只能对未删除的待审核记录作出通过或驳回决定。
+-- UPDATE article_comment SET status = :decision
+-- WHERE id = :id AND status = 0 AND is_deleted = 0 AND :decision IN (1, 2);
+
+-- 4. 管理员删除时按直接回复关系逐层隐藏，包含待审核回复，同一主评论下其他分支不受影响。
+-- START TRANSACTION;
+-- SELECT id FROM article WHERE id = :article_id FOR UPDATE;
+-- WITH RECURSIVE branch AS (
+--     SELECT id FROM article_comment WHERE article_id = :article_id AND id = :id
+--     UNION ALL
+--     SELECT c.id FROM article_comment c JOIN branch b ON c.reply_id = b.id
+--     WHERE c.article_id = :article_id
+-- )
+-- UPDATE article_comment c JOIN branch b ON c.id = b.id SET c.is_deleted = 1;
+-- COMMIT;
+
+-- 文章点赞操作示例（仅供后端实现参考，不随初始化执行）
+-- 1. 点赞和取消前由后端确认登录。:user_id 和 :is_admin 均从登录会话及权限获取。
+-- 仅允许给当前可读的已发布文章点赞，重复请求保留原点赞时间。
+-- INSERT INTO article_like (article_id, user_id)
+-- SELECT a.id, :user_id FROM article a
+-- WHERE a.id = :article_id AND a.status = 2 AND a.trash_time IS NULL
+--   AND :user_id IS NOT NULL
+--   AND (a.visibility IN (0, 1) OR (a.visibility = 2 AND (a.author_id = :user_id OR :is_admin = 1)))
+-- ON DUPLICATE KEY UPDATE create_time = article_like.create_time;
+
+-- 2. 只取消本人的点赞，重复取消不会影响其他记录。
+-- DELETE FROM article_like WHERE article_id = :article_id AND user_id = :user_id;
+
+-- 3. 只传入当前页已获准阅读的文章 ID，批量获取点赞数和本人点赞状态。
+-- 未登录时 :user_id 为 NULL。没有返回记录的文章按 0 赞、未点赞展示。
+-- SELECT article_id, COUNT(*) AS like_count, COUNT(CASE WHEN user_id = :user_id THEN 1 END) AS liked
+-- FROM article_like WHERE article_id IN (:article_ids) GROUP BY article_id;
+
+-- 留言板和审核设置示例（仅供后端实现参考，不随初始化执行）
+-- :user_id 和 :is_admin 由后端从会话和角色确定。游客的 :user_id 为 NULL，:is_admin 为 0。
+-- 私密留言的详情、列表和回复都要按主留言检查身份，管理员操作还要检查对应权限。
+
+-- 1. 管理员分别设置两个审核开关。只影响新内容，不改变已有审核结果和文章投稿流程。
+-- UPDATE site_setting SET comment_review = :comment_review, guestbook_review = :guestbook_review
+-- WHERE id = 1 AND :comment_review IN (0, 1) AND :guestbook_review IN (0, 1);
+
+-- 2. 登录用户发主留言，不能指定回复对象或审核结果。
+-- INSERT INTO guestbook_message (user_id, content, is_private, status)
+-- SELECT :user_id, :content, :is_private, IF(guestbook_review = 0, 1, 0)
+-- FROM site_setting WHERE id = 1 AND guestbook_enabled = 1 AND :user_id IS NOT NULL AND :is_private IN (0, 1);
+
+-- 3. 前台分页读取已通过的主留言，再批量读取本页回复。回复查询独立校验主留言可见性。
+-- SELECT id, user_id, content, is_private, create_time FROM guestbook_message
+-- WHERE root_id IS NULL AND status = 1 AND is_deleted = 0
+--   AND (is_private = 0 OR user_id = :user_id OR :is_admin = 1)
+-- ORDER BY create_time DESC, id DESC LIMIT :page_size OFFSET :offset;
+-- SELECT c.id, c.root_id, c.reply_id, c.user_id, c.content, c.create_time
+-- FROM guestbook_message c JOIN guestbook_message r ON r.id = c.root_id
+-- WHERE r.id IN (:root_ids) AND r.root_id IS NULL AND r.status = 1 AND r.is_deleted = 0
+--   AND (r.is_private = 0 OR r.user_id = :user_id OR :is_admin = 1)
+--   AND c.status = 1 AND c.is_deleted = 0 ORDER BY c.root_id, c.create_time, c.id;
+
+-- 4. 管理员审核主留言。通过私密留言不会将它变为公开留言。
+-- UPDATE guestbook_message SET status = :decision
+-- WHERE id = :id AND root_id IS NULL AND status = 0 AND is_deleted = 0
+--   AND :is_admin = 1 AND :decision IN (1, 2);
+
+-- 5. 仅管理员可以回复。与删除操作锁定同一主留言，目标必须属于该讨论且可见。
+-- START TRANSACTION;
+-- SELECT id FROM guestbook_message WHERE id = :root_id AND root_id IS NULL FOR UPDATE;
+-- INSERT INTO guestbook_message (user_id, root_id, reply_id, content, status)
+-- SELECT :user_id, r.id, t.id, :content, 1
+-- FROM guestbook_message t JOIN guestbook_message r ON r.id = COALESCE(t.root_id, t.id)
+-- JOIN site_setting s ON s.id = 1 AND s.guestbook_enabled = 1
+-- WHERE :is_admin = 1 AND :user_id IS NOT NULL AND t.id = :reply_id AND r.id = :root_id
+--   AND r.root_id IS NULL AND r.status = 1 AND r.is_deleted = 0 AND t.status = 1 AND t.is_deleted = 0;
+-- COMMIT;
+
+-- 6. 删除主留言时隐藏整段讨论，删除回复时仅隐藏该分支。
+-- START TRANSACTION;
+-- SELECT id FROM guestbook_message WHERE id = :root_id AND root_id IS NULL FOR UPDATE;
+-- WITH RECURSIVE branch AS (
+--     SELECT id FROM guestbook_message WHERE id = :id AND COALESCE(root_id, id) = :root_id AND :is_admin = 1
+--     UNION ALL
+--     SELECT c.id FROM guestbook_message c JOIN branch b ON c.reply_id = b.id WHERE c.root_id = :root_id
+-- )
+-- UPDATE guestbook_message w JOIN branch b ON w.id = b.id SET w.is_deleted = 1;
+-- COMMIT;
+
+-- 友链操作示例（仅供后端实现参考，不随初始化执行）
+-- 1. 申请人由登录会话确定。未绑定邮箱时提示先绑定，用户不能指定审核结果或排序。
+-- INSERT INTO friend_link (user_id, name, url, description, logo)
+-- SELECT u.id, :name, :url, :description, :logo FROM `user` u
+-- JOIN site_setting s ON s.id = 1 AND s.link_apply_enabled = 1
+-- WHERE u.id = :user_id AND u.status = 1 AND u.email IS NOT NULL AND TRIM(u.email) <> '';
+
+-- 2. 管理员审核时读取申请人当前绑定的邮箱，公开接口不返回申请人资料。
+-- SELECT f.id, f.name, f.url, f.description, f.logo, f.status, u.email AS contact_email
+-- FROM friend_link f LEFT JOIN `user` u ON u.id = f.user_id WHERE f.id = :id;
+-- UPDATE friend_link SET status = :decision, group_id = :group_id
+-- WHERE id = :id AND status = 0 AND :decision IN (1, 2);
+
+-- 3. 管理员直接添加友链，跳过申请审核。
+-- INSERT INTO friend_link (name, url, description, logo, group_id, order_num, is_visible, status)
+-- VALUES (:name, :url, :description, :logo, :group_id, :order_num, :is_visible, 1);
+
+-- 4. 仅展示可见且审核通过的友链，未分组排在最后。
+-- SELECT f.id, f.name, f.url, f.description, f.logo, f.group_id, g.name AS group_name
+-- FROM friend_link f LEFT JOIN friend_link_group g ON g.id = f.group_id
+-- WHERE f.status = 1 AND f.is_visible = 1
+-- ORDER BY g.id IS NULL, g.order_num, g.id, f.order_num, f.id;
+
+-- 站点设置操作示例（仅供后端实现参考，不随初始化执行）
+-- 1. Blog 和 Home 共用公开资料。图片对象键由后端转换成展示地址。
+-- SELECT s.site_name, s.description, s.logo, s.favicon, s.record_info, s.start_time,
+--        s.header_notification, s.sidebar_announcement, s.footer_copyright,
+--        s.comment_enabled, s.guestbook_enabled, s.link_apply_enabled,
+--        p.nickname, p.avatar, p.intro, p.card_background
+-- FROM site_setting s LEFT JOIN owner_profile p ON p.site_id = s.id WHERE s.id = 1;
+
+-- 2. 管理员分别维护网站资料、站长资料和功能开关。修改公开资料不会改变审核或回收站设置。
+-- UPDATE site_setting
+-- SET site_name = :site_name, description = :description, logo = :logo, favicon = :favicon,
+--     record_info = :record_info, start_time = :start_time, header_notification = :header_notification,
+--     sidebar_announcement = :sidebar_announcement, footer_copyright = :footer_copyright
+-- WHERE id = 1;
+-- UPDATE owner_profile
+-- SET nickname = :nickname, avatar = :avatar, intro = :intro, card_background = :card_background
+-- WHERE site_id = 1;
+-- UPDATE site_setting
+-- SET comment_enabled = :comment_enabled, guestbook_enabled = :guestbook_enabled,
+--     link_apply_enabled = :link_apply_enabled
+-- WHERE id = 1 AND :comment_enabled IN (0, 1) AND :guestbook_enabled IN (0, 1)
+--   AND :link_apply_enabled IN (0, 1);
+
+-- 社交链接操作示例（仅供后端实现参考，不随初始化执行）
+-- 1. 三端共用此查询。后端将图标和二维码的 OSS 对象键转成展示地址。
+-- SELECT id, name, icon_type, icon, action_type, action_value FROM social_link
+-- WHERE is_visible = 1 ORDER BY order_num, id;
+
+-- 2. 管理员按类型保存。网址仅允许 HTTP/HTTPS，邮箱保存纯地址，内置图标名称从前端支持的集合中选取。
+-- INSERT INTO social_link (name, icon_type, icon, action_type, action_value, order_num, is_visible)
+-- VALUES (:name, :icon_type, :icon, :action_type, :action_value, :order_num, :is_visible);
+-- UPDATE social_link SET name = :name, icon_type = :icon_type, icon = :icon,
+--     action_type = :action_type, action_value = :action_value WHERE id = :id;
+-- UPDATE social_link SET order_num = :order_num WHERE id = :id;
+-- UPDATE social_link SET is_visible = :is_visible WHERE id = :id AND :is_visible IN (0, 1);
+-- DELETE FROM social_link WHERE id = :id;
+
+-- CV 经历操作示例（仅供后端实现参考，不随初始化执行）
+-- 1. 公开页面只展示可见经历，按类型分组。日期显示为 2025.09.01，结束日期为空显示“至今”。
+-- SELECT t.id AS type_id, t.name AS type_name, e.id, e.title, e.subtitle, e.logo,
+--        e.content_md, e.external_url, e.start_date, e.end_date
+-- FROM experience_type t JOIN experience e ON e.type_id = t.id
+-- WHERE e.is_visible = 1 ORDER BY t.order_num, t.id, e.order_num, e.id;
+
+-- 2. 管理员维护类型。删除仍有经历的类型前，先将这些经历改到其他类型。
+-- SELECT id, name, order_num FROM experience_type ORDER BY order_num, id;
+-- INSERT INTO experience_type (name, order_num) VALUES (:name, :order_num);
+-- UPDATE experience_type SET name = :name WHERE id = :type_id;
+-- UPDATE experience_type SET order_num = :order_num WHERE id = :type_id;
+-- DELETE FROM experience_type WHERE id = :type_id;
+
+-- 3. 管理员维护经历。渲染 Markdown 后过滤 HTML，外部链接仅允许 HTTP/HTTPS。
+-- INSERT INTO experience (type_id, title, subtitle, logo, content_md, external_url,
+--                         start_date, end_date, order_num, is_visible)
+-- VALUES (:type_id, :title, :subtitle, :logo, :content_md, :external_url,
+--         :start_date, :end_date, :order_num, :is_visible);
+-- UPDATE experience SET type_id = :type_id, title = :title, subtitle = :subtitle, logo = :logo,
+--     content_md = :content_md, external_url = :external_url, start_date = :start_date, end_date = :end_date
+-- WHERE id = :id;
+-- UPDATE experience SET order_num = :order_num WHERE id = :id;
+-- UPDATE experience SET is_visible = :is_visible WHERE id = :id AND :is_visible IN (0, 1);
+-- DELETE FROM experience WHERE id = :id;
+
+-- CV 技能操作示例（仅供后端实现参考，不随初始化执行）
+-- 1. 只展示可见技能。无可见技能的分组不展示，同一排序值按 ID 稳定排列。
+-- SELECT g.id AS group_id, g.name AS group_name, s.id, s.name, s.description,
+--        s.proficiency, s.icon_type, s.icon
+-- FROM skill_group g JOIN skill s ON s.group_id = g.id
+-- WHERE s.is_visible = 1 ORDER BY g.order_num, g.id, s.order_num, s.id;
+
+-- 2. 管理员维护分组。删除分组前先移走组内技能，包括隐藏的技能。
+-- SELECT id, name, order_num FROM skill_group ORDER BY order_num, id;
+-- INSERT INTO skill_group (name, order_num) VALUES (:name, :order_num);
+-- UPDATE skill_group SET name = :name WHERE id = :group_id;
+-- UPDATE skill_group SET order_num = :order_num WHERE id = :group_id;
+-- DELETE FROM skill_group WHERE id = :group_id;
+
+-- 3. 管理员维护技能。自定义图标保存 OSS 对象键，展示时由后端转换成访问地址。
+-- INSERT INTO skill (group_id, name, description, proficiency, icon_type, icon, order_num, is_visible)
+-- VALUES (:group_id, :name, :description, :proficiency, :icon_type, :icon, :order_num, :is_visible);
+-- UPDATE skill SET group_id = :group_id, name = :name, description = :description,
+--     proficiency = :proficiency, icon_type = :icon_type, icon = :icon WHERE id = :id;
+-- UPDATE skill SET order_num = :order_num WHERE id = :id;
+-- UPDATE skill SET is_visible = :is_visible WHERE id = :id AND :is_visible IN (0, 1);
+-- DELETE FROM skill WHERE id = :id;
+
+-- 邮件订阅操作示例（仅供后端实现参考，不随初始化执行）
+-- 1. 用户操作的 :user_id 来自登录会话。首次订阅前先绑定并验证邮箱，三个偏好由用户分别选择。
+-- 账号换绑时，邮箱和验证时间在同一事务内更新。未经验证的邮箱不得接收订阅邮件。
+-- INSERT INTO subscription (user_id, notify_article, notify_comment_reply, notify_guestbook_reply)
+-- SELECT u.id, :notify_article, :notify_comment_reply, :notify_guestbook_reply
+-- FROM `user` u WHERE u.id = :user_id AND u.status = 1
+--   AND u.email IS NOT NULL AND u.email_verified_time IS NOT NULL;
+
+-- 2. 修改本人偏好。退订不删除记录，重复退订不改写原退订时间。
+-- UPDATE subscription SET notify_article = :notify_article, notify_comment_reply = :notify_comment_reply,
+--     notify_guestbook_reply = :notify_guestbook_reply WHERE user_id = :user_id AND is_subscribed = 1;
+-- UPDATE subscription SET is_subscribed = 0, unsubscribe_time = :now
+-- WHERE user_id = :user_id AND is_subscribed = 1;
+
+-- 3. 重新订阅时沿用原偏好，保留上次退订时间和管理员暂停状态。
+-- UPDATE subscription s JOIN `user` u ON u.id = s.user_id
+-- SET s.is_subscribed = 1, s.subscribe_time = :now
+-- WHERE s.user_id = :user_id AND s.is_subscribed = 0 AND u.status = 1
+--   AND u.email IS NOT NULL AND u.email_verified_time IS NOT NULL;
+
+-- 4. 管理员暂停或恢复投递，不能代替用户订阅。
+-- UPDATE subscription SET is_disabled = :is_disabled WHERE user_id = :target_user_id AND :is_disabled IN (0, 1);
+
+-- 5. 首次公开事件提交后按用户 ID 分批读取收件人，发送前再次排除已下架、回收或非公开的文章。
+-- SELECT s.user_id, u.email FROM subscription s JOIN `user` u ON u.id = s.user_id
+-- JOIN article a ON a.id = :article_id
+-- WHERE s.is_subscribed = 1 AND s.is_disabled = 0 AND s.notify_article = 1
+--   AND u.status = 1 AND u.email IS NOT NULL AND u.email_verified_time IS NOT NULL
+--   AND a.status = 2 AND a.visibility = 0 AND a.trash_time IS NULL AND a.first_public_time IS NOT NULL
+--   AND s.subscribe_time <= a.first_public_time AND s.user_id > :last_user_id
+-- ORDER BY s.user_id LIMIT :batch_size;
+
+-- 6. 回复首次通过审核或免审写入成功后，仅通知被直接回复的人，排除自己回复自己。
+-- 文章评论回复发送前还须确认收件人仍有文章阅读权限。:id 为新回复 ID。
+-- SELECT u.email FROM article_comment c
+-- JOIN article_comment p ON p.id = c.reply_id AND p.article_id = c.article_id
+-- JOIN article a ON a.id = c.article_id
+-- JOIN subscription s ON s.user_id = p.user_id JOIN `user` u ON u.id = s.user_id
+-- WHERE c.id = :id AND c.status = 1 AND c.is_deleted = 0 AND c.user_id <> p.user_id
+--   AND p.status = 1 AND p.is_deleted = 0 AND a.status = 2 AND a.trash_time IS NULL
+--   AND (a.visibility IN (0, 1) OR (a.visibility = 2 AND (a.author_id = u.id OR EXISTS (
+--       SELECT 1 FROM user_role ur JOIN `role` r ON r.id = ur.role_id
+--       WHERE ur.user_id = u.id AND r.role_key = 'ADMIN' AND r.status = 1
+--   ))))
+--   AND s.is_subscribed = 1 AND s.is_disabled = 0 AND s.notify_comment_reply = 1
+--   AND u.status = 1 AND u.email IS NOT NULL AND u.email_verified_time IS NOT NULL;
+
+-- 7. 私密留言仅通知有权查看该讨论的被回复人，邮件不附私密正文。
+-- SELECT u.email FROM guestbook_message c
+-- JOIN guestbook_message p ON p.id = c.reply_id AND COALESCE(p.root_id, p.id) = c.root_id
+-- JOIN guestbook_message r ON r.id = c.root_id
+-- JOIN subscription s ON s.user_id = p.user_id JOIN `user` u ON u.id = s.user_id
+-- WHERE c.id = :id AND c.status = 1 AND c.is_deleted = 0 AND c.user_id <> p.user_id
+--   AND p.status = 1 AND p.is_deleted = 0 AND r.status = 1 AND r.is_deleted = 0
+--   AND (r.is_private = 0 OR r.user_id = p.user_id OR EXISTS (
+--       SELECT 1 FROM user_role ur JOIN `role` admin_role ON admin_role.id = ur.role_id
+--       WHERE ur.user_id = u.id AND admin_role.role_key = 'ADMIN' AND admin_role.status = 1
+--   ))
+--   AND s.is_subscribed = 1 AND s.is_disabled = 0 AND s.notify_guestbook_reply = 1
+--   AND u.status = 1 AND u.email IS NOT NULL AND u.email_verified_time IS NOT NULL;
+
+-- 访问统计操作示例（仅供后端实现参考，不随初始化执行）
+-- 1. 服务端核验来源站点、访问 IP 和文章阅读权限。只保留路径与来源域名，不保存完整 URL、查询串或原始 UA。
+-- 每次成功打开页面只上报一次，文章详情由详情入口记录，前端不再重复上报。刷新或再次打开另计一次。
+-- 在同一连接和事务内执行。:user_id 取自当前会话，未登录传 NULL，非文章页面的 :article_id 传 NULL。
+-- START TRANSACTION;
+-- INSERT INTO visitor (visitor_key, last_ip, first_visit_time, last_visit_time)
+-- VALUES (:visitor_key, :ip, :now, :now)
+-- ON DUPLICATE KEY UPDATE id = LAST_INSERT_ID(id),
+--     last_ip = IF(:now >= last_visit_time, :ip, last_ip), last_visit_time = GREATEST(last_visit_time, :now);
+-- SET @visitor_id = LAST_INSERT_ID();
+-- INSERT INTO page_view (site, visitor_id, user_id, article_id, page_path, referrer_host,
+--                        country, province, city, browser, device_type, view_time)
+-- VALUES (:site, @visitor_id, :user_id, :article_id, :page_path, :referrer_host,
+--         :country, :province, :city, :browser, :device_type, :now);
+-- 仅文章详情执行下一句。若文章已被下架或回收，更新行数为 0 时回滚本次详情计数。
+-- UPDATE article SET visit_count = visit_count + 1
+-- WHERE id = :article_id AND status = 2 AND trash_time IS NULL;
+-- COMMIT;
+
+-- 2. 分站统计时间段内的浏览次数和独立访客数。同一访客在每个访问过的站点各计一次。
+-- SELECT site, COUNT(*) AS pv, COUNT(DISTINCT visitor_id) AS uv
+-- FROM page_view WHERE view_time >= :start_time AND view_time < :end_time GROUP BY site;
+
+-- 3. 单站每日趋势。统计区间左闭右开，起止时间与写入时间使用相同时区。
+-- SELECT DATE(view_time) AS visit_date, COUNT(*) AS pv, COUNT(DISTINCT visitor_id) AS uv
+-- FROM page_view WHERE site = :site AND view_time >= :start_time AND view_time < :end_time
+-- GROUP BY DATE(view_time) ORDER BY visit_date;
+
+-- 4. 单站文章排行按实际打开次数统计，重复访问不去重。
+-- SELECT p.article_id, a.title, COUNT(*) AS views
+-- FROM page_view p JOIN article a ON a.id = p.article_id
+-- WHERE p.site = :site AND p.view_time >= :start_time AND p.view_time < :end_time
+-- GROUP BY p.article_id, a.title ORDER BY views DESC, p.article_id LIMIT :page_size;
+
+-- 5. 按站点分批清理指定时间前的访问明细。清理会影响历史统计，不扣减文章累计阅读量。
+-- DELETE FROM page_view WHERE site = :site AND view_time < :cutoff ORDER BY view_time, id LIMIT 500;
+
+-- IP 封禁操作示例（仅供后端实现参考，不随初始化执行）
+-- 1. 在 Blog、Home、CV 请求入口检查，命中时拒绝请求且不计入访问统计。
+-- 服务端从连接或受信任代理获取实际 IP，统一处理 IPv4 映射地址，不使用客户端自报的 IP。
+-- SELECT 1 FROM ip_block WHERE ip_address = INET6_ATON(:ip)
+--   AND (expire_time IS NULL OR expire_time > CURRENT_TIMESTAMP(3));
+
+-- 2. 管理员对确认的具体 IP 新增或更新规则。限时封禁传未来时间，永久封禁传 NULL。
+-- INSERT INTO ip_block (ip_address, reason, expire_time)
+-- VALUES (INET6_ATON(:ip), :reason, :expire_time)
+-- ON DUPLICATE KEY UPDATE reason = :reason, expire_time = :expire_time;
+
+-- 3. 仅展示生效中的规则。到期后无须定时任务即可放行，管理员也可提前解除封禁。
+-- SELECT INET6_NTOA(ip_address) AS ip, reason, expire_time, create_time, update_time FROM ip_block
+-- WHERE expire_time IS NULL OR expire_time > CURRENT_TIMESTAMP(3)
+-- ORDER BY update_time DESC, ip_address LIMIT :page_size OFFSET :offset;
+-- DELETE FROM ip_block WHERE ip_address = INET6_ATON(:ip);
+
+-- 登录和操作日志示例（仅供后端实现参考，不随初始化执行）
+-- 1. 登录成功或失败后记录结果。登录失败时不把用户输入的账号或凭据写入失败原因。
+-- INSERT INTO login_log (user_id, login_entry, login_method, success, failure_reason,
+--                        ip_address, region, browser, device_type)
+-- VALUES (:user_id, :login_entry, :login_method, :success, :failure_reason,
+--         :ip, :region, :browser, :device_type);
+
+-- 2. 只记录后台写操作。操作人从会话取得，在业务事务结果确定后独立记录，避免失败日志随业务回滚。
+-- INSERT INTO operation_log (user_id, action, target_type, target_id, success, failure_reason, ip_address)
+-- VALUES (:user_id, :action, :target_type, :target_id, :success, :failure_reason, :ip);
+
+-- 3. 后台按时间范围分别分页查看，两类日志使用独立权限。
+-- SELECT id, user_id, login_entry, login_method, success, failure_reason, ip_address,
+--        region, browser, device_type, login_time
+-- FROM login_log WHERE login_time >= :start_time AND login_time < :end_time
+-- ORDER BY login_time DESC, id DESC LIMIT :page_size OFFSET :offset;
+-- SELECT id, user_id, action, target_type, target_id, success, failure_reason, ip_address, operation_time
+-- FROM operation_log WHERE operation_time >= :start_time AND operation_time < :end_time
+-- ORDER BY operation_time DESC, id DESC LIMIT :page_size OFFSET :offset;
+
+-- 4. 管理员修改统一保留天数，缩短期限会影响已存在的日志。
+-- UPDATE site_setting SET log_retention_days = :days WHERE id = 1 AND :days BETWEEN 0 AND 65535;
+
+-- 5. Spring Boot 定时任务按批清理。天数为 0 或配置缺失时截止时间为空，两张表均不删除。
+-- 在同一连接内先计算截止时间，再分别执行删除，直至每批受影响行数不足 500。
+-- SET @log_cutoff = (SELECT DATE_SUB(CURRENT_TIMESTAMP(3), INTERVAL log_retention_days DAY)
+--                    FROM site_setting WHERE id = 1 AND log_retention_days > 0);
+-- DELETE FROM login_log WHERE @log_cutoff IS NOT NULL AND login_time < (@log_cutoff)
+-- ORDER BY login_time, id LIMIT 500;
+-- DELETE FROM operation_log WHERE @log_cutoff IS NOT NULL AND operation_time < (@log_cutoff)
+-- ORDER BY operation_time, id LIMIT 500;

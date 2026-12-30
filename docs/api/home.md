@@ -1,0 +1,332 @@
+# DriftingLeaves Home 首页接口设计
+
+首页先读取[站点资料](#site)和[社交链接](#social)。页面展示成功后[记录一次访问](#views)，并开始发送[心跳](#heartbeat)。
+
+[1. 站点和社交链接](#public)　[2. 页面访问与在线心跳](#traffic)
+
+**调用约定**
+
+- 请求路径已含基址 `/api`。公开访问，无需登录。已有会话可带请求头 `Authorization: Bearer <token>`。
+- 统一返回 `code`、`msg`、`data`。HTTP 状态与 `code` 相同。200 成功，400 参数错误，401 未登录或凭据失效，403 无权访问，404 未找到，409 数据冲突，429 请求过于频繁，500 服务异常。
+- 业务 ID 使用十进制字符串。时间按北京时间，格式为 `yyyy-MM-ddTHH:mm:ss`，精确到毫秒时带 `.SSS`。日期为 `yyyy-MM-dd`。
+- 展示列表一次返回全部数据，无需分页。可空项用 `null` 表示，本端没有资料编辑接口。
+- 响应表中的“非必须”允许值为空。嵌套行属于上一级对象或数组元素。
+
+**失败样例**
+
+```json
+{
+  "code": 400,
+  "msg": "访客标识格式错误",
+  "data": null
+}
+```
+
+<a id="public"></a>
+## 1. 站点和社交链接
+
+Home 和 [Blog](./blog.md#shared) 共用站点资料。[CV](./cv.md#shared) 也使用下方的社交链接。图片字段直接用于展示，值为空时跳过该图片。
+
+<a id="site"></a>
+### 1.1 查询网站和站长资料
+
+#### 1.1.1 基本信息
+
+> 请求路径：/api/site
+>
+> 请求方式：GET
+>
+> 接口描述：读取同一份站点资料、站长资料和三个开放开关。站长资料独立于登录账号。
+>
+> 访问权限：公开
+
+#### 1.1.2 请求参数
+
+无
+
+请求参数样例：
+
+```http
+GET /api/site
+```
+
+#### 1.1.3 响应数据
+
+参数格式：application/json
+
+参数说明：
+
+| 参数名 | 类型 | 是否必须 | 备注 |
+| --- | --- | --- | --- |
+| code | number | 必须 | 响应码，200 表示成功 |
+| msg | string | 必须 | 提示信息 |
+| data | object | 必须 | 返回数据 |
+| \|- siteName | string | 必须 | 网站名称 |
+| \|- description | string | 非必须 | 网站简介 |
+| \|- logo | string | 非必须 | 网站 Logo 地址 |
+| \|- favicon | string | 非必须 | 浏览器图标地址 |
+| \|- recordInfo | string | 非必须 | 备案信息 |
+| \|- startTime | string | 非必须 | 建站时间 |
+| \|- headerNotification | string | 非必须 | 顶部通知 |
+| \|- sidebarAnnouncement | string | 非必须 | 侧栏公告 |
+| \|- footerCopyright | string | 非必须 | 页脚版权 |
+| \|- commentEnabled | number | 必须 | 评论和回复，1 开启，0 关闭 |
+| \|- guestbookEnabled | number | 必须 | 留言和回复，1 开启，0 关闭 |
+| \|- linkApplyEnabled | number | 必须 | 友链申请，1 开启，0 关闭 |
+| \|- owner | object | 必须 | 公开资料卡 |
+| \|- \|- nickname | string | 非必须 | 站长公开昵称 |
+| \|- \|- avatar | string | 非必须 | 站长头像地址 |
+| \|- \|- intro | string | 非必须 | 站长简介 |
+| \|- \|- cardBackground | string | 非必须 | 资料卡背景图地址 |
+
+响应数据样例：
+
+```json
+{
+  "code": 200,
+  "msg": "success",
+  "data": {
+    "siteName": "DriftingLeaves",
+    "description": "记录沿途风景和开发笔记。",
+    "logo": "https://img.example.com/site/logo.webp",
+    "favicon": "https://img.example.com/site/favicon.png",
+    "recordInfo": null,
+    "startTime": "2025-09-01T00:00:00",
+    "headerNotification": "欢迎来访",
+    "sidebarAnnouncement": "每周六更新。",
+    "footerCopyright": "© 2026 DriftingLeaves",
+    "commentEnabled": 1,
+    "guestbookEnabled": 1,
+    "linkApplyEnabled": 1,
+    "owner": {
+      "nickname": "青叶",
+      "avatar": "https://img.example.com/owner/avatar.webp",
+      "intro": "喜欢散步和写代码。",
+      "cardBackground": "https://img.example.com/owner/river.webp"
+    }
+  }
+}
+```
+
+**常见错误**　403 表示当前 IP 已被封禁。
+
+<a id="social"></a>
+### 1.2 查询社交链接
+
+#### 1.2.1 基本信息
+
+> 请求路径：/api/social-links
+>
+> 请求方式：GET
+>
+> 接口描述：只列出可见项，按显示顺序、ID 升序排列。邮箱来自站长主动公开的联系方式。
+>
+> 访问权限：公开
+
+#### 1.2.2 请求参数
+
+无
+
+请求参数样例：
+
+```http
+GET /api/social-links
+```
+
+#### 1.2.3 响应数据
+
+参数格式：application/json
+
+参数说明：
+
+| 参数名 | 类型 | 是否必须 | 备注 |
+| --- | --- | --- | --- |
+| code | number | 必须 | 响应码，200 表示成功 |
+| msg | string | 必须 | 提示信息 |
+| data | object[] | 必须 | 三端共用的链接，全部隐藏时为 [] |
+| \|- id | string | 必须 | 链接 ID |
+| \|- name | string | 必须 | 链接名称 |
+| \|- iconType | number | 必须 | 1 内置图标，2 自定义图片 |
+| \|- icon | string | 必须 | 内置图标名或图片地址 |
+| \|- actionType | number | 必须 | 1 打开网址，2 发送邮件，3 展示二维码，4 复制账号 |
+| \|- actionValue | string | 必须 | 对应网址、公开邮箱、二维码图片地址或账号文本 |
+
+响应数据样例：
+
+```json
+{
+  "code": 200,
+  "msg": "success",
+  "data": [
+    {
+      "id": "41",
+      "name": "GitHub",
+      "iconType": 1,
+      "icon": "github",
+      "actionType": 1,
+      "actionValue": "https://github.com/example"
+    },
+    {
+      "id": "42",
+      "name": "来信",
+      "iconType": 1,
+      "icon": "mail",
+      "actionType": 2,
+      "actionValue": "hello@example.com"
+    },
+    {
+      "id": "43",
+      "name": "公众号",
+      "iconType": 2,
+      "icon": "https://img.example.com/social/chat.webp",
+      "actionType": 3,
+      "actionValue": "https://img.example.com/social/qr.webp"
+    },
+    {
+      "id": "44",
+      "name": "复制账号",
+      "iconType": 1,
+      "icon": "copy",
+      "actionType": 4,
+      "actionValue": "leaf_notes"
+    }
+  ]
+}
+```
+
+**常见错误**　403 表示当前 IP 已被封禁。
+
+<a id="traffic"></a>
+## 2. 页面访问与在线心跳
+
+三个站点共用这两个接口。浏览器首次访问时生成随机 UUID，保存在本地，后续请求复用。服务端核对来源站点和实际 IP。登录用户可带令牌关联本次访问，过去的匿名记录保持不变。
+
+<a id="views"></a>
+### 2.1 记录一次页面访问
+
+#### 2.1.1 基本信息
+
+> 请求路径：/api/page-views
+>
+> 请求方式：POST
+>
+> 接口描述：普通页面成功打开后调用一次，刷新或再次打开各计一次。同页加载多份数据只上报一次。
+>
+> 访问权限：公开
+
+[Blog 阅读详情](./blog.md#read) 自行记录访问并累加阅读量，文章页跳过本接口。服务端只保留路径和来源域名，IP、地区、设备和登录用户由服务端识别。
+
+#### 2.1.2 请求参数
+
+参数格式：application/json
+
+参数说明：
+
+| 参数名 | 类型 | 是否必须 | 备注 |
+| --- | --- | --- | --- |
+| site | string | 必须 | 站点，HOME、CV 或 BLOG |
+| visitorKey | string | 必须 | 浏览器持久化的随机 UUID |
+| pagePath | string | 必须 | 站内路径，去掉域名、查询串和片段 |
+| referrerHost | string | 非必须 | 来源域名，直接访问可留空 |
+
+请求参数样例：
+
+```http
+POST /api/page-views
+```
+
+```json
+{
+  "site": "HOME",
+  "visitorKey": "4a79c217-462a-43b4-85ef-7eb97e059938",
+  "pagePath": "/",
+  "referrerHost": "search.example.com"
+}
+```
+
+#### 2.1.3 响应数据
+
+参数格式：application/json
+
+参数说明：
+
+| 参数名 | 类型 | 是否必须 | 备注 |
+| --- | --- | --- | --- |
+| code | number | 必须 | 响应码，200 表示成功 |
+| msg | string | 必须 | 提示信息 |
+| data | null | 非必须 | 操作成功，无返回内容 |
+
+响应数据样例：
+
+```json
+{
+  "code": 200,
+  "msg": "success",
+  "data": null
+}
+```
+
+**常见错误**　400 表示路径或 UUID 无效。来源不符或 IP 被封禁返回 403，不计入统计。
+
+<a id="heartbeat"></a>
+### 2.2 刷新在线状态
+
+#### 2.2.1 基本信息
+
+> 请求路径：/api/heartbeat
+>
+> 请求方式：POST
+>
+> 接口描述：页面打开时发送一次，在线期间每 30 秒刷新。按站点和访客去重，同站多标签页只计一人。
+>
+> 访问权限：公开
+
+关闭或断网后停止发送，连续 90 秒没有心跳即离线。恢复连接后立即发送。心跳只刷新在线人数，不增加 PV、UV 或文章阅读量。
+
+#### 2.2.2 请求参数
+
+参数格式：application/json
+
+参数说明：
+
+| 参数名 | 类型 | 是否必须 | 备注 |
+| --- | --- | --- | --- |
+| site | string | 必须 | 站点，HOME、CV 或 BLOG |
+| visitorKey | string | 必须 | 浏览器持久化的随机 UUID |
+
+请求参数样例：
+
+```http
+POST /api/heartbeat
+```
+
+```json
+{
+  "site": "HOME",
+  "visitorKey": "4a79c217-462a-43b4-85ef-7eb97e059938"
+}
+```
+
+#### 2.2.3 响应数据
+
+参数格式：application/json
+
+参数说明：
+
+| 参数名 | 类型 | 是否必须 | 备注 |
+| --- | --- | --- | --- |
+| code | number | 必须 | 响应码，200 表示成功 |
+| msg | string | 必须 | 提示信息 |
+| data | null | 非必须 | 操作成功，无返回内容 |
+
+响应数据样例：
+
+```json
+{
+  "code": 200,
+  "msg": "success",
+  "data": null
+}
+```
+
+**常见错误**　400 表示 UUID 无效。来源不符或 IP 被封禁返回 403。
