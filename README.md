@@ -35,7 +35,15 @@ curl.exe -i http://127.0.0.1:8080/api/health
 
 [Controller](Backend/DriftingLeaves-server/src/main/java/xyz/xuan/server/controller) 按 `admin`、`blog`、`cv`、`home` 分包，类名省略端名前缀。跨包重名时，通过 `@RestController("adminArticleController")` 等显式指定 Bean 名。统一使用 `@RequiredArgsConstructor` 注入 Service。类级路径沿用[四端接口文档](docs/api/index.html)，公共前缀 `/api` 由应用配置统一添加。当前未声明具体接口方法。
 
-共用的 `/auth` 和 `/me` 归入 `blog` 包，`/site`、`/social-links`、`/page-views` 和 `/heartbeat` 归入 `home` 包。其他端直接复用这些路径。
+博客和后台各自提供 `AuthController` 和 `ProfileController`。两端共用账号，分别登录和退出。以下路径为接口约定，尚未实现业务方法。
+
+| 功能 | 博客 | 后台 |
+| --- | --- | --- |
+| 密码登录 | [POST /api/auth/login](docs/api/blog.md#login) | [POST /api/admin/auth/login](docs/api/admin.md#login) |
+| 退出当前会话 | [POST /api/auth/logout](docs/api/blog.md#logout) | [POST /api/admin/auth/logout](docs/api/admin.md#logout) |
+| 当前用户 | [GET /api/me](docs/api/blog.md#me) | [GET /api/admin/me](docs/api/admin.md#me) |
+
+`/site`、`/social-links`、`/page-views` 和 `/heartbeat` 归入 `home` 包，其他端直接复用这些路径。
 
 每个实体对应一个 [Mapper](Backend/DriftingLeaves-server/src/main/java/xyz/xuan/server/mapper)、[Service 接口](Backend/DriftingLeaves-server/src/main/java/xyz/xuan/server/service)和[实现类](Backend/DriftingLeaves-server/src/main/java/xyz/xuan/server/service/impl)，分别继承 MyBatis-Plus 的 `BaseMapper`、`IService` 和 `ServiceImpl`。
 
@@ -93,7 +101,10 @@ curl.exe -i http://127.0.0.1:8080/api/health
 
 ## 权限与限流
 
-[SaTokenConfig](Backend/DriftingLeaves-server/src/main/java/xyz/xuan/server/config/SaTokenConfig.java) 统一配置访问规则。请求使用 `Authorization: Bearer <token>`，后台先校验 `admin:access`，具体操作用 `@SaCheckPermission` 声明权限。
+[SaTokenConfig](Backend/DriftingLeaves-server/src/main/java/xyz/xuan/server/config/SaTokenConfig.java) 用 Sa-Token 的 `blog`、`admin` 登录类型隔离令牌和会话。两端均使用 `Authorization: Bearer <token>`。登录入口由服务端确定。退出只注销当前端的当前令牌。
+
+- 博客使用 `StpUtil`（默认 `blog`）。第三方登录仅签发博客令牌。
+- 后台使用 `SaManager.getStpLogic("admin")`。登录入口公开，签发令牌前须校验 `admin:access`。退出只校验后台登录状态，其余后台请求还须具有 `admin:access`。动作权限用 `@SaCheckPermission(type = "admin", value = "blog:article:list")` 声明。
 
 `SaTokenConfig` 按回调传入的用户 ID 调用 `RoleService` 和 `PermissionService`。仅启用账号可获得已启用的角色及其有效权限，多个角色授予的相同权限码合并去重。无效 ID 返回空列表。
 

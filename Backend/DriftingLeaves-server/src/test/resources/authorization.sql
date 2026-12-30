@@ -1,0 +1,10 @@
+CREATE TABLE `user` (id BIGINT PRIMARY KEY, status INT);
+CREATE TABLE `role` (id BIGINT PRIMARY KEY, role_key VARCHAR(64), status INT);
+CREATE TABLE permission (id BIGINT PRIMARY KEY, permission_key VARCHAR(100), status INT);
+CREATE TABLE user_role (user_id BIGINT, role_id BIGINT);
+CREATE TABLE role_permission (role_id BIGINT, permission_id BIGINT);
+INSERT INTO `user` VALUES (7, 1), (8, 0), (9, 1);
+INSERT INTO `role` VALUES (1, 'ADMIN', 1), (2, 'EDITOR', 1), (3, 'DISABLED', 0);
+INSERT INTO permission VALUES (1, 'admin:access', 1), (2, 'article:edit', 1), (3, 'article:delete', 0);
+INSERT INTO user_role VALUES (7, 1), (7, 2), (7, 3), (8, 1), (9, 2), (9, 3);
+INSERT INTO role_permission VALUES (1, 1), (1, 2), (2, 2), (2, 3), (3, 1);

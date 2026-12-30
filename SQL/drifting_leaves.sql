@@ -453,7 +453,7 @@ CREATE TABLE ip_block (
 CREATE TABLE login_log (
     id             BIGINT       NOT NULL AUTO_INCREMENT COMMENT '登录日志 ID',
     user_id        BIGINT       DEFAULT NULL COMMENT '登录用户 ID，失败时无法识别用户则为空',
-    login_entry    VARCHAR(32)  NOT NULL COMMENT '登录入口，如 BLOG、ADMIN',
+    login_entry    VARCHAR(32)  NOT NULL COMMENT '服务端按登录接口记录入口，BLOG 或 ADMIN',
     login_method   VARCHAR(32)  NOT NULL COMMENT '登录方式，如用户名、邮箱、GitHub、Gitee',
     success        TINYINT      NOT NULL COMMENT '登录结果，1 成功，0 失败',
     failure_reason VARCHAR(255) DEFAULT NULL COMMENT '业务失败原因原文，成功时为空',

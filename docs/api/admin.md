@@ -6,7 +6,7 @@
 
 **调用约定**
 
-- 请求路径已含基址 `/api`。登录后使用请求头 `Authorization: Bearer <token>`。后台入口还要有 `admin:access`。
+- 请求路径已含基址 `/api`。使用请求头 `Authorization: Bearer <token>` 携带后台令牌。除登录和退出外，所有后台接口还要求 `admin:access`。缺少有效后台令牌或使用博客令牌返回 401，权限不足返回 403。
 - 统一返回 `code`、`msg`、`data`。HTTP 状态与 `code` 相同。200 成功，400 参数错误，401 未登录或凭据失效，403 无权访问，404 未找到，409 数据冲突，429 请求过于频繁，500 服务异常。
 - 业务 ID 传正整数的十进制字符串，不带前导零，最大值为 `9223372036854775807`。数量、大小和状态使用 JSON 数字。枚举只接受表中列出的值。
 - 必填文本去除首尾空白后不能为空。密码、验证码和授权票据按原值校验。参数格式错误、超长或超出范围返回 400。
@@ -29,7 +29,7 @@
 <a id="auth"></a>
 ## 1. 后台登录与导航
 
-[Blog 登录](./blog.md#login)、[本人资料](./blog.md#me)和[退出](./blog.md#logout)共用相同字段。这里以作者登录后台为例。所有账号均为虚构样例，初始化脚本没有预置用户或密码。
+后台和[博客](./blog.md#auth)共用账号和角色权限，分别登录、查询本人信息和退出。两端令牌不能互用。这里以作者登录后台为例。所有账号均为虚构样例，初始化脚本没有预置用户或密码。
 
 | 初始角色 | 菜单节点 | 权限项 | 使用范围 |
 | --- | --- | --- | --- |
@@ -56,15 +56,15 @@
 
 #### 1.1.1 基本信息
 
-> 请求路径：/api/auth/login
+> 请求路径：/api/admin/auth/login
 >
 > 请求方式：POST
 >
-> 接口描述：提交用户名或已验证邮箱及密码。登录成功后保存令牌，再获取本人资料和菜单。
+> 接口描述：使用用户名或已验证邮箱及本站密码登录。账号启用且具备 `admin:access` 时才签发后台令牌。
 >
 > 访问权限：公开提交，进入后台需 `admin:access`
 
-Admin 和 Blog 使用同一套 Sa-Token 会话。`loginEntry` 用于区分入口，不授予后台权限。账号匹配和密码约束与 [Blog 登录](./blog.md#login)一致。后台创建、修改账号也遵循[用户名规则](./blog.md#register)。
+后台仅支持密码登录。服务端按接口记录登录入口 `ADMIN`。账号匹配和密码约束与 [Blog 登录](./blog.md#login)一致。后台创建、修改账号也遵循[用户名规则](./blog.md#register)。
 
 #### 1.1.2 请求参数
 
@@ -74,19 +74,17 @@ Admin 和 Blog 使用同一套 Sa-Token 会话。`loginEntry` 用于区分入口
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| loginEntry | string | 必须 | 登录入口，BLOG 或 ADMIN |
 | account | string | 必须 | 用户名或已验证邮箱，含 @ 时只按邮箱查询 |
 | password | string | 必须 | 本站密码 |
 
 请求参数样例：
 
 ```http
-POST /api/auth/login
+POST /api/admin/auth/login
 ```
 
 ```json
 {
-  "loginEntry": "ADMIN",
   "account": "ye",
   "password": "<password>"
 }
@@ -103,7 +101,7 @@ POST /api/auth/login
 | code | number | 必须 | 响应码，200 表示成功 |
 | msg | string | 必须 | 提示信息 |
 | data | object | 必须 | 返回数据 |
-| \|- token | string | 必须 | 本站登录令牌 |
+| \|- token | string | 必须 | 后台令牌，仅用于管理端 |
 | \|- expiresIn | number | 必须 | 令牌剩余有效秒数，以实际返回为准 |
 
 响应数据样例：
@@ -126,13 +124,13 @@ POST /api/auth/login
 
 #### 1.2.1 基本信息
 
-> 请求路径：/api/me
+> 请求路径：/api/admin/me
 >
 > 请求方式：GET
 >
 > 接口描述：读取当前用户及有效权限。页面根据 permissions 显示按钮，后端按同一权限码校验。
 >
-> 访问权限：登录用户
+> 访问权限：后台登录且具备 `admin:access`
 
 #### 1.2.2 请求参数
 
@@ -141,7 +139,7 @@ POST /api/auth/login
 请求参数样例：
 
 ```http
-GET /api/me
+GET /api/admin/me
 ```
 
 #### 1.2.3 响应数据
@@ -205,7 +203,7 @@ GET /api/me
 }
 ```
 
-**常见错误**　401 登录失效。登录用户无 admin:access 时不能进入后台。
+**常见错误**　401 后台令牌缺失、无效或来自博客端，403 无后台访问权限。
 
 <a id="routes"></a>
 ### 1.3 查询本人的路由菜单树
@@ -371,13 +369,13 @@ GET /api/admin/routes
 
 #### 1.4.1 基本信息
 
-> 请求路径：/api/auth/logout
+> 请求路径：/api/admin/auth/logout
 >
 > 请求方式：POST
 >
-> 接口描述：注销当前令牌，清空本地用户、路由和权限。
+> 接口描述：仅注销当前后台令牌，清空本地用户、路由和权限。博客会话保持有效。
 >
-> 访问权限：登录用户
+> 访问权限：持有有效后台令牌，无需 `admin:access`
 
 #### 1.4.2 请求参数
 
@@ -386,7 +384,7 @@ GET /api/admin/routes
 请求参数样例：
 
 ```http
-POST /api/auth/logout
+POST /api/admin/auth/logout
 ```
 
 #### 1.4.3 响应数据

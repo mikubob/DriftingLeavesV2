@@ -3,7 +3,7 @@ package xyz.xuan.server.config;
 import cn.dev33.satoken.dao.SaTokenDaoForRedisTemplate;
 import cn.dev33.satoken.interceptor.SaInterceptor;
 import cn.dev33.satoken.stp.StpInterface;
-import cn.dev33.satoken.stp.StpUtil;
+import cn.dev33.satoken.stp.StpLogic;
 import cn.hutool.core.convert.Convert;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
@@ -30,16 +30,37 @@ public class SaTokenConfig implements WebMvcConfigurer, StpInterface {
     private final RoleService roleService;
 
     /**
+     * 博客会话，供 StpUtil 和未指定类型的鉴权注解使用
+     */
+    @Bean
+    @Primary
+    public StpLogic blogStpLogic() {
+        return new StpLogic("blog");
+    }
+
+    /**
+     * 后台独立会话
+     */
+    @Bean
+    public StpLogic adminStpLogic() {
+        return new StpLogic("admin");
+    }
+
+    /**
      * 配置访问权限
      *
      * @param registry 拦截器注册器
      */
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
-        registry.addInterceptor(authorize(StpUtil::checkLogin))
+        StpLogic admin = adminStpLogic();
+        registry.addInterceptor(authorize(blogStpLogic()::checkLogin))
                 .addPathPatterns("/me", "/me/**", "/auth/logout");
-        registry.addInterceptor(authorize(() -> StpUtil.checkPermission("admin:access")))
-                .addPathPatterns("/admin/**");
+        registry.addInterceptor(authorize(admin::checkLogin))
+                .addPathPatterns("/admin/auth/logout");
+        registry.addInterceptor(authorize(() -> admin.checkPermission("admin:access")))
+                .addPathPatterns("/admin/**")
+                .excludePathPatterns("/admin/auth/login", "/admin/auth/logout");
 
         // 通过入口校验后再检查接口注解
         registry.addInterceptor(new SaInterceptor());

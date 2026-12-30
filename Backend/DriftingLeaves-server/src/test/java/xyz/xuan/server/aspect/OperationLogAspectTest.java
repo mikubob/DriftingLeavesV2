@@ -1,6 +1,7 @@
 package xyz.xuan.server.aspect;
 
-import cn.dev33.satoken.stp.StpUtil;
+import cn.dev33.satoken.SaManager;
+import cn.dev33.satoken.stp.StpLogic;
 import xyz.xuan.server.annotation.LogOperation;
 import xyz.xuan.pojo.entity.OperationLog;
 import xyz.xuan.common.exception.BusinessException;
@@ -49,8 +50,10 @@ class OperationLogAspectTest {
         BusinessException failure = new BusinessException(409, "文章已移入回收站");
         when(joinPoint.proceed()).thenThrow(failure);
 
-        try (var session = mockStatic(StpUtil.class)) {
-            session.when(StpUtil::getLoginIdAsLong).thenReturn(7L);
+        StpLogic admin = mock(StpLogic.class);
+        when(admin.getLoginIdAsLong()).thenReturn(7L);
+        try (var session = mockStatic(SaManager.class)) {
+            session.when(() -> SaManager.getStpLogic("admin")).thenReturn(admin);
             assertThatThrownBy(() -> aspect.record(joinPoint, operation)).isSameAs(failure);
         }
 

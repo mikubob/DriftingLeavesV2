@@ -10,7 +10,7 @@ import org.springframework.web.bind.annotation.RestController;
 /**
  * 个人中心接口
  */
-@RestController
+@RestController("blogProfileController")
 @RequestMapping("/me")
 @RequiredArgsConstructor
 public class ProfileController {

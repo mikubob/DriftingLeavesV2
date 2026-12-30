@@ -1,6 +1,6 @@
 package xyz.xuan.server.aspect;
 
-import cn.dev33.satoken.stp.StpUtil;
+import cn.dev33.satoken.SaManager;
 import xyz.xuan.server.annotation.LogOperation;
 import xyz.xuan.pojo.entity.OperationLog;
 import xyz.xuan.common.exception.BusinessException;
@@ -55,7 +55,7 @@ public class OperationLogAspect {
         }
 
         OperationLog operationLog = OperationLog.builder()
-                .userId(StpUtil.getLoginIdAsLong())
+                .userId(SaManager.getStpLogic("admin").getLoginIdAsLong())
                 .action(operation.action())
                 .targetType(operation.targetType())
                 .targetId(getTargetId(operation.targetVariable()))

@@ -6,9 +6,9 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * 注册与登录接口
+ * 博客注册、登录与退出接口
  */
-@RestController
+@RestController("blogAuthController")
 @RequestMapping("/auth")
 @RequiredArgsConstructor
 public class AuthController {

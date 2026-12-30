@@ -76,7 +76,7 @@ mybatis-plus:
     db-config:
       id-type: auto
 
-# 多端共享账号，令牌独立签发
+# 共用请求头，SaTokenConfig 按 blog 和 admin 隔离会话
 sa-token:
   token-name: Authorization
   token-prefix: Bearer
