@@ -8,7 +8,7 @@
 
 - 请求路径已含基址 `/api`。登录后使用请求头 `Authorization: Bearer <token>`。可匿名浏览的接口带上令牌后按当前用户返回。
 - 统一返回 `code`、`msg`、`data`。HTTP 状态与 `code` 相同。200 成功，400 参数错误，401 未登录或凭据失效，403 无权访问，404 未找到，409 数据冲突，429 请求过于频繁，500 服务异常。
-- 业务 ID 使用十进制字符串。时间按北京时间，格式为 `yyyy-MM-ddTHH:mm:ss`，精确到毫秒时带 `.SSS`。日期为 `yyyy-MM-dd`。
+- 业务 ID 使用十进制字符串。日期时间统一使用北京时间，精确到秒，格式为 `yyyy-MM-dd HH:mm:ss`。纯日期格式为 `yyyy-MM-dd`。
 - 分页传正整数 `pageNum`、`pageSize`，默认 1、10。`data.total` 为总条数，`data.rows` 为本页数组，空页返回 `[]`。
 - 新增通常返回 ID，修改和删除成功返回 `data: null`。PUT 提交对应表单的完整内容。可空字段传 `null` 清除，允许清空的列表传 `[]`。
 - 响应表中的“非必须”允许值为空。嵌套行属于上一级对象或数组元素。
@@ -504,7 +504,7 @@ GET /api/me
     "username": "lin",
     "nickname": "小林",
     "email": "lin@example.com",
-    "emailVerifiedTime": "2026-05-16T09:00:00",
+    "emailVerifiedTime": "2026-05-16 09:00:00",
     "avatar": "https://img.example.com/avatar/lin.webp",
     "intro": "周末去徒步。",
     "hasPassword": 1,
@@ -1159,7 +1159,7 @@ GET /api/blog/articles?pageNum=1&pageSize=10&categorySlug=notes&tagSlug=walk
         "visibility": 0,
         "isTop": 0,
         "visitCount": 12,
-        "publishTime": "2026-05-18T10:30:00",
+        "publishTime": "2026-05-18 10:30:00",
         "likeCount": 3,
         "liked": 0
       }
@@ -1286,7 +1286,7 @@ X-Referrer-Host: search.example.com
     "visibility": 0,
     "isTop": 0,
     "visitCount": 13,
-    "publishTime": "2026-05-18T10:30:00",
+    "publishTime": "2026-05-18 10:30:00",
     "likeCount": 3,
     "liked": 0,
     "articleType": 1,
@@ -1495,7 +1495,7 @@ GET /api/blog/archives?pageNum=1&pageSize=10&month=2026-05
         "id": "101",
         "title": "春日散步",
         "slug": "spring-walk",
-        "publishTime": "2026-05-18T10:30:00"
+        "publishTime": "2026-05-18 10:30:00"
       }
     ]
   }
@@ -1588,7 +1588,7 @@ GET /api/blog/articles/101/comments?pageNum=1&pageSize=10
         "nickname": "小林",
         "avatar": "https://img.example.com/avatar/lin.webp",
         "content": "桥边的小路有多长？",
-        "createTime": "2026-05-19T08:30:00",
+        "createTime": "2026-05-19 08:30:00",
         "replies": [
           {
             "id": "302",
@@ -1598,7 +1598,7 @@ GET /api/blog/articles/101/comments?pageNum=1&pageSize=10
             "nickname": "叶舟",
             "avatar": "https://img.example.com/avatar/ye.webp",
             "content": "从桥头到河湾约两公里。",
-            "createTime": "2026-05-19T09:00:00"
+            "createTime": "2026-05-19 09:00:00"
           }
         ]
       }
@@ -1867,7 +1867,7 @@ GET /api/blog/messages?pageNum=1&pageSize=10
         "avatar": "https://img.example.com/avatar/lin.webp",
         "content": "希望增加一篇夜景拍摄笔记。",
         "isPrivate": 0,
-        "createTime": "2026-05-19T08:30:00",
+        "createTime": "2026-05-19 08:30:00",
         "replies": [
           {
             "id": "402",
@@ -1877,7 +1877,7 @@ GET /api/blog/messages?pageNum=1&pageSize=10
             "nickname": "青叶",
             "avatar": "https://img.example.com/avatar/green.webp",
             "content": "下周六更新。",
-            "createTime": "2026-05-19T09:00:00"
+            "createTime": "2026-05-19 09:00:00"
           }
         ]
       }
@@ -2166,7 +2166,7 @@ GET /api/me/subscription
     "notifyGuestbookReply": 0,
     "isSubscribed": 1,
     "isDisabled": 0,
-    "subscribeTime": "2026-05-16T09:00:00",
+    "subscribeTime": "2026-05-16 09:00:00",
     "unsubscribeTime": null
   }
 }

@@ -16,6 +16,9 @@ import lombok.NoArgsConstructor;
 @TableName("user_role")
 public class UserRole {
 
+    // 关联 ID
+    private Long id;
+
     // 用户 ID
     private Long userId;
 

@@ -48,9 +48,11 @@ CREATE TABLE `role` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_ci COMMENT='角色';
 
 CREATE TABLE user_role (
+    id      BIGINT NOT NULL AUTO_INCREMENT COMMENT '关联 ID',
     user_id BIGINT NOT NULL COMMENT '用户 ID',
     role_id BIGINT NOT NULL COMMENT '角色 ID',
-    PRIMARY KEY (user_id, role_id),
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_user_role (user_id, role_id),
     KEY idx_user_role_role (role_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_ci COMMENT='用户与角色关联';
 
@@ -79,9 +81,11 @@ CREATE TABLE menu (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_ci COMMENT='后台菜单';
 
 CREATE TABLE role_menu (
+    id      BIGINT NOT NULL AUTO_INCREMENT COMMENT '关联 ID',
     role_id BIGINT NOT NULL COMMENT '角色 ID',
     menu_id BIGINT NOT NULL COMMENT '菜单 ID',
-    PRIMARY KEY (role_id, menu_id),
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_role_menu (role_id, menu_id),
     KEY idx_role_menu_menu (menu_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_ci COMMENT='角色与后台菜单关联';
 
@@ -99,9 +103,11 @@ CREATE TABLE permission (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_ci COMMENT='操作权限';
 
 CREATE TABLE role_permission (
+    id            BIGINT NOT NULL AUTO_INCREMENT COMMENT '关联 ID',
     role_id       BIGINT NOT NULL COMMENT '角色 ID',
     permission_id BIGINT NOT NULL COMMENT '权限 ID',
-    PRIMARY KEY (role_id, permission_id),
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_role_permission (role_id, permission_id),
     KEY idx_role_permission_permission (permission_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_ci COMMENT='角色与操作权限关联';
 
@@ -180,9 +186,11 @@ CREATE TABLE article_content (
 
 -- 删除标签时先清理文章与该标签的关联，保留文章。
 CREATE TABLE article_tag (
+    id         BIGINT NOT NULL AUTO_INCREMENT COMMENT '关联 ID',
     article_id BIGINT NOT NULL COMMENT '文章 ID',
     tag_id     BIGINT NOT NULL COMMENT '标签 ID',
-    PRIMARY KEY (article_id, tag_id),
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_article_tag (article_id, tag_id),
     KEY idx_article_tag_tag (tag_id, article_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_ci COMMENT='文章与标签关联';
 
@@ -207,10 +215,12 @@ CREATE TABLE article_comment (
 
 -- 仅保留当前有效的文章点赞。取消时删除对应行，再次点赞时记录新的点赞时间。
 CREATE TABLE article_like (
+    id          BIGINT   NOT NULL AUTO_INCREMENT COMMENT '点赞 ID',
     article_id  BIGINT   NOT NULL COMMENT '文章 ID',
     user_id     BIGINT   NOT NULL COMMENT '点赞的登录用户 ID',
     create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '点赞时间',
-    PRIMARY KEY (article_id, user_id),
+    PRIMARY KEY (id),
+    UNIQUE KEY uk_article_like (article_id, user_id),
     KEY idx_article_like_user (user_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_ci COMMENT='文章点赞';
 
@@ -396,8 +406,8 @@ CREATE TABLE visitor (
     id               BIGINT      NOT NULL AUTO_INCREMENT COMMENT '访客 ID',
     visitor_key      CHAR(36)    CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '浏览器持久化的随机 UUID',
     last_ip          VARCHAR(45) CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '服务端取得并规范化的最近访问 IP',
-    first_visit_time DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '首次访问时间',
-    last_visit_time  DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '最近访问时间',
+    first_visit_time DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '首次访问时间',
+    last_visit_time  DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '最近访问时间',
     PRIMARY KEY (id),
     UNIQUE KEY uk_visitor_key (visitor_key),
     KEY idx_visitor_last_visit (last_visit_time, id),
@@ -418,7 +428,7 @@ CREATE TABLE page_view (
     city           VARCHAR(64)               DEFAULT NULL COMMENT '城市',
     browser        VARCHAR(64)               DEFAULT NULL COMMENT '浏览器名称',
     device_type    VARCHAR(32)               DEFAULT NULL COMMENT '设备类型，如电脑、手机、平板',
-    view_time      DATETIME(3)               NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '访问时间',
+    view_time      DATETIME                  NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '访问时间',
     PRIMARY KEY (id),
     KEY idx_page_view_site_time (site, view_time, visitor_id),
     KEY idx_page_view_time (view_time, id),
@@ -431,9 +441,9 @@ CREATE TABLE page_view (
 CREATE TABLE ip_block (
     ip_address  VARBINARY(16) NOT NULL COMMENT '封禁的 IPv4 或 IPv6 地址，用 INET6_ATON 转换',
     reason      VARCHAR(255)  DEFAULT NULL COMMENT '封禁原因',
-    expire_time DATETIME(3)   DEFAULT NULL COMMENT '到期时间，空表示永久封禁',
-    create_time DATETIME(3)   NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '创建时间',
-    update_time DATETIME(3)   NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3) COMMENT '更新时间',
+    expire_time DATETIME      DEFAULT NULL COMMENT '到期时间，空表示永久封禁',
+    create_time DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+    update_time DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
     PRIMARY KEY (ip_address),
     KEY idx_ip_block_expire (expire_time)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_ci COMMENT='IP 封禁规则';
@@ -451,7 +461,7 @@ CREATE TABLE login_log (
     region         VARCHAR(192) DEFAULT NULL COMMENT '登录地区',
     browser        VARCHAR(64)  DEFAULT NULL COMMENT '浏览器名称',
     device_type    VARCHAR(32)  DEFAULT NULL COMMENT '设备类型',
-    login_time     DATETIME(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '登录时间',
+    login_time     DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '登录时间',
     PRIMARY KEY (id),
     KEY idx_login_log_time (login_time, id),
     KEY idx_login_log_user (user_id, login_time),
@@ -467,7 +477,7 @@ CREATE TABLE operation_log (
     success        TINYINT      NOT NULL COMMENT '操作结果，1 成功，0 失败',
     failure_reason VARCHAR(255) DEFAULT NULL COMMENT '业务失败原因原文，成功时为空',
     ip_address     VARCHAR(45)  NOT NULL COMMENT '操作人 IP',
-    operation_time DATETIME(3)  NOT NULL DEFAULT CURRENT_TIMESTAMP(3) COMMENT '操作时间',
+    operation_time DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '操作时间',
     PRIMARY KEY (id),
     KEY idx_operation_log_time (operation_time, id),
     KEY idx_operation_log_user (user_id, operation_time),
@@ -1238,7 +1248,7 @@ COMMIT;
 -- 1. 在 Blog、Home、CV 请求入口检查，命中时拒绝请求且不计入访问统计。
 -- 服务端从连接或受信任代理获取实际 IP，统一处理 IPv4 映射地址，不使用客户端自报的 IP。
 -- SELECT 1 FROM ip_block WHERE ip_address = INET6_ATON(:ip)
---   AND (expire_time IS NULL OR expire_time > CURRENT_TIMESTAMP(3));
+--   AND (expire_time IS NULL OR expire_time > CURRENT_TIMESTAMP);
 
 -- 2. 管理员对确认的具体 IP 新增或更新规则。限时封禁传未来时间，永久封禁传 NULL。
 -- INSERT INTO ip_block (ip_address, reason, expire_time)
@@ -1247,7 +1257,7 @@ COMMIT;
 
 -- 3. 仅展示生效中的规则。到期后无须定时任务即可放行，管理员也可提前解除封禁。
 -- SELECT INET6_NTOA(ip_address) AS ip, reason, expire_time, create_time, update_time FROM ip_block
--- WHERE expire_time IS NULL OR expire_time > CURRENT_TIMESTAMP(3)
+-- WHERE expire_time IS NULL OR expire_time > CURRENT_TIMESTAMP
 -- ORDER BY update_time DESC, ip_address LIMIT :page_size OFFSET :offset;
 -- DELETE FROM ip_block WHERE ip_address = INET6_ATON(:ip);
 
@@ -1276,7 +1286,7 @@ COMMIT;
 
 -- 5. Spring Boot 定时任务按批清理。天数为 0 或配置缺失时截止时间为空，两张表均不删除。
 -- 在同一连接内先计算截止时间，再分别执行删除，直至每批受影响行数不足 500。
--- SET @log_cutoff = (SELECT DATE_SUB(CURRENT_TIMESTAMP(3), INTERVAL log_retention_days DAY)
+-- SET @log_cutoff = (SELECT DATE_SUB(CURRENT_TIMESTAMP, INTERVAL log_retention_days DAY)
 --                    FROM site_setting WHERE id = 1 AND log_retention_days > 0);
 -- DELETE FROM login_log WHERE @log_cutoff IS NOT NULL AND login_time < (@log_cutoff)
 -- ORDER BY login_time, id LIMIT 500;

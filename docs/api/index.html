@@ -398,7 +398,7 @@ function route(i,compact=false,p=''){
 function match(txt,q){return q.trim().toLowerCase().split(/\s+/).every(word=>txt.toLowerCase().includes(word))}
 function apisPage(p=''){
  if(!Object.hasOwn(ports,p))p='';
- app.innerHTML=heading('接口索引','按请求方式和路径合并重复定义。共用接口会列出所有使用端，点击条目可查看参数和权限。','<button class="plainbox" data-docs>文档来源 '+icon('book',17)+'</button>')+
+ app.innerHTML=heading('接口索引','按请求方式和路径合并重复定义。共用接口会列出所有使用端，点击条目可查看参数和权限。日期时间统一使用北京时间，格式为 yyyy-MM-dd HH:mm:ss，纯日期为 yyyy-MM-dd。','<button class="plainbox" data-docs>文档来源 '+icon('book',17)+'</button>')+
  `<section class="panel"><div class="filters"><div class="filtertext">${icon('search',18)}<input id="q" aria-label="搜索接口" type="search" placeholder="搜索名称、路径、字段或权限码"></div><select id="portFilter" aria-label="使用端"><option value="">全部端</option>${Object.entries(ports).map(([k,[t]])=>`<option value="${k}" ${p===k?'selected':''}>${t}</option>`).join('')}</select><select id="groupFilter" aria-label="功能模块"></select><select id="verb" aria-label="请求方式"><option value="">全部方式</option>${['GET','POST','PUT','DELETE'].map(m=>`<option>${m}</option>`).join('')}</select></div><div class="bars"><span id="total" aria-live="polite"></span><button class="plain" id="clear">清空筛选</button></div><div id="results"></div></section>`;
  const qq=$('#q'),ss=$('#portFilter'),gg=$('#groupFilter'),vv=$('#verb');
  function groupsList(){

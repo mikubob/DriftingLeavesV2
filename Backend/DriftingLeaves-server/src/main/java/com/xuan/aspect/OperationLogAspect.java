@@ -6,6 +6,7 @@ import com.xuan.entity.OperationLog;
 import com.xuan.exception.BusinessException;
 import com.xuan.result.ResponseResult;
 import com.xuan.service.OperationLogService;
+import com.xuan.utils.IpUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -58,7 +59,7 @@ public class OperationLogAspect {
                 .action(operation.action())
                 .targetType(operation.targetType())
                 .targetId(getTargetId(operation.targetVariable()))
-                .ipAddress(request.getRemoteAddr())
+                .ipAddress(IpUtils.getClientIp(request))
                 .success(0)
                 .build();
 

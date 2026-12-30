@@ -1,19 +1,21 @@
 package com.xuan.handler;
 
 import com.baomidou.mybatisplus.core.handlers.MetaObjectHandler;
+import lombok.RequiredArgsConstructor;
 import org.apache.ibatis.reflection.MetaObject;
 import org.springframework.stereotype.Component;
 
+import java.time.Clock;
 import java.time.LocalDateTime;
-import java.time.ZoneId;
 
 /**
  * 自动填充公共时间字段
  */
 @Component
+@RequiredArgsConstructor
 public class MyMetaObjectHandler implements MetaObjectHandler {
 
-    private static final ZoneId BEIJING = ZoneId.of("Asia/Shanghai");
+    private final Clock clock;
 
     /**
      * 填充创建时间和更新时间
@@ -22,7 +24,7 @@ public class MyMetaObjectHandler implements MetaObjectHandler {
      */
     @Override
     public void insertFill(MetaObject metaObject) {
-        LocalDateTime now = LocalDateTime.now(BEIJING);
+        LocalDateTime now = LocalDateTime.now(clock);
         strictInsertFill(metaObject, "createTime", LocalDateTime.class, now);
         strictInsertFill(metaObject, "updateTime", LocalDateTime.class, now);
     }
@@ -38,7 +40,7 @@ public class MyMetaObjectHandler implements MetaObjectHandler {
         boolean autoUpdate = findTableInfo(metaObject).getFieldList().stream()
                 .anyMatch(field -> field.isWithUpdateFill() && "updateTime".equals(field.getProperty()));
         if (autoUpdate) {
-            setFieldValByName("updateTime", LocalDateTime.now(BEIJING), metaObject);
+            setFieldValByName("updateTime", LocalDateTime.now(clock), metaObject);
         }
     }
 }

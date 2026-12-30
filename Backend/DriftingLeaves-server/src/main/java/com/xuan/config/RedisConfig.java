@@ -34,6 +34,7 @@ public class RedisConfig {
                 .allowIfSubType(Map.class)
                 .build();
         var jsonSerializer = GenericJacksonJsonRedisSerializer.builder()
+                .customize(TimeConfig::configureJsonTime)
                 .enableDefaultTyping(typeValidator)
                 .build();
 

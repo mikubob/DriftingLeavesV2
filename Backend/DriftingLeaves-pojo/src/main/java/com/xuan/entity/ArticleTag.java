@@ -16,6 +16,9 @@ import lombok.NoArgsConstructor;
 @TableName("article_tag")
 public class ArticleTag {
 
+    // 关联 ID
+    private Long id;
+
     // 文章 ID
     private Long articleId;
 

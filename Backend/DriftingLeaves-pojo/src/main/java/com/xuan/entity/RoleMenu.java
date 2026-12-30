@@ -16,6 +16,9 @@ import lombok.NoArgsConstructor;
 @TableName("role_menu")
 public class RoleMenu {
 
+    // 关联 ID
+    private Long id;
+
     // 角色 ID
     private Long roleId;
 

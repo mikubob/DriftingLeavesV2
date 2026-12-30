@@ -34,6 +34,8 @@ class OperationLogAspectTest {
     void recordBusinessFailure() throws Throwable {
         MockHttpServletRequest request = new MockHttpServletRequest();
         request.setMethod("PUT");
+        request.setRemoteAddr("::ffff:192.0.2.10");
+        request.addHeader("X-Forwarded-For", "192.0.2.20");
         request.setServletPath("/admin/articles/101");
         request.setAttribute(HandlerMapping.URI_TEMPLATE_VARIABLES_ATTRIBUTE, Map.of("id", "101"));
         OperationLogService operationLogService = mock(OperationLogService.class);
@@ -59,6 +61,7 @@ class OperationLogAspectTest {
         verify(operationLogService).save(captured.capture());
         OperationLog operationLog = captured.getValue();
         assertThat(operationLog.getUserId()).isEqualTo(7L);
+        assertThat(operationLog.getIpAddress()).isEqualTo("192.0.2.10");
         assertThat(operationLog.getTargetId()).isEqualTo("101");
         assertThat(operationLog.getSuccess()).isZero();
         assertThat(operationLog.getFailureReason()).isEqualTo(failure.getMessage());

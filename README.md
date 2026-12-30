@@ -41,7 +41,7 @@ curl.exe -i http://127.0.0.1:8080/api/health
 
 ## 配置与隔离
 
-运行配置集中在 [application.yml](Backend/DriftingLeaves-server/src/main/resources/application.yml)。MySQL 和 Redis 默认使用 `127.0.0.1:1` 作为占位地址。Druid 启动时不预建连接，应用不会自动执行 SQL。通过环境变量指定独立资源，勿提交密钥。
+环境配置集中在 [application.yml](Backend/DriftingLeaves-server/src/main/resources/application.yml)。MySQL 和 Redis 默认使用 `127.0.0.1:1` 作为占位地址。Druid 启动时不预建连接，应用不会自动执行初始化脚本。通过环境变量指定独立资源，勿提交密钥。
 
 | 用途 | 环境变量 |
 |---|---|
@@ -51,16 +51,31 @@ curl.exe -i http://127.0.0.1:8080/api/health
 | JustAuth | 分别以 `DL_GITHUB_` 和 `DL_GITEE_` 为前缀，后接 `CLIENT_ID`、`CLIENT_SECRET`、`REDIRECT_URI` |
 | 会话与限流 | `DL_ENV` 隔离会话和限流计数，`DL_SESSION_SECONDS` 默认 7200 秒 |
 | 跨域 | `DL_ORIGINS` 填写完整来源，多个来源用逗号分隔，留空时只允许同源访问 |
+| 可信代理 | `DL_TRUSTED_PROXY_PATTERN` 填写匹配代理 IP 的正则表达式，默认不信任任何代理 |
 | 邮件 | `DL_MAIL_HOST`、`DL_MAIL_PORT`（默认 587）、`DL_MAIL_USERNAME`、`DL_MAIL_PASSWORD` |
 | 日志 | `DL_LOG_FILE`、`DL_LOG_LEVEL` |
 
+## 时间约定
+
+[TimeConfig](Backend/DriftingLeaves-server/src/main/java/com/xuan/config/TimeConfig.java) 统一设置 JVM、MySQL 会话和 Jackson 的北京时间。接口参数、JSON 和业务缓存中的日期时间使用 `yyyy-MM-dd HH:mm:ss`，纯日期使用 `yyyy-MM-dd`。数据库使用秒级 `DATETIME` 和纯日期 `DATE`。业务代码通过注入的 `Clock` 获取精确到秒的北京时间。
+
 ## 实体与公共字段
 
-[实体目录](Backend/DriftingLeaves-pojo/src/main/java/com/xuan/entity) 对应[初始化脚本](SQL/drifting_leaves.sql)中的 32 张表。自增主键沿用全局配置，业务主键使用 `IdType.INPUT`。复合主键表按全部键列组合查询和删除。脚本仅在全新的独立 MySQL 空库执行一次。
+[实体目录](Backend/DriftingLeaves-pojo/src/main/java/com/xuan/entity) 对应[初始化脚本](SQL/drifting_leaves.sql)中的 32 张表。自增主键沿用全局配置，业务主键使用 `IdType.INPUT`。关联表使用自增 `id` 作为主键，并通过联合唯一索引防止重复关联。脚本仅在全新的独立 MySQL 空库执行一次。
 
 同时具有创建时间和通用更新时间的实体可继承 [BaseEntity](Backend/DriftingLeaves-pojo/src/main/java/com/xuan/entity/BaseEntity.java)。[MyMetaObjectHandler](Backend/DriftingLeaves-server/src/main/java/com/xuan/handler/MyMetaObjectHandler.java) 按北京时间填充空的 `createTime` 和 `updateTime`，更新实体时只刷新 `updateTime`。仅有创建时间的实体可单独给该字段标注 `@TableField(fill = FieldFill.INSERT)`。
 
 文章修改时间由保存操作维护，文章实体不继承该基类。阅读计数、发布时间、封禁到期时间和审计时间各自按表结构与业务规则处理。
+
+## 公共工具
+
+[common 工具包](Backend/DriftingLeaves-common/src/main/java/com/xuan/utils) 提供离线归属地查询、文件名和对象键处理、Markdown 渲染与 HTML 过滤。正文图片可以使用 `articles/content/7f3a9c2e.webp` 这样的稳定对象键。
+
+[server 工具包](Backend/DriftingLeaves-server/src/main/java/com/xuan/utils) 负责客户端 IP 规范化、浏览器和设备识别、上传图片校验。`ImageUtils.validate` 接收各上传用途的字节、宽高和总像素上限，按实际内容识别 JPEG、PNG、GIF 和 WebP，并校验扩展名。
+
+归属地查询使用 [ip2region 3.x 离线库](Backend/DriftingLeaves-common/src/main/resources/ip2region)。IPv4 和 IPv6 数据随 common 模块打包，各自在首次查询时加载。调用 `AddressUtils.getRegion(IpUtils.toBytes(ip))` 读取国家、省份和城市，查不到的字段为空。查询不访问网络，结果仅代表该版数据库记录的网络出口归属地。
+
+当前两份数据来自 [ip2region 上游快照](https://github.com/lionsoul2014/ip2region/tree/e31db9f94e883f7c3e6bfa1da5215a7e002d0704/data)，[许可文件](Backend/DriftingLeaves-common/src/main/resources/ip2region/LICENSE.md) 随库保留。更新时将同一版本的 `ip2region_v4.xdb` 和 `ip2region_v6.xdb` 替换到原目录，执行 `mvn -f Backend/pom.xml clean verify` 后重新部署。
 
 ## Redis 序列化
 
@@ -72,7 +87,7 @@ curl.exe -i http://127.0.0.1:8080/api/health
 
 `StpInterface` 的角色和权限查询暂时返回空列表，已登录用户也无法通过后台权限校验。角色和权限模块完成后，在 `SaTokenConfig` 的两处 TODO 复用对应的 Mapper。
 
-在控制器方法上添加 `@AccessLimit(seconds = 60, maxCount = 10)`，即可限制同一 IP 每分钟访问该接口 10 次。超限返回 429。计数使用 Spring Boot 提供的 `StringRedisTemplate`，只对标注的方法生效。部署反向代理时，需在受信任的代理链上配置客户端地址转发，否则同一代理后的用户会共用限额。
+在控制器方法上添加 `@AccessLimit(seconds = 60, maxCount = 10)`，即可限制同一 IP 每分钟访问该接口 10 次。超限返回 429。计数使用 Spring Boot 提供的 `StringRedisTemplate`，只对标注的方法生效。限流和操作日志共用 `IpUtils.getClientIp`。反向代理部署时，边缘代理应覆盖客户端传入的转发头，由 Tomcat 按可信代理配置解析 `X-Forwarded-For`。
 
 ## 操作日志
 

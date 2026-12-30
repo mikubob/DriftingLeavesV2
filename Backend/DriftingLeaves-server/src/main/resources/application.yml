@@ -1,5 +1,10 @@
 server:
   port: ${SERVER_PORT:8080}
+  # 默认不信任任何代理，部署时仅匹配受信任的代理地址
+  forward-headers-strategy: native
+  tomcat:
+    remoteip:
+      internal-proxies: '${DL_TRUSTED_PROXY_PATTERN:(?!)}'
   servlet:
     context-path: /api
 
@@ -23,7 +28,6 @@ spring:
       max-wait: ${DL_DB_WAIT_MS:3000}
       connect-timeout: 3000
       socket-timeout: 10000
-      connection-init-sqls: "SET time_zone = '+08:00'"
       validation-query: SELECT 1
   data:
     redis:
@@ -36,7 +40,6 @@ spring:
       password: ${DL_REDIS_PASSWORD:}
 
   jackson:
-    time-zone: Asia/Shanghai
     deserialization:
       accept-float-as-int: false # 禁止小数转整数
   servlet:

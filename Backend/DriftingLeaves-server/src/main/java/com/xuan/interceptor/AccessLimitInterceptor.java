@@ -2,6 +2,7 @@ package com.xuan.interceptor;
 
 import com.xuan.annotation.AccessLimit;
 import com.xuan.exception.BusinessException;
+import com.xuan.utils.IpUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
@@ -54,7 +55,7 @@ public class AccessLimitInterceptor implements HandlerInterceptor {
 
         // 同一接口的不同路径参数共用限额
         Object path = request.getAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE);
-        String key = "dl:" + environment + ":limit:" + request.getMethod() + ":" + path + ":" + request.getRemoteAddr();
+        String key = "dl:" + environment + ":limit:" + request.getMethod() + ":" + path + ":" + IpUtils.getClientIp(request);
         Long count = stringRedisTemplate.execute(COUNT_REQUESTS, List.of(key), String.valueOf(limit.seconds()));
         if (count == null || count > limit.maxCount()) {
             throw new BusinessException(429, "请求过于频繁");

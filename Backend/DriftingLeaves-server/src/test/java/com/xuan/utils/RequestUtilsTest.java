@@ -1,0 +1,101 @@
+package com.xuan.utils;
+
+import com.xuan.exception.BusinessException;
+import org.junit.jupiter.api.Test;
+import org.springframework.mock.web.MockHttpServletRequest;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+/**
+ * 客户端地址、地区和设备识别测试
+ */
+class RequestUtilsTest {
+
+    /**
+     * 只使用容器提供的地址，合并 IPv4 和映射地址
+     */
+    @Test
+    void getClientIp() {
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.setRemoteAddr("::ffff:192.0.2.1");
+        request.addHeader("X-Real-IP", "192.0.2.2");
+        request.addHeader("X-Forwarded-For", "192.0.2.3");
+        assertThat(IpUtils.getClientIp(request)).isEqualTo("192.0.2.1");
+        assertThat(IpUtils.toBytes("::ffff:c000:201")).isEqualTo(IpUtils.toBytes("192.0.2.1")).hasSize(4);
+        byte[] address = IpUtils.toBytes("2001:0DB8:0:0:0:0:0:1");
+        assertThat(address).hasSize(16);
+        assertThat(IpUtils.fromBytes(address)).isEqualTo("2001:db8::1");
+    }
+
+    /**
+     * 校验本地网段，拒绝域名、端口和无效地址
+     */
+    @Test
+    void validateIp() {
+        for (String ip : new String[]{"::1", "::ffff:127.0.0.1", "172.16.0.1", "fe80::1", "fd00::1"}) {
+            assertThat(IpUtils.isInternalIp(ip)).as(ip).isTrue();
+        }
+        assertThat(IpUtils.isInternalIp("172.32.0.1")).isFalse();
+        for (String ip : new String[]{"", "localhost", "192.0.2.1:80", "256.0.0.1", "fe80::1%eth0", "1::2::3"}) {
+            assertThatThrownBy(() -> IpUtils.normalize(ip)).as(ip).isInstanceOf(BusinessException.class);
+        }
+        assertThatThrownBy(() -> IpUtils.fromBytes(new byte[5])).isInstanceOf(BusinessException.class);
+    }
+
+    /**
+     * 通过随包离线库验证双协议查询和 IPv4 映射地址
+     */
+    @Test
+    void lookupOfflineRegion() {
+        var ipv4 = AddressUtils.getRegion(IpUtils.toBytes("223.5.5.5"));
+        var ipv6 = AddressUtils.getRegion(IpUtils.toBytes("2400:3200::1"));
+        assertThat(ipv4).isEqualTo(new AddressUtils.Region("中国", "浙江", "杭州"));
+        assertThat(ipv6).isEqualTo(new AddressUtils.Region("中国", "浙江", "杭州"));
+        assertThat(AddressUtils.getRegion(IpUtils.toBytes("::ffff:223.5.5.5"))).isEqualTo(ipv4);
+        assertThat(AddressUtils.getRegion(IpUtils.toBytes("::1")).displayName()).isNull();
+        assertThat(AddressUtils.getRegion(IpUtils.toBytes("127.0.0.1")).displayName()).isNull();
+    }
+
+    /**
+     * 省市去重，空地区不写占位文字
+     */
+    @Test
+    void displayRegion() {
+        assertThat(new AddressUtils.Region("中国", "浙江", "杭州").displayName()).isEqualTo("浙江 杭州");
+        assertThat(new AddressUtils.Region("中国", "北京", "北京").displayName()).isEqualTo("北京");
+        assertThat(new AddressUtils.Region("中国", null, null).displayName()).isEqualTo("中国");
+        assertThat(AddressUtils.getRegion(null).displayName()).isNull();
+    }
+
+    /**
+     * 区分桌面浏览器、平板、手机和未知客户端
+     */
+    @Test
+    void parseBrowser() {
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        assertThat(BrowserUtils.parse(request).deviceType()).isNull();
+        request.addHeader("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+                + "(KHTML, like Gecko) Chrome/129.0.0.0 Safari/537.36 Edg/129.0.0.0");
+        var desktop = BrowserUtils.parse(request);
+        assertThat(desktop.browser()).isEqualTo("Edge");
+        assertThat(desktop.os()).startsWith("Windows");
+        assertThat(desktop.deviceType()).isEqualTo("电脑");
+
+        request.removeHeader("User-Agent");
+        request.addHeader("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:129.0) Gecko/20100101 Firefox/129.0");
+        assertThat(BrowserUtils.parse(request).browser()).isEqualTo("Firefox");
+        request.removeHeader("User-Agent");
+        request.addHeader("User-Agent", "Mozilla/5.0 (iPad; CPU OS 14_0 like Mac OS X) AppleWebKit/605.1.15 "
+                + "Version/14.0 Mobile/15E148 Safari/604.1");
+        var tablet = BrowserUtils.parse(request);
+        assertThat(tablet.browser()).isEqualTo("Safari");
+        assertThat(tablet.deviceType()).isEqualTo("平板");
+        request.removeHeader("User-Agent");
+        request.addHeader("User-Agent", "Mozilla/5.0 (Linux; Android 13; Pixel) AppleWebKit/537.36 "
+                + "Chrome/120.0 Mobile Safari/537.36");
+        var phone = BrowserUtils.parse(request);
+        assertThat(phone.browser()).isEqualTo("Chrome");
+        assertThat(phone.deviceType()).isEqualTo("手机");
+    }
+}

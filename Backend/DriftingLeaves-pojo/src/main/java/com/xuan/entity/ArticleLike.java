@@ -21,6 +21,9 @@ import java.time.LocalDateTime;
 @TableName("article_like")
 public class ArticleLike {
 
+    // 点赞 ID
+    private Long id;
+
     // 文章 ID
     private Long articleId;
 

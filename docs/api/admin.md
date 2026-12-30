@@ -8,7 +8,7 @@
 
 - 请求路径已含基址 `/api`。登录后使用请求头 `Authorization: Bearer <token>`。后台入口还要有 `admin:access`。
 - 统一返回 `code`、`msg`、`data`。HTTP 状态与 `code` 相同。200 成功，400 参数错误，401 未登录或凭据失效，403 无权访问，404 未找到，409 数据冲突，429 请求过于频繁，500 服务异常。
-- 业务 ID 使用十进制字符串。时间按北京时间，格式为 `yyyy-MM-ddTHH:mm:ss`，精确到毫秒时带 `.SSS`。日期为 `yyyy-MM-dd`。
+- 业务 ID 使用十进制字符串。日期时间统一使用北京时间，精确到秒，格式为 `yyyy-MM-dd HH:mm:ss`。纯日期格式为 `yyyy-MM-dd`。查询参数中的空格编码为 `%20`。
 - 分页传正整数 `pageNum`、`pageSize`，默认 1、10。`data.total` 为总条数，`data.rows` 为本页数组，空页返回 `[]`。
 - 新增通常返回 ID，修改和删除成功返回 `data: null`。PUT 提交对应表单的完整内容。可空字段传 `null` 清除，允许清空的列表传 `[]`。
 - 响应表中的“非必须”允许值为空。嵌套行属于上一级对象或数组元素。
@@ -167,7 +167,7 @@ GET /api/me
     "username": "ye",
     "nickname": "叶舟",
     "email": "ye@example.com",
-    "emailVerifiedTime": "2026-05-16T09:00:00",
+    "emailVerifiedTime": "2026-05-16 09:00:00",
     "avatar": "https://img.example.com/avatar/ye.webp",
     "intro": "记录河岸的四季。",
     "hasPassword": 1,
@@ -278,8 +278,8 @@ GET /api/admin/routes
       "target": null,
       "orderNum": 1,
       "isDisable": 0,
-      "createTime": "2026-05-16T09:00:00",
-      "updateTime": "2026-05-18T10:30:00",
+      "createTime": "2026-05-16 09:00:00",
+      "updateTime": "2026-05-18 10:30:00",
       "children": []
     },
     {
@@ -300,8 +300,8 @@ GET /api/admin/routes
       "target": null,
       "orderNum": 3,
       "isDisable": 0,
-      "createTime": "2026-05-16T09:00:00",
-      "updateTime": "2026-05-18T10:30:00",
+      "createTime": "2026-05-16 09:00:00",
+      "updateTime": "2026-05-18 10:30:00",
       "children": [
         {
           "id": "31",
@@ -321,8 +321,8 @@ GET /api/admin/routes
           "target": null,
           "orderNum": 1,
           "isDisable": 0,
-          "createTime": "2026-05-16T09:00:00",
-          "updateTime": "2026-05-18T10:30:00",
+          "createTime": "2026-05-16 09:00:00",
+          "updateTime": "2026-05-18 10:30:00",
           "children": []
         },
         {
@@ -343,8 +343,8 @@ GET /api/admin/routes
           "target": null,
           "orderNum": 2,
           "isDisable": 0,
-          "createTime": "2026-05-16T09:00:00",
-          "updateTime": "2026-05-18T10:30:00",
+          "createTime": "2026-05-16 09:00:00",
+          "updateTime": "2026-05-18 10:30:00",
           "children": []
         }
       ]
@@ -485,13 +485,13 @@ GET /api/admin/users?pageNum=1&pageSize=10&keyword=ye
         "email": "ye@example.com",
         "avatar": "avatar/ye.webp",
         "intro": "记录河岸的四季。",
-        "emailVerifiedTime": "2026-05-16T09:00:00",
+        "emailVerifiedTime": "2026-05-16 09:00:00",
         "status": 1,
-        "lastLoginTime": "2026-05-18T10:30:00",
+        "lastLoginTime": "2026-05-18 10:30:00",
         "lastLoginIp": "192.0.2.8",
         "lastLoginLocation": "浙江 杭州",
-        "createTime": "2026-05-16T09:00:00",
-        "updateTime": "2026-05-18T10:30:00"
+        "createTime": "2026-05-16 09:00:00",
+        "updateTime": "2026-05-18 10:30:00"
       }
     ]
   }
@@ -568,13 +568,13 @@ GET /api/admin/users/12
     "email": "ye@example.com",
     "avatar": "avatar/ye.webp",
     "intro": "记录河岸的四季。",
-    "emailVerifiedTime": "2026-05-16T09:00:00",
+    "emailVerifiedTime": "2026-05-16 09:00:00",
     "status": 1,
-    "lastLoginTime": "2026-05-18T10:30:00",
+    "lastLoginTime": "2026-05-18 10:30:00",
     "lastLoginIp": "192.0.2.8",
     "lastLoginLocation": "浙江 杭州",
-    "createTime": "2026-05-16T09:00:00",
-    "updateTime": "2026-05-18T10:30:00",
+    "createTime": "2026-05-16 09:00:00",
+    "updateTime": "2026-05-18 10:30:00",
     "roleIds": [
       "2"
     ]
@@ -987,8 +987,8 @@ GET /api/admin/roles?pageNum=1&pageSize=10&keyword=AUTHOR
         "orderNum": 2,
         "remark": null,
         "status": 1,
-        "createTime": "2026-05-16T09:00:00",
-        "updateTime": "2026-05-18T10:30:00"
+        "createTime": "2026-05-16 09:00:00",
+        "updateTime": "2026-05-18 10:30:00"
       }
     ]
   }
@@ -1061,8 +1061,8 @@ GET /api/admin/roles/2
     "orderNum": 2,
     "remark": null,
     "status": 1,
-    "createTime": "2026-05-16T09:00:00",
-    "updateTime": "2026-05-18T10:30:00",
+    "createTime": "2026-05-16 09:00:00",
+    "updateTime": "2026-05-18 10:30:00",
     "menuIds": [
       "1",
       "3",
@@ -1561,8 +1561,8 @@ GET /api/admin/permissions?pageNum=1&pageSize=10&keyword=review&menuId=31
         "permissionKey": "blog:article:review",
         "permissionDesc": "审核文章",
         "status": 1,
-        "createTime": "2026-05-16T09:00:00",
-        "updateTime": "2026-05-18T10:30:00"
+        "createTime": "2026-05-16 09:00:00",
+        "updateTime": "2026-05-18 10:30:00"
       }
     ]
   }
@@ -1633,8 +1633,8 @@ GET /api/admin/permissions/67
     "permissionKey": "blog:article:review",
     "permissionDesc": "审核文章",
     "status": 1,
-    "createTime": "2026-05-16T09:00:00",
-    "updateTime": "2026-05-18T10:30:00"
+    "createTime": "2026-05-16 09:00:00",
+    "updateTime": "2026-05-18 10:30:00"
   }
 }
 ```
@@ -2014,8 +2014,8 @@ GET /api/admin/menus?keyword=Dashboard
       "target": null,
       "orderNum": 1,
       "isDisable": 0,
-      "createTime": "2026-05-16T09:00:00",
-      "updateTime": "2026-05-18T10:30:00",
+      "createTime": "2026-05-16 09:00:00",
+      "updateTime": "2026-05-18 10:30:00",
       "children": []
     }
   ]
@@ -2108,8 +2108,8 @@ GET /api/admin/menus/1
     "target": null,
     "orderNum": 1,
     "isDisable": 0,
-    "createTime": "2026-05-16T09:00:00",
-    "updateTime": "2026-05-18T10:30:00"
+    "createTime": "2026-05-16 09:00:00",
+    "updateTime": "2026-05-18 10:30:00"
   }
 }
 ```
@@ -2485,8 +2485,8 @@ GET /api/admin/categories?pageNum=1&pageSize=10&keyword=notes
         "orderNum": 1,
         "isVisible": 1,
         "articleCount": 2,
-        "createTime": "2026-05-16T09:00:00",
-        "updateTime": "2026-05-18T10:30:00"
+        "createTime": "2026-05-16 09:00:00",
+        "updateTime": "2026-05-18 10:30:00"
       }
     ]
   }
@@ -2557,8 +2557,8 @@ GET /api/admin/categories/5
     "orderNum": 1,
     "isVisible": 1,
     "articleCount": 2,
-    "createTime": "2026-05-16T09:00:00",
-    "updateTime": "2026-05-18T10:30:00"
+    "createTime": "2026-05-16 09:00:00",
+    "updateTime": "2026-05-18 10:30:00"
   }
 }
 ```
@@ -2955,8 +2955,8 @@ GET /api/admin/tags?pageNum=1&pageSize=10&keyword=walk
         "orderNum": 1,
         "isVisible": 1,
         "articleCount": 1,
-        "createTime": "2026-05-16T09:00:00",
-        "updateTime": "2026-05-18T10:30:00"
+        "createTime": "2026-05-16 09:00:00",
+        "updateTime": "2026-05-18 10:30:00"
       }
     ]
   }
@@ -3027,8 +3027,8 @@ GET /api/admin/tags/8
     "orderNum": 1,
     "isVisible": 1,
     "articleCount": 1,
-    "createTime": "2026-05-16T09:00:00",
-    "updateTime": "2026-05-18T10:30:00"
+    "createTime": "2026-05-16 09:00:00",
+    "updateTime": "2026-05-18 10:30:00"
   }
 }
 ```
@@ -3466,11 +3466,11 @@ GET /api/admin/articles?pageNum=1&pageSize=10&inTrash=0&status=2
         "allowComment": 1,
         "status": 2,
         "visitCount": 12,
-        "publishTime": "2026-05-18T10:30:00",
+        "publishTime": "2026-05-18 10:30:00",
         "trashTime": null,
         "purgeTime": null,
-        "createTime": "2026-05-16T09:00:00",
-        "updateTime": "2026-05-18T10:30:00",
+        "createTime": "2026-05-16 09:00:00",
+        "updateTime": "2026-05-18 10:30:00",
         "coverUrl": "https://img.example.com/articles/cover/spring.webp"
       }
     ]
@@ -3645,16 +3645,16 @@ GET /api/admin/articles/101
     "allowComment": 1,
     "status": 2,
     "visitCount": 12,
-    "publishTime": "2026-05-18T10:30:00",
+    "publishTime": "2026-05-18 10:30:00",
     "trashTime": null,
     "purgeTime": null,
-    "createTime": "2026-05-16T09:00:00",
-    "updateTime": "2026-05-18T10:30:00",
+    "createTime": "2026-05-16 09:00:00",
+    "updateTime": "2026-05-18 10:30:00",
     "originalAuthor": null,
     "sourceUrl": null,
     "contentMd": "## 河岸\n\n沿着小路走到桥下。",
     "rejectReason": null,
-    "firstPublicTime": "2026-05-18T10:30:00",
+    "firstPublicTime": "2026-05-18 10:30:00",
     "coverUrl": "https://img.example.com/articles/cover/spring.webp"
   }
 }
@@ -4233,7 +4233,7 @@ GET /api/admin/comments?pageNum=1&pageSize=10&articleId=101
         "rootId": null,
         "replyId": null,
         "status": 1,
-        "createTime": "2026-05-19T08:30:00",
+        "createTime": "2026-05-19 08:30:00",
         "content": "桥边的小路有多长？"
       }
     ]
@@ -4311,7 +4311,7 @@ GET /api/admin/comments/302
     "rootId": "301",
     "replyId": "301",
     "status": 0,
-    "createTime": "2026-05-19T09:00:00",
+    "createTime": "2026-05-19 09:00:00",
     "content": "从桥头到河湾约两公里。",
     "rootContent": "桥边的小路有多长？",
     "replyContent": "桥边的小路有多长？"
@@ -4452,7 +4452,7 @@ GET /api/admin/comments/my-replies?pageNum=1&pageSize=10&articleId=101
         "articleId": "101",
         "replyId": "301",
         "status": 0,
-        "createTime": "2026-05-19T09:00:00"
+        "createTime": "2026-05-19 09:00:00"
       }
     ]
   }
@@ -4666,7 +4666,7 @@ GET /api/admin/messages?pageNum=1&pageSize=10&status=0
         "rootId": null,
         "replyId": null,
         "status": 0,
-        "createTime": "2026-05-19T08:30:00",
+        "createTime": "2026-05-19 08:30:00",
         "content": "请问可以转载这篇文章吗？",
         "isPrivate": 1
       }
@@ -4743,7 +4743,7 @@ GET /api/admin/messages/403
     "rootId": null,
     "replyId": null,
     "status": 0,
-    "createTime": "2026-05-19T08:30:00",
+    "createTime": "2026-05-19 08:30:00",
     "content": "请问可以转载这篇文章吗？",
     "isPrivate": 1,
     "rootContent": null,
@@ -5328,8 +5328,8 @@ GET /api/admin/links?pageNum=1&pageSize=10&groupId=9
         "orderNum": 1,
         "isVisible": 1,
         "status": 1,
-        "createTime": "2026-05-16T09:00:00",
-        "updateTime": "2026-05-18T10:30:00"
+        "createTime": "2026-05-16 09:00:00",
+        "updateTime": "2026-05-18 10:30:00"
       }
     ]
   }
@@ -5408,8 +5408,8 @@ GET /api/admin/links/501
     "orderNum": 1,
     "isVisible": 1,
     "status": 1,
-    "createTime": "2026-05-16T09:00:00",
-    "updateTime": "2026-05-18T10:30:00",
+    "createTime": "2026-05-16 09:00:00",
+    "updateTime": "2026-05-18 10:30:00",
     "userId": "18",
     "contactEmail": "lin@example.com"
   }
@@ -5889,7 +5889,7 @@ GET /api/admin/site
     "logo": "site/logo.webp",
     "favicon": "site/favicon.png",
     "recordInfo": null,
-    "startTime": "2025-09-01T00:00:00",
+    "startTime": "2025-09-01 00:00:00",
     "headerNotification": "欢迎来访",
     "sidebarAnnouncement": "每周六更新。",
     "footerCopyright": "© 2026 DriftingLeaves",
@@ -5956,7 +5956,7 @@ PUT /api/admin/site/profile
   "logo": "site/logo.webp",
   "favicon": "site/favicon.png",
   "recordInfo": null,
-  "startTime": "2025-09-01T00:00:00",
+  "startTime": "2025-09-01 00:00:00",
   "headerNotification": "欢迎来访",
   "sidebarAnnouncement": "每周六更新。",
   "footerCopyright": "© 2026 DriftingLeaves"
@@ -6317,8 +6317,8 @@ GET /api/admin/social-links?pageNum=1&pageSize=10&keyword=GitHub
         "actionValue": "https://github.com/example",
         "orderNum": 1,
         "isVisible": 1,
-        "createTime": "2026-05-16T09:00:00",
-        "updateTime": "2026-05-18T10:30:00"
+        "createTime": "2026-05-16 09:00:00",
+        "updateTime": "2026-05-18 10:30:00"
       }
     ]
   }
@@ -6393,8 +6393,8 @@ GET /api/admin/social-links/41
     "actionValue": "https://github.com/example",
     "orderNum": 1,
     "isVisible": 1,
-    "createTime": "2026-05-16T09:00:00",
-    "updateTime": "2026-05-18T10:30:00"
+    "createTime": "2026-05-16 09:00:00",
+    "updateTime": "2026-05-18 10:30:00"
   }
 }
 ```
@@ -6804,13 +6804,13 @@ GET /api/admin/subscriptions?pageNum=1&pageSize=10&keyword=lin
         "userId": "18",
         "nickname": "小林",
         "email": "lin@example.com",
-        "emailVerifiedTime": "2026-05-16T09:00:00",
+        "emailVerifiedTime": "2026-05-16 09:00:00",
         "notifyArticle": 1,
         "notifyCommentReply": 1,
         "notifyGuestbookReply": 0,
         "isSubscribed": 1,
         "isDisabled": 0,
-        "subscribeTime": "2026-05-16T09:00:00",
+        "subscribeTime": "2026-05-16 09:00:00",
         "unsubscribeTime": null
       }
     ]
@@ -6884,16 +6884,16 @@ GET /api/admin/subscriptions/18
     "userId": "18",
     "nickname": "小林",
     "email": "lin@example.com",
-    "emailVerifiedTime": "2026-05-16T09:00:00",
+    "emailVerifiedTime": "2026-05-16 09:00:00",
     "notifyArticle": 1,
     "notifyCommentReply": 1,
     "notifyGuestbookReply": 0,
     "isSubscribed": 1,
     "isDisabled": 0,
-    "subscribeTime": "2026-05-16T09:00:00",
+    "subscribeTime": "2026-05-16 09:00:00",
     "unsubscribeTime": null,
-    "createTime": "2026-05-16T09:00:00",
-    "updateTime": "2026-05-18T10:30:00"
+    "createTime": "2026-05-16 09:00:00",
+    "updateTime": "2026-05-18 10:30:00"
   }
 }
 ```
@@ -7401,8 +7401,8 @@ GET /api/admin/experiences?pageNum=1&pageSize=10&typeId=11
         "endDate": null,
         "orderNum": 1,
         "isVisible": 1,
-        "createTime": "2026-05-16T09:00:00",
-        "updateTime": "2026-05-18T10:30:00"
+        "createTime": "2026-05-16 09:00:00",
+        "updateTime": "2026-05-18 10:30:00"
       }
     ]
   }
@@ -7482,8 +7482,8 @@ GET /api/admin/experiences/101
     "endDate": null,
     "orderNum": 1,
     "isVisible": 1,
-    "createTime": "2026-05-16T09:00:00",
-    "updateTime": "2026-05-18T10:30:00",
+    "createTime": "2026-05-16 09:00:00",
+    "updateTime": "2026-05-18 10:30:00",
     "contentMd": "开发了**路线检索**功能。"
   }
 }
@@ -8214,8 +8214,8 @@ GET /api/admin/skills?pageNum=1&pageSize=10&groupId=21
         "icon": "cv/java.webp",
         "orderNum": 1,
         "isVisible": 1,
-        "createTime": "2026-05-16T09:00:00",
-        "updateTime": "2026-05-18T10:30:00"
+        "createTime": "2026-05-16 09:00:00",
+        "updateTime": "2026-05-18 10:30:00"
       }
     ]
   }
@@ -8292,8 +8292,8 @@ GET /api/admin/skills/201
     "icon": "cv/java.webp",
     "orderNum": 1,
     "isVisible": 1,
-    "createTime": "2026-05-16T09:00:00",
-    "updateTime": "2026-05-18T10:30:00"
+    "createTime": "2026-05-16 09:00:00",
+    "updateTime": "2026-05-18 10:30:00"
   }
 }
 ```
@@ -8668,7 +8668,7 @@ DELETE /api/admin/skills
 请求参数样例：
 
 ```http
-GET /api/admin/statistics?site=BLOG&startTime=2026-05-18T00:00:00&endTime=2026-05-19T00:00:00
+GET /api/admin/statistics?site=BLOG&startTime=2026-05-18%2000:00:00&endTime=2026-05-19%2000:00:00
 ```
 
 #### 17.1.3 响应数据
@@ -8898,7 +8898,7 @@ GET /api/admin/statistics/pending
 请求参数样例：
 
 ```http
-GET /api/admin/page-views?pageNum=1&pageSize=10&site=BLOG&startTime=2026-05-18T00:00:00&endTime=2026-05-19T00:00:00&visitorId=601
+GET /api/admin/page-views?pageNum=1&pageSize=10&site=BLOG&startTime=2026-05-18%2000:00:00&endTime=2026-05-19%2000:00:00&visitorId=601
 ```
 
 #### 17.4.3 响应数据
@@ -8950,7 +8950,7 @@ GET /api/admin/page-views?pageNum=1&pageSize=10&site=BLOG&startTime=2026-05-18T0
         "city": "杭州",
         "browser": "Edge",
         "deviceType": "电脑",
-        "viewTime": "2026-05-18T11:02:00.000"
+        "viewTime": "2026-05-18 11:02:00"
       },
       {
         "id": "700",
@@ -8965,7 +8965,7 @@ GET /api/admin/page-views?pageNum=1&pageSize=10&site=BLOG&startTime=2026-05-18T0
         "city": "杭州",
         "browser": "Edge",
         "deviceType": "电脑",
-        "viewTime": "2026-05-18T11:00:00.000"
+        "viewTime": "2026-05-18 11:00:00"
       }
     ]
   }
@@ -9003,7 +9003,7 @@ GET /api/admin/page-views?pageNum=1&pageSize=10&site=BLOG&startTime=2026-05-18T0
 请求参数样例：
 
 ```http
-DELETE /api/admin/page-views?site=BLOG&cutoff=2026-04-01T00:00:00
+DELETE /api/admin/page-views?site=BLOG&cutoff=2026-04-01%2000:00:00
 ```
 
 #### 17.5.3 响应数据
@@ -9097,8 +9097,8 @@ GET /api/admin/visitors?pageNum=1&pageSize=10&visitorId=601
     "rows": [
       {
         "id": "601",
-        "firstVisitTime": "2026-05-18T11:00:00.000",
-        "lastVisitTime": "2026-05-18T11:02:00.000"
+        "firstVisitTime": "2026-05-18 11:00:00",
+        "lastVisitTime": "2026-05-18 11:02:00"
       }
     ]
   }
@@ -9163,8 +9163,8 @@ GET /api/admin/visitors/601
   "msg": "success",
   "data": {
     "id": "601",
-    "firstVisitTime": "2026-05-18T11:00:00.000",
-    "lastVisitTime": "2026-05-18T11:02:00.000",
+    "firstVisitTime": "2026-05-18 11:00:00",
+    "lastVisitTime": "2026-05-18 11:02:00",
     "visitorKey": "4a79c217-462a-43b4-85ef-7eb97e059938",
     "lastIp": "192.0.2.8"
   }
@@ -9234,9 +9234,9 @@ GET /api/admin/ip-blocks?pageNum=1&pageSize=10
       {
         "ip": "192.0.2.8",
         "reason": "连续异常访问",
-        "expireTime": "2026-06-01T00:00:00.000",
-        "createTime": "2026-05-16T09:00:00",
-        "updateTime": "2026-05-18T10:30:00"
+        "expireTime": "2026-06-01 00:00:00",
+        "createTime": "2026-05-16 09:00:00",
+        "updateTime": "2026-05-18 10:30:00"
       }
     ]
   }
@@ -9282,7 +9282,7 @@ PUT /api/admin/ip-blocks
 {
   "ip": "192.0.2.8",
   "reason": "连续异常访问",
-  "expireTime": "2026-06-01T00:00:00.000"
+  "expireTime": "2026-06-01 00:00:00"
 }
 ```
 
@@ -9403,7 +9403,7 @@ DELETE /api/admin/ip-blocks?ip=192.0.2.8
 请求参数样例：
 
 ```http
-GET /api/admin/login-logs?pageNum=1&pageSize=10&startTime=2026-05-18T00:00:00&endTime=2026-05-19T00:00:00
+GET /api/admin/login-logs?pageNum=1&pageSize=10&startTime=2026-05-18%2000:00:00&endTime=2026-05-19%2000:00:00
 ```
 
 #### 19.1.3 响应数据
@@ -9451,7 +9451,7 @@ GET /api/admin/login-logs?pageNum=1&pageSize=10&startTime=2026-05-18T00:00:00&en
         "region": "浙江 杭州",
         "browser": "Edge",
         "deviceType": "电脑",
-        "loginTime": "2026-05-18T10:30:00.000"
+        "loginTime": "2026-05-18 10:30:00"
       }
     ]
   }
@@ -9529,7 +9529,7 @@ GET /api/admin/login-logs/801
     "region": "浙江 杭州",
     "browser": "Edge",
     "deviceType": "电脑",
-    "loginTime": "2026-05-18T10:30:00.000"
+    "loginTime": "2026-05-18 10:30:00"
   }
 }
 ```
@@ -9577,7 +9577,7 @@ GET /api/admin/login-logs/801
 请求参数样例：
 
 ```http
-GET /api/admin/operation-logs?pageNum=1&pageSize=10&startTime=2026-05-18T00:00:00&endTime=2026-05-19T00:00:00
+GET /api/admin/operation-logs?pageNum=1&pageSize=10&startTime=2026-05-18%2000:00:00&endTime=2026-05-19%2000:00:00
 ```
 
 #### 20.1.3 响应数据
@@ -9621,7 +9621,7 @@ GET /api/admin/operation-logs?pageNum=1&pageSize=10&startTime=2026-05-18T00:00:0
         "success": 1,
         "failureReason": null,
         "ipAddress": "192.0.2.8",
-        "operationTime": "2026-05-18T10:30:00.000"
+        "operationTime": "2026-05-18 10:30:00"
       }
     ]
   }
@@ -9695,7 +9695,7 @@ GET /api/admin/operation-logs/901
     "success": 1,
     "failureReason": null,
     "ipAddress": "192.0.2.8",
-    "operationTime": "2026-05-18T10:30:00.000"
+    "operationTime": "2026-05-18 10:30:00"
   }
 }
 ```
@@ -10156,7 +10156,7 @@ file=@image.webp
 
 **上传时记录什么**
 
-[业务图片上传](#images)和[本人头像上传](./blog.md#avatar)成功后，每个 OSS 对象在 [文件表](../../SQL/drifting_leaves.sql#L479) 中登记一次。外部图片链接不登记。用途由服务端根据上传入口和 `kind` 确定。
+[业务图片上传](#images)和[本人头像上传](./blog.md#avatar)成功后，每个 OSS 对象在 [文件表](../../SQL/drifting_leaves.sql#L489) 中登记一次。外部图片链接不登记。用途由服务端根据上传入口和 `kind` 确定。
 
 | 上传入口 | kind | purpose | 列表显示 |
 | --- | --- | --- | --- |
@@ -10254,7 +10254,7 @@ GET /api/admin/files?pageNum=1&pageSize=10&purpose=ARTICLE_CONTENT&keyword=river
         "purpose": "ARTICLE_CONTENT",
         "businessId": "101",
         "uploaderId": "12",
-        "createTime": "2026-05-18T10:15:00"
+        "createTime": "2026-05-18 10:15:00"
       }
     ]
   }

@@ -11,25 +11,34 @@ import com.baomidou.mybatisplus.extension.plugins.inner.BlockAttackInnerIntercep
 import com.baomidou.mybatisplus.extension.plugins.inner.PaginationInnerInterceptor;
 import com.xuan.config.SaTokenConfig;
 import com.xuan.entity.Category;
+import com.xuan.entity.OperationLog;
 import com.xuan.result.ResponseResult;
 import org.apache.ibatis.builder.MapperBuilderAssistant;
 import org.apache.ibatis.session.SqlSessionFactory;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.context.ConfigurableApplicationContext;
+import org.springframework.core.convert.ConversionException;
+import org.springframework.core.convert.ConversionService;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.serializer.GenericJacksonJsonRedisSerializer;
 import org.springframework.data.redis.serializer.RedisSerializer;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 import org.springframework.test.web.servlet.client.RestTestClient;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.json.JsonMapper;
 
 import javax.sql.DataSource;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * 应用启动测试
@@ -71,12 +80,43 @@ class DriftingLeavesApplicationTests {
         handler.insertFill(metaObject);
         LocalDateTime created = category.getCreateTime();
         assertThat(created).isNotNull().isEqualTo(category.getUpdateTime());
+        assertThat(created.getNano()).isZero();
 
         LocalDateTime previous = created.minusDays(1);
         category.setUpdateTime(previous);
         handler.updateFill(metaObject);
         assertThat(category.getUpdateTime()).isAfter(previous);
+        assertThat(category.getUpdateTime().getNano()).isZero();
         assertThat(category.getCreateTime()).isEqualTo(created);
+    }
+
+    /**
+     * 验证北京时间以及接口的秒级时间格式
+     *
+     * @param mapper            JSON 映射器
+     * @param conversionService 请求参数转换服务
+     */
+    @Test
+    void dateTimeFormat(@Autowired JsonMapper mapper,
+                        @Autowired @Qualifier("mvcConversionService") ConversionService conversionService) {
+        assertThat(ZoneId.systemDefault()).isEqualTo(ZoneId.of("Asia/Shanghai"));
+        assertThat(mapper.serializationConfig().getTimeZone().toZoneId()).isEqualTo(ZoneId.systemDefault());
+
+        LocalDateTime time = LocalDateTime.of(2026, 5, 18, 10, 30, 0);
+        String text = "2026-05-18 10:30:00";
+        String json = "\"2026-05-18 10:30:00\"";
+        assertThat(mapper.writeValueAsString(time.withNano(987654321))).isEqualTo(json);
+        assertThat(mapper.readValue(json, LocalDateTime.class)).isEqualTo(time);
+        assertThat(conversionService.convert(text, LocalDateTime.class)).isEqualTo(time);
+        assertThat(conversionService.convert(time, String.class)).isEqualTo(text);
+        assertThat(mapper.writeValueAsString(time.toLocalDate())).isEqualTo("\"2026-05-18\"");
+        assertThat(conversionService.convert("2026-05-18", LocalDate.class)).isEqualTo(time.toLocalDate());
+        assertThatThrownBy(() -> mapper.readValue("\"2026-05-18T10:30:00.123\"", LocalDateTime.class))
+                .isInstanceOf(JacksonException.class);
+        assertThatThrownBy(() -> conversionService.convert("2026-05-18T10:30:00", LocalDateTime.class))
+                .isInstanceOf(ConversionException.class);
+        assertThatThrownBy(() -> conversionService.convert("2026-02-30 10:30:00", LocalDateTime.class))
+                .isInstanceOf(ConversionException.class);
     }
 
     /**
@@ -92,6 +132,7 @@ class DriftingLeavesApplicationTests {
                                                        @Autowired ConfigurableApplicationContext context) {
         assertThat(dataSource).isInstanceOf(DruidDataSource.class);
         assertThat(((DruidDataSource) dataSource).getCreateCount()).isZero();
+        assertThat(((DruidDataSource) dataSource).getConnectionInitSqls()).contains("SET time_zone = '+08:00'");
         assertThat(sqlSessionFactory.getConfiguration()).isInstanceOf(MybatisConfiguration.class);
         assertThat(SaManager.getSaTokenDao()).isInstanceOf(SaTokenDaoForRedisTemplate.class);
         assertThat(SaManager.getStpInterface()).isInstanceOf(SaTokenConfig.class);
@@ -116,6 +157,10 @@ class DriftingLeavesApplicationTests {
         assertThat(redisTemplate.getHashValueSerializer()).isSameAs(serializer);
         var result = ResponseResult.ok("落叶");
         assertThat(serializer.deserialize(serializer.serialize(result))).isEqualTo(result);
+        OperationLog log = OperationLog.builder().operationTime(LocalDateTime.of(2026, 5, 18, 10, 30)).build();
+        byte[] bytes = serializer.serialize(log);
+        assertThat(bytes).asString().contains("2026-05-18 10:30:00");
+        assertThat(serializer.deserialize(bytes)).isEqualTo(log);
 
         assertThat(stringRedisTemplate.getValueSerializer()).isSameAs(RedisSerializer.string());
         var sessionStore = (SaTokenDaoForRedisTemplate) SaManager.getSaTokenDao();
