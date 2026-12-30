@@ -1,0 +1,116 @@
+package xyz.xuan.handler;
+
+import cn.dev33.satoken.exception.NotLoginException;
+import cn.dev33.satoken.exception.NotPermissionException;
+import cn.dev33.satoken.exception.NotRoleException;
+import xyz.xuan.exception.BusinessException;
+import xyz.xuan.result.ResponseResult;
+import jakarta.validation.ConstraintViolationException;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.TypeMismatchException;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.web.ErrorResponse;
+import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.multipart.MultipartException;
+
+/**
+ * 全局异常处理
+ */
+@Slf4j
+@RestControllerAdvice
+public class GlobalExceptionHandler {
+
+    /**
+     * 处理业务异常
+     *
+     * @param exception 业务异常
+     * @return 业务错误响应
+     */
+    @ExceptionHandler(BusinessException.class)
+    public ResponseEntity<ResponseResult<Void>> handleBusiness(BusinessException exception) {
+        return error(exception.getCode(), exception.getMessage());
+    }
+
+    /**
+     * 处理未登录异常
+     *
+     * @return 未登录响应
+     */
+    @ExceptionHandler(NotLoginException.class)
+    public ResponseEntity<ResponseResult<Void>> handleNotLogin() {
+        return error(401, "请先登录");
+    }
+
+    /**
+     * 处理权限不足异常
+     *
+     * @return 无权访问响应
+     */
+    @ExceptionHandler({NotPermissionException.class, NotRoleException.class})
+    public ResponseEntity<ResponseResult<Void>> handleAccessDenied() {
+        return error(403, "无操作权限");
+    }
+
+    /**
+     * 处理数据约束冲突
+     *
+     * @return 数据冲突响应
+     */
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    public ResponseEntity<ResponseResult<Void>> handleConflict() {
+        return error(409, "数据约束冲突");
+    }
+
+    /**
+     * 处理参数校验异常
+     *
+     * @return 参数错误响应
+     */
+    @ExceptionHandler({ConstraintViolationException.class, MethodArgumentNotValidException.class,
+            TypeMismatchException.class, HttpMessageNotReadableException.class})
+    public ResponseEntity<ResponseResult<Void>> handleValidation() {
+        return error(400, "请求参数错误");
+    }
+
+    /**
+     * 处理文件上传异常
+     *
+     * @return 上传错误响应
+     */
+    @ExceptionHandler(MultipartException.class)
+    public ResponseEntity<ResponseResult<Void>> handleUpload() {
+        return error(400, "上传文件无效或超限");
+    }
+
+    /**
+     * 处理其他异常
+     *
+     * @param exception 请求异常
+     * @return 错误响应
+     */
+    @ExceptionHandler(Exception.class)
+    public ResponseEntity<ResponseResult<Void>> handleException(Exception exception) {
+        // 保留 Spring MVC 的 4xx 状态码
+        if (exception instanceof ErrorResponse response && response.getStatusCode().is4xxClientError()) {
+            int status = response.getStatusCode().value();
+            return error(status, status == 404 ? "请求地址不存在" : "请求参数或方法错误");
+        }
+        log.error("请求处理失败 {}", exception.getClass().getSimpleName());
+        return error(500, "服务异常");
+    }
+
+    /**
+     * 构建错误响应
+     *
+     * @param status  HTTP 状态码
+     * @param message 错误信息
+     * @return 错误响应
+     */
+    private ResponseEntity<ResponseResult<Void>> error(int status, String message) {
+        return ResponseEntity.status(status).body(new ResponseResult<>(status, message, null));
+    }
+}

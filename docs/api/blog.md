@@ -9,7 +9,7 @@
 - 请求路径已含基址 `/api`。登录后使用请求头 `Authorization: Bearer <token>`。可匿名浏览的接口带上令牌后按当前用户返回。
 - 统一返回 `code`、`msg`、`data`。HTTP 状态与 `code` 相同。200 成功，400 参数错误，401 未登录或凭据失效，403 无权访问，404 未找到，409 数据冲突，429 请求过于频繁，500 服务异常。
 - 业务 ID 使用十进制字符串。日期时间统一使用北京时间，精确到秒，格式为 `yyyy-MM-dd HH:mm:ss`。纯日期格式为 `yyyy-MM-dd`。
-- 分页传正整数 `pageNum`、`pageSize`，默认 1、10。`data.total` 为总条数，`data.rows` 为本页数组，空页返回 `[]`。
+- 分页传正整数 `pageNum`、`pageSize`，默认 1、10。`pageSize` 最大为 100，超出返回 400。`data.total` 为总条数，`data.rows` 为本页数组，空页返回 `[]`。
 - 新增通常返回 ID，修改和删除成功返回 `data: null`。PUT 提交对应表单的完整内容。可空字段传 `null` 清除，允许清空的列表传 `[]`。
 - 响应表中的“非必须”允许值为空。嵌套行属于上一级对象或数组元素。
 
@@ -1079,7 +1079,7 @@ DELETE /api/me/oauth/GITHUB
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
 | pageNum | number | 非必须 | 页码，默认 1 |
-| pageSize | number | 非必须 | 每页条数，默认 10 |
+| pageSize | number | 非必须 | 每页条数，默认 10，最多 100 |
 | keyword | string | 非必须 | 标题关键字 |
 | categorySlug | string | 非必须 | 分类别名 |
 | tagSlug | string | 非必须 | 标签别名 |
@@ -1455,7 +1455,7 @@ GET /api/blog/tags
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
 | pageNum | number | 非必须 | 页码，默认 1 |
-| pageSize | number | 非必须 | 每页条数，默认 10 |
+| pageSize | number | 非必须 | 每页条数，默认 10，最多 100 |
 | month | string | 非必须 | 月份，格式 yyyy-MM，省略时查全部 |
 
 请求参数样例：
@@ -1536,7 +1536,7 @@ GET /api/blog/archives?pageNum=1&pageSize=10&month=2026-05
 | --- | --- | --- | --- |
 | articleId | string | 必须 | 路径，文章 ID |
 | pageNum | number | 非必须 | 查询，页码，默认 1 |
-| pageSize | number | 非必须 | 查询，每页条数，默认 10 |
+| pageSize | number | 非必须 | 查询，每页条数，默认 10，最多 100 |
 
 请求参数样例：
 
@@ -1813,7 +1813,7 @@ DELETE /api/blog/articles/101/like
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
 | pageNum | number | 非必须 | 页码，默认 1 |
-| pageSize | number | 非必须 | 每页条数，默认 10 |
+| pageSize | number | 非必须 | 每页条数，默认 10，最多 100 |
 
 请求参数样例：
 

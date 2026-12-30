@@ -1,0 +1,17 @@
+package xyz.xuan.controller.blog;
+
+import xyz.xuan.service.UserOauthService;
+import lombok.RequiredArgsConstructor;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+/**
+ * 第三方登录接口
+ */
+@RestController
+@RequestMapping("/auth/oauth")
+@RequiredArgsConstructor
+public class OauthController {
+
+    private final UserOauthService userOauthService;
+}

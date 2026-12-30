@@ -44,8 +44,8 @@ spring:
       accept-float-as-int: false # 禁止小数转整数
   servlet:
     multipart:
-      max-file-size: 10MB
-      max-request-size: 11MB
+      max-file-size: ${app.image.max-size}
+      max-request-size: ${DL_MAX_REQUEST_SIZE:11MB}
   # 异步线程池与任务队列
   task:
     execution:
@@ -110,7 +110,7 @@ logging:
   level:
     root: ${DL_LOG_LEVEL:INFO}
     org.springframework.web: WARN
-    com.xuan.mapper: INFO
+    xyz.xuan.mapper: INFO
     # 避免记录带签名的地址
     com.aliyun.oss: "OFF"
     me.zhyd.oauth: "OFF"
@@ -127,6 +127,20 @@ app:
   environment: ${DL_ENV:dev}
   # 跨域来源用逗号分隔，留空仅允许同源
   origins: ${DL_ORIGINS:}
+
+  # 四端访问地址，独立于跨域白名单
+  website:
+    admin: ${DL_ADMIN_URL:}
+    blog: ${DL_BLOG_URL:}
+    home: ${DL_HOME_URL:}
+    cv: ${DL_CV_URL:}
+
+  # 图片校验与 multipart 共用单文件大小上限
+  image:
+    max-size: ${DL_IMAGE_MAX_SIZE:10MB}
+    max-dimension: ${DL_IMAGE_MAX_DIMENSION:8192}
+    max-pixels: ${DL_IMAGE_MAX_PIXELS:16000000}
+    allowed-formats: ${DL_IMAGE_ALLOWED_FORMATS:jpeg,png,gif,webp}
 
   # OSS 使用 V4 签名，超时单位为毫秒
   oss:

@@ -4,13 +4,21 @@
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
     <modelVersion>4.0.0</modelVersion>
     <parent>
-        <groupId>com.xuan</groupId>
+        <groupId>xyz.xuan</groupId>
         <artifactId>DriftingLeaves</artifactId>
         <version>0.1.0-SNAPSHOT</version>
     </parent>
     <artifactId>DriftingLeaves-common</artifactId>
 
     <dependencies>
+        <!-- 分页结果转换使用 IPage，运行时由 server 提供 -->
+        <dependency>
+            <groupId>com.baomidou</groupId>
+            <artifactId>mybatis-plus-core</artifactId>
+            <version>${mybatis-plus.version}</version>
+            <scope>provided</scope>
+        </dependency>
+
         <!-- Hutool 通用工具 -->
         <dependency>
             <groupId>cn.hutool</groupId>

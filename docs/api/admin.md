@@ -9,7 +9,7 @@
 - 请求路径已含基址 `/api`。登录后使用请求头 `Authorization: Bearer <token>`。后台入口还要有 `admin:access`。
 - 统一返回 `code`、`msg`、`data`。HTTP 状态与 `code` 相同。200 成功，400 参数错误，401 未登录或凭据失效，403 无权访问，404 未找到，409 数据冲突，429 请求过于频繁，500 服务异常。
 - 业务 ID 使用十进制字符串。日期时间统一使用北京时间，精确到秒，格式为 `yyyy-MM-dd HH:mm:ss`。纯日期格式为 `yyyy-MM-dd`。查询参数中的空格编码为 `%20`。
-- 分页传正整数 `pageNum`、`pageSize`，默认 1、10。`data.total` 为总条数，`data.rows` 为本页数组，空页返回 `[]`。
+- 分页传正整数 `pageNum`、`pageSize`，默认 1、10。`pageSize` 最大为 100，超出返回 400。`data.total` 为总条数，`data.rows` 为本页数组，空页返回 `[]`。
 - 新增通常返回 ID，修改和删除成功返回 `data: null`。PUT 提交对应表单的完整内容。可空字段传 `null` 清除，允许清空的列表传 `[]`。
 - 响应表中的“非必须”允许值为空。嵌套行属于上一级对象或数组元素。
 
@@ -431,7 +431,7 @@ POST /api/auth/logout
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
 | pageNum | number | 非必须 | 页码，默认 1 |
-| pageSize | number | 非必须 | 每页条数，默认 10 |
+| pageSize | number | 非必须 | 每页条数，默认 10，最多 100 |
 | keyword | string | 非必须 | 用户名、昵称或邮箱 |
 | status | number | 非必须 | 1 启用，0 禁用 |
 | roleId | string | 非必须 | 角色 ID |
@@ -939,7 +939,7 @@ PUT /api/admin/users/12/roles
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
 | pageNum | number | 非必须 | 页码，默认 1 |
-| pageSize | number | 非必须 | 每页条数，默认 10 |
+| pageSize | number | 非必须 | 每页条数，默认 10，最多 100 |
 | keyword | string | 非必须 | 角色名或标识 |
 | status | number | 非必须 | 1 启用，0 禁用 |
 
@@ -1514,7 +1514,7 @@ PUT /api/admin/roles/2/permissions
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
 | pageNum | number | 非必须 | 页码，默认 1 |
-| pageSize | number | 非必须 | 每页条数，默认 10 |
+| pageSize | number | 非必须 | 每页条数，默认 10，最多 100 |
 | keyword | string | 非必须 | 权限码或说明 |
 | menuId | string | 非必须 | 所属菜单 ID |
 | status | number | 非必须 | 1 启用，0 禁用 |
@@ -2437,7 +2437,7 @@ DELETE /api/admin/menus/63
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
 | pageNum | number | 非必须 | 页码，默认 1 |
-| pageSize | number | 非必须 | 每页条数，默认 10 |
+| pageSize | number | 非必须 | 每页条数，默认 10，最多 100 |
 | keyword | string | 非必须 | 名称或别名 |
 | isVisible | number | 非必须 | 1 显示，0 隐藏 |
 
@@ -2907,7 +2907,7 @@ DELETE /api/admin/categories
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
 | pageNum | number | 非必须 | 页码，默认 1 |
-| pageSize | number | 非必须 | 每页条数，默认 10 |
+| pageSize | number | 非必须 | 每页条数，默认 10，最多 100 |
 | keyword | string | 非必须 | 名称或别名 |
 | isVisible | number | 非必须 | 1 显示，0 隐藏 |
 
@@ -3389,7 +3389,7 @@ DELETE /api/admin/tags
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
 | pageNum | number | 非必须 | 页码，默认 1 |
-| pageSize | number | 非必须 | 每页条数，默认 10 |
+| pageSize | number | 非必须 | 每页条数，默认 10，最多 100 |
 | inTrash | number | 非必须 | 0 普通列表，1 回收站，默认 0 |
 | keyword | string | 非必须 | 标题关键字 |
 | status | number | 非必须 | 状态，见本节状态表 |
@@ -4180,7 +4180,7 @@ DELETE /api/admin/articles
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
 | pageNum | number | 非必须 | 页码，默认 1 |
-| pageSize | number | 非必须 | 每页条数，默认 10 |
+| pageSize | number | 非必须 | 每页条数，默认 10，最多 100 |
 | keyword | string | 非必须 | 正文关键字 |
 | status | number | 非必须 | 0 待审核，1 已通过，2 已驳回。仅全站搜索可用 |
 | articleId | string | 非必须 | 所属文章 ID |
@@ -4410,7 +4410,7 @@ POST /api/admin/comments/301/replies
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
 | pageNum | number | 非必须 | 页码，默认 1 |
-| pageSize | number | 非必须 | 每页条数，默认 10 |
+| pageSize | number | 非必须 | 每页条数，默认 10，最多 100 |
 | articleId | string | 必须 | 本人文章 ID |
 
 请求参数样例：
@@ -4616,7 +4616,7 @@ DELETE /api/admin/comments
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
 | pageNum | number | 非必须 | 页码，默认 1 |
-| pageSize | number | 非必须 | 每页条数，默认 10 |
+| pageSize | number | 非必须 | 每页条数，默认 10，最多 100 |
 | keyword | string | 非必须 | 正文关键字 |
 | status | number | 非必须 | 0 待审核，1 已通过，2 已驳回 |
 | isPrivate | number | 非必须 | 1 私密，0 公开 |
@@ -5272,7 +5272,7 @@ DELETE /api/admin/link-groups
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
 | pageNum | number | 非必须 | 页码，默认 1 |
-| pageSize | number | 非必须 | 每页条数，默认 10 |
+| pageSize | number | 非必须 | 每页条数，默认 10，最多 100 |
 | keyword | string | 非必须 | 网站名称或网址 |
 | status | number | 非必须 | 0 待审核，1 已通过，2 已驳回 |
 | groupId | string | 非必须 | 分组 ID |
@@ -6264,7 +6264,7 @@ PUT /api/admin/site/log-retention
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
 | pageNum | number | 非必须 | 页码，默认 1 |
-| pageSize | number | 非必须 | 每页条数，默认 10 |
+| pageSize | number | 非必须 | 每页条数，默认 10，最多 100 |
 | keyword | string | 非必须 | 名称关键字 |
 | actionType | number | 非必须 | 动作类型，1 至 4 |
 | isVisible | number | 非必须 | 1 显示，0 隐藏 |
@@ -6755,7 +6755,7 @@ DELETE /api/admin/social-links
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
 | pageNum | number | 非必须 | 页码，默认 1 |
-| pageSize | number | 非必须 | 每页条数，默认 10 |
+| pageSize | number | 非必须 | 每页条数，默认 10，最多 100 |
 | keyword | string | 非必须 | 用户名或当前绑定邮箱 |
 | isSubscribed | number | 非必须 | 1 已订阅，0 已退订 |
 | isDisabled | number | 非必须 | 1 已暂停，0 正常 |
@@ -7344,7 +7344,7 @@ DELETE /api/admin/experience-types
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
 | pageNum | number | 非必须 | 页码，默认 1 |
-| pageSize | number | 非必须 | 每页条数，默认 10 |
+| pageSize | number | 非必须 | 每页条数，默认 10，最多 100 |
 | typeId | string | 非必须 | 经历类型 ID |
 | keyword | string | 非必须 | 标题或副标题 |
 | isVisible | number | 非必须 | 1 显示，0 隐藏 |
@@ -8159,7 +8159,7 @@ DELETE /api/admin/skill-groups
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
 | pageNum | number | 非必须 | 页码，默认 1 |
-| pageSize | number | 非必须 | 每页条数，默认 10 |
+| pageSize | number | 非必须 | 每页条数，默认 10，最多 100 |
 | groupId | string | 非必须 | 分组 ID |
 | keyword | string | 非必须 | 技能名称 |
 | isVisible | number | 非必须 | 1 显示，0 隐藏 |
@@ -8888,7 +8888,7 @@ GET /api/admin/statistics/pending
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
 | pageNum | number | 非必须 | 页码，默认 1 |
-| pageSize | number | 非必须 | 每页条数，默认 10 |
+| pageSize | number | 非必须 | 每页条数，默认 10，最多 100 |
 | site | string | 必须 | 站点，BLOG、HOME 或 CV |
 | startTime | string | 必须 | 起始时间，包含 |
 | endTime | string | 必须 | 结束时间，不包含 |
@@ -9059,7 +9059,7 @@ DELETE /api/admin/page-views?site=BLOG&cutoff=2026-04-01%2000:00:00
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
 | pageNum | number | 非必须 | 页码，默认 1 |
-| pageSize | number | 非必须 | 每页条数，默认 10 |
+| pageSize | number | 非必须 | 每页条数，默认 10，最多 100 |
 | visitorId | string | 非必须 | 访客 ID |
 | visitorKey | string | 非必须 | 浏览器访客标识 |
 
@@ -9195,7 +9195,7 @@ GET /api/admin/visitors/601
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
 | pageNum | number | 非必须 | 页码，默认 1 |
-| pageSize | number | 非必须 | 每页条数，默认 10 |
+| pageSize | number | 非必须 | 每页条数，默认 10，最多 100 |
 
 请求参数样例：
 
@@ -9392,7 +9392,7 @@ DELETE /api/admin/ip-blocks?ip=192.0.2.8
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
 | pageNum | number | 非必须 | 页码，默认 1 |
-| pageSize | number | 非必须 | 每页条数，默认 10 |
+| pageSize | number | 非必须 | 每页条数，默认 10，最多 100 |
 | startTime | string | 必须 | 起始时间，包含 |
 | endTime | string | 必须 | 结束时间，不包含 |
 | userId | string | 非必须 | 用户 ID |
@@ -9565,7 +9565,7 @@ GET /api/admin/login-logs/801
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
 | pageNum | number | 非必须 | 页码，默认 1 |
-| pageSize | number | 非必须 | 每页条数，默认 10 |
+| pageSize | number | 非必须 | 每页条数，默认 10，最多 100 |
 | startTime | string | 必须 | 起始时间，包含 |
 | endTime | string | 必须 | 结束时间，不包含 |
 | userId | string | 非必须 | 操作人 ID |
@@ -10201,7 +10201,7 @@ file=@image.webp
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
 | pageNum | number | 非必须 | 页码，默认 1 |
-| pageSize | number | 非必须 | 每页条数，默认 10 |
+| pageSize | number | 非必须 | 每页条数，默认 10，最多 100 |
 | keyword | string | 非必须 | 原文件名或存储文件名关键字 |
 | purpose | string | 非必须 | 上传用途，取值见本节对照表 |
 | startTime | string | 非必须 | 上传起始时间，包含 |
