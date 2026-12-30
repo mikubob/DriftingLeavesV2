@@ -10,15 +10,17 @@ import com.baomidou.mybatisplus.extension.plugins.MybatisPlusInterceptor;
 import com.baomidou.mybatisplus.extension.plugins.inner.BlockAttackInnerInterceptor;
 import com.baomidou.mybatisplus.extension.plugins.inner.PaginationInnerInterceptor;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
-import xyz.xuan.config.SaTokenConfig;
-import xyz.xuan.dto.PageQuery;
-import xyz.xuan.entity.Category;
-import xyz.xuan.entity.OperationLog;
-import xyz.xuan.properties.ImageProperties;
-import xyz.xuan.properties.WebsiteProperties;
-import xyz.xuan.result.PageResult;
-import xyz.xuan.result.ResponseResult;
-import xyz.xuan.vo.admin.ArticleListVO;
+import xyz.xuan.common.result.PageResult;
+import xyz.xuan.common.result.ResponseResult;
+import xyz.xuan.pojo.dto.PageQuery;
+import xyz.xuan.pojo.entity.Category;
+import xyz.xuan.pojo.entity.OperationLog;
+import xyz.xuan.pojo.vo.admin.ArticleListVO;
+import xyz.xuan.server.config.SaTokenConfig;
+import xyz.xuan.server.mapper.CategoryMapper;
+import xyz.xuan.server.properties.ImageProperties;
+import xyz.xuan.server.properties.OssProperties;
+import xyz.xuan.server.properties.WebsiteProperties;
 import jakarta.validation.Validator;
 import org.apache.ibatis.builder.MapperBuilderAssistant;
 import org.apache.ibatis.session.SqlSessionFactory;
@@ -60,6 +62,11 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
         "spring.datasource.url=jdbc:mysql://127.0.0.1:1/drifting_leaves_test",
         "spring.data.redis.host=127.0.0.1",
         "spring.data.redis.port=1",
+        "DL_OSS_ENDPOINT=https://oss.example.com",
+        "DL_OSS_REGION=cn-hangzhou",
+        "DL_OSS_BUCKET=test-bucket",
+        "DL_OSS_ACCESS_KEY_ID=",
+        "DL_OSS_ACCESS_KEY_SECRET=",
         "DL_IMAGE_MAX_SIZE=3MB",
         "DL_IMAGE_MAX_DIMENSION=4096",
         "DL_IMAGE_MAX_PIXELS=8000000",
@@ -144,22 +151,40 @@ class DriftingLeavesApplicationTests {
      *
      * @param dataSource        数据源
      * @param sqlSessionFactory 会话工厂
-     * @param context           应用上下文
      */
     @Test
     void infrastructureLoadsWithoutDatabaseConnections(@Autowired DataSource dataSource,
-                                                       @Autowired SqlSessionFactory sqlSessionFactory,
-                                                       @Autowired ConfigurableApplicationContext context) {
+                                                       @Autowired SqlSessionFactory sqlSessionFactory) {
         assertThat(dataSource).isInstanceOf(DruidDataSource.class);
         assertThat(((DruidDataSource) dataSource).getCreateCount()).isZero();
         assertThat(((DruidDataSource) dataSource).getConnectionInitSqls()).contains("SET time_zone = '+08:00'");
         assertThat(sqlSessionFactory.getConfiguration()).isInstanceOf(MybatisConfiguration.class);
+        assertThat(sqlSessionFactory.getConfiguration().hasMapper(CategoryMapper.class)).isTrue();
         assertThat(SaManager.getSaTokenDao()).isInstanceOf(SaTokenDaoForRedisTemplate.class);
         assertThat(SaManager.getStpInterface()).isInstanceOf(SaTokenConfig.class);
         assertThat(SaManager.getStpInterface().getPermissionList(1L, "login")).isEmpty();
         assertThat(SaManager.getStpInterface().getRoleList(1L, "login")).isEmpty();
+    }
+
+    /**
+     * 验证 OSS 属性绑定和客户端延迟创建
+     *
+     * @param ossProperties OSS 配置属性
+     * @param context       应用上下文
+     */
+    @Test
+    void ossClientLoadsOnDemand(@Autowired OssProperties ossProperties,
+                                @Autowired ConfigurableApplicationContext context) {
+        assertThat(ossProperties.getEndpoint()).isEqualTo("https://oss.example.com");
+        assertThat(ossProperties.getRegion()).isEqualTo("cn-hangzhou");
+        assertThat(ossProperties.getBucket()).isEqualTo("test-bucket");
+        assertThat(ossProperties.getConnectTimeout()).isPositive();
+        assertThat(ossProperties.getSocketTimeout()).isPositive();
         assertThat(context.containsBean("ossClient")).isTrue();
         assertThat(context.getBeanFactory().containsSingleton("ossClient")).isFalse();
+        assertThatThrownBy(ossProperties::validate)
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("请配置 OSS AccessKey ID");
     }
 
     /**

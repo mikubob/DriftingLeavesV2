@@ -110,7 +110,7 @@ logging:
   level:
     root: ${DL_LOG_LEVEL:INFO}
     org.springframework.web: WARN
-    xyz.xuan.mapper: INFO
+    xyz.xuan.server.mapper: INFO
     # 避免记录带签名的地址
     com.aliyun.oss: "OFF"
     me.zhyd.oauth: "OFF"

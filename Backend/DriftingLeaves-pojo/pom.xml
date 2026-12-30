@@ -11,11 +11,6 @@
     <artifactId>DriftingLeaves-pojo</artifactId>
 
     <dependencies>
-        <dependency>
-            <groupId>xyz.xuan</groupId>
-            <artifactId>DriftingLeaves-common</artifactId>
-            <version>${project.version}</version>
-        </dependency>
         <!-- 实体映射与参数校验注解 -->
         <dependency>
             <groupId>com.baomidou</groupId>

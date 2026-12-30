@@ -21,29 +21,29 @@ curl.exe -i http://127.0.0.1:8080/api/health
 
 ## 模块
 
-使用 IDE 打开 [Backend/pom.xml](Backend/pom.xml)。所有 Java 包均以 `xyz.xuan` 开头。
+使用 IDE 打开 [Backend/pom.xml](Backend/pom.xml)。[启动类](Backend/DriftingLeaves-server/src/main/java/xyz/xuan/DriftingLeavesApplication.java) 保留在根包 `xyz.xuan`，Spring 默认扫描其子包。
 
-| 模块 | 职责 | 项目内依赖 |
-|---|---|---|
-| `DriftingLeaves-common` | 公共响应、业务异常与工具类 | 无 |
-| `DriftingLeaves-pojo` | 实体、DTO、VO，使用 MyBatis-Plus 映射和 Jakarta 校验注解 | common |
-| `DriftingLeaves-server` | 唯一可执行模块，提供 Servlet MVC、参数校验、数据访问与第三方集成依赖 | common、pojo |
+| 模块 | 基础包 | 职责 | 项目内依赖 |
+|---|---|---|---|
+| `DriftingLeaves-common` | `xyz.xuan.common` | 公共响应、业务异常与通用工具 | 无 |
+| `DriftingLeaves-pojo` | `xyz.xuan.pojo` | 实体、DTO、VO，使用 MyBatis-Plus 映射和 Jakarta 校验注解 | 无 |
+| `DriftingLeaves-server` | `xyz.xuan.server` | 唯一可执行模块，负责 MVC、数据访问、限流与日志注解、应用配置和第三方集成 | common、pojo |
 
 执行 `mvn -f Backend/pom.xml clean verify` 可运行启动和组件装配测试。执行 `mvn -f Backend/pom.xml dependency:tree` 可核对各模块依赖。
 
 ## MVC 分层
 
-[Controller](Backend/DriftingLeaves-server/src/main/java/xyz/xuan/controller) 按 `admin`、`blog`、`cv`、`home` 分包，类名省略端名前缀。跨包重名时，通过 `@RestController("adminArticleController")` 等显式指定 Bean 名。统一使用 `@RequiredArgsConstructor` 注入 Service。类级路径沿用[四端接口文档](docs/api/index.html)，公共前缀 `/api` 由应用配置统一添加。当前未声明具体接口方法。
+[Controller](Backend/DriftingLeaves-server/src/main/java/xyz/xuan/server/controller) 按 `admin`、`blog`、`cv`、`home` 分包，类名省略端名前缀。跨包重名时，通过 `@RestController("adminArticleController")` 等显式指定 Bean 名。统一使用 `@RequiredArgsConstructor` 注入 Service。类级路径沿用[四端接口文档](docs/api/index.html)，公共前缀 `/api` 由应用配置统一添加。当前未声明具体接口方法。
 
 共用的 `/auth` 和 `/me` 归入 `blog` 包，`/site`、`/social-links`、`/page-views` 和 `/heartbeat` 归入 `home` 包。其他端直接复用这些路径。
 
-每个实体对应一个 [Mapper](Backend/DriftingLeaves-server/src/main/java/xyz/xuan/mapper)、[Service 接口](Backend/DriftingLeaves-server/src/main/java/xyz/xuan/service)和[实现类](Backend/DriftingLeaves-server/src/main/java/xyz/xuan/service/impl)，分别继承 MyBatis-Plus 的 `BaseMapper`、`IService` 和 `ServiceImpl`。
+每个实体对应一个 [Mapper](Backend/DriftingLeaves-server/src/main/java/xyz/xuan/server/mapper)、[Service 接口](Backend/DriftingLeaves-server/src/main/java/xyz/xuan/server/service)和[实现类](Backend/DriftingLeaves-server/src/main/java/xyz/xuan/server/service/impl)，分别继承 MyBatis-Plus 的 `BaseMapper`、`IService` 和 `ServiceImpl`。
 
 ## 分页与业务 ID
 
-分页查询 DTO 可继承 [PageQuery](Backend/DriftingLeaves-pojo/src/main/java/xyz/xuan/dto/PageQuery.java)，接口参数使用 `@Valid` 启用校验。页码从 1 开始，默认每页 10 条，最多 100 条。请求校验和 MyBatis-Plus 分页插件共用 `MAX_PAGE_SIZE`。用 [PageResult.from](Backend/DriftingLeaves-common/src/main/java/xyz/xuan/result/PageResult.java) 从已映射为 VO 的分页对象提取 `total` 和 `rows`，空页返回 `[]`。
+分页查询 DTO 可继承 [PageQuery](Backend/DriftingLeaves-pojo/src/main/java/xyz/xuan/pojo/dto/PageQuery.java)，接口参数使用 `@Valid` 启用校验。页码从 1 开始，默认每页 10 条，最多 100 条。请求校验和 MyBatis-Plus 分页插件共用 `MAX_PAGE_SIZE`。用 [PageResult.from](Backend/DriftingLeaves-common/src/main/java/xyz/xuan/common/result/PageResult.java) 从已映射为 VO 的分页对象提取 `total` 和 `rows`，空页返回 `[]`。
 
-实体和 Service 保留原有 ID 类型。组装响应时将业务 ID 转为十进制字符串，VO 中单个 ID 使用 `String`，ID 列表使用 `List<String>`，可空 ID 保留 `null`。直接返回新建记录 ID 时使用 `ResponseResult<String>`。总条数、阅读量、文件大小等保持数字类型，可参考 [后台文章列表项](Backend/DriftingLeaves-pojo/src/main/java/xyz/xuan/vo/admin/ArticleListVO.java)。
+实体和 Service 保留原有 ID 类型。组装响应时将业务 ID 转为十进制字符串，VO 中单个 ID 使用 `String`，ID 列表使用 `List<String>`，可空 ID 保留 `null`。直接返回新建记录 ID 时使用 `ResponseResult<String>`。总条数、阅读量、文件大小等保持数字类型，可参考 [后台文章列表项](Backend/DriftingLeaves-pojo/src/main/java/xyz/xuan/pojo/vo/admin/ArticleListVO.java)。
 
 ## 配置与隔离
 
@@ -66,21 +66,21 @@ curl.exe -i http://127.0.0.1:8080/api/health
 
 ## 时间约定
 
-[TimeConfig](Backend/DriftingLeaves-server/src/main/java/xyz/xuan/config/TimeConfig.java) 统一设置 JVM、MySQL 会话和 Jackson 的北京时间。接口参数、JSON 和业务缓存中的日期时间使用 `yyyy-MM-dd HH:mm:ss`，纯日期使用 `yyyy-MM-dd`。数据库使用秒级 `DATETIME` 和纯日期 `DATE`。业务代码通过注入的 `Clock` 获取精确到秒的北京时间。
+[TimeConfig](Backend/DriftingLeaves-server/src/main/java/xyz/xuan/server/config/TimeConfig.java) 统一设置 JVM、MySQL 会话和 Jackson 的北京时间。接口参数、JSON 和业务缓存中的日期时间使用 `yyyy-MM-dd HH:mm:ss`，纯日期使用 `yyyy-MM-dd`。数据库使用秒级 `DATETIME` 和纯日期 `DATE`。业务代码通过注入的 `Clock` 获取精确到秒的北京时间。
 
 ## 实体与公共字段
 
-[实体目录](Backend/DriftingLeaves-pojo/src/main/java/xyz/xuan/entity) 对应[初始化脚本](SQL/drifting_leaves.sql)中的 32 张表。自增主键沿用全局配置，业务主键使用 `IdType.INPUT`。关联表使用自增 `id` 作为主键，并通过联合唯一索引防止重复关联。脚本仅在全新的独立 MySQL 空库执行一次。
+[实体目录](Backend/DriftingLeaves-pojo/src/main/java/xyz/xuan/pojo/entity) 对应[初始化脚本](SQL/drifting_leaves.sql)中的 32 张表。自增主键沿用全局配置，业务主键使用 `IdType.INPUT`。关联表使用自增 `id` 作为主键，并通过联合唯一索引防止重复关联。脚本仅在全新的独立 MySQL 空库执行一次。
 
-同时具有创建时间和通用更新时间的实体可继承 [BaseEntity](Backend/DriftingLeaves-pojo/src/main/java/xyz/xuan/entity/BaseEntity.java)。[MyMetaObjectHandler](Backend/DriftingLeaves-server/src/main/java/xyz/xuan/handler/MyMetaObjectHandler.java) 按北京时间填充空的 `createTime` 和 `updateTime`，更新实体时只刷新 `updateTime`。仅有创建时间的实体可单独给该字段标注 `@TableField(fill = FieldFill.INSERT)`。
+同时具有创建时间和通用更新时间的实体可继承 [BaseEntity](Backend/DriftingLeaves-pojo/src/main/java/xyz/xuan/pojo/entity/BaseEntity.java)。[MyMetaObjectHandler](Backend/DriftingLeaves-server/src/main/java/xyz/xuan/server/handler/MyMetaObjectHandler.java) 按北京时间填充空的 `createTime` 和 `updateTime`，更新实体时只刷新 `updateTime`。仅有创建时间的实体可单独给该字段标注 `@TableField(fill = FieldFill.INSERT)`。
 
 文章修改时间由保存操作维护，文章实体不继承该基类。阅读计数、发布时间、封禁到期时间和审计时间各自按表结构与业务规则处理。
 
 ## 公共工具
 
-[common 工具包](Backend/DriftingLeaves-common/src/main/java/xyz/xuan/utils) 提供离线归属地查询、文件名和对象键处理、Markdown 渲染与 HTML 过滤。正文图片可以使用 `articles/content/7f3a9c2e.webp` 这样的稳定对象键。
+[common 工具包](Backend/DriftingLeaves-common/src/main/java/xyz/xuan/common/utils) 提供离线归属地查询、文件名和对象键处理、Markdown 渲染与 HTML 过滤。正文图片可以使用 `articles/content/7f3a9c2e.webp` 这样的稳定对象键。
 
-[server 工具包](Backend/DriftingLeaves-server/src/main/java/xyz/xuan/utils) 负责客户端 IP 规范化、浏览器和设备识别、上传图片校验。注入 `ImageUtils` 后调用 `imageUtils.validate(file)`，按 [ImageProperties](Backend/DriftingLeaves-server/src/main/java/xyz/xuan/properties/ImageProperties.java) 校验文件大小、图片宽高、总像素和实际格式。单文件大小上限与 Spring 的 multipart 配置共用。
+[server 工具包](Backend/DriftingLeaves-server/src/main/java/xyz/xuan/server/utils) 负责客户端 IP 规范化、浏览器和设备识别、上传图片校验。注入 `ImageUtils` 后调用 `imageUtils.validate(file)`，按 [ImageProperties](Backend/DriftingLeaves-server/src/main/java/xyz/xuan/server/properties/ImageProperties.java) 校验文件大小、图片宽高、总像素和实际格式。单文件大小上限与 Spring 的 multipart 配置共用。
 
 归属地查询使用 [ip2region 3.x 离线库](Backend/DriftingLeaves-common/src/main/resources/ip2region)。IPv4 和 IPv6 数据随 common 模块打包，各自在首次查询时加载。调用 `AddressUtils.getRegion(IpUtils.toBytes(ip))` 读取国家、省份和城市，查不到的字段为空。查询不访问网络，结果仅代表该版数据库记录的网络出口归属地。
 
@@ -88,11 +88,11 @@ curl.exe -i http://127.0.0.1:8080/api/health
 
 ## Redis 序列化
 
-[RedisConfig](Backend/DriftingLeaves-server/src/main/java/xyz/xuan/config/RedisConfig.java) 为业务缓存提供 `RedisTemplate<String, Object>`。键和 Hash 字段名使用 UTF-8 字符串，值和 Hash 字段值使用 Jackson 3 JSON。限流计数沿用 `StringRedisTemplate`，Sa-Token 会话沿用插件的序列化方式和 `dl:<环境>:session:` 前缀。
+[RedisConfig](Backend/DriftingLeaves-server/src/main/java/xyz/xuan/server/config/RedisConfig.java) 为业务缓存提供 `RedisTemplate<String, Object>`。键和 Hash 字段名使用 UTF-8 字符串，值和 Hash 字段值使用 Jackson 3 JSON。限流计数沿用 `StringRedisTemplate`，Sa-Token 会话沿用插件的序列化方式和 `dl:<环境>:session:` 前缀。
 
 ## 权限与限流
 
-[SaTokenConfig](Backend/DriftingLeaves-server/src/main/java/xyz/xuan/config/SaTokenConfig.java) 统一配置访问规则。请求使用 `Authorization: Bearer <token>`，后台先校验 `admin:access`，具体操作用 `@SaCheckPermission` 声明权限。
+[SaTokenConfig](Backend/DriftingLeaves-server/src/main/java/xyz/xuan/server/config/SaTokenConfig.java) 统一配置访问规则。请求使用 `Authorization: Bearer <token>`，后台先校验 `admin:access`，具体操作用 `@SaCheckPermission` 声明权限。
 
 `StpInterface` 的角色和权限查询暂时返回空列表，已登录用户也无法通过后台权限校验。角色和权限模块完成后，在 `SaTokenConfig` 的两处 TODO 复用对应的 Mapper。
 
@@ -100,6 +100,8 @@ curl.exe -i http://127.0.0.1:8080/api/health
 
 ## 操作日志
 
-在后台写接口上添加 `@LogOperation(action = "编辑", targetType = "文章")`。[操作日志切面](Backend/DriftingLeaves-server/src/main/java/xyz/xuan/aspect/OperationLogAspect.java) 默认从路径变量 `id` 读取目标标识，可用 `targetVariable` 指定其他变量名。日志独立写入，保留业务失败原因，不采集完整请求、响应或原始异常。登录日志由后续登录流程记录。
+在后台写接口上添加 `@LogOperation(action = "编辑", targetType = "文章")`。[操作日志切面](Backend/DriftingLeaves-server/src/main/java/xyz/xuan/server/aspect/OperationLogAspect.java) 默认从路径变量 `id` 读取目标标识，可用 `targetVariable` 指定其他变量名。日志独立写入，保留业务失败原因，不采集完整请求、响应或原始异常。登录日志由后续登录流程记录。
 
-OSS 客户端按需创建，访问节点与地域需匹配。登录、第三方回调、邮件发送和文件上传尚未实现，接口约定见[四端文档](docs/api/index.html)。
+[OssProperties](Backend/DriftingLeaves-server/src/main/java/xyz/xuan/server/properties/OssProperties.java) 绑定 `app.oss` 下的参数。[OssConfig](Backend/DriftingLeaves-server/src/main/java/xyz/xuan/server/config/OssConfig.java) 在首次使用客户端时调用属性校验并创建客户端，应用关闭时释放资源。访问节点与地域需匹配。
+
+登录、第三方回调、邮件发送和文件上传尚未实现，接口约定见[四端文档](docs/api/index.html)。

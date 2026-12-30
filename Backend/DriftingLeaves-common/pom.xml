@@ -19,13 +19,6 @@
             <scope>provided</scope>
         </dependency>
 
-        <!-- Hutool 通用工具 -->
-        <dependency>
-            <groupId>cn.hutool</groupId>
-            <artifactId>hutool-core</artifactId>
-            <version>${hutool.version}</version>
-        </dependency>
-
         <!-- Markdown 渲染与 HTML 过滤 -->
         <dependency>
             <groupId>org.commonmark</groupId>
