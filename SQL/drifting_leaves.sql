@@ -759,6 +759,27 @@ COMMIT;
 -- 账号含 @ 时只匹配已验证邮箱，其他输入只匹配用户名。第三方按 source 和 uuid 识别，首次创建的账号密码为空。
 -- 业务图片字段保留对象键，友链 logo 也可为外链。列表和详情的预览地址在返回时生成，不写入表中。
 
+-- 博客注册、找回密码和个人中心
+-- 图形码与邮箱码仅保存在 Redis。按用途核验，换绑时额外校验当前博客用户 ID。
+-- 1. REGISTER 验证成功后，在同一事务内创建启用账号并分配唯一的初始角色。
+-- SELECT id FROM `role` WHERE role_key = 'USER' AND status = 1 FOR UPDATE;
+-- 普通用户角色不可用时终止注册。密码按原值计算 BCrypt 哈希，邮箱、用户名分别判重。
+-- INSERT INTO `user` (username, nickname, email, email_verified_time, password_hash, status)
+-- VALUES (:username, :nickname, :email, :now, :password_hash, 1);
+-- INSERT INTO user_role (user_id, role_id) VALUES (:new_user_id, :user_role_id);
+
+-- 2. 本人公开资料只更新昵称和简介。换绑和改密需重新登录同一账号。
+-- UPDATE `user` SET nickname = :nickname, intro = :intro WHERE id = :user_id AND status = 1;
+-- BIND_EMAIL 验证通过后保存目标地址和验证时间，保留订阅偏好。
+-- UPDATE `user` SET email = :email, email_verified_time = :now WHERE id = :user_id AND status = 1;
+-- UPDATE `user` SET password_hash = :new_password_hash WHERE id = :user_id AND status = 1;
+
+-- 3. RESET_PASSWORD 仅匹配当前已验证邮箱。写入时再次核对邮箱和状态，防止并发换绑。
+-- SELECT id FROM `user` WHERE email = :email AND email_verified_time IS NOT NULL AND status = 1;
+-- UPDATE `user` SET password_hash = :new_password_hash
+-- WHERE id = :id AND email = :email AND email_verified_time IS NOT NULL AND status = 1;
+-- 修改或重置密码成功后，注销该用户的博客和后台会话。
+
 -- 后台用户管理示例
 -- 1. 列表按 ID 倒序。仅拼接已指定的条件，关键字在绑定前加上两端的 %，角色筛选包含停用角色。
 -- SELECT id, username, nickname, email, email_verified_time, avatar, intro, status,
@@ -1350,7 +1371,7 @@ COMMIT;
 -- 登录和操作日志示例
 -- 1. 认证成功时在同一事务更新最近登录信息和写入日志。认证失败只写日志，保留业务原因原文。
 -- UPDATE `user` SET last_login_time = :now, last_login_ip = :ip, last_login_location = :region
--- WHERE id = :user_id;
+-- WHERE id = :user_id AND status = 1 AND password_hash = :verified_password_hash;
 -- 登录入口取自服务端。无法识别账号时 user_id 为空，不记录密码、验证码或令牌。
 -- INSERT INTO login_log (user_id, login_entry, login_method, success, failure_reason,
 --                        ip_address, region, browser, device_type, login_time)

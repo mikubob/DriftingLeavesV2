@@ -9,6 +9,10 @@ import xyz.xuan.pojo.dto.PasswordLoginDTO;
 import xyz.xuan.pojo.dto.admin.UserCreateDTO;
 import xyz.xuan.pojo.dto.admin.UserDTO;
 import xyz.xuan.pojo.dto.admin.UserQueryDTO;
+import xyz.xuan.pojo.dto.blog.EmailVerificationDTO;
+import xyz.xuan.pojo.dto.blog.ResetPasswordDTO;
+import xyz.xuan.pojo.dto.blog.UserProfileDTO;
+import xyz.xuan.pojo.dto.blog.UserRegisterDTO;
 import xyz.xuan.pojo.entity.User;
 import xyz.xuan.pojo.vo.LoginTokenVO;
 import xyz.xuan.pojo.vo.UserAvatarVO;
@@ -50,6 +54,47 @@ public interface UserService extends IService<User> {
      * @throws BusinessException 图片无效、上传失败或登录失效
      */
     UserAvatarVO updateCurrentUserAvatar(MultipartFile file);
+
+    /**
+     * 验证邮箱并创建普通用户
+     *
+     * @param userRegisterDTO 博客注册资料
+     * @return 新用户 ID
+     * @throws BusinessException 邮箱验证码无效或普通用户角色不可用
+     */
+    Long registerUser(UserRegisterDTO userRegisterDTO);
+
+    /**
+     * 通过已验证邮箱重置密码
+     *
+     * @param resetPasswordDTO 邮箱、验证码和新密码
+     * @throws BusinessException 邮箱或验证码无效
+     */
+    void resetPassword(ResetPasswordDTO resetPasswordDTO);
+
+    /**
+     * 修改当前用户的公开资料
+     *
+     * @param userProfileDTO 昵称和简介
+     * @throws BusinessException 账号已失效
+     */
+    void updateCurrentUserProfile(UserProfileDTO userProfileDTO);
+
+    /**
+     * 验证并保存当前用户的邮箱
+     *
+     * @param emailVerificationDTO 目标邮箱和验证码
+     * @throws BusinessException 身份未确认、账号失效或验证码错误
+     */
+    void updateCurrentUserEmail(EmailVerificationDTO emailVerificationDTO);
+
+    /**
+     * 设置或修改当前用户的密码
+     *
+     * @param newPassword 本站新密码
+     * @throws BusinessException 身份未确认或账号失效
+     */
+    void updateCurrentUserPassword(String newPassword);
 
     /**
      * 查询或搜索用户

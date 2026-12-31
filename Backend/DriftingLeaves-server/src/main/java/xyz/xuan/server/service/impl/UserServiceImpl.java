@@ -4,6 +4,7 @@ import cn.dev33.satoken.SaManager;
 import cn.dev33.satoken.stp.StpLogic;
 import cn.dev33.satoken.stp.StpUtil;
 import cn.hutool.core.bean.BeanUtil;
+import cn.hutool.core.convert.Convert;
 import com.baomidou.mybatisplus.extension.conditions.query.LambdaQueryChainWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
@@ -22,11 +23,16 @@ import xyz.xuan.pojo.dto.PasswordLoginDTO;
 import xyz.xuan.pojo.dto.admin.UserCreateDTO;
 import xyz.xuan.pojo.dto.admin.UserDTO;
 import xyz.xuan.pojo.dto.admin.UserQueryDTO;
+import xyz.xuan.pojo.dto.blog.EmailVerificationDTO;
+import xyz.xuan.pojo.dto.blog.ResetPasswordDTO;
+import xyz.xuan.pojo.dto.blog.UserProfileDTO;
+import xyz.xuan.pojo.dto.blog.UserRegisterDTO;
 import xyz.xuan.pojo.entity.ArticleLike;
 import xyz.xuan.pojo.entity.FileRecord;
 import xyz.xuan.pojo.entity.FriendLink;
 import xyz.xuan.pojo.entity.LoginLog;
 import xyz.xuan.pojo.entity.PageView;
+import xyz.xuan.pojo.entity.Role;
 import xyz.xuan.pojo.entity.User;
 import xyz.xuan.pojo.entity.UserOauth;
 import xyz.xuan.pojo.entity.UserRole;
@@ -42,10 +48,12 @@ import xyz.xuan.server.service.ArticleLikeService;
 import xyz.xuan.server.service.FileRecordService;
 import xyz.xuan.server.service.FriendLinkService;
 import xyz.xuan.server.service.PageViewService;
+import xyz.xuan.server.service.RoleService;
 import xyz.xuan.server.service.SubscriptionService;
 import xyz.xuan.server.service.UserOauthService;
 import xyz.xuan.server.service.UserRoleService;
 import xyz.xuan.server.service.UserService;
+import xyz.xuan.server.service.VerificationService;
 import xyz.xuan.server.utils.BrowserUtils;
 import xyz.xuan.server.utils.IpUtils;
 
@@ -70,6 +78,8 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
     private final Clock clock;
     private final FileRecordService fileRecordService;
     private final UserRoleService userRoleService;
+    private final RoleService roleService;
+    private final VerificationService verificationService;
     private final ArticleLikeService articleLikeService;
     private final SubscriptionService subscriptionService;
     private final FriendLinkService friendLinkService;
@@ -116,23 +126,41 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
         if (user.getStatus() != 1) {
             throw recordLoginFailure(loginLog, 403, "账号已停用");
         }
+        boolean confirmIdentity = false;
         if ("admin".equals(stpLogic.getLoginType())) {
             boolean hasAdminAccess = stpLogic.hasPermission(user.getId(), "admin:access");
             if (!hasAdminAccess) {
                 throw recordLoginFailure(loginLog, 403, "无后台访问权限");
             }
+        } else {
+            Long currentUserId = Convert.toLong(stpLogic.getLoginIdDefaultNull());
+            if (currentUserId != null) {
+                confirmIdentity = currentUserId.equals(user.getId());
+                if (!confirmIdentity) {
+                    throw recordLoginFailure(loginLog, 401, "请使用当前账号重新登录");
+                }
+            }
         }
 
-        lambdaUpdate()
+        // 密码核验期间账号可能被停用或重置密码
+        boolean updated = lambdaUpdate()
                 .eq(User::getId, user.getId())
+                .eq(User::getStatus, 1)
+                .eq(User::getPasswordHash, passwordHash)
                 .set(User::getLastLoginTime, loginLog.getLoginTime())
                 .set(User::getLastLoginIp, loginLog.getIpAddress())
                 .set(User::getLastLoginLocation, loginLog.getRegion())
                 .update();
+        if (!updated) {
+            throw recordLoginFailure(loginLog, 401, "登录凭据已失效");
+        }
         loginLog.setSuccess(1);
         loginLogMapper.insert(loginLog);
 
         stpLogic.login(user.getId());
+        if (confirmIdentity) {
+            stpLogic.openSafe(300);
+        }
         return new LoginTokenVO(stpLogic.getTokenValue(), stpLogic.getTokenTimeout());
     }
 
@@ -235,6 +263,152 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
             throw new BusinessException(401, "登录已失效");
         }
         return new UserAvatarVO(image.getUrl());
+    }
+
+    /**
+     * 校验注册验证码，在同一事务中创建账号并仅关联启用的普通用户角色
+     *
+     * @param userRegisterDTO 博客注册资料和验证码
+     * @return 新用户 ID
+     * @throws BusinessException 验证码无效或普通用户角色不可用
+     */
+    @Override
+    @Transactional
+    public Long registerUser(UserRegisterDTO userRegisterDTO) {
+        verificationService.verifyEmailCode(userRegisterDTO, "REGISTER");
+        User user = BeanUtil.copyProperties(userRegisterDTO, User.class);
+        user.setNickname(user.getNickname().strip());
+        user.setPasswordHash(passwordEncoder.encode(userRegisterDTO.getPassword()));
+        user.setStatus(1);
+        user.setEmailVerifiedTime(LocalDateTime.now(clock));
+
+        Role role = roleService.lambdaQuery()
+                .select(Role::getId)
+                .eq(Role::getRoleKey, "USER")
+                .eq(Role::getStatus, 1)
+                .last("FOR UPDATE")
+                .one();
+        if (role == null) {
+            throw new BusinessException(409, "普通用户角色不可用");
+        }
+        save(user);
+        UserRole userRole = UserRole.builder()
+                .userId(user.getId())
+                .roleId(role.getId())
+                .build();
+        userRoleService.save(userRole);
+        return user.getId();
+    }
+
+    /**
+     * 仅允许通过当前已验证邮箱找回密码，成功后注销全部会话
+     *
+     * @param resetPasswordDTO 找回密码的邮箱、验证码和新密码
+     * @throws BusinessException 邮箱或验证码无效
+     */
+    @Override
+    public void resetPassword(ResetPasswordDTO resetPasswordDTO) {
+        verificationService.verifyEmailCode(resetPasswordDTO, "RESET_PASSWORD");
+        String email = resetPasswordDTO.getEmail();
+        User user = lambdaQuery()
+                .select(User::getId)
+                .eq(User::getEmail, email)
+                .isNotNull(User::getEmailVerifiedTime)
+                .eq(User::getStatus, 1)
+                .one();
+        if (user == null) {
+            throw new BusinessException(400, "邮箱未验证或账号不可用");
+        }
+
+        String passwordHash = passwordEncoder.encode(resetPasswordDTO.getNewPassword());
+        boolean updated = lambdaUpdate()
+                .eq(User::getId, user.getId())
+                .eq(User::getEmail, email)
+                .isNotNull(User::getEmailVerifiedTime)
+                .eq(User::getStatus, 1)
+                .set(User::getPasswordHash, passwordHash)
+                .update();
+        if (!updated) {
+            throw new BusinessException(400, "邮箱未验证或账号不可用");
+        }
+        logoutUser(user.getId());
+    }
+
+    /**
+     * 仅更新本人昵称和简介，允许清空简介
+     *
+     * @param userProfileDTO 公开资料
+     * @throws BusinessException 账号已失效
+     */
+    @Override
+    public void updateCurrentUserProfile(UserProfileDTO userProfileDTO) {
+        Long userId = StpUtil.getLoginIdAsLong();
+        boolean updated = lambdaUpdate()
+                .eq(User::getId, userId)
+                .eq(User::getStatus, 1)
+                .set(User::getNickname, userProfileDTO.getNickname().strip())
+                .set(User::getIntro, userProfileDTO.getIntro())
+                .update();
+        if (!updated) {
+            throw new BusinessException(401, "登录已失效");
+        }
+    }
+
+    /**
+     * 核对原账号身份和目标邮箱验证码，同时保存邮箱和验证时间
+     *
+     * @param emailVerificationDTO 目标邮箱及验证码
+     * @throws BusinessException 身份未确认、账号失效或验证码无效
+     */
+    @Override
+    public void updateCurrentUserEmail(EmailVerificationDTO emailVerificationDTO) {
+        Long userId = getConfirmedUserId();
+        verificationService.verifyEmailCode(emailVerificationDTO, "BIND_EMAIL");
+        boolean updated = lambdaUpdate()
+                .eq(User::getId, userId)
+                .eq(User::getStatus, 1)
+                .set(User::getEmail, emailVerificationDTO.getEmail())
+                .set(User::getEmailVerifiedTime, LocalDateTime.now(clock))
+                .update();
+        if (!updated) {
+            throw new BusinessException(401, "登录已失效");
+        }
+        StpUtil.closeSafe();
+    }
+
+    /**
+     * 确认本人身份后设置密码并注销两端全部会话
+     *
+     * @param newPassword 本站新密码
+     * @throws BusinessException 身份未确认或账号已失效
+     */
+    @Override
+    public void updateCurrentUserPassword(String newPassword) {
+        Long userId = getConfirmedUserId();
+        String passwordHash = passwordEncoder.encode(newPassword);
+        boolean updated = lambdaUpdate()
+                .eq(User::getId, userId)
+                .eq(User::getStatus, 1)
+                .set(User::getPasswordHash, passwordHash)
+                .update();
+        if (!updated) {
+            throw new BusinessException(401, "登录已失效");
+        }
+        logoutUser(userId);
+    }
+
+    /**
+     * 检查当前博客令牌是否已通过本人重新登录确认
+     *
+     * @return 当前用户 ID
+     * @throws BusinessException 需要重新登录确认身份
+     */
+    private Long getConfirmedUserId() {
+        boolean confirmed = StpUtil.isSafe();
+        if (!confirmed) {
+            throw new BusinessException(401, "请重新登录确认身份");
+        }
+        return StpUtil.getLoginIdAsLong();
     }
 
     /**

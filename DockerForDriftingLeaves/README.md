@@ -24,6 +24,7 @@ Copy-Item Backend/DriftingLeaves-server/target/DriftingLeaves-server-*.jar Docke
 
 - 外部 Docker 网络 `driftingleaves` 须已存在，后端通过它访问 MySQL 和 Redis。示例主机名为 `mysql_8` 和 `redis_7`，使用独立的数据库、Redis 库和环境标识。新环境仅在确认目标为空库后手动执行 [初始化脚本](../SQL/drifting_leaves.sql)，脚本不含账号。
 - 建议使用 MySQL 8.0.16 或更高版本。8.0.13 至 8.0.15 可以执行初始化脚本，但不会执行阅读量、文件字节数等字段的 `CHECK` 约束。
+- 图形验证码使用镜像中的 DejaVu 字体，验证码存储需要 Redis 6.2 或更高版本。使用邮箱注册、找回密码或换绑邮箱前，填写 `DL_MAIL_HOST`、`DL_MAIL_PORT`、`DL_MAIL_USERNAME`（发件邮箱）和 `DL_MAIL_PASSWORD`（SMTP 密码或授权码）。SMTP 服务须支持 STARTTLS。图形码和邮箱码有效期分别由 `DL_CAPTCHA_TTL` 和 `DL_EMAIL_CODE_TTL` 设置。
 - 头像上传和文件管理需填写 `.env` 中的 `DL_OSS_*` 配置，使用独立私有桶，允许后端上传、读取和删除对象。签名地址供浏览器直接访问，访问节点需能从浏览器访问。Nginx 请求体上限默认 11 MB，调整 `DL_MAX_REQUEST_SIZE` 时同步修改 `client_max_body_size`。
 - Nginx 直接接收客户端请求，覆盖转发头。后端只信任代理地址 `172.29.251.2`。若网段冲突，同时修改 [Compose](docker-compose.yml) 中的子网、固定地址和 `DL_TRUSTED_PROXY_PATTERN`。
 - `.env`、证书、JAR 和前端产物仅用于部署，不纳入版本控制。镜像构建只读取指定的后端 JAR。

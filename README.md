@@ -1,6 +1,6 @@
 # DriftingLeaves
 
-后端使用 Java 21、Spring Boot 4.1.2、UTF-8 和 Maven。当前提供健康检查、博客与后台密码登录、退出、本人信息、后台路由菜单、用户管理、角色授权、菜单管理、动作权限管理、IP 封禁、头像上传和文件管理。
+后端使用 Java 21、Spring Boot 4.1.2、UTF-8 和 Maven。当前提供健康检查、博客邮箱注册与找回密码、两端密码登录、退出、本人信息、博客资料编辑、后台路由菜单、用户管理、角色授权、菜单管理、动作权限管理、IP 封禁、头像上传和文件管理。
 
 按[接口开发分批清单](docs/api/batches.md)查看每批涉及的四端接口和验收要点。
 
@@ -39,13 +39,20 @@ curl.exe -i http://127.0.0.1:8080/api/health
 
 [Controller](Backend/DriftingLeaves-server/src/main/java/xyz/xuan/server/controller) 按 `admin`、`blog`、`cv`、`home` 分包，类名省略端名前缀。跨包重名时，通过 `@RestController("adminArticleController")` 等显式指定 Bean 名。统一使用 `@RequiredArgsConstructor` 注入 Service。类级路径沿用[四端接口文档](docs/api/index.html)，公共前缀 `/api` 由应用配置统一添加。
 
-博客和后台各自提供 `AuthController` 和 `UserProfileController`。两端共用账号，分别登录和退出。以下接口需要 MySQL 和 Redis。初始化脚本只预置角色、菜单和权限，不预置账号或密码。
+博客和后台各自提供 `AuthController` 和 `UserProfileController`。两端共用账号，分别登录和退出。账号业务使用 MySQL 和 Redis，发送验证码还需配置 SMTP。初始化脚本只预置角色、菜单和权限，不预置账号或密码。
 
 | 功能 | 博客 | 后台 |
 | --- | --- | --- |
+| 图形验证码 | [GET /api/auth/captcha](docs/api/blog.md#captcha) | — |
+| 邮箱验证码 | [POST /api/auth/email-codes](docs/api/blog.md#email-codes) | — |
+| 邮箱注册 | [POST /api/auth/register](docs/api/blog.md#register) | — |
+| 找回密码 | [POST /api/auth/reset-password](docs/api/blog.md#reset-password) | — |
 | 密码登录 | [POST /api/auth/login](docs/api/blog.md#login) | [POST /api/admin/auth/login](docs/api/admin.md#login) |
 | 退出当前会话 | [POST /api/auth/logout](docs/api/blog.md#logout) | [POST /api/admin/auth/logout](docs/api/admin.md#logout) |
 | 当前用户 | [GET /api/me](docs/api/blog.md#me) | [GET /api/admin/me](docs/api/admin.md#me) |
+| 编辑公开资料 | [PUT /api/me](docs/api/blog.md#profile) | — |
+| 验证或换绑邮箱 | [PUT /api/me/email](docs/api/blog.md#email) | — |
+| 设置或修改密码 | [PUT /api/me/password](docs/api/blog.md#password) | — |
 | 本人路由菜单 | — | [GET /api/admin/routes](docs/api/admin.md#routes) |
 | 用户管理 | — | [分页与搜索、详情、新增、编辑、启停、批量删除和设置角色](docs/api/admin.md#users) |
 | 角色与授权 | — | [分页、详情、新增、编辑、启停、批量删除、设置菜单和权限](docs/api/admin.md#roles) |
@@ -119,6 +126,13 @@ curl.exe -i http://127.0.0.1:8080/api/health
 
 [RedisConfig](Backend/DriftingLeaves-server/src/main/java/xyz/xuan/server/config/RedisConfig.java) 为业务缓存提供 `RedisTemplate<String, Object>`。键和 Hash 字段名使用 UTF-8 字符串，值和 Hash 字段值使用 Jackson 3 JSON。限流计数沿用 `StringRedisTemplate`，Sa-Token 会话沿用插件的序列化方式和 `dl:<环境>:session:` 前缀。
 
+## 博客注册和身份确认
+
+1. 获取图形验证码，前端显示 `image` 并保存对应的 `captchaId`。发送邮箱验证码时同时提交图中字符。图形码默认有效 2 分钟，校验一次即作废。
+2. 使用 `DL_MAIL_HOST`、`DL_MAIL_PORT`、`DL_MAIL_USERNAME` 和 `DL_MAIL_PASSWORD` 配置 SMTP，启用 STARTTLS，登录名同时作为发件邮箱。邮件发送成功后，六位数字验证码默认有效 5 分钟，保留前导零。邮箱验证码按用途、邮箱及换绑账号隔离，重发覆盖旧码，验证成功或连续输错 5 次即失效。验证码使用 Redis 6.2 及以上版本。
+3. `REGISTER` 用于注册，验证时间和启用的 `USER` 角色随账号一同保存。注册后单独登录。`RESET_PASSWORD` 仅能重置当前已验证邮箱对应的启用账号。
+4. 验证或换绑邮箱、设置或修改密码前，携带原博客令牌再次调用博客密码登录，账号须与当前用户一致。后续操作使用返回的新令牌，确认有效期为 5 分钟。`BIND_EMAIL` 验证码仅限申请的博客账号使用。换绑成功后确认失效，订阅偏好保持不变。修改或重置密码后博客和后台的全部会话失效。
+
 ## 权限、IP 封禁与限流
 
 [SaTokenConfig](Backend/DriftingLeaves-server/src/main/java/xyz/xuan/server/config/SaTokenConfig.java) 用 Sa-Token 的 `blog`、`admin` 登录类型隔离令牌和会话。两端均使用 `Authorization: Bearer <token>`。登录入口由服务端确定。退出只注销当前端的当前令牌。
@@ -138,7 +152,7 @@ curl.exe -i http://127.0.0.1:8080/api/health
 
 管理菜单树保留隐藏和停用项，搜索时保留命中节点的上级目录。停用父菜单后，本人路由树移除整条分支，角色授权保持不变。停用动作权限后，原令牌从下一次请求起失去该权限。后台同一列表的浏览和筛选共用列表权限，筛选时仍按授权限制数据范围。
 
-[友链申请](docs/api/blog.md#link-apply)约定在 `POST /api/blog/links` 方法上使用 `@AccessLimit(seconds = 60, maxCount = 10)`。[邮箱验证码](docs/api/blog.md#email-codes)发送方法使用 `@AccessLimit(seconds = 60, maxCount = 1)`。两个接口各自按 IP 计数，超限返回 429。计数使用 `StringRedisTemplate`，只对标注的方法生效。当前尚未声明这两个业务方法。
+[图形验证码](docs/api/blog.md#captcha)和[邮箱验证码](docs/api/blog.md#email-codes)使用 `@AccessLimit` 按 IP 分别计数，每 60 秒最多获取 10 张图片、请求 1 次邮件。三种邮件用途共用发送限额，超限返回 429。限流计数使用 `StringRedisTemplate`。[友链申请](docs/api/blog.md#link-apply)约定每 60 秒最多请求 10 次，待第 21 批接入。
 
 [IP 封禁拦截器](Backend/DriftingLeaves-server/src/main/java/xyz/xuan/server/interceptor/IpBlockInterceptor.java) 在博客、首页和简历接口鉴权及限流前检查生效规则。命中时返回 403，不进入业务处理。后台和健康检查不受影响。规则按二进制地址查表，IPv4 映射地址与对应的 IPv4 共用规则。到期或解封后下次请求即可放行。
 
@@ -171,4 +185,4 @@ curl.exe -i http://127.0.0.1:8080/api/health
 
 文件列表按上传时间和 ID 倒序排列。前端只提交已选择的时间，未选择时省略对应参数。起始时间包含边界，结束时间不包含边界。预览时先检查 OSS 对象，再生成一小时有效的签名地址。永久删除会保留原业务字段。批量删除逐项执行，失败时可用原 ID 列表重试。
 
-注册、第三方回调、邮件发送和其他业务图片上传尚未实现，接口约定见[四端文档](docs/api/index.html)。
+第三方登录与绑定、订阅通知和其他业务图片上传尚未实现，接口约定见[四端文档](docs/api/index.html)。
