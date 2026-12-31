@@ -50,8 +50,8 @@ class RequestUtilsTest {
      */
     @Test
     void lookupOfflineRegion() {
-        var ipv4Region = AddressUtils.getRegion(IpUtils.toBytes("223.5.5.5"));
-        var ipv6Region = AddressUtils.getRegion(IpUtils.toBytes("2400:3200::1"));
+        AddressUtils.Region ipv4Region = AddressUtils.getRegion(IpUtils.toBytes("223.5.5.5"));
+        AddressUtils.Region ipv6Region = AddressUtils.getRegion(IpUtils.toBytes("2400:3200::1"));
         assertThat(ipv4Region).isEqualTo(new AddressUtils.Region("中国", "浙江", "杭州"));
         assertThat(ipv6Region).isEqualTo(new AddressUtils.Region("中国", "浙江", "杭州"));
         assertThat(AddressUtils.getRegion(IpUtils.toBytes("::ffff:223.5.5.5"))).isEqualTo(ipv4Region);
@@ -79,7 +79,7 @@ class RequestUtilsTest {
         assertThat(BrowserUtils.parseClientInfo(request).getDeviceType()).isNull();
         request.addHeader("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
                 + "(KHTML, like Gecko) Chrome/129.0.0.0 Safari/537.36 Edg/129.0.0.0");
-        var desktopClient = BrowserUtils.parseClientInfo(request);
+        BrowserUtils.ClientInfo desktopClient = BrowserUtils.parseClientInfo(request);
         assertThat(desktopClient.getBrowser()).isEqualTo("Edge");
         assertThat(desktopClient.getOs()).startsWith("Windows");
         assertThat(desktopClient.getDeviceType()).isEqualTo("电脑");
@@ -90,18 +90,18 @@ class RequestUtilsTest {
         request.removeHeader("User-Agent");
         request.addHeader("User-Agent", "Mozilla/5.0 (iPad; CPU OS 14_0 like Mac OS X) AppleWebKit/605.1.15 "
                 + "Version/14.0 Mobile/15E148 Safari/604.1");
-        var tabletClient = BrowserUtils.parseClientInfo(request);
+        BrowserUtils.ClientInfo tabletClient = BrowserUtils.parseClientInfo(request);
         assertThat(tabletClient.getBrowser()).isEqualTo("Safari");
         assertThat(tabletClient.getDeviceType()).isEqualTo("平板");
         request.removeHeader("User-Agent");
         request.addHeader("User-Agent", "Mozilla/5.0 (Linux; Android 13; Pixel) AppleWebKit/537.36 "
                 + "Chrome/120.0 Mobile Safari/537.36");
-        var phoneClient = BrowserUtils.parseClientInfo(request);
+        BrowserUtils.ClientInfo phoneClient = BrowserUtils.parseClientInfo(request);
         assertThat(phoneClient.getBrowser()).isEqualTo("Chrome");
         assertThat(phoneClient.getDeviceType()).isEqualTo("手机");
         request.removeHeader("User-Agent");
         request.addHeader("User-Agent", "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/120.0 Safari/537.36");
-        var androidTablet = BrowserUtils.parseClientInfo(request);
+        BrowserUtils.ClientInfo androidTablet = BrowserUtils.parseClientInfo(request);
         assertThat(androidTablet.getDeviceType()).isEqualTo("平板");
     }
 }

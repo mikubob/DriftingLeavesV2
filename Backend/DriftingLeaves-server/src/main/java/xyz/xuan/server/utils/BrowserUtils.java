@@ -1,5 +1,8 @@
 package xyz.xuan.server.utils;
 
+import cn.hutool.http.useragent.Browser;
+import cn.hutool.http.useragent.OS;
+import cn.hutool.http.useragent.Platform;
 import cn.hutool.http.useragent.UserAgent;
 import cn.hutool.http.useragent.UserAgentUtil;
 import jakarta.servlet.http.HttpServletRequest;
@@ -42,7 +45,7 @@ public class BrowserUtils {
             return new ClientInfo(null, null, null);
         }
         UserAgent userAgent = UserAgentUtil.parse(userAgentHeader);
-        var detectedBrowser = userAgent.getBrowser();
+        Browser detectedBrowser = userAgent.getBrowser();
         String browser = null;
         if (!detectedBrowser.isUnknown()) {
             browser = detectedBrowser.getName();
@@ -50,7 +53,7 @@ public class BrowserUtils {
         if ("MSEdge".equals(browser)) {
             browser = "Edge";
         }
-        var detectedOs = userAgent.getOs();
+        OS detectedOs = userAgent.getOs();
         String os = null;
         if (!detectedOs.isUnknown()) {
             os = detectedOs.getName();
@@ -67,7 +70,7 @@ public class BrowserUtils {
      */
     private String getDeviceType(UserAgent userAgent, String userAgentHeader) {
         String lowercaseUserAgent = userAgentHeader.toLowerCase(Locale.ROOT);
-        var platform = userAgent.getPlatform();
+        Platform platform = userAgent.getPlatform();
         if (platform.isIPad() || lowercaseUserAgent.contains("tablet")) {
             return "平板";
         }

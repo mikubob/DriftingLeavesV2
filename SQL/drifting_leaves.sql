@@ -1374,11 +1374,21 @@ COMMIT;
 -- ORDER BY operation_time, id LIMIT 500;
 
 -- 文件管理操作示例
--- 1. 上传文件使用唯一对象键，外链不登记。文件记录写入失败时清理对应的上传对象。
+-- 上传请求按 IP 在 Redis 中独立计数。每 60 秒博客本人头像最多 3 次，后台用户头像最多 5 次。
+-- 博客更换本人头像前先确认账号有效，未命中时返回 401，不上传图片。
+-- SELECT COUNT(*) FROM `user` WHERE id = :user_id AND status = 1;
+
+-- 1. 上传文件使用唯一对象键，外链不登记。事务回滚时清理本次上传的对象。
+-- 用户头像用途为 USER_AVATAR。后台上传的 business_id 为空，博客上传时与 uploader_id 均为当前用户 ID。
 -- INSERT INTO `file` (object_key, original_name, stored_name, mime_type, size_bytes, purpose, business_id, uploader_id)
 -- VALUES (:object_key, :original_name, :stored_name, :mime_type, :size_bytes, :purpose, :business_id, :user_id);
 
+-- 博客更换本人头像与文件登记在同一事务内执行。上传期间账号失效时更新未命中，回滚并保留原头像。
+-- UPDATE `user` SET avatar = :object_key WHERE id = :user_id AND status = 1;
+
 -- 2. 文件列表按上传时间倒序，同一秒按 ID 倒序。未指定的筛选条件可省略。
+-- 起止时间可单独指定。省略或空白的时间对应 NULL，查询时忽略该边界。
+-- :keyword 中的反斜杠、百分号和下划线按字面值转义。
 -- SELECT id, original_name, stored_name, mime_type, size_bytes, purpose, business_id, uploader_id, create_time
 -- FROM `file`
 -- WHERE (:keyword IS NULL OR original_name LIKE CONCAT('%', :keyword, '%')
@@ -1388,7 +1398,7 @@ COMMIT;
 --   AND (:end_time IS NULL OR create_time < :end_time)
 -- ORDER BY create_time DESC, id DESC LIMIT :page_size OFFSET :offset;
 
--- 3. 预览和删除分别鉴权，按文件 ID 查对象键。预览地址即时生成，不保存签名链接。
+-- 3. 预览和删除分别鉴权，按文件 ID 查对象键。预览时确认 OSS 对象存在，不保存签名链接。
 -- SELECT id, object_key FROM `file` WHERE id = :id;
 -- 4. 无论是否正在使用都允许删除。OSS 删除成功或对象已不存在后，物理删除该行。
 -- OSS 删除失败时保留该行供重试。批量操作按文件分别处理。

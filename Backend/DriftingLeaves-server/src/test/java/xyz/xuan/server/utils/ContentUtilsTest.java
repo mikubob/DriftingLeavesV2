@@ -61,8 +61,9 @@ class ContentUtilsTest {
      */
     @Test
     void verifyFileNamesAndObjectKeys() {
-        assertThat(FileUtils.getOriginalName("C:\\fakepath\\河岸.01.PNG")).isEqualTo("河岸.01.PNG");
-        assertThat(FileUtils.getExtension("/tmp/河岸.01.PNG")).isEqualTo("png");
+        String originalName = FileUtils.getOriginalName("C:\\fakepath\\河岸.01.PNG");
+        assertThat(originalName).isEqualTo("河岸.01.PNG");
+        assertThat(FileUtils.getExtension(originalName)).isEqualTo("png");
         String storedFilename = FileUtils.generateStoredName("PNG");
         assertThat(storedFilename).matches("[0-9a-f]{32}\\.png");
         assertThat(FileUtils.getStoredName("articles/content/" + storedFilename)).isEqualTo(storedFilename);
@@ -89,7 +90,8 @@ class ContentUtilsTest {
         ByteArrayOutputStream output = new ByteArrayOutputStream();
         ImageIO.write(image, "png", output);
         byte[] pngBytes = output.toByteArray();
-        var uploadedImage = new MockMultipartFile("file", "river.PNG", "application/octet-stream", pngBytes);
+        MockMultipartFile uploadedImage = new MockMultipartFile("file", "/tmp/ river.PNG ",
+                "application/octet-stream", pngBytes);
         ImageProperties imageProperties = new ImageProperties();
         imageProperties.setMaxSize(DataSize.ofBytes(pngBytes.length));
         imageProperties.setMaxDimension(5);
@@ -97,10 +99,11 @@ class ContentUtilsTest {
         imageProperties.setAllowedFormats(Set.of("png", "jpeg"));
         ImageUtils imageUtils = new ImageUtils(imageProperties);
         assertThat(imageUtils.validateUploadedImage(uploadedImage))
-                .isEqualTo(new ImageUtils.ImageInfo("png", "image/png", 5, 3));
+                .isEqualTo(new ImageUtils.ImageInfo("river.PNG", "png", "image/png", 5, 3));
 
-        var mismatchedImage = new MockMultipartFile("file", "river.jpg", "image/jpeg", pngBytes);
-        var truncatedImage = new MockMultipartFile("file", "river.png", "image/png", Arrays.copyOf(pngBytes, 33));
+        MockMultipartFile mismatchedImage = new MockMultipartFile("file", "river.jpg", "image/jpeg", pngBytes);
+        MockMultipartFile truncatedImage = new MockMultipartFile("file", "river.png", "image/png",
+                Arrays.copyOf(pngBytes, 33));
         assertThatThrownBy(() -> imageUtils.validateUploadedImage(mismatchedImage))
                 .isInstanceOf(BusinessException.class);
         assertThatThrownBy(() -> imageUtils.validateUploadedImage(truncatedImage))

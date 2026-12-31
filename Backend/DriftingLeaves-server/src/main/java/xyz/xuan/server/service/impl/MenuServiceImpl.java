@@ -2,6 +2,7 @@ package xyz.xuan.server.service.impl;
 
 import cn.hutool.core.bean.BeanUtil;
 import cn.hutool.core.util.StrUtil;
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import lombok.RequiredArgsConstructor;
@@ -252,14 +253,14 @@ public class MenuServiceImpl extends ServiceImpl<MenuMapper, Menu> implements Me
             throw new BusinessException(409, "请先移走子菜单");
         }
 
-        var permissionQuery = Wrappers.<Permission>lambdaQuery()
+        LambdaQueryWrapper<Permission> permissionQuery = Wrappers.<Permission>lambdaQuery()
                 .eq(Permission::getMenuId, menuId);
         boolean hasPermissions = permissionMapper.exists(permissionQuery);
         if (hasPermissions) {
             throw new BusinessException(409, "请先移走所属权限");
         }
 
-        var roleMenuQuery = Wrappers.<RoleMenu>lambdaQuery()
+        LambdaQueryWrapper<RoleMenu> roleMenuQuery = Wrappers.<RoleMenu>lambdaQuery()
                 .eq(RoleMenu::getMenuId, menuId);
         roleMenuMapper.delete(roleMenuQuery);
         removeById(menuId);

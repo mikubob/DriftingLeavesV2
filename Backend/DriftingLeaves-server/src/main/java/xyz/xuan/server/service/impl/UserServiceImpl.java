@@ -1,29 +1,29 @@
 package xyz.xuan.server.service.impl;
 
 import cn.dev33.satoken.stp.StpLogic;
+import cn.dev33.satoken.stp.StpUtil;
 import cn.hutool.core.bean.BeanUtil;
-import com.aliyun.oss.OSS;
-import com.aliyun.oss.model.GeneratePresignedUrlRequest;
-import com.aliyun.oss.model.ResponseHeaderOverrides;
 import com.baomidou.mybatisplus.extension.conditions.query.LambdaQueryChainWrapper;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
 import xyz.xuan.common.exception.BusinessException;
 import xyz.xuan.common.utils.AddressUtils;
 import xyz.xuan.pojo.dto.PasswordLoginDTO;
 import xyz.xuan.pojo.entity.LoginLog;
 import xyz.xuan.pojo.entity.User;
 import xyz.xuan.pojo.entity.UserOauth;
+import xyz.xuan.pojo.vo.ImageUploadVO;
 import xyz.xuan.pojo.vo.LoginTokenVO;
+import xyz.xuan.pojo.vo.UserAvatarVO;
 import xyz.xuan.pojo.vo.UserProfileVO;
 import xyz.xuan.server.mapper.LoginLogMapper;
 import xyz.xuan.server.mapper.UserMapper;
-import xyz.xuan.server.properties.OssProperties;
+import xyz.xuan.server.service.FileRecordService;
 import xyz.xuan.server.service.UserOauthService;
 import xyz.xuan.server.service.UserService;
 import xyz.xuan.server.utils.BrowserUtils;
@@ -31,8 +31,7 @@ import xyz.xuan.server.utils.IpUtils;
 
 import java.time.Clock;
 import java.time.LocalDateTime;
-import java.time.temporal.ChronoUnit;
-import java.util.Date;
+import java.util.List;
 import java.util.Locale;
 
 /**
@@ -47,8 +46,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
     private final UserOauthService userOauthService;
     private final HttpServletRequest request;
     private final Clock clock;
-    private final ObjectProvider<OSS> ossClient;
-    private final OssProperties ossProperties;
+    private final FileRecordService fileRecordService;
 
     /**
      * 使用本站密码登录，后台登录另需入口权限。
@@ -166,18 +164,8 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
         if (user.getPasswordHash() != null) {
             userProfile.setHasPassword(1);
         }
-        if (user.getAvatar() != null) {
-            // 头像由 OSS 直接响应，签名中指定禁止缓存
-            ResponseHeaderOverrides responseHeaders = new ResponseHeaderOverrides();
-            responseHeaders.setCacheControl("no-store");
-            GeneratePresignedUrlRequest avatarRequest = new GeneratePresignedUrlRequest(
-                    ossProperties.getBucket(), user.getAvatar());
-            avatarRequest.setExpiration(Date.from(clock.instant().plus(1, ChronoUnit.HOURS)));
-            avatarRequest.setResponseHeaders(responseHeaders);
-            String avatarUrl = ossClient.getObject().generatePresignedUrl(avatarRequest).toString();
-            userProfile.setAvatar(avatarUrl);
-        }
-        var sources = userOauthService.lambdaQuery()
+        userProfile.setAvatar(fileRecordService.getImageUrl(user.getAvatar()));
+        List<String> sources = userOauthService.lambdaQuery()
                 .select(UserOauth::getSource)
                 .eq(UserOauth::getUserId, userId)
                 .list()
@@ -188,5 +176,37 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
         userProfile.setRoles(stpLogic.getRoleList());
         userProfile.setPermissions(stpLogic.getPermissionList());
         return userProfile;
+    }
+
+    /**
+     * 在同一事务内登记图片并更新本人头像，保留旧文件
+     *
+     * @param file 头像图片
+     * @return 新头像签名地址
+     * @throws BusinessException 图片无效、上传失败或账号已失效
+     */
+    @Override
+    @Transactional
+    public UserAvatarVO updateCurrentUserAvatar(MultipartFile file) {
+        Long userId = StpUtil.getLoginIdAsLong();
+        boolean accountEnabled = lambdaQuery()
+                .eq(User::getId, userId)
+                .eq(User::getStatus, 1)
+                .exists();
+        if (!accountEnabled) {
+            throw new BusinessException(401, "登录已失效");
+        }
+
+        ImageUploadVO image = fileRecordService.uploadUserAvatar(file, userId, userId);
+        // 上传期间账号可能被停用或删除
+        boolean updated = lambdaUpdate()
+                .eq(User::getId, userId)
+                .eq(User::getStatus, 1)
+                .set(User::getAvatar, image.getKey())
+                .update();
+        if (!updated) {
+            throw new BusinessException(401, "登录已失效");
+        }
+        return new UserAvatarVO(image.getUrl());
     }
 }

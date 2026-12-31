@@ -7,6 +7,7 @@ import cn.hutool.core.util.StrUtil;
 import lombok.experimental.UtilityClass;
 import xyz.xuan.common.exception.BusinessException;
 
+import java.util.List;
 import java.util.Locale;
 import java.util.regex.Pattern;
 
@@ -44,19 +45,17 @@ public class FileUtils {
     }
 
     /**
-     * 提取小写扩展名
+     * 从已校验的原文件名提取小写扩展名
      *
-     * @param filename 上传文件名
+     * @param originalName 不含路径的原文件名
      * @return 不含点号的扩展名，无扩展名时返回空串
-     * @throws BusinessException 文件名无效
      */
-    public String getExtension(String filename) {
-        String originalFilename = getOriginalName(filename);
-        int lastDotIndex = originalFilename.lastIndexOf('.');
+    public String getExtension(String originalName) {
+        int lastDotIndex = originalName.lastIndexOf('.');
         if (lastDotIndex <= 0) {
             return "";
         }
-        return originalFilename.substring(lastDotIndex + 1).toLowerCase(Locale.ROOT);
+        return originalName.substring(lastDotIndex + 1).toLowerCase(Locale.ROOT);
     }
 
     /**
@@ -86,7 +85,7 @@ public class FileUtils {
         if (objectKey.length() > 512) {
             return false;
         }
-        var objectKeyParts = StrUtil.split(objectKey, '/');
+        List<String> objectKeyParts = StrUtil.split(objectKey, '/');
         String filename = objectKeyParts.getLast();
         if (filename.length() > 255) {
             return false;

@@ -2,6 +2,7 @@ package xyz.xuan.server.service.impl;
 
 import cn.hutool.core.bean.BeanUtil;
 import cn.hutool.core.util.StrUtil;
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
@@ -178,7 +179,7 @@ public class PermissionServiceImpl extends ServiceImpl<PermissionMapper, Permiss
         if (existingIds.isEmpty()) {
             return;
         }
-        var rolePermissionQuery = Wrappers.<RolePermission>lambdaQuery()
+        LambdaQueryWrapper<RolePermission> rolePermissionQuery = Wrappers.<RolePermission>lambdaQuery()
                 .in(RolePermission::getPermissionId, existingIds);
         rolePermissionMapper.delete(rolePermissionQuery);
         removeByIds(existingIds);

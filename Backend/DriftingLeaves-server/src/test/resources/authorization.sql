@@ -4,6 +4,12 @@ CREATE TABLE `user` (
     avatar VARCHAR(512), intro VARCHAR(500), last_login_time DATETIME, last_login_ip VARCHAR(45),
     last_login_location VARCHAR(192), create_time DATETIME, update_time DATETIME
 );
+CREATE TABLE `file` (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY, object_key VARCHAR(512) NOT NULL UNIQUE,
+    original_name VARCHAR(255) NOT NULL, stored_name VARCHAR(255) NOT NULL,
+    mime_type VARCHAR(100) NOT NULL, size_bytes BIGINT NOT NULL CHECK (size_bytes >= 0),
+    purpose VARCHAR(32) NOT NULL, business_id BIGINT, uploader_id BIGINT NOT NULL, create_time DATETIME NOT NULL
+);
 CREATE TABLE user_oauth (user_id BIGINT, source VARCHAR(32));
 CREATE TABLE ip_block (
     ip_address VARBINARY(16) PRIMARY KEY, reason VARCHAR(255), expire_time DATETIME,

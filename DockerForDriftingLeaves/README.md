@@ -24,6 +24,7 @@ Copy-Item Backend/DriftingLeaves-server/target/DriftingLeaves-server-*.jar Docke
 
 - 外部 Docker 网络 `driftingleaves` 须已存在，后端通过它访问 MySQL 和 Redis。示例主机名为 `mysql_8` 和 `redis_7`，使用独立的数据库、Redis 库和环境标识。新环境仅在确认目标为空库后手动执行 [初始化脚本](../SQL/drifting_leaves.sql)，脚本不含账号。
 - 建议使用 MySQL 8.0.16 或更高版本。8.0.13 至 8.0.15 可以执行初始化脚本，但不会执行阅读量、文件字节数等字段的 `CHECK` 约束。
+- 头像上传和文件管理需填写 `.env` 中的 `DL_OSS_*` 配置，使用独立私有桶，允许后端上传、读取和删除对象。签名地址供浏览器直接访问，访问节点需能从浏览器访问。Nginx 请求体上限默认 11 MB，调整 `DL_MAX_REQUEST_SIZE` 时同步修改 `client_max_body_size`。
 - Nginx 直接接收客户端请求，覆盖转发头。后端只信任代理地址 `172.29.251.2`。若网段冲突，同时修改 [Compose](docker-compose.yml) 中的子网、固定地址和 `DL_TRUSTED_PROXY_PATTERN`。
 - `.env`、证书、JAR 和前端产物仅用于部署，不纳入版本控制。镜像构建只读取指定的后端 JAR。
 
@@ -49,7 +50,7 @@ curl -I https://blog.driftingleaves.xyz/index.html
 | 四端 API、入口 HTML、前端路由回退页和错误响应 | `no-store` |
 | `/assets/`、`/js/` 下文件名带内容哈希的脚本、样式、图片、字体 | `public, max-age=31536000, immutable` |
 | 固定地址的脚本、样式、图片和字体 | `no-cache`，复用前向服务器验证 |
-| OSS 私有头像 | 签名请求指定 `no-store` |
+| OSS 头像和文件预览 | 对象元数据和签名请求指定 `no-store` |
 
 长期缓存要求构建工具在扩展名前加上分隔符 `-` 或 `.` 和 8 至 64 位十六进制内容哈希，例如 `/assets/app-a83f21bc.js`。保留这种命名给内容变化就会更换地址的文件。其他命名按固定地址处理。发版时先上传新资源，再替换入口文件。
 

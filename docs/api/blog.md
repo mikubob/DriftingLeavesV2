@@ -597,11 +597,13 @@ PUT /api/me
 >
 > 请求方式：POST
 >
-> 接口描述：选择一张图片上传，成功后直接更新本人头像。
+> 接口描述：选择一张图片上传，成功后直接更新本人头像。同一 IP 每 60 秒最多请求 3 次。
 >
 > 访问权限：登录用户
 
-本站头像与[站长公开头像](./admin.md#owner)分别维护。与[后台图片上传](./admin.md#images)共用格式、大小和像素限制。
+本站头像与[站长公开头像](./admin.md#owner)分别维护。与[后台图片上传](./admin.md#images)共用格式、大小和像素限制。每次只处理 `file` 字段中的第一张图片，忽略多余文件。本人头像和后台头像上传分别计数。
+
+文件用途为 `USER_AVATAR`，`businessId` 和 `uploaderId` 均取当前博客账号 ID。更换后旧头像文件保留。新头像文件被管理员删除后，本人信息中的 `avatar` 返回 `null`。
 
 #### 2.3.2 请求参数
 
@@ -633,7 +635,7 @@ file=@image.webp
 | code | number | 必须 | 响应码，200 表示成功 |
 | msg | string | 必须 | 提示信息 |
 | data | object | 必须 | 返回数据 |
-| \|- avatar | string | 必须 | 新头像地址 |
+| \|- avatar | string | 必须 | 新头像签名地址，有效期 1 小时，示例省略签名参数 |
 
 响应数据样例：
 
@@ -642,12 +644,12 @@ file=@image.webp
   "code": 200,
   "msg": "success",
   "data": {
-    "avatar": "https://img.example.com/avatar/lin.webp"
+    "avatar": "https://img.example.com/avatar/7d1b614375bf43b6954ab210e50eed2a.webp"
   }
 }
 ```
 
-**常见错误**　400 图片无效或超限，500 上传失败时保留原头像。
+**常见错误**　400 图片无效或超限，401 登录已失效或账号已停用，429 请求过于频繁，500 上传失败时保留原头像。
 
 <a id="email"></a>
 ### 2.4 验证、绑定或换绑邮箱

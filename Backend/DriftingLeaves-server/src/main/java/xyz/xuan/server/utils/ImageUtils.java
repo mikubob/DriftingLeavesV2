@@ -30,6 +30,9 @@ public class ImageUtils {
     @Data
     public static class ImageInfo {
 
+        // 去除路径和首尾空白的原文件名
+        private final String originalName;
+
         // 文件扩展名
         private final String extension;
 
@@ -58,7 +61,8 @@ public class ImageUtils {
         if (uploadedImage.getSize() > maxSizeBytes) {
             throw new BusinessException(400, "图片大小超过限制");
         }
-        String extension = FileUtils.getExtension(uploadedImage.getOriginalFilename());
+        String originalName = FileUtils.getOriginalName(uploadedImage.getOriginalFilename());
+        String extension = FileUtils.getExtension(originalName);
         String imageFormat = extension;
         if ("jpg".equals(extension)) {
             imageFormat = "jpeg";
@@ -69,7 +73,7 @@ public class ImageUtils {
         }
         // 文件实际格式必须与扩展名一致
         try (InputStream input = uploadedImage.getInputStream();
-             var imageInputStream = new MemoryCacheImageInputStream(input)) {
+             MemoryCacheImageInputStream imageInputStream = new MemoryCacheImageInputStream(input)) {
             Iterator<ImageReader> imageReaders = ImageIO.getImageReaders(imageInputStream);
             if (!imageReaders.hasNext()) {
                 throw new BusinessException(400, "无法识别图片");
@@ -95,7 +99,7 @@ public class ImageUtils {
                     throw new BusinessException(400, "图片尺寸超过限制");
                 }
                 imageReader.read(0);
-                return new ImageInfo(extension, "image/" + imageFormat, width, height);
+                return new ImageInfo(originalName, extension, "image/" + imageFormat, width, height);
             } finally {
                 imageReader.dispose();
             }

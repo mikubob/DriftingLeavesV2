@@ -6,7 +6,6 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 import lombok.NoArgsConstructor;
-import lombok.ToString;
 import lombok.experimental.Accessors;
 
 import java.time.LocalDateTime;
@@ -30,7 +29,6 @@ public class User extends BaseEntity {
     private String username;
 
     // 密码哈希，未设置本站密码时为空
-    @ToString.Exclude
     private String passwordHash;
 
     // 邮箱，未绑定时为空

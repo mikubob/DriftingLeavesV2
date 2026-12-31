@@ -78,7 +78,12 @@ public class TimeConfig implements WebMvcConfigurer {
      */
     @Override
     public void addFormatters(FormatterRegistry registry) {
-        registry.addConverter(String.class, LocalDateTime.class, text -> LocalDateTime.parse(text, DATE_TIME_FORMATTER));
+        registry.addConverter(String.class, LocalDateTime.class, text -> {
+            if (text.isBlank()) {
+                return null;
+            }
+            return LocalDateTime.parse(text, DATE_TIME_FORMATTER);
+        });
         registry.addConverter(LocalDateTime.class, String.class, DATE_TIME_FORMATTER::format);
         registry.addConverter(String.class, LocalDate.class, LocalDate::parse);
         registry.addConverter(LocalDate.class, String.class, LocalDate::toString);

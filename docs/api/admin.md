@@ -9775,7 +9775,11 @@ GET /api/admin/operation-logs/901
 
 上传成功后返回 `key` 和 `url`。编辑表单只提交原字段中的对象键或允许的外部地址。后台列表和详情的预览地址（如 `avatarUrl`、`coverUrl`）只读，私有地址过期后重新获取。没有图片或文件已删除时预览返回 `null`，原字段保留。取消表单后已上传的文件留在文件管理中，按需手动删除。上传登记失败时清理本次新对象。
 
-每次用 `multipart/form-data` 上传一张图片，样例中 `@image.webp` 表示本地文件。公开页面使用后端返回的图片地址，私有图片按访问权限生成短期地址，表单不保存临时签名。登录用户直接更换本人头像见 [Blog 2.3](./blog.md#avatar)。上传成功的图片统一登记到[文件管理](#files)。
+每次用 `multipart/form-data` 上传一张图片，样例中 `@image.webp` 表示本地文件。后端只处理 `file` 字段中的第一张图片，忽略多余文件。整个表单仍受请求大小限制。多选正文插图时，前端为每张图片创建独立的表单并并发提交。
+
+各上传接口按 IP 独立计数，文章封面与正文插图按 `kind` 分别计数。每个计数窗口从首次请求开始，持续 60 秒，超限返回 429。
+
+公开页面使用后端返回的图片地址，私有图片按访问权限生成短期地址，表单不保存临时签名。登录用户直接更换本人头像见 [Blog 2.3](./blog.md#avatar)。上传成功的图片统一登记到[文件管理](#files)。
 
 [21.1 上传文章封面或正文图片](#article-image) · [21.2 上传用户头像](#user-image) · [21.3 上传友链 Logo](#link-image) · [21.4 上传网站或站长图片](#site-image) · [21.5 上传社交图标或二维码](#social-image) · [21.6 上传经历 Logo](#experience-image) · [21.7 上传技能图标](#skill-image)
 
@@ -9788,7 +9792,7 @@ GET /api/admin/operation-logs/901
 >
 > 请求方式：POST
 >
-> 接口描述：在文章编辑器中上传。新稿无需文章 ID，已有稿件按编辑权限和归属检查。
+> 接口描述：在文章编辑器中上传。新稿无需文章 ID，已有稿件按编辑权限和归属检查。同一 IP 每 60 秒最多请求封面上传 5 次、正文插图上传 30 次，分别计数。
 >
 > 访问权限：新稿用 `blog:article:add`，已有稿件用 `blog:article:update` 或 `blog:article:update:own`
 
@@ -9843,7 +9847,7 @@ file=@image.webp
 }
 ```
 
-**常见错误**　400 图片格式、大小或用途无效，403 无权上传，500 上传失败。
+**常见错误**　400 图片格式、大小或用途无效，403 无权上传，429 请求过于频繁，500 上传失败。
 
 <a id="user-image"></a>
 ### 21.2 上传用户头像
@@ -9854,9 +9858,11 @@ file=@image.webp
 >
 > 请求方式：POST
 >
-> 接口描述：后台创建或编辑用户时选取头像，返回的对象键填入 avatar。
+> 接口描述：后台创建或编辑用户时选取头像，返回的对象键填入 avatar。同一 IP 每 60 秒最多请求 5 次。
 >
 > 访问权限：`system:user:add` 或 `system:user:update`
+
+此接口不修改账号。文件用途为 `USER_AVATAR`，`businessId` 为空，`uploaderId` 取当前后台账号 ID。
 
 #### 21.2.2 请求参数
 
@@ -9889,7 +9895,7 @@ file=@image.webp
 | msg | string | 必须 | 提示信息 |
 | data | object | 必须 | 返回数据 |
 | \|- key | string | 必须 | 保存到表单的 OSS 对象键 |
-| \|- url | string | 必须 | 图片预览地址 |
+| \|- url | string | 必须 | 头像签名地址，有效期 1 小时，示例省略签名参数 |
 
 响应数据样例：
 
@@ -9898,13 +9904,13 @@ file=@image.webp
   "code": 200,
   "msg": "success",
   "data": {
-    "key": "avatar/ye.webp",
-    "url": "https://img.example.com/avatar/ye.webp"
+    "key": "avatar/32fa79141bc1400197949b0486ec89da.webp",
+    "url": "https://img.example.com/avatar/32fa79141bc1400197949b0486ec89da.webp"
   }
 }
 ```
 
-**常见错误**　400 图片格式、大小或用途无效，403 无权上传，500 上传失败。
+**常见错误**　400 图片格式、大小或用途无效，403 无权上传，429 请求过于频繁，500 上传失败。
 
 <a id="link-image"></a>
 ### 21.3 上传友链 Logo
@@ -9915,7 +9921,7 @@ file=@image.webp
 >
 > 请求方式：POST
 >
-> 接口描述：后台添加或编辑友链时上传。
+> 接口描述：后台添加或编辑友链时上传。同一 IP 每 60 秒最多请求 5 次。
 >
 > 访问权限：`blog:link:add` 或 `blog:link:update`
 
@@ -9967,7 +9973,7 @@ file=@image.webp
 }
 ```
 
-**常见错误**　400 图片格式、大小或用途无效，403 无权上传，500 上传失败。
+**常见错误**　400 图片格式、大小或用途无效，403 无权上传，429 请求过于频繁，500 上传失败。
 
 <a id="site-image"></a>
 ### 21.4 上传网站或站长图片
@@ -9978,7 +9984,7 @@ file=@image.webp
 >
 > 请求方式：POST
 >
-> 接口描述：按用途上传网站 Logo、浏览器图标、站长头像或资料卡背景。
+> 接口描述：按用途上传网站 Logo、浏览器图标、站长头像或资料卡背景。同一 IP 每 60 秒最多请求 5 次。
 >
 > 访问权限：网站图片用 `system:website:update`，站长图片用 `system:website:owner:update`
 
@@ -10030,7 +10036,7 @@ file=@image.webp
 }
 ```
 
-**常见错误**　400 图片格式、大小或用途无效，403 无权上传，500 上传失败。
+**常见错误**　400 图片格式、大小或用途无效，403 无权上传，429 请求过于频繁，500 上传失败。
 
 <a id="social-image"></a>
 ### 21.5 上传社交图标或二维码
@@ -10041,7 +10047,7 @@ file=@image.webp
 >
 > 请求方式：POST
 >
-> 接口描述：自定义图标填 icon，二维码填 actionValue。
+> 接口描述：自定义图标填 icon，二维码填 actionValue。同一 IP 每 60 秒最多请求 5 次。
 >
 > 访问权限：`system:social-link:add` 或 `system:social-link:update`
 
@@ -10093,7 +10099,7 @@ file=@image.webp
 }
 ```
 
-**常见错误**　400 图片格式、大小或用途无效，403 无权上传，500 上传失败。
+**常见错误**　400 图片格式、大小或用途无效，403 无权上传，429 请求过于频繁，500 上传失败。
 
 <a id="experience-image"></a>
 ### 21.6 上传经历 Logo
@@ -10104,7 +10110,7 @@ file=@image.webp
 >
 > 请求方式：POST
 >
-> 接口描述：在经历表单中使用，返回的对象键填入 logo。
+> 接口描述：在经历表单中使用，返回的对象键填入 logo。同一 IP 每 60 秒最多请求 5 次。
 >
 > 访问权限：`cv:experience:add` 或 `cv:experience:update`
 
@@ -10154,7 +10160,7 @@ file=@image.webp
 }
 ```
 
-**常见错误**　400 图片格式、大小或用途无效，403 无权上传，500 上传失败。
+**常见错误**　400 图片格式、大小或用途无效，403 无权上传，429 请求过于频繁，500 上传失败。
 
 <a id="skill-image"></a>
 ### 21.7 上传技能图标
@@ -10165,7 +10171,7 @@ file=@image.webp
 >
 > 请求方式：POST
 >
-> 接口描述：选择自定义图标时上传，设置 iconType 为 2，并将对象键填入 icon。
+> 接口描述：选择自定义图标时上传，设置 iconType 为 2，并将对象键填入 icon。同一 IP 每 60 秒最多请求 5 次。
 >
 > 访问权限：`cv:skill:add` 或 `cv:skill:update`
 
@@ -10215,7 +10221,7 @@ file=@image.webp
 }
 ```
 
-**常见错误**　400 图片格式、大小或用途无效，403 无权上传，500 上传失败。
+**常见错误**　400 图片格式、大小或用途无效，403 无权上传，429 请求过于频繁，500 上传失败。
 
 <a id="files"></a>
 ## 22. 文件管理
@@ -10258,7 +10264,7 @@ file=@image.webp
 >
 > 请求方式：GET
 >
-> 接口描述：分页查询已上传文件，按上传时间、文件 ID 倒序排列。
+> 接口描述：分页查询已上传文件，按上传时间、文件 ID 倒序排列。只提交已选择的时间，未选择时省略对应参数。
 >
 > 访问权限：`system:file:list`
 
@@ -10274,13 +10280,21 @@ file=@image.webp
 | pageSize | number | 非必须 | 每页条数，默认 10，最多 100 |
 | keyword | string | 非必须 | 原文件名或存储文件名关键字，最多 100 个字符 |
 | purpose | string | 非必须 | 上传用途，取值见本节对照表 |
-| startTime | string | 非必须 | 上传起始时间，包含 |
-| endTime | string | 非必须 | 上传结束时间，不包含 |
+| startTime | string | 非必须 | 上传起始时间，包含，可单独传入 |
+| endTime | string | 非必须 | 上传结束时间，不包含，可单独传入 |
+
+时间格式为 `yyyy-MM-dd HH:mm:ss`，空白值按未选择处理。两项都传时，起始时间须早于结束时间。
 
 请求参数样例：
 
 ```http
-GET /api/admin/files?pageNum=1&pageSize=10&purpose=ARTICLE_CONTENT&keyword=river
+GET /api/admin/files?pageNum=1&pageSize=10&purpose=USER_AVATAR&keyword=image
+```
+
+只筛选指定时间及之后上传的文件：
+
+```http
+GET /api/admin/files?startTime=2026-05-18%2010:00:00
 ```
 
 #### 22.1.3 响应数据
@@ -10317,12 +10331,12 @@ GET /api/admin/files?pageNum=1&pageSize=10&purpose=ARTICLE_CONTENT&keyword=river
     "rows": [
       {
         "id": 801,
-        "originalName": "river.webp",
-        "storedName": "7f3a9c2e.webp",
+        "originalName": "image.webp",
+        "storedName": "32fa79141bc1400197949b0486ec89da.webp",
         "mimeType": "image/webp",
         "sizeBytes": 184320,
-        "purpose": "ARTICLE_CONTENT",
-        "businessId": 101,
+        "purpose": "USER_AVATAR",
+        "businessId": null,
         "uploaderId": 12,
         "createTime": "2026-05-18 10:15:00"
       }
@@ -10375,7 +10389,7 @@ GET /api/admin/files/801/preview
 | code | number | 必须 | 响应码，200 表示成功 |
 | msg | string | 必须 | 提示信息 |
 | data | object | 必须 | 预览信息 |
-| \|- url | string | 必须 | 图片预览地址 |
+| \|- url | string | 必须 | 图片签名地址，有效期 1 小时，示例省略签名参数 |
 
 响应数据样例：
 
@@ -10384,7 +10398,7 @@ GET /api/admin/files/801/preview
   "code": 200,
   "msg": "success",
   "data": {
-    "url": "https://img.example.com/articles/content/7f3a9c2e.webp"
+    "url": "https://img.example.com/avatar/32fa79141bc1400197949b0486ec89da.webp"
   }
 }
 ```
@@ -10406,7 +10420,7 @@ GET /api/admin/files/801/preview
 
 **删除后原页面可能缺图。** 系统保留文章正文、封面、头像等原业务字段，不检查引用，也不自动替换图片。删除文件不经过文章回收站。
 
-后端逐个按文件 ID 读取对象键。OSS 删除成功或对象已不存在时，物理删除文件记录。记录已删除时跳过。OSS 删除失败时保留相应记录，可以用原 ID 列表重试。
+后端逐个按文件 ID 读取对象键。OSS 删除成功或对象已不存在时，物理删除文件记录。记录已删除时跳过。OSS 删除失败时保留相应记录，继续处理其余文件，可以用原 ID 列表重试。
 
 #### 22.3.2 请求参数
 

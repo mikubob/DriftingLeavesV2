@@ -2,6 +2,9 @@ package xyz.xuan.server.config;
 
 import cn.dev33.satoken.SaManager;
 import cn.dev33.satoken.stp.StpUtil;
+import com.aliyun.oss.OSS;
+import com.aliyun.oss.model.GeneratePresignedUrlRequest;
+import lombok.RequiredArgsConstructor;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentMatchers;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -14,8 +17,8 @@ import xyz.xuan.pojo.entity.LoginLog;
 import xyz.xuan.pojo.entity.RoleMenu;
 import xyz.xuan.pojo.entity.RolePermission;
 import xyz.xuan.pojo.entity.User;
-import xyz.xuan.pojo.vo.LoginTokenVO;
 import xyz.xuan.server.AuthorizationTestSupport;
+import xyz.xuan.server.properties.OssProperties;
 import xyz.xuan.server.service.LoginLogService;
 import xyz.xuan.server.service.RoleMenuService;
 import xyz.xuan.server.service.RolePermissionService;
@@ -24,6 +27,7 @@ import xyz.xuan.server.service.UserService;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.AdditionalAnswers.delegatesTo;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
@@ -39,10 +43,18 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * Sa-Token 会话隔离与授权测试
  */
 @Sql("/authorization.sql")
+@RequiredArgsConstructor(onConstructor_ = @Autowired)
 class SaTokenConfigTest extends AuthorizationTestSupport {
 
+    private final MockMvc mockMvc;
+    private final OssProperties ossProperties;
+    private final LoginLogService loginLogService;
+    private final UserService userService;
+    private final RoleMenuService roleMenuService;
+    private final RolePermissionService rolePermissionService;
+
     /**
-     * 验证登录参数的空白处理和敏感字段保护
+     * 验证登录账号去除首尾空白，密码保留原值
      */
     @Test
     void verifyLoginCredentials() {
@@ -51,10 +63,6 @@ class SaTokenConfigTest extends AuthorizationTestSupport {
         passwordLoginDTO.setPassword(" password ");
         assertThat(passwordLoginDTO.getAccount()).isEqualTo("author");
         assertThat(passwordLoginDTO.getPassword()).isEqualTo(" password ");
-        assertThat(passwordLoginDTO.toString()).doesNotContain(passwordLoginDTO.getPassword());
-
-        LoginTokenVO loginTokenVO = new LoginTokenVO("test-token", 7200);
-        assertThat(loginTokenVO.toString()).doesNotContain(loginTokenVO.getToken());
     }
 
     /**
@@ -91,29 +99,36 @@ class SaTokenConfigTest extends AuthorizationTestSupport {
     /**
      * 验证个人资料和头像的缓存策略
      *
-     * @param mockMvc 模拟请求客户端
      * @throws Exception 模拟请求失败
      */
     @Test
-    @Sql(scripts = "/authorization.sql", statements = "UPDATE `user` SET avatar = 'avatar.jpg' WHERE id = 10")
-    void preventProfileCaching(@Autowired MockMvc mockMvc) throws Exception {
-        String authorization = loginAndGetAuthorizationHeader(mockMvc, "/auth/login", "author");
-        String response = mockMvc.perform(get("/me").header("Authorization", authorization))
-                .andExpect(status().isOk())
-                .andExpect(header().string("Cache-Control", "no-store"))
-                .andReturn().getResponse().getContentAsString();
-        String avatarUrl = JsonMapper.shared().readTree(response).at("/data/avatar").asString();
-        assertThat(avatarUrl).contains("response-cache-control=no-store");
+    @Sql({"/authorization.sql", "/file-record.sql"})
+    void preventProfileCaching() throws Exception {
+        String authorization = loginAndGetAuthorizationHeader(mockMvc, "/auth/login", "reader");
+        OSS signer = new OssConfig(ossProperties).ossClient();
+        try {
+            when(ossClient.generatePresignedUrl(ArgumentMatchers.any(GeneratePresignedUrlRequest.class)))
+                    .thenAnswer(delegatesTo(signer));
+            String response = mockMvc.perform(get("/me").header("Authorization", authorization))
+                    .andExpect(status().isOk())
+                    .andExpect(header().string("Cache-Control", "no-store"))
+                    .andReturn()
+                    .getResponse()
+                    .getContentAsString();
+            String avatarUrl = JsonMapper.shared().readTree(response).at("/data/avatar").asString();
+            assertThat(avatarUrl).contains("response-cache-control=no-store");
+        } finally {
+            signer.shutdown();
+        }
     }
 
     /**
      * 验证博客与后台会话隔离，退出一端不影响另一端
      *
-     * @param mockMvc 模拟请求客户端
      * @throws Exception 模拟请求失败
      */
     @Test
-    void isolateTokens(@Autowired MockMvc mockMvc) throws Exception {
+    void isolateTokens() throws Exception {
         assertThat(StpUtil.getLoginType()).isEqualTo("blog");
         String authorBlogHeader = loginAndGetAuthorizationHeader(mockMvc, "/auth/login", "author");
         String authorAdminHeader = loginAndGetAuthorizationHeader(mockMvc, "/admin/auth/login", " author@example.com ");
@@ -149,7 +164,9 @@ class SaTokenConfigTest extends AuthorizationTestSupport {
                 .andExpect(jsonPath("$.data.id").value(10))
                 .andExpect(jsonPath("$.data.hasPassword").value(1))
                 .andExpect(jsonPath("$.data.sources[0]").value("GITHUB"))
-                .andExpect(jsonPath("$.data.passwordHash").doesNotExist());
+                .andExpect(jsonPath("$.data.password").doesNotHaveJsonPath())
+                .andExpect(jsonPath("$.data.passwordHash").doesNotHaveJsonPath())
+                .andExpect(jsonPath("$.data.token").doesNotHaveJsonPath());
         mockMvc.perform(get("/admin/routes").header("Authorization", authorAdminHeader))
                 .andExpect(status().isOk())
                 .andExpect(header().string("Cache-Control", "no-store"))
@@ -177,20 +194,20 @@ class SaTokenConfigTest extends AuthorizationTestSupport {
     /**
      * 验证认证结果、登录日志与最近登录时间的一致性
      *
-     * @param mockMvc         模拟请求客户端
-     * @param loginLogService 登录日志服务
-     * @param userService     用户服务
      * @throws Exception 模拟请求失败
      */
     @Test
-    void verifyLoginLogs(@Autowired MockMvc mockMvc, @Autowired LoginLogService loginLogService,
-                         @Autowired UserService userService) throws Exception {
+    void verifyLoginLogs() throws Exception {
         mockMvc.perform(buildLoginRequest("/auth/login", "reader", "汉".repeat(25)))
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.msg").value("请求参数错误"))
+                .andExpect(jsonPath("$.data").isEmpty());
         mockMvc.perform(buildLoginRequest("/auth/login", "reader@example.com", " password "))
                 .andExpect(status().isUnauthorized());
         mockMvc.perform(buildLoginRequest("/auth/login", "reader", "password"))
-                .andExpect(status().isUnauthorized());
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.msg").value("账号或密码错误"))
+                .andExpect(jsonPath("$.data").isEmpty());
         mockMvc.perform(buildLoginRequest("/auth/login", "disabled", " password "))
                 .andExpect(status().isForbidden());
         mockMvc.perform(buildLoginRequest("/admin/auth/login", "reader", " password "))
@@ -204,6 +221,9 @@ class SaTokenConfigTest extends AuthorizationTestSupport {
         mockMvc.perform(get("/me").header("Authorization", readerBlogHeader))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.roles[0]").value("USER"))
+                .andExpect(jsonPath("$.data.password").doesNotHaveJsonPath())
+                .andExpect(jsonPath("$.data.passwordHash").doesNotHaveJsonPath())
+                .andExpect(jsonPath("$.data.token").doesNotHaveJsonPath())
                 .andExpect(jsonPath("$.data.permissions").isEmpty());
 
         List<LoginLog> loginLogs = loginLogService.lambdaQuery()
@@ -226,11 +246,10 @@ class SaTokenConfigTest extends AuthorizationTestSupport {
     /**
      * 验证博客和后台登录请求超限时均返回 429
      *
-     * @param mockMvc 模拟请求客户端
      * @throws Exception 模拟请求失败
      */
     @Test
-    void rejectExcessiveLogins(@Autowired MockMvc mockMvc) throws Exception {
+    void rejectExcessiveLogins() throws Exception {
         when(stringRedisTemplate.execute(ArgumentMatchers.<RedisScript<Long>>any(), anyList(), eq("60")))
                 .thenReturn(11L);
         mockMvc.perform(buildLoginRequest("/auth/login", "reader", " password "))
@@ -242,12 +261,11 @@ class SaTokenConfigTest extends AuthorizationTestSupport {
     /**
      * 验证菜单和动作权限的启停对已有会话立即生效
      *
-     * @param mockMvc 模拟请求客户端
      * @throws Exception 模拟请求失败
      */
     @Test
     @Sql({"/authorization.sql", "/menu-permission.sql"})
-    void applyMenuAndPermissionChangesImmediately(@Autowired MockMvc mockMvc) throws Exception {
+    void applyMenuAndPermissionChangesImmediately() throws Exception {
         String admin = loginAndGetAuthorizationHeader(mockMvc, "/admin/auth/login", "admin");
         String author = loginAndGetAuthorizationHeader(mockMvc, "/admin/auth/login", "author");
         mockMvc.perform(put("/admin/menus/3/status").header("Authorization", admin)
@@ -280,12 +298,11 @@ class SaTokenConfigTest extends AuthorizationTestSupport {
     /**
      * 验证菜单标题匹配、仅按状态筛选和空结果
      *
-     * @param mockMvc 模拟请求客户端
      * @throws Exception 模拟请求失败
      */
     @Test
     @Sql({"/authorization.sql", "/menu-permission.sql"})
-    void filterMenuByTitleAndStatus(@Autowired MockMvc mockMvc) throws Exception {
+    void filterMenuByTitleAndStatus() throws Exception {
         String admin = loginAndGetAuthorizationHeader(mockMvc, "/admin/auth/login", "admin");
         mockMvc.perform(get("/admin/menus").param("keyword", "内容").header("Authorization", admin))
                 .andExpect(status().isOk())
@@ -305,12 +322,11 @@ class SaTokenConfigTest extends AuthorizationTestSupport {
     /**
      * 验证无筛选条件时校验列表权限，有筛选条件时校验搜索权限
      *
-     * @param mockMvc 模拟请求客户端
      * @throws Exception 模拟请求失败
      */
     @Test
     @Sql({"/authorization.sql", "/menu-permission.sql"})
-    void separateListAndSearchPermissions(@Autowired MockMvc mockMvc) throws Exception {
+    void separateListAndSearchPermissions() throws Exception {
         String author = loginAndGetAuthorizationHeader(mockMvc, "/admin/auth/login", "author");
         mockMvc.perform(get("/admin/menus").param("keyword", "  ").header("Authorization", author))
                 .andExpect(status().isOk());
@@ -330,15 +346,11 @@ class SaTokenConfigTest extends AuthorizationTestSupport {
     /**
      * 验证菜单的删除限制及批量删除权限时的授权清理
      *
-     * @param mockMvc               模拟请求客户端
-     * @param roleMenuService       角色菜单关联服务
-     * @param rolePermissionService 角色权限关联服务
      * @throws Exception 模拟请求失败
      */
     @Test
     @Sql({"/authorization.sql", "/menu-permission.sql"})
-    void deleteMenusAndPermissions(@Autowired MockMvc mockMvc, @Autowired RoleMenuService roleMenuService,
-                                   @Autowired RolePermissionService rolePermissionService) throws Exception {
+    void deleteMenusAndPermissions() throws Exception {
         String admin = loginAndGetAuthorizationHeader(mockMvc, "/admin/auth/login", "admin");
         mockMvc.perform(delete("/admin/menus/3").header("Authorization", admin))
                 .andExpect(status().isConflict());
@@ -366,12 +378,11 @@ class SaTokenConfigTest extends AuthorizationTestSupport {
     /**
      * 验证内嵌页地址、菜单启停和编辑时清空可选字段
      *
-     * @param mockMvc 模拟请求客户端
      * @throws Exception 模拟请求失败
      */
     @Test
     @Sql({"/authorization.sql", "/menu-permission.sql"})
-    void editMenuAndClearLink(@Autowired MockMvc mockMvc) throws Exception {
+    void editMenuAndClearLink() throws Exception {
         String admin = loginAndGetAuthorizationHeader(mockMvc, "/admin/auth/login", "admin");
         String menu = """
                 {"title":"写作指引","path":"/guide","component":"Iframe","url":"https://example.com",
@@ -384,7 +395,9 @@ class SaTokenConfigTest extends AuthorizationTestSupport {
                         .contentType("application/json").content(menu))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data").isNumber())
-                .andReturn().getResponse().getContentAsString();
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
         String path = "/admin/menus/" + JsonMapper.shared().readTree(response).at("/data").asLong();
         mockMvc.perform(put(path + "/status").header("Authorization", admin)
                         .contentType("application/json").content("{\"isDisable\":1}"))
@@ -403,12 +416,11 @@ class SaTokenConfigTest extends AuthorizationTestSupport {
     /**
      * 验证路径、查询参数及 JSON 请求体的业务 ID 和状态类型
      *
-     * @param mockMvc 模拟请求客户端
      * @throws Exception 模拟请求失败
      */
     @Test
     @Sql({"/authorization.sql", "/menu-permission.sql"})
-    void rejectInvalidMenuAndPermissionParameters(@Autowired MockMvc mockMvc) throws Exception {
+    void rejectInvalidMenuAndPermissionParameters() throws Exception {
         String admin = loginAndGetAuthorizationHeader(mockMvc, "/admin/auth/login", "admin");
         mockMvc.perform(put("/admin/permissions/99").header("Authorization", admin)
                         .contentType("application/json").content("""

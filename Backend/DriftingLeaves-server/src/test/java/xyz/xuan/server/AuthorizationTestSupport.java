@@ -5,6 +5,7 @@ import cn.dev33.satoken.annotation.SaCheckLogin;
 import cn.dev33.satoken.annotation.SaCheckPermission;
 import cn.dev33.satoken.dao.SaTokenDao;
 import cn.dev33.satoken.dao.SaTokenDaoDefaultImpl;
+import com.aliyun.oss.OSS;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.mockito.ArgumentMatchers;
@@ -54,6 +55,9 @@ public abstract class AuthorizationTestSupport {
 
     @MockitoBean
     protected StringRedisTemplate stringRedisTemplate;
+
+    @MockitoBean
+    protected OSS ossClient;
 
     private SaTokenDao originalSaTokenDao;
 
@@ -105,6 +109,8 @@ public abstract class AuthorizationTestSupport {
                 .andExpect(header().string("Cache-Control", "no-store"))
                 .andExpect(jsonPath("$.data.token").isNotEmpty())
                 .andExpect(jsonPath("$.data.expiresIn").isNumber())
+                .andExpect(jsonPath("$.data.password").doesNotHaveJsonPath())
+                .andExpect(jsonPath("$.data.passwordHash").doesNotHaveJsonPath())
                 .andReturn().getResponse().getContentAsString();
         return "Bearer " + JsonMapper.shared().readTree(response).at("/data/token").asString();
     }

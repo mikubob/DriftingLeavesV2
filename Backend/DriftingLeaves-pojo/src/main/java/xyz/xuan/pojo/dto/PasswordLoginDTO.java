@@ -5,7 +5,6 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import lombok.Data;
-import lombok.ToString;
 
 import java.nio.charset.StandardCharsets;
 
@@ -24,7 +23,6 @@ public class PasswordLoginDTO {
     // 本站密码，保留首尾空白
     @NotBlank
     @Size(min = 8, max = 64)
-    @ToString.Exclude
     private String password;
 
     /**

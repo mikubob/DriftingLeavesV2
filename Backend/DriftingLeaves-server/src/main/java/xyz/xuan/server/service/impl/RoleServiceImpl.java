@@ -4,6 +4,7 @@ import cn.dev33.satoken.SaManager;
 import cn.dev33.satoken.stp.StpLogic;
 import cn.hutool.core.bean.BeanUtil;
 import cn.hutool.core.util.StrUtil;
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
@@ -253,7 +254,7 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, Role> implements Ro
      * @throws BusinessException 菜单不存在或未选择父目录
      */
     private void checkSelectedMenus(Set<Long> selectedIds) {
-        var menuQuery = Wrappers.<Menu>lambdaQuery()
+        LambdaQueryWrapper<Menu> menuQuery = Wrappers.<Menu>lambdaQuery()
                 .select(Menu::getId, Menu::getParentId)
                 .in(Menu::getId, selectedIds)
                 .last("FOR UPDATE");
@@ -299,7 +300,7 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, Role> implements Ro
         }
 
         if (!addedIds.isEmpty()) {
-            var permissionQuery = Wrappers.<Permission>lambdaQuery()
+            LambdaQueryWrapper<Permission> permissionQuery = Wrappers.<Permission>lambdaQuery()
                     .select(Permission::getId)
                     .in(Permission::getId, addedIds)
                     .last("FOR UPDATE");

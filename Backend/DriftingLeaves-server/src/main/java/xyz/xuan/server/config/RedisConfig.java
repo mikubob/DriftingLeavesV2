@@ -26,14 +26,14 @@ public class RedisConfig {
     @Bean
     public RedisTemplate<String, Object> redisTemplate(RedisConnectionFactory connectionFactory) {
         // 限制多态反序列化允许的类型范围
-        var polymorphicTypeValidator = BasicPolymorphicTypeValidator.builder()
+        BasicPolymorphicTypeValidator polymorphicTypeValidator = BasicPolymorphicTypeValidator.builder()
                 .allowIfSubType("xyz.xuan.")
                 .allowIfSubType("java.time.")
                 .allowIfSubType(Number.class)
                 .allowIfSubType(Collection.class)
                 .allowIfSubType(Map.class)
                 .build();
-        var jsonSerializer = GenericJacksonJsonRedisSerializer.builder()
+        GenericJacksonJsonRedisSerializer jsonSerializer = GenericJacksonJsonRedisSerializer.builder()
                 .customize(JacksonConfig::configureJsonTime)
                 .enableDefaultTyping(polymorphicTypeValidator)
                 .build();

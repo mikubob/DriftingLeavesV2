@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
+import org.mockito.MockedStatic;
 import org.springframework.mock.web.MockHttpServletRequest;
 import xyz.xuan.common.exception.BusinessException;
 import xyz.xuan.common.result.ResponseResult;
@@ -50,7 +51,7 @@ class OperationLogAspectTest {
         when(joinPoint.proceed()).thenThrow(businessException);
         assertThatThrownBy(() -> invokeWrite(expression)).isSameAs(businessException);
 
-        var operationLogCaptor = ArgumentCaptor.forClass(OperationLog.class);
+        ArgumentCaptor<OperationLog> operationLogCaptor = ArgumentCaptor.forClass(OperationLog.class);
         verify(operationLogService).saveOperationLog(operationLogCaptor.capture());
         OperationLog operationLog = operationLogCaptor.getValue();
         assertThat(operationLog.getUserId()).isEqualTo(7L);
@@ -110,7 +111,7 @@ class OperationLogAspectTest {
 
         StpLogic adminStpLogic = mock(StpLogic.class);
         when(adminStpLogic.getLoginIdAsLong()).thenReturn(7L);
-        try (var saManagerMock = mockStatic(SaManager.class)) {
+        try (MockedStatic<SaManager> saManagerMock = mockStatic(SaManager.class)) {
             saManagerMock.when(() -> SaManager.getStpLogic("admin")).thenReturn(adminStpLogic);
             return operationLogAspect.recordOperation(joinPoint, operation);
         }

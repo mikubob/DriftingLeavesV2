@@ -4,6 +4,7 @@ import cn.dev33.satoken.SaManager;
 import cn.dev33.satoken.dao.SaTokenDaoForRedisTemplate;
 import com.alibaba.druid.pool.DruidDataSource;
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
+import com.baomidou.mybatisplus.core.handlers.MetaObjectHandler;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import com.baomidou.mybatisplus.core.toolkit.GlobalConfigUtils;
 import com.baomidou.mybatisplus.extension.plugins.MybatisPlusInterceptor;
@@ -27,6 +28,8 @@ import xyz.xuan.server.properties.VerificationProperties;
 import xyz.xuan.server.properties.WebsiteProperties;
 import jakarta.validation.Validator;
 import org.apache.ibatis.builder.MapperBuilderAssistant;
+import org.apache.ibatis.reflection.MetaObject;
+import org.apache.ibatis.session.Configuration;
 import org.apache.ibatis.session.SqlSessionFactory;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -45,6 +48,7 @@ import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 import org.springframework.test.web.servlet.client.RestTestClient;
 import org.springframework.util.unit.DataSize;
 import tools.jackson.core.JacksonException;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 import javax.sql.DataSource;
@@ -136,11 +140,11 @@ class DriftingLeavesApplicationTests {
      */
     @Test
     void fillEntityTimes(@Autowired SqlSessionFactory sqlSessionFactory) {
-        var configuration = sqlSessionFactory.getConfiguration();
-        var metaObjectHandler = GlobalConfigUtils.getMetaObjectHandler(configuration).orElseThrow();
+        Configuration configuration = sqlSessionFactory.getConfiguration();
+        MetaObjectHandler metaObjectHandler = GlobalConfigUtils.getMetaObjectHandler(configuration).orElseThrow();
         TableInfoHelper.initTableInfo(new MapperBuilderAssistant(configuration, "test"), Category.class);
         Category category = Category.builder().categoryName("测试分类").build();
-        var metaObject = configuration.newMetaObject(category);
+        MetaObject metaObject = configuration.newMetaObject(category);
 
         metaObjectHandler.insertFill(metaObject);
         LocalDateTime createTime = category.getCreateTime();
@@ -177,6 +181,8 @@ class DriftingLeavesApplicationTests {
         assertThat(jsonMapper.writeValueAsString(dateTime.withNano(987654321))).isEqualTo(dateTimeJson);
         assertThat(jsonMapper.readValue(dateTimeJson, LocalDateTime.class)).isEqualTo(dateTime);
         assertThat(conversionService.convert(dateTimeText, LocalDateTime.class)).isEqualTo(dateTime);
+        assertThat(conversionService.convert("", LocalDateTime.class)).isNull();
+        assertThat(conversionService.convert("  ", LocalDateTime.class)).isNull();
         assertThat(conversionService.convert(dateTime, String.class)).isEqualTo(dateTimeText);
         assertThat(jsonMapper.writeValueAsString(dateTime.toLocalDate())).isEqualTo("\"2026-05-18\"");
         assertThat(jsonMapper.readValue("\"2026-05-18\"", LocalDate.class)).isEqualTo(dateTime.toLocalDate());
@@ -249,8 +255,8 @@ class DriftingLeavesApplicationTests {
         assertThat(sqlSessionFactory.getConfiguration().hasMapper(CategoryMapper.class)).isTrue();
         assertThat(SaManager.getSaTokenDao()).isInstanceOf(SaTokenDaoForRedisTemplate.class);
         assertThat(SaManager.getStpInterface()).isInstanceOf(SaTokenConfig.class);
-        var permissions = SaManager.getStpInterface().getPermissionList("7xyz", "admin");
-        var roles = SaManager.getStpInterface().getRoleList("7.5", "blog");
+        List<String> permissions = SaManager.getStpInterface().getPermissionList("7xyz", "admin");
+        List<String> roles = SaManager.getStpInterface().getRoleList("7.5", "blog");
         assertThat(permissions).isEmpty();
         assertThat(roles).isEmpty();
     }
@@ -287,9 +293,10 @@ class DriftingLeavesApplicationTests {
                                   @Autowired StringRedisTemplate stringRedisTemplate) {
         assertThat(redisTemplate.getKeySerializer()).isSameAs(RedisSerializer.string());
         assertThat(redisTemplate.getHashKeySerializer()).isSameAs(RedisSerializer.string());
-        var serializer = (GenericJacksonJsonRedisSerializer) redisTemplate.getValueSerializer();
+        GenericJacksonJsonRedisSerializer serializer =
+                (GenericJacksonJsonRedisSerializer) redisTemplate.getValueSerializer();
         assertThat(redisTemplate.getHashValueSerializer()).isSameAs(serializer);
-        var responseResult = ResponseResult.ok("落叶");
+        ResponseResult<String> responseResult = ResponseResult.ok("落叶");
         assertThat(serializer.deserialize(serializer.serialize(responseResult))).isEqualTo(responseResult);
         OperationLog operationLog = OperationLog.builder().operationTime(LocalDateTime.of(2026, 5, 18, 10, 30)).build();
         byte[] serializedLog = serializer.serialize(operationLog);
@@ -302,7 +309,7 @@ class DriftingLeavesApplicationTests {
         assertThat(serializer.deserialize(serializedExperience)).isEqualTo(experience);
 
         assertThat(stringRedisTemplate.getValueSerializer()).isSameAs(RedisSerializer.string());
-        var sessionStore = (SaTokenDaoForRedisTemplate) SaManager.getSaTokenDao();
+        SaTokenDaoForRedisTemplate sessionStore = (SaTokenDaoForRedisTemplate) SaManager.getSaTokenDao();
         assertThat(sessionStore.stringRedisTemplate.getValueSerializer()).isSameAs(RedisSerializer.string());
     }
 
@@ -363,11 +370,11 @@ class DriftingLeavesApplicationTests {
                 .build();
         Page<ArticleListVO> page = new Page<>(1, 10, 15);
         page.setRecords(List.of(article));
-        var response = ResponseResult.ok(PageResult.from(page));
-        var pageData = jsonMapper.readTree(jsonMapper.writeValueAsString(response)).get("data");
+        ResponseResult<PageResult<ArticleListVO>> response = ResponseResult.ok(PageResult.from(page));
+        JsonNode pageData = jsonMapper.readTree(jsonMapper.writeValueAsString(response)).get("data");
         assertThat(pageData.get("total").isNumber()).isTrue();
         assertThat(pageData.get("total").asLong()).isEqualTo(15);
-        var firstArticle = pageData.at("/rows/0");
+        JsonNode firstArticle = pageData.at("/rows/0");
         assertThat(firstArticle.get("id").isIntegralNumber()).isTrue();
         assertThat(firstArticle.get("id").asLong()).isEqualTo(Long.MAX_VALUE);
         assertThat(firstArticle.get("authorId").isIntegralNumber()).isTrue();

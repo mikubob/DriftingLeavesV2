@@ -1,10 +1,63 @@
 package xyz.xuan.server.service;
 
 import com.baomidou.mybatisplus.spring.service.IService;
+import org.springframework.web.multipart.MultipartFile;
+import xyz.xuan.common.exception.BusinessException;
+import xyz.xuan.common.result.PageResult;
+import xyz.xuan.pojo.dto.admin.FileRecordQueryDTO;
 import xyz.xuan.pojo.entity.FileRecord;
+import xyz.xuan.pojo.vo.ImageUploadVO;
+import xyz.xuan.pojo.vo.admin.FilePreviewVO;
+import xyz.xuan.pojo.vo.admin.FileRecordVO;
+
+import java.util.List;
 
 /**
- * 文件记录服务
+ * 文件上传、查询和删除服务
  */
 public interface FileRecordService extends IService<FileRecord> {
+
+    /**
+     * 上传并登记用户头像
+     *
+     * @param file       头像图片
+     * @param uploaderId 当前登录用户 ID
+     * @param userId     头像所属用户 ID，后台表单上传时为空
+     * @return 对象键和预览地址
+     * @throws BusinessException 图片无效或上传失败
+     */
+    ImageUploadVO uploadUserAvatar(MultipartFile file, Long uploaderId, Long userId);
+
+    /**
+     * 获取业务图片的临时访问地址
+     *
+     * @param objectKey 图片对象键
+     * @return 签名地址，未设置或记录已删除时为空
+     */
+    String getImageUrl(String objectKey);
+
+    /**
+     * 按文件名、用途和时间分页查询上传记录
+     *
+     * @param fileRecordQueryDTO 分页和筛选条件
+     * @return 文件分页结果
+     */
+    PageResult<FileRecordVO> getFileRecordPage(FileRecordQueryDTO fileRecordQueryDTO);
+
+    /**
+     * 按文件 ID 获取预览地址
+     *
+     * @param id 文件 ID
+     * @return 文件预览信息
+     * @throws BusinessException 文件记录或对象不存在
+     */
+    FilePreviewVO getFilePreview(Long id);
+
+    /**
+     * 逐项删除 OSS 对象和上传记录
+     *
+     * @param ids 文件 ID 列表
+     * @throws BusinessException 存在删除失败的文件
+     */
+    void deleteFiles(List<Long> ids);
 }

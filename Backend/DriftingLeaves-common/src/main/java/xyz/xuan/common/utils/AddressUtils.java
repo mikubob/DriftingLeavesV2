@@ -3,6 +3,8 @@ package xyz.xuan.common.utils;
 import cn.hutool.core.util.StrUtil;
 import lombok.Data;
 import lombok.experimental.UtilityClass;
+import org.lionsoul.ip2region.xdb.Header;
+import org.lionsoul.ip2region.xdb.LongByteArray;
 import org.lionsoul.ip2region.xdb.Searcher;
 import org.lionsoul.ip2region.xdb.Version;
 
@@ -100,8 +102,8 @@ public class AddressUtils {
                 LOGGER.log(System.Logger.Level.WARNING, "未找到 IP 归属地库 {0}", databasePath);
                 return null;
             }
-            var buffer = Searcher.loadContentFromInputStream(input);
-            var header = Searcher.loadHeaderFromBuffer(buffer);
+            LongByteArray buffer = Searcher.loadContentFromInputStream(input);
+            Header header = Searcher.loadHeaderFromBuffer(buffer);
             Searcher.verify(header, buffer.length());
             if (Version.fromHeader(header).id != version.id) {
                 LOGGER.log(System.Logger.Level.WARNING, "IP 归属地库版本不匹配 {0}", databasePath);

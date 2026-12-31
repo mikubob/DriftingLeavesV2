@@ -1,6 +1,6 @@
 # DriftingLeaves
 
-后端使用 Java 21、Spring Boot 4.1.2、UTF-8 和 Maven。当前提供健康检查、博客与后台密码登录、退出、本人信息、后台路由菜单、角色授权、菜单管理、动作权限管理和 IP 封禁。
+后端使用 Java 21、Spring Boot 4.1.2、UTF-8 和 Maven。当前提供健康检查、博客与后台密码登录、退出、本人信息、后台路由菜单、角色授权、菜单管理、动作权限管理、IP 封禁、头像上传和文件管理。
 
 按[接口开发分批清单](docs/api/batches.md)查看每批涉及的四端接口和验收要点。
 
@@ -51,8 +51,10 @@ curl.exe -i http://127.0.0.1:8080/api/health
 | 菜单管理 | — | [菜单树、详情、新增、编辑、启停和删除](docs/api/admin.md#menus) |
 | 动作权限管理 | — | [分页、详情、新增、编辑、启停和批量删除](docs/api/admin.md#permissions) |
 | IP 封禁 | — | [生效规则分页、封禁或更新、解封](docs/api/admin.md#blocks) |
+| 用户头像 | [更换本人头像](docs/api/blog.md#avatar) | [上传用户头像](docs/api/admin.md#user-image) |
+| 文件管理 | — | [分页筛选、预览和永久删除](docs/api/admin.md#files) |
 
-使用用户名或已验证邮箱登录，密码按原值进行 BCrypt 校验。每个 IP 在每个登录入口 60 秒内最多请求 10 次。本人信息中的头像根据 OSS 对象键即时生成 1 小时有效的签名地址，无头像时返回 `null`，无需配置 OSS。
+使用用户名或已验证邮箱登录，密码按原值进行 BCrypt 校验。每个 IP 在每个登录入口 60 秒内最多请求 10 次。本人信息中的头像根据 OSS 对象键即时生成 1 小时有效的签名地址，未设置头像或文件记录已删除时返回 `null`，无需配置 OSS。
 
 `/site`、`/social-links`、`/page-views` 和 `/heartbeat` 归入 `home` 包，其他端直接复用这些路径。
 
@@ -92,7 +94,7 @@ curl.exe -i http://127.0.0.1:8080/api/health
 
 [JacksonConfig](Backend/DriftingLeaves-server/src/main/java/xyz/xuan/server/config/JacksonConfig.java) 统一配置接口 JSON。业务 ID、状态和数量传整数。请求体中的数字、布尔值不能代替文本，字符串和小数不能代替整数。类型错误返回 400。响应保留空值字段，包括 `data: null`。
 
-[TimeConfig](Backend/DriftingLeaves-server/src/main/java/xyz/xuan/server/config/TimeConfig.java) 统一设置 JVM 和 MySQL 会话的北京时间，提供时钟及查询参数、表单的时间转换。Jackson 复用相同时区和格式。日期时间使用 `yyyy-MM-dd HH:mm:ss`，纯日期使用 `yyyy-MM-dd`。JSON 中两者都使用字符串，允许为空时传 `null`。数据库使用秒级 `DATETIME` 和纯日期 `DATE`。业务代码通过注入的 `Clock` 获取精确到秒的北京时间。
+[TimeConfig](Backend/DriftingLeaves-server/src/main/java/xyz/xuan/server/config/TimeConfig.java) 统一设置 JVM 和 MySQL 会话的北京时间，提供时钟及查询参数、表单的时间转换。查询参数和表单中的 `LocalDateTime` 空白值按 `null` 处理。Jackson 复用相同时区和格式。日期时间使用 `yyyy-MM-dd HH:mm:ss`，纯日期使用 `yyyy-MM-dd`。JSON 中两者都使用字符串，允许为空时传 `null`。数据库使用秒级 `DATETIME` 和纯日期 `DATE`。业务代码通过注入的 `Clock` 获取精确到秒的北京时间。
 
 ## 实体与公共字段
 
@@ -154,6 +156,14 @@ curl.exe -i http://127.0.0.1:8080/api/health
 
 封禁和解封时，`targetId` 记录规范化后的目标 IP，`ipAddress` 记录操作人 IP。两端密码认证成功或失败时写入 `login_log`，成功时同步更新账号最近登录时间、IP 和所在地。认证前因 IP 封禁、参数错误或限流被拒绝的请求不产生登录记录。
 
+## 头像与文件管理
+
 [OssProperties](Backend/DriftingLeaves-server/src/main/java/xyz/xuan/server/properties/OssProperties.java) 绑定 `app.oss` 下的参数。[OssConfig](Backend/DriftingLeaves-server/src/main/java/xyz/xuan/server/config/OssConfig.java) 在首次使用客户端时调用属性校验并创建客户端，应用关闭时释放资源。访问节点与地域需匹配。
 
-注册、第三方回调、邮件发送和文件上传尚未实现，接口约定见[四端文档](docs/api/index.html)。
+上传、预览和删除使用同一个私有桶。两端都以 `multipart/form-data` 提交一张图片，后端只处理 `file` 字段中的第一张图片。每个 IP 每 60 秒最多请求博客头像接口 3 次、后台头像接口 5 次，两个入口独立计数，超限返回 429。
+
+后台上传只返回对象键和预览地址。博客更换本人头像前先确认账号有效，已停用或已删除的账号返回 401，不访问 OSS。文件登记和头像更新在同一事务内完成。上传期间账号失效时，回滚文件登记并清理本次上传的对象。旧头像保留在文件管理中。
+
+文件列表按上传时间和 ID 倒序排列。前端只提交已选择的时间，未选择时省略对应参数。起始时间包含边界，结束时间不包含边界。预览时先检查 OSS 对象，再生成一小时有效的签名地址。永久删除会保留原业务字段。批量删除逐项执行，失败时可用原 ID 列表重试。
+
+注册、第三方回调、邮件发送和其他业务图片上传尚未实现，接口约定见[四端文档](docs/api/index.html)。

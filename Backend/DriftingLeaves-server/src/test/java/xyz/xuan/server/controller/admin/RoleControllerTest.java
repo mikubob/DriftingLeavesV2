@@ -10,6 +10,7 @@ import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.TransactionStatus;
 import org.springframework.transaction.support.DefaultTransactionDefinition;
 import tools.jackson.databind.json.JsonMapper;
 import xyz.xuan.pojo.entity.OperationLog;
@@ -131,8 +132,9 @@ class RoleControllerTest extends AuthorizationTestSupport {
     @Test
     void retainLogsAfterRollback(@Autowired PlatformTransactionManager transactionManager,
                                  @Autowired OperationLogService operationLogService) throws Exception {
-        var definition = new DefaultTransactionDefinition(TransactionDefinition.PROPAGATION_NESTED);
-        var changes = transactionManager.getTransaction(definition);
+        DefaultTransactionDefinition definition =
+                new DefaultTransactionDefinition(TransactionDefinition.PROPAGATION_NESTED);
+        TransactionStatus changes = transactionManager.getTransaction(definition);
         try {
             submit(put("/admin/roles/2/status"), admin, "{\"status\":0}").andExpect(status().isOk());
             mockMvc.perform(get("/admin/roles/2").header("Authorization", admin))

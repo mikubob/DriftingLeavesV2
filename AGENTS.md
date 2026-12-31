@@ -11,8 +11,9 @@
 - `if`、布尔 `return` 和筛选回调一次只表达一个判断。遇到多项规则、混用 `&&` 和 `||`、连续取反或多层调用时，按业务顺序提前返回，或拆成含义明确的局部变量。保留短路顺序，避免提前执行查询或访问空对象。简单的判空和范围判断可以合写。
 - 类名写清业务对象和用途。同一业务对象在各端和各层沿用同一个名称，如文章评论统一用 `ArticleComment`。方法名用动词开头，必要时补充查询条件，如 `getCurrentUserProfile`、`getRouteTreeByUserId`。
 - 变量和参数用完整的业务名称，如 `userId`、`passwordLoginDTO`、`routeById`，避免用 `uid`、`dto`、`map` 等让人猜含义的简写。保留 ID、IP、URL、DTO、VO 等通用缩写，沿用接口和框架约定的名称。
+- Java 业务代码和测试代码中的局部变量、循环变量和 try 资源均显式声明类型，集合写明元素类型，不使用 `var`。
 - 依赖注入统一用 `@RequiredArgsConstructor` 和 `private final`。
-- 实体、DTO、VO、公共响应和工具类返回的数据对象统一用普通 Java 类配合 Lombok，按需添加 `@Data`、构造器等注解，不使用 `record`。密码、令牌等敏感字段排除在 `toString` 之外。
+- 实体、DTO、VO、公共响应和工具类返回的数据对象统一用普通 Java 类配合 Lombok，按需添加 `@Data`、构造器等注解，不使用 `record`。使用 Lombok 默认的 `toString` 输出，不单独排除字段。接口按约定返回 VO，禁止向其他用户暴露登录凭据。
 - 参考 RuYu 的写法，中文表述简洁。每级缩进 4 个空格，左大括号不换行。长链式调用按方法换行，对齐各行的点号。不同业务段落之间留一行。
 - 注释用中性、简洁的语言说明代码职责、业务规则或测试预期。脱离提交记录也应读得懂，不写修改经过、方案对比或对话式说明。
 - 类和方法使用多行中文 JavaDoc，接口和实现类分别写清用途。说明与标签之间空一行，用 `@param` 逐个说明参数并对齐，按需补充 `@return` 和 `@throws`。禁止单行 JavaDoc 或只写 `{@inheritDoc}`。
@@ -21,9 +22,10 @@
 ## 分层与数据处理
 
 - Controller 按端分包，负责接参、声明权限和包装响应。各端复用 Service，返回业务数据或 `void`。业务逻辑和事务放在 ServiceImpl，Mapper 负责数据访问。
+- 图片上传统一用 `@RequestParam("file") MultipartFile file` 接收单张图片，复用图片校验和文件登记逻辑。前端多选时用 `Promise.all()` 逐张并发请求。按 IP 限流，每 60 秒博客本人头像最多 3 次，文章正文插图最多 30 次，其他上传接口各最多 5 次。文章封面与正文插图分别计数。
 - 只在 `controller.admin` 包及子包的后台写操作上声明 `@LogOperation`。方法正常返回记为成功，业务失败统一抛出 `BusinessException`，由全局异常处理器包装响应，禁止直接返回失败结果。
 - 日志目标由切面按只读 SpEL 表达式提取。`targetId` 默认为 `#id`，使用 Java 方法参数名，其他参数或 DTO 字段显式指定 `#roleId`、`#ip` 或 `#ipBlockDTO.ip`。只取单个 `Long` 业务 ID 或规范化 IP，无单个目标或解析失败时留空。重命名参数或字段时同步检查表达式和测试。
-- 业务 Service 不传递日志数据。操作日志由 `OperationLogService.saveOperationLog` 使用 `REQUIRES_NEW` 独立写入，日志失败不能影响业务结果。禁止拼接用户输入作为表达式，禁止记录密码、验证码、令牌、原始异常、完整请求或响应。
+- 业务 Service 不传递日志数据。操作日志由 `OperationLogService.saveOperationLog` 使用 `REQUIRES_NEW` 独立写入，日志失败不能影响业务结果。禁止拼接用户输入作为表达式。服务端日志允许按需记录敏感字段原值。登录日志和操作日志按接口约定采集审计字段，不采集原始异常、完整请求或响应。
 - DTO 用注解校验格式和长度。业务层按需检查数据归属、状态和关联关系。避免重复鉴权、重复校验和无用的写后回查。
 - 优先用 Hutool。单个对象统一用 `BeanUtil.copyProperties()`，集合统一用 `BeanUtil.copyToList()`。只复制同名同义字段，差异字段显式处理。身份、权限等受控字段由服务端赋值。
 - 数据库业务 ID 用 `BIGINT`，Java 各层统一用 `Long`，ID 列表用 `List<Long>`，新增返回 ID 用 `ResponseResult<Long>`。入参用 `@Positive`，必填项加 `@NotNull`，批量操作逐项校验。四端 JSON 和文档示例统一使用数字，前端用 `number`。验证码标识、访客 UUID、第三方账号标识和可记录 IP 的操作日志目标标识仍用字符串。

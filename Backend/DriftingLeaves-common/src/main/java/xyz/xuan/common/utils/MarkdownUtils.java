@@ -1,6 +1,7 @@
 package xyz.xuan.common.utils;
 
 import lombok.experimental.UtilityClass;
+import org.commonmark.node.Node;
 import org.commonmark.parser.Parser;
 import org.commonmark.renderer.html.HtmlRenderer;
 import org.jsoup.Jsoup;
@@ -49,7 +50,7 @@ public class MarkdownUtils {
         if (markdown == null || markdown.isBlank()) {
             return "";
         }
-        var document = MARKDOWN_PARSER.parse(markdown);
+        Node document = MARKDOWN_PARSER.parse(markdown);
         String html = HTML_RENDERER.render(document);
         return sanitizeHtml(html);
     }
