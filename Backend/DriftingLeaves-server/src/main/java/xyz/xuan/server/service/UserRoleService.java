@@ -24,7 +24,7 @@ public interface UserRoleService extends IService<UserRole> {
      *
      * @param userId  用户 ID
      * @param roleIds 最终保留的角色 ID 列表
-     * @throws BusinessException 用户或角色不存在，或本人将失去后台管理权限
+     * @throws BusinessException 用户或新增的角色不存在
      */
     void setUserRoles(Long userId, List<Long> roleIds);
 }

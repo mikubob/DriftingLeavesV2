@@ -18,12 +18,4 @@ public interface MenuMapper extends BaseMapper<Menu> {
      * @return 按显示顺序和菜单 ID 升序排列的菜单列表
      */
     List<Menu> selectAuthorizedMenusByUserId(@Param("userId") Long userId);
-
-    /**
-     * 查询关联菜单并加共享锁
-     *
-     * @param menuId 被引用的菜单 ID
-     * @return 菜单 ID 和禁用状态，菜单不存在时为空
-     */
-    Menu selectMenuForShare(@Param("menuId") Long menuId);
 }

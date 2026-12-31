@@ -26,6 +26,7 @@ import java.util.List;
 @RequiredArgsConstructor
 public class IpBlockServiceImpl extends ServiceImpl<IpBlockMapper, IpBlock> implements IpBlockService {
 
+    private final IpBlockMapper ipBlockMapper;
     private final Clock clock;
 
     /**
@@ -60,18 +61,16 @@ public class IpBlockServiceImpl extends ServiceImpl<IpBlockMapper, IpBlock> impl
     @Override
     public void blockIp(IpBlockDTO ipBlockDTO) {
         IpBlock ipBlock = BeanUtil.copyProperties(ipBlockDTO, IpBlock.class);
-        byte[] address = IpUtils.toBytes(ipBlockDTO.getIp());
-        ipBlock.setIpAddress(address);
+        ipBlock.setIpAddress(IpUtils.toBytes(ipBlockDTO.getIp()));
 
-        // 二进制 IP 作为单个查询参数绑定
         boolean blockExists = lambdaQuery()
-                .eq(IpBlock::getIpAddress, address)
+                .eq(IpBlock::getIpAddress, ipBlock.getIpAddress())
                 .exists();
         if (blockExists) {
-            updateById(ipBlock);
+            ipBlockMapper.updateById(ipBlock);
             return;
         }
-        save(ipBlock);
+        ipBlockMapper.insert(ipBlock);
     }
 
     /**

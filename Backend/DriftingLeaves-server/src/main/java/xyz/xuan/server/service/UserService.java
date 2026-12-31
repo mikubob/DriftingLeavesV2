@@ -173,7 +173,7 @@ public interface UserService extends IService<User> {
      *
      * @param userId 用户 ID
      * @param status 1 启用，0 禁用
-     * @throws BusinessException 用户不存在或尝试停用本人
+     * @throws BusinessException 用户不存在
      */
     void updateUserStatus(Long userId, Integer status);
 
@@ -181,7 +181,7 @@ public interface UserService extends IService<User> {
      * 批量删除用户并清理关联数据
      *
      * @param userIds 待删除的用户 ID 列表
-     * @throws BusinessException 包含本人或仍有文章、评论、留言的用户
+     * @throws BusinessException 待删除的用户仍有文章、评论或留言
      */
     void deleteUsers(List<Long> userIds);
 }

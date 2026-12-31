@@ -11,6 +11,8 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.TransactionStatus;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.DefaultTransactionDefinition;
 import tools.jackson.databind.json.JsonMapper;
 import xyz.xuan.pojo.entity.OperationLog;
@@ -181,6 +183,38 @@ class RoleControllerTest extends AuthorizationTestSupport {
         mockMvc.perform(get("/admin/routes").header("Authorization", admin))
                 .andExpect(jsonPath("$.data.length()").value(2))
                 .andExpect(jsonPath("$.data[0].id").value(1));
+    }
+
+    /**
+     * 同时增减菜单时保留未变更的关联，调换顺序或重复提交也不重建记录
+     *
+     * @param roleMenuService 角色菜单关联服务
+     * @throws Exception 请求失败
+     */
+    @Test
+    @Transactional(propagation = Propagation.NOT_SUPPORTED)
+    @Sql(scripts = {"/authorization.sql", "/role-grants.sql"}, statements = "SET DB_CLOSE_DELAY -1")
+    @Sql(statements = "SET DB_CLOSE_DELAY 0", executionPhase = Sql.ExecutionPhase.AFTER_TEST_METHOD)
+    void retainUnchangedMenuGrants(@Autowired RoleMenuService roleMenuService) throws Exception {
+        String path = "/admin/roles/2/menus";
+        List<RoleMenu> retained = roleMenuService.lambdaQuery()
+                .eq(RoleMenu::getRoleId, 2L)
+                .in(RoleMenu::getMenuId, 3L, 31L)
+                .list();
+
+        submit(put(path), admin, "{\"menuIds\":[3,31,5]}").andExpect(status().isOk());
+        List<RoleMenu> updated = roleMenuService.lambdaQuery()
+                .eq(RoleMenu::getRoleId, 2L)
+                .list();
+        assertThat(retained).hasSize(2);
+        assertThat(updated).containsAll(retained);
+        assertThat(updated).extracting(RoleMenu::getMenuId).containsExactlyInAnyOrder(3L, 31L, 5L);
+
+        submit(put(path), admin, "{\"menuIds\":[5,31,3,5]}").andExpect(status().isOk());
+        List<RoleMenu> resubmitted = roleMenuService.lambdaQuery()
+                .eq(RoleMenu::getRoleId, 2L)
+                .list();
+        assertThat(resubmitted).containsExactlyInAnyOrderElementsOf(updated);
     }
 
     /**

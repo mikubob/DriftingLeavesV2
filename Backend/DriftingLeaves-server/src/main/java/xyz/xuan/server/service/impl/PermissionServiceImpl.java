@@ -31,6 +31,7 @@ import java.util.List;
 @RequiredArgsConstructor
 public class PermissionServiceImpl extends ServiceImpl<PermissionMapper, Permission> implements PermissionService {
 
+    private final PermissionMapper permissionMapper;
     private final MenuMapper menuMapper;
     private final RolePermissionMapper rolePermissionMapper;
 
@@ -42,7 +43,7 @@ public class PermissionServiceImpl extends ServiceImpl<PermissionMapper, Permiss
      */
     @Override
     public List<String> getPermissionKeysByUserId(Long userId) {
-        return baseMapper.selectPermissionKeysByUserId(userId);
+        return permissionMapper.selectPermissionKeysByUserId(userId);
     }
 
     /**
@@ -94,7 +95,6 @@ public class PermissionServiceImpl extends ServiceImpl<PermissionMapper, Permiss
      * @throws BusinessException 所属菜单无效
      */
     @Override
-    @Transactional
     public Long addPermission(PermissionDTO permissionDTO) {
         Permission permission = buildPermission(permissionDTO);
         permission.setStatus(1);
@@ -110,17 +110,13 @@ public class PermissionServiceImpl extends ServiceImpl<PermissionMapper, Permiss
      * @throws BusinessException 权限不存在或所属菜单无效
      */
     @Override
-    @Transactional
     public void updatePermission(Long permissionId, PermissionDTO permissionDTO) {
-        boolean permissionExists = lambdaQuery()
-                .eq(Permission::getId, permissionId)
-                .exists();
-        if (!permissionExists) {
-            throw new BusinessException(404, "权限不存在");
-        }
         Permission permission = buildPermission(permissionDTO);
         permission.setId(permissionId);
-        updateById(permission);
+        boolean updated = updateById(permission);
+        if (!updated) {
+            throw new BusinessException(404, "权限不存在");
+        }
     }
 
     /**
@@ -132,7 +128,7 @@ public class PermissionServiceImpl extends ServiceImpl<PermissionMapper, Permiss
      */
     private Permission buildPermission(PermissionDTO permissionDTO) {
         Permission permission = BeanUtil.copyProperties(permissionDTO, Permission.class);
-        Menu menu = menuMapper.selectMenuForShare(permission.getMenuId());
+        Menu menu = menuMapper.selectById(permission.getMenuId());
         if (menu == null || menu.getIsDisable() == 1) {
             throw new BusinessException(409, "所属菜单无效");
         }
@@ -171,7 +167,6 @@ public class PermissionServiceImpl extends ServiceImpl<PermissionMapper, Permiss
         List<Long> existingIds = lambdaQuery()
                 .select(Permission::getId)
                 .in(Permission::getId, permissionIds)
-                .last("FOR UPDATE")
                 .list()
                 .stream()
                 .map(Permission::getId)

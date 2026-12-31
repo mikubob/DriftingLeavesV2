@@ -165,7 +165,7 @@ CREATE TABLE article (
     publish_time    DATETIME        DEFAULT NULL COMMENT '首次发布时间，重新发布时保留',
     first_public_time DATETIME      DEFAULT NULL COMMENT '首次公开发布时间，用于区分首次发布为私密或登录可见的文章',
     trash_time      DATETIME        DEFAULT NULL COMMENT '移入回收站时间，空表示未回收',
-    purge_time      DATETIME        DEFAULT NULL COMMENT '移入时确定的永久删除时间，空表示不自动删除',
+    purge_time      DATETIME        DEFAULT NULL COMMENT '回收站保留期到期时间，空表示不自动删除',
     create_time     DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
     update_time     DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '最近一次保存稿件的时间，审核、上下架、回收、恢复和阅读不修改',
     PRIMARY KEY (id),
@@ -712,7 +712,7 @@ INSERT INTO permission (menu_id, permission_key, permission_desc) VALUES
     (28, 'system:file:preview', '预览上传文件'),
     (28, 'system:file:delete', '永久删除上传文件');
 
--- 管理员获得全部初始菜单和操作权限，普通用户不分配后台权限。
+-- ADMIN 初始关联全部菜单和操作权限，后续按实际授权生效。USER 默认无后台权限。
 INSERT INTO role_menu (role_id, menu_id)
 SELECT `role`.id, menu.id
 FROM `role` CROSS JOIN menu
@@ -753,8 +753,9 @@ WHERE `role`.role_key = 'AUTHOR' AND permission.permission_key IN (
 COMMIT;
 
 -- 以下 SQL 示例不参与初始化。:参数 表示绑定值，:user_id 取自登录会话，:now 为操作时间。
--- 多表删除在同一事务内锁定目标记录，校验或写入失败时回滚。
--- 关联写入时在事务内锁定并校验引用记录。批量写入整批提交，普通删除跳过缺失记录，文件逐个删除。
+-- 多表删除在同一事务内完成，校验或写入失败时回滚。
+-- 关联写入前校验引用记录。批量写入整批提交，普通删除跳过缺失记录，文件逐个删除。
+-- 接受删除和关联写入各自通过校验后同时成功的风险，可能留下失效关联或孤立回复。
 -- ids 和排序 items 限 1 至 100 项，排序拒绝重复 ID。全量授权和文章标签数组可为空，去重后保存，不按批量上限截断。
 -- 账号含 @ 时只匹配已验证邮箱，其他输入只匹配用户名。第三方按 source 和 uuid 识别，首次创建的账号密码为空。
 -- 业务图片字段保留对象键，友链 logo 也可为外链。列表和详情的预览地址在返回时生成，不写入表中。
@@ -762,7 +763,7 @@ COMMIT;
 -- 博客注册、找回密码和个人中心
 -- 图形码与邮箱码仅保存在 Redis。按用途核验，换绑时额外校验当前博客用户 ID。
 -- 1. REGISTER 验证成功后，在同一事务内创建启用账号并分配唯一的初始角色。
--- SELECT id FROM `role` WHERE role_key = 'USER' AND status = 1 FOR UPDATE;
+-- SELECT id FROM `role` WHERE role_key = 'USER' AND status = 1;
 -- 普通用户角色不可用时终止注册。密码按原值计算 BCrypt 哈希，邮箱、用户名分别判重。
 -- INSERT INTO `user` (username, nickname, email, email_verified_time, password_hash, status)
 -- VALUES (:username, :nickname, :email, :now, :password_hash, 1);
@@ -784,13 +785,13 @@ COMMIT;
 -- 授权和回调在 Redis 中按 IP 分别计数，每 60 秒各最多 5 次。平台和用途共用同一入口的限额，超限不写登录日志。
 -- LOGIN 按平台和稳定 ID 查找绑定。确认原账号身份时须匹配原用户 ID，未绑定不能自动注册。
 -- SELECT id, user_id FROM user_oauth WHERE source = :source AND uuid = :uuid;
--- 已绑定时锁定用户并复核绑定仍存在。普通首次登录沿用第 1 步的 USER 角色检查与分配，
+-- 已绑定时检查账号状态并复核绑定仍存在。普通首次登录沿用第 1 步的 USER 角色检查与分配，
 -- 密码和邮箱均为空，用户名重复时生成新名称。账号、角色关联和绑定在同一事务内写入。
--- BIND 仅在核验原会话后锁定本人账号并插入绑定，任一唯一索引冲突均拒绝。
+-- BIND 核验原会话、本人身份和账号状态后插入绑定，任一唯一索引冲突均拒绝。
 -- INSERT INTO user_oauth (user_id, source, uuid) VALUES (:user_id, :source, :uuid);
 
--- 5. 解绑、清除密码都先锁定同一用户。无密码时解绑须排除目标平台，清除密码时检查所有已启用平台。
--- SELECT id, password_hash, status FROM `user` WHERE id = :user_id FOR UPDATE;
+-- 5. 解绑和清除密码按请求分别校验，请依次提交。无密码时解绑须排除目标平台，清除密码时检查所有已启用平台。
+-- SELECT id, password_hash, status FROM `user` WHERE id = :user_id;
 -- SELECT 1 FROM user_oauth WHERE user_id = :user_id AND source IN (:enabled_sources)
 --   AND (:removed_source IS NULL OR source <> :removed_source) LIMIT 1;
 -- 未保留可用登录方式时回滚。按请求只执行以下一项，清除密码后注销两端会话。
@@ -814,20 +815,20 @@ COMMIT;
 -- VALUES (:username, :nickname, :email, :avatar, :intro, :password_hash, 1);
 -- 邮箱变更或清空时同步清除验证时间，未变更时不更新这两列。
 -- UPDATE `user` SET email = :email, email_verified_time = NULL WHERE id = :id;
--- 不能停用本人。停用后注销博客和后台会话。
+-- 允许停用本人，停用后注销博客和后台会话。
 -- UPDATE `user` SET status = :status WHERE id = :id;
 
--- 3. 设置角色时锁定用户，比较去重后的角色列表，分别校验分配和撤销权限，只执行有变化的部分。
--- SELECT id FROM `user` WHERE id = :id FOR UPDATE;
+-- 3. 设置角色时确认用户存在，比较去重后的角色列表，分别校验分配和撤销权限，只执行有变化的部分。
+-- SELECT id FROM `user` WHERE id = :id;
 -- SELECT role_id FROM user_role WHERE user_id = :id ORDER BY role_id;
--- SELECT id FROM `role` WHERE id IN (:added_ids) FOR UPDATE;
+-- SELECT id FROM `role` WHERE id IN (:added_ids);
 -- INSERT INTO user_role (user_id, role_id) VALUES (:id, :role_id);
 -- DELETE FROM user_role WHERE user_id = :id AND role_id IN (:removed_ids);
--- 撤销本人角色后检查有效权限，缺少 admin:access 或 system:user:role:add 则回滚。
+-- 本人角色也可清空。失去 admin:access 后，从下一次请求起无法进入后台。
 
 -- 账号和权限删除示例
--- 1. 禁止删除本人。:existing_ids 只取锁定的用户 ID，空列表直接结束。
--- SELECT id FROM `user` WHERE id IN (:ids) FOR UPDATE;
+-- 1. 可删除本人及最后一个用户。:existing_ids 只取实际存在的用户 ID，空列表直接结束。
+-- SELECT id FROM `user` WHERE id IN (:ids);
 -- SELECT EXISTS (SELECT 1 FROM article WHERE author_id IN (:existing_ids))
 --     OR EXISTS (SELECT 1 FROM article_comment WHERE user_id IN (:existing_ids))
 --     OR EXISTS (SELECT 1 FROM guestbook_message WHERE user_id IN (:existing_ids)) AS has_content;
@@ -841,46 +842,46 @@ COMMIT;
 -- DELETE FROM `user` WHERE id IN (:existing_ids);
 
 -- 2. 批量删除角色，:role_ids 只取查询返回的 ID。保留用户、菜单、权限和其他角色的关联。
--- SELECT id FROM `role` WHERE id IN (:ids) FOR UPDATE;
+-- SELECT id FROM `role` WHERE id IN (:ids);
 -- DELETE FROM user_role WHERE role_id IN (:role_ids);
 -- DELETE FROM role_menu WHERE role_id IN (:role_ids);
 -- DELETE FROM role_permission WHERE role_id IN (:role_ids);
 -- DELETE FROM `role` WHERE id IN (:role_ids);
 
 -- 3. 新增或编辑权限时检查所属菜单存在且启用。菜单停用不撤销已有动作权限。
--- SELECT id, is_disable FROM menu WHERE id = :menu_id FOR SHARE;
--- 批量删除权限时，:permission_ids 仅包含已锁定的权限 ID，查询结果为空时结束。
--- SELECT id FROM permission WHERE id IN (:ids) FOR UPDATE;
+-- SELECT id, is_disable FROM menu WHERE id = :menu_id;
+-- 批量删除权限时，:permission_ids 仅包含已存在的权限 ID，查询结果为空时结束。
+-- SELECT id FROM permission WHERE id IN (:ids);
 -- DELETE FROM role_permission WHERE permission_id IN (:permission_ids);
 -- DELETE FROM permission WHERE id IN (:permission_ids);
 
 -- 4. 删除菜单前先移走子菜单和所属权限。任一查询仍有子项则停止删除。
--- SELECT id FROM menu WHERE id = :id FOR UPDATE;
+-- SELECT id FROM menu WHERE id = :id;
 -- SELECT id FROM menu WHERE parent_id = :id LIMIT 1;
 -- SELECT id FROM permission WHERE menu_id = :id LIMIT 1;
 -- DELETE FROM role_menu WHERE menu_id = :id;
 -- DELETE FROM menu WHERE id = :id;
 
--- 角色授权示例（菜单和权限分两次提交，每次只锁定并修改指定角色的授权）
--- SELECT id FROM `role` WHERE id = :role_id FOR UPDATE;
--- 1. 菜单去重后校验存在性及父目录，空数组直接清空。非空时删除旧关联后批量写入。
--- SELECT id, parent_id FROM menu WHERE id IN (:menu_ids) FOR UPDATE;
--- DELETE FROM role_menu WHERE role_id = :role_id;
+-- 角色授权示例（菜单和权限分两次提交，每次只修改指定角色的授权）
+-- SELECT id FROM `role` WHERE id = :role_id;
+-- 1. 校验去重后的完整菜单列表及父目录，空数组跳过菜单校验并撤销全部菜单授权。
+-- SELECT id, parent_id FROM menu WHERE id IN (:menu_ids);
+-- SELECT menu_id FROM role_menu WHERE role_id = :role_id ORDER BY menu_id;
+-- 仅批量写入新增项、删除撤销项。对应差集为空时跳过该操作。
 -- INSERT INTO role_menu (role_id, menu_id) VALUES (:role_id, :menu_id);
+-- DELETE FROM role_menu WHERE role_id = :role_id AND menu_id IN (:removed_ids);
 -- 2. 对比原有权限和提交列表，分别校验授予和撤销权限。只执行有变化的部分。
 -- SELECT permission_id FROM role_permission WHERE role_id = :role_id ORDER BY permission_id;
--- SELECT id FROM permission WHERE id IN (:added_ids) FOR UPDATE;
+-- SELECT id FROM permission WHERE id IN (:added_ids);
 -- INSERT INTO role_permission (role_id, permission_id) VALUES (:role_id, :permission_id);
 -- DELETE FROM role_permission WHERE role_id = :role_id AND permission_id IN (:removed_ids);
 
 -- 分类和标签删除示例（包括回收站文章的关联）
 -- 1. 删除分类，原分类下的文章变为未分类。
--- SELECT id FROM category WHERE id IN (:ids) FOR UPDATE;
 -- UPDATE article SET category_id = NULL WHERE category_id IN (:ids);
 -- DELETE FROM category WHERE id IN (:ids);
 
 -- 2. 删除标签，保留文章和其他标签。
--- SELECT id FROM tag WHERE id IN (:ids) FOR UPDATE;
 -- DELETE FROM article_tag WHERE tag_id IN (:ids);
 -- DELETE FROM tag WHERE id IN (:ids);
 
@@ -926,13 +927,14 @@ COMMIT;
 -- 先校验本人归属、回收和待审状态，不能重复送审。检查不通过时不更新正文或标签。
 -- START TRANSACTION;
 -- SELECT id, category_id FROM article
--- WHERE id = :id AND author_id = :user_id AND trash_time IS NULL AND status IN (0, 2, 3, 4) FOR UPDATE;
+-- WHERE id = :id AND author_id = :user_id AND trash_time IS NULL AND status IN (0, 2, 3, 4);
 -- UPDATE article
 -- SET title = :title, slug = :slug, summary = :summary, cover = :cover, category_id = :category_id,
 --     article_type = :article_type, original_author = :original_author, source_url = :source_url,
 --     visibility = :visibility, allow_comment = :allow_comment, status = 1,
 --     reject_reason = NULL, update_time = :now
 -- WHERE id = :id AND author_id = :user_id AND trash_time IS NULL AND status IN (0, 2, 3, 4);
+-- 送审更新须影响 1 行，否则回滚并终止，不修改正文和标签。
 -- UPDATE article_content SET content_md = :content_md, content_html = :content_html WHERE article_id = :id;
 -- DELETE FROM article_tag WHERE article_id = :id;
 -- 同新增草稿，按需批量插入选中的标签。
@@ -957,7 +959,7 @@ COMMIT;
 -- 6. 管理员设置全站保留天数，仅影响以后移入的文章。0 表示新回收文章不自动清理。
 -- UPDATE site_setting SET article_trash_days = :days WHERE id = 1;
 
--- 7. 作者将本人文章移入回收站。计划删除时间 :purge_time 为 :now 加上保留天数，
+-- 7. 作者将本人文章移入回收站。到期时间 :purge_time 为 :now 加上保留天数，
 -- 天数为 0 时传 NULL。重复回收不延长已有期限。管理员回收他人文章时另行校验管理权限。
 -- SELECT article_trash_days FROM site_setting WHERE id = 1;
 -- UPDATE article SET trash_time = :now, purge_time = :purge_time
@@ -967,27 +969,29 @@ COMMIT;
 -- UPDATE article SET status = 0, reject_reason = NULL, trash_time = NULL, purge_time = NULL
 -- WHERE id = :id AND author_id = :user_id AND trash_time IS NOT NULL;
 
--- 9. 永久删除回收站文章。按删除方式选择一条查询，在事务内锁定待删除的文章。
+-- 9. 永久删除回收站文章。按删除方式选择对应的查询和主表删除语句，在同一事务内完成。
 -- 管理员手动删除时校验所选文章均在回收站，否则回滚。
--- SELECT id FROM article WHERE id IN (:ids) AND trash_time IS NOT NULL FOR UPDATE;
--- 定时任务每批最多处理 100 篇，只选已到期且仍在回收站的文章。
+-- SELECT id FROM article WHERE id IN (:ids) AND trash_time IS NOT NULL;
+-- 回收站每天自动清理一次，每批最多处理 100 篇已到期且仍在回收站的文章。
 -- SELECT id FROM article WHERE trash_time IS NOT NULL AND purge_time IS NOT NULL AND purge_time <= :now
--- ORDER BY purge_time, id LIMIT 100 FOR UPDATE;
+-- ORDER BY purge_time, id LIMIT 100;
 
--- :purge_ids 仅包含已锁定的文章 ID。查询与删除在同一事务内执行，查询结果为空时结束。
+-- :purge_ids 为本批查询得到的文章 ID。定时任务逐批提交，查不到到期文章时结束。本批回滚时结束本次任务，次日重新查询。
 -- DELETE FROM article_content WHERE article_id IN (:purge_ids);
 -- DELETE FROM article_tag WHERE article_id IN (:purge_ids);
 -- DELETE FROM article_comment WHERE article_id IN (:purge_ids);
 -- DELETE FROM article_like WHERE article_id IN (:purge_ids);
 -- UPDATE page_view SET article_id = NULL WHERE article_id IN (:purge_ids);
+-- 手动删除只要求文章仍在回收站。
 -- DELETE FROM article WHERE id IN (:purge_ids) AND trash_time IS NOT NULL;
--- 主表删除行数应与锁定数量相同，否则回滚。分类、标签、文件和历史访问记录保留。
+-- 定时清理使用本批查询时的 :now 复核到期时间。已恢复或尚未到期的文章不满足删除条件。
+-- DELETE FROM article WHERE id IN (:purge_ids) AND trash_time IS NOT NULL AND purge_time <= :now;
+-- 两种方式均须核对主表删除行数与 :purge_ids 数量，不一致时整批回滚。保留分类、标签、文件和历史访问记录。
 
 -- 评论操作示例
--- 1. 发表评论或回复前须登录并校验文章阅读权限。写入与删除都在事务中先锁定同一文章，
--- 避免删除讨论时插入新回复。若文章关闭评论则终止发言，管理员免审也不能绕过开关。
+-- 1. 发表评论或回复前须登录并校验文章阅读权限。若文章关闭评论则终止发言，管理员免审也不能绕过开关。
 -- SELECT id, allow_comment FROM article
--- WHERE id = :article_id AND status = 2 AND trash_time IS NULL FOR UPDATE;
+-- WHERE id = :article_id AND status = 2 AND trash_time IS NULL;
 -- 主评论按站点设置决定初始状态。用户 ID 来自会话，前端不能指定审核结果。
 -- INSERT INTO article_comment (article_id, user_id, content, status)
 -- SELECT article.id, :user_id, :content, IF(site_setting.comment_review = 0, 1, 0)
@@ -1028,7 +1032,6 @@ COMMIT;
 
 -- 4. 管理员按直接回复关系删除目标及全部下级，包含待审核回复，保留其他分支。
 -- START TRANSACTION;
--- SELECT id FROM article WHERE id = :article_id FOR UPDATE;
 -- WITH RECURSIVE branch AS (
 --     SELECT id FROM article_comment WHERE article_id = :article_id AND id = :id
 --     UNION ALL
@@ -1091,9 +1094,8 @@ COMMIT;
 -- WHERE id = :id AND root_id IS NULL AND status = 0
 --   AND :can_review = 1 AND (is_private = 0 OR user_id = :user_id OR :can_read_private_message = 1) AND :decision IN (1, 2);
 
--- 5. 仅管理员可以回复。与删除操作锁定同一主留言，目标必须属于该讨论且可见。
+-- 5. 仅管理员可以回复。先检查留言开关和回复权限，目标必须属于该讨论且可见。
 -- START TRANSACTION;
--- SELECT id FROM guestbook_message WHERE id = :root_id AND root_id IS NULL FOR UPDATE;
 -- INSERT INTO guestbook_message (user_id, root_id, reply_id, content, status)
 -- SELECT :user_id, root_message.id, target_message.id, :content, 1
 -- FROM guestbook_message AS target_message
@@ -1103,12 +1105,13 @@ COMMIT;
 --   OR :can_read_private_message = 1)
 --   AND :user_id IS NOT NULL AND target_message.id = :reply_id AND root_message.id = :root_id
 --   AND root_message.root_id IS NULL AND root_message.status = 1 AND target_message.status = 1;
+-- 插入 0 行时回滚，不返回回复 ID 或发送通知。留言关闭或无权回复返回 403，目标未通过或已删除返回 404。
 -- COMMIT;
 
 -- 6. 删除主留言时删除整段讨论，删除回复时仅删除该分支。
 -- START TRANSACTION;
 -- SELECT id FROM guestbook_message WHERE id = :root_id AND root_id IS NULL
---   AND (is_private = 0 OR user_id = :user_id OR :can_read_private_message = 1) FOR UPDATE;
+--   AND (is_private = 0 OR user_id = :user_id OR :can_read_private_message = 1);
 -- 若主留言不存在或不可见，终止删除并回滚。
 -- WITH RECURSIVE branch AS (
 --     SELECT id FROM guestbook_message WHERE id = :id AND COALESCE(root_id, id) = :root_id AND :can_delete = 1
@@ -1153,7 +1156,6 @@ COMMIT;
 --          friend_link.order_num, friend_link.id;
 
 -- 5. 删除分组前将组内友链转为未分组。
--- SELECT id FROM friend_link_group WHERE id = :group_id FOR UPDATE;
 -- UPDATE friend_link SET group_id = NULL WHERE group_id = :group_id;
 -- DELETE FROM friend_link_group WHERE id = :group_id;
 
@@ -1211,7 +1213,6 @@ COMMIT;
 -- INSERT INTO experience_type (name, order_num) VALUES (:name, :order_num);
 -- UPDATE experience_type SET name = :name WHERE id = :type_id;
 -- UPDATE experience_type SET order_num = :order_num WHERE id = :type_id;
--- SELECT id FROM experience_type WHERE id = :type_id FOR UPDATE;
 -- DELETE FROM experience_type WHERE id = :type_id
 --   AND NOT EXISTS (SELECT 1 FROM experience WHERE type_id = :type_id);
 
@@ -1239,7 +1240,6 @@ COMMIT;
 -- INSERT INTO skill_group (name, order_num) VALUES (:name, :order_num);
 -- UPDATE skill_group SET name = :name WHERE id = :group_id;
 -- UPDATE skill_group SET order_num = :order_num WHERE id = :group_id;
--- SELECT id FROM skill_group WHERE id = :group_id FOR UPDATE;
 -- DELETE FROM skill_group WHERE id = :group_id
 --   AND NOT EXISTS (SELECT 1 FROM skill WHERE group_id = :group_id);
 
@@ -1371,11 +1371,10 @@ COMMIT;
 -- SELECT 1 FROM ip_block WHERE ip_address = :ip_address
 --   AND (expire_time IS NULL OR expire_time > :now);
 
--- 2. 按 IP 新增或更新封禁规则，更新时保留创建时间。
--- SELECT COUNT(*) FROM ip_block WHERE ip_address = :ip_address;
+-- 2. 按 IP 查询已有规则，未找到时新增，已有规则则覆盖原因和到期时间。
+-- SELECT 1 FROM ip_block WHERE ip_address = :ip_address LIMIT 1;
 -- INSERT INTO ip_block (ip_address, reason, expire_time, create_time, update_time)
 -- VALUES (:ip_address, :reason, :expire_time, :now, :now);
--- 原因和期限均可更新为 NULL，空期限表示永久封禁。
 -- UPDATE ip_block SET reason = :reason, expire_time = :expire_time, update_time = :now
 -- WHERE ip_address = :ip_address;
 

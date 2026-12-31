@@ -103,10 +103,9 @@ public class MenuDTO {
         if (url == null) {
             return !iframe && target == null;
         }
-        if (iframe && target != null) {
-            return false;
-        }
-        if (!iframe && target == null) {
+        boolean requiresTarget = !iframe;
+        boolean hasTarget = target != null;
+        if (hasTarget != requiresTarget) {
             return false;
         }
 

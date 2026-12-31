@@ -50,20 +50,17 @@ public class UserRoleServiceImpl extends ServiceImpl<UserRoleMapper, UserRole> i
     }
 
     /**
-     * 锁定用户，按角色关联的实际变化分别校验分配和撤销权限
+     * 按角色关联的实际变化分别校验分配和撤销权限
      *
      * @param userId  用户 ID
      * @param roleIds 完整的角色 ID 列表
-     * @throws BusinessException 用户或角色不存在，或本人将失去后台管理权限
+     * @throws BusinessException 用户或新增的角色不存在
      */
     @Override
     @Transactional
     public void setUserRoles(Long userId, List<Long> roleIds) {
-        User user = userMapper.selectOne(Wrappers.<User>lambdaQuery()
-                .select(User::getId)
-                .eq(User::getId, userId)
-                .last("FOR UPDATE"));
-        if (user == null) {
+        boolean userExists = userMapper.exists(Wrappers.<User>lambdaQuery().eq(User::getId, userId));
+        if (!userExists) {
             throw new BusinessException(404, "用户不存在");
         }
 
@@ -83,13 +80,15 @@ public class UserRoleServiceImpl extends ServiceImpl<UserRoleMapper, UserRole> i
         if (!addedIds.isEmpty()) {
             List<Role> roles = roleMapper.selectList(Wrappers.<Role>lambdaQuery()
                     .select(Role::getId)
-                    .in(Role::getId, addedIds)
-                    .last("FOR UPDATE"));
+                    .in(Role::getId, addedIds));
             if (roles.size() != addedIds.size()) {
                 throw new BusinessException(404, "角色不存在");
             }
             List<UserRole> grants = addedIds.stream()
-                    .map(roleId -> UserRole.builder().userId(userId).roleId(roleId).build())
+                    .map(roleId -> UserRole.builder()
+                            .userId(userId)
+                            .roleId(roleId)
+                            .build())
                     .toList();
             saveBatch(grants);
         }
@@ -100,14 +99,5 @@ public class UserRoleServiceImpl extends ServiceImpl<UserRoleMapper, UserRole> i
                 .eq(UserRole::getUserId, userId)
                 .in(UserRole::getRoleId, removedIds)
                 .remove();
-
-        Long operatorId = admin.getLoginIdAsLong();
-        if (userId.equals(operatorId)) {
-            List<String> permissions = admin.getPermissionList();
-            boolean canManageRoles = permissions.containsAll(List.of("admin:access", "system:user:role:add"));
-            if (!canManageRoles) {
-                throw new BusinessException(409, "请保留本人的后台入口和角色分配权限");
-            }
-        }
     }
 }

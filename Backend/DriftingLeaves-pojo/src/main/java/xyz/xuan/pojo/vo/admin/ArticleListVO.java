@@ -69,7 +69,7 @@ public class ArticleListVO {
     // 移入回收站时间，空表示未回收
     private LocalDateTime trashTime;
 
-    // 计划永久删除时间，空表示不自动删除
+    // 回收站保留期到期时间，空表示不自动删除
     private LocalDateTime purgeTime;
 
     // 创建时间

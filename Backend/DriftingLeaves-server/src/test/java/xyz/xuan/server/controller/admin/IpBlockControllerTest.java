@@ -127,7 +127,9 @@ class IpBlockControllerTest extends AuthorizationTestSupport {
         mockMvc.perform(get(BLOCKS).header("Authorization", admin))
                 .andExpect(jsonPath("$.data.rows[0].expireTime").value("2099-05-18 12:00:00"))
                 .andExpect(jsonPath("$.data.rows[0].reason").value("临时"));
-        blockIp("{\"ip\":\"2001:db8::1\",\"expireTime\":null}").andExpect(status().isOk());
+        String permanentBlock = "{\"ip\":\"2001:db8::1\",\"expireTime\":null}";
+        blockIp(permanentBlock).andExpect(status().isOk());
+        blockIp(permanentBlock).andExpect(status().isOk());
         mockMvc.perform(get(BLOCKS).header("Authorization", admin))
                 .andExpect(jsonPath("$.data.total").value(1))
                 .andExpect(jsonPath("$.data.rows[0].ip").value("2001:db8::1"))

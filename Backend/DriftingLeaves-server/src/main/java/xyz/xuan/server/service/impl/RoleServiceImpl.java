@@ -43,6 +43,7 @@ import java.util.Set;
 @RequiredArgsConstructor
 public class RoleServiceImpl extends ServiceImpl<RoleMapper, Role> implements RoleService {
 
+    private final RoleMapper roleMapper;
     private final UserRoleMapper userRoleMapper;
     private final MenuMapper menuMapper;
     private final PermissionMapper permissionMapper;
@@ -57,7 +58,7 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, Role> implements Ro
      */
     @Override
     public List<String> getRoleKeysByUserId(Long userId) {
-        return baseMapper.selectRoleKeysByUserId(userId);
+        return roleMapper.selectRoleKeysByUserId(userId);
     }
 
     /**
@@ -98,7 +99,19 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, Role> implements Ro
         }
 
         RoleDetailVO detail = BeanUtil.copyProperties(role, RoleDetailVO.class);
-        List<Long> menuIds = roleMenuService.lambdaQuery()
+        detail.setMenuIds(getRoleMenuIds(roleId));
+        detail.setPermissionIds(getRolePermissionIds(roleId));
+        return detail;
+    }
+
+    /**
+     * 按菜单 ID 升序查询角色直接授权的菜单
+     *
+     * @param roleId 角色 ID
+     * @return 菜单 ID 列表
+     */
+    private List<Long> getRoleMenuIds(Long roleId) {
+        return roleMenuService.lambdaQuery()
                 .select(RoleMenu::getMenuId)
                 .eq(RoleMenu::getRoleId, roleId)
                 .orderByAsc(RoleMenu::getMenuId)
@@ -106,9 +119,6 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, Role> implements Ro
                 .stream()
                 .map(RoleMenu::getMenuId)
                 .toList();
-        detail.setMenuIds(menuIds);
-        detail.setPermissionIds(getRolePermissionIds(roleId));
-        return detail;
     }
 
     /**
@@ -201,7 +211,6 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, Role> implements Ro
         List<Long> existingIds = lambdaQuery()
                 .select(Role::getId)
                 .in(Role::getId, roleIds)
-                .last("FOR UPDATE")
                 .list()
                 .stream()
                 .map(Role::getId)
@@ -221,7 +230,7 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, Role> implements Ro
     }
 
     /**
-     * 校验菜单层级并更新角色的菜单授权
+     * 校验完整菜单层级，仅新增或移除有变化的菜单授权
      *
      * @param roleId  角色 ID
      * @param menuIds 最终保留的菜单 ID 列表
@@ -230,22 +239,31 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, Role> implements Ro
     @Override
     @Transactional
     public void setRoleMenus(Long roleId, List<Long> menuIds) {
-        lockRoleForGrant(roleId);
+        checkRoleExists(roleId);
         Set<Long> selectedIds = new LinkedHashSet<>(menuIds);
         if (!selectedIds.isEmpty()) {
             checkSelectedMenus(selectedIds);
         }
 
-        roleMenuService.lambdaUpdate()
-                .eq(RoleMenu::getRoleId, roleId)
-                .remove();
-        if (selectedIds.isEmpty()) {
-            return;
+        Set<Long> currentIds = new LinkedHashSet<>(getRoleMenuIds(roleId));
+        List<Long> addedIds = CollUtil.subtractToList(selectedIds, currentIds);
+        List<Long> removedIds = CollUtil.subtractToList(currentIds, selectedIds);
+
+        if (!addedIds.isEmpty()) {
+            List<RoleMenu> grants = addedIds.stream()
+                    .map(menuId -> RoleMenu.builder()
+                            .roleId(roleId)
+                            .menuId(menuId)
+                            .build())
+                    .toList();
+            roleMenuService.saveBatch(grants);
         }
-        List<RoleMenu> grants = selectedIds.stream()
-                .map(menuId -> RoleMenu.builder().roleId(roleId).menuId(menuId).build())
-                .toList();
-        roleMenuService.saveBatch(grants);
+        if (!removedIds.isEmpty()) {
+            roleMenuService.lambdaUpdate()
+                    .eq(RoleMenu::getRoleId, roleId)
+                    .in(RoleMenu::getMenuId, removedIds)
+                    .remove();
+        }
     }
 
     /**
@@ -257,8 +275,7 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, Role> implements Ro
     private void checkSelectedMenus(Set<Long> selectedIds) {
         LambdaQueryWrapper<Menu> menuQuery = Wrappers.<Menu>lambdaQuery()
                 .select(Menu::getId, Menu::getParentId)
-                .in(Menu::getId, selectedIds)
-                .last("FOR UPDATE");
+                .in(Menu::getId, selectedIds);
         List<Menu> menus = menuMapper.selectList(menuQuery);
         if (menus.size() != selectedIds.size()) {
             throw new BusinessException(404, "菜单不存在");
@@ -284,7 +301,7 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, Role> implements Ro
     @Override
     @Transactional
     public void setRolePermissions(Long roleId, List<Long> permissionIds) {
-        lockRoleForGrant(roleId);
+        checkRoleExists(roleId);
         Set<Long> currentIds = new LinkedHashSet<>(getRolePermissionIds(roleId));
         Set<Long> selectedIds = new LinkedHashSet<>(permissionIds);
         List<Long> addedIds = CollUtil.subtractToList(selectedIds, currentIds);
@@ -301,14 +318,16 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, Role> implements Ro
         if (!addedIds.isEmpty()) {
             LambdaQueryWrapper<Permission> permissionQuery = Wrappers.<Permission>lambdaQuery()
                     .select(Permission::getId)
-                    .in(Permission::getId, addedIds)
-                    .last("FOR UPDATE");
+                    .in(Permission::getId, addedIds);
             List<Permission> permissions = permissionMapper.selectList(permissionQuery);
             if (permissions.size() != addedIds.size()) {
                 throw new BusinessException(404, "权限不存在");
             }
             List<RolePermission> grants = addedIds.stream()
-                    .map(permissionId -> RolePermission.builder().roleId(roleId).permissionId(permissionId).build())
+                    .map(permissionId -> RolePermission.builder()
+                            .roleId(roleId)
+                            .permissionId(permissionId)
+                            .build())
                     .toList();
             rolePermissionService.saveBatch(grants);
         }
@@ -321,18 +340,16 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, Role> implements Ro
     }
 
     /**
-     * 锁定角色，防止授权与删除并发执行
+     * 校验待授权的角色是否存在
      *
      * @param roleId 角色 ID
      * @throws BusinessException 角色不存在
      */
-    private void lockRoleForGrant(Long roleId) {
-        Role role = lambdaQuery()
-                .select(Role::getId)
+    private void checkRoleExists(Long roleId) {
+        boolean roleExists = lambdaQuery()
                 .eq(Role::getId, roleId)
-                .last("FOR UPDATE")
-                .one();
-        if (role == null) {
+                .exists();
+        if (!roleExists) {
             throw new BusinessException(404, "角色不存在");
         }
     }

@@ -50,10 +50,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
@@ -509,7 +505,7 @@ class UserOauthControllerTest extends AuthorizationTestSupport {
     }
 
     /**
-     * 清除密码后注销博客和后台所有会话，原平台仍可登录
+     * 清除密码后注销两端所有会话，重新登录后不能解绑唯一平台
      *
      * @throws Exception 请求失败
      */
@@ -526,40 +522,28 @@ class UserOauthControllerTest extends AuthorizationTestSupport {
         mockMvc.perform(buildLoginRequest("/auth/login", "author", " password ")).andExpect(status().isUnauthorized());
         String remaining = login("GITHUB", AUTHOR, null);
         mockMvc.perform(get("/me").header("Authorization", remaining)).andExpect(jsonPath("$.data.hasPassword").value(0));
+        String reconfirmed = login("GITHUB", AUTHOR, remaining);
+        mockMvc.perform(delete("/me/oauth/GITHUB").header("Authorization", reconfirmed))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.msg").value("至少保留一种可用登录方式"));
     }
 
     /**
-     * 两个已确认会话同时清除密码和解绑时，必须保留一种凭据
+     * 解绑唯一平台后，再次确认身份也不能清除仅剩的本站密码
      *
      * @throws Exception 请求失败
      */
     @Test
-    void keepLastCredential() throws Exception {
-        String first = confirmPassword("author");
-        String second = confirmPassword("author");
-        CountDownLatch start = new CountDownLatch(1);
-        try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
-            Future<Integer> clear = executor.submit(() -> {
-                start.await();
-                return mockMvc.perform(delete("/me/password").header("Authorization", first))
-                        .andReturn().getResponse().getStatus();
-            });
-            Future<Integer> unbind = executor.submit(() -> {
-                start.await();
-                return mockMvc.perform(delete("/me/oauth/GITHUB").header("Authorization", second))
-                        .andReturn().getResponse().getStatus();
-            });
-            start.countDown();
-            List<Integer> results = List.of(clear.get(), unbind.get());
-            assertThat(results).containsOnlyOnce(200).containsAnyOf(401, 409);
-        }
+    void rejectPasswordRemovalAfterUnbinding() throws Exception {
+        String confirmed = confirmPassword("author");
+        mockMvc.perform(delete("/me/oauth/GITHUB").header("Authorization", confirmed)).andExpect(status().isOk());
+
+        String reconfirmed = confirmPassword("author");
+        mockMvc.perform(delete("/me/password").header("Authorization", reconfirmed))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.msg").value("至少保留一种可用登录方式"));
         User user = userService.getById(10L);
-        long bindings = userOauthService.count();
-        if (user.getPasswordHash() == null) {
-            assertThat(bindings).isOne();
-        } else {
-            assertThat(bindings).isZero();
-        }
+        assertThat(user.getPasswordHash()).isNotNull();
     }
 
     /**

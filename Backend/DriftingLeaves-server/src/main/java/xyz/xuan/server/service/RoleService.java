@@ -74,7 +74,7 @@ public interface RoleService extends IService<Role> {
     void deleteRoles(List<Long> roleIds);
 
     /**
-     * 覆盖角色的菜单授权，不影响动作权限
+     * 按完整列表增减角色的菜单授权，不影响动作权限
      *
      * @param roleId  角色 ID
      * @param menuIds 完整的菜单 ID 列表，空列表清空菜单授权

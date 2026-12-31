@@ -73,6 +73,7 @@ import java.util.Objects;
 @RequiredArgsConstructor
 public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements UserService {
 
+    private final UserMapper userMapper;
     private final BCryptPasswordEncoder passwordEncoder;
     private final LoginLogService loginLogService;
     private final UserOauthMapper userOauthMapper;
@@ -292,7 +293,6 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
                 .select(Role::getId)
                 .eq(Role::getRoleKey, "USER")
                 .eq(Role::getStatus, 1)
-                .last("FOR UPDATE")
                 .one();
         if (role == null) {
             throw new BusinessException(409, "普通用户角色不可用");
@@ -459,11 +459,10 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
             userOauth.setUserId(userId);
             userOauthMapper.insert(userOauth);
         } else {
-            user = lockUser(userOauth.getUserId());
+            user = getOauthUser(userOauth.getUserId());
             if (user.getStatus() != 1) {
                 throw new BusinessException(403, "账号已停用");
             }
-            // 等待用户行锁期间，原绑定可能已解除或被重新创建
             UserOauth binding = userOauthMapper.selectById(userOauth.getId());
             if (binding == null) {
                 throw new BusinessException(400, "平台绑定已失效");
@@ -483,14 +482,14 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
     }
 
     /**
-     * 锁定账号后绑定本人平台，两个方向的重复绑定均由唯一索引阻止
+     * 确认本人身份后绑定平台，两个方向的重复绑定均由唯一索引阻止
      *
      * @param userOauth 待绑定的平台身份
      */
     @Override
     @Transactional
     public void bindUserOauth(UserOauth userOauth) {
-        User user = lockConfirmedUser();
+        User user = getConfirmedUser();
         userOauth.setUserId(user.getId());
         userOauthMapper.insert(userOauth);
         StpUtil.closeSafe();
@@ -502,7 +501,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
     @Override
     @Transactional
     public void clearCurrentUserPassword() {
-        User user = lockConfirmedUser();
+        User user = getConfirmedUser();
         requireRemainingPlatform(user.getId(), null);
         lambdaUpdate()
                 .eq(User::getId, user.getId())
@@ -523,7 +522,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
         if (!supported) {
             throw new BusinessException(400, "平台标识无效");
         }
-        User user = lockConfirmedUser();
+        User user = getConfirmedUser();
         if (user.getPasswordHash() == null) {
             requireRemainingPlatform(user.getId(), source);
         }
@@ -534,16 +533,16 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
     }
 
     /**
-     * 先锁定同一账号，再检查登录方式，避免并发移除全部凭据
+     * 查询第三方登录和绑定管理所需的账号信息
      *
      * @param userId 用户 ID
-     * @return 锁定的账号
+     * @return 账号 ID、密码哈希和状态
+     * @throws BusinessException 账号不存在
      */
-    private User lockUser(Long userId) {
+    private User getOauthUser(Long userId) {
         User user = lambdaQuery()
                 .select(User::getId, User::getPasswordHash, User::getStatus)
                 .eq(User::getId, userId)
-                .last("FOR UPDATE")
                 .one();
         if (user == null) {
             throw new BusinessException(401, "登录已失效");
@@ -552,15 +551,13 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
     }
 
     /**
-     * 核对本人身份并锁定启用账号
+     * 核对本人身份并查询启用账号
      *
      * @return 本人账号
      */
-    private User lockConfirmedUser() {
-        Long userId = StpUtil.getLoginIdAsLong();
-        User user = lockUser(userId);
-        // 等待行锁时，其他请求可能已清除密码并注销全部会话
-        getConfirmedUserId();
+    private User getConfirmedUser() {
+        Long userId = getConfirmedUserId();
+        User user = getOauthUser(userId);
         if (user.getStatus() != 1) {
             throw new BusinessException(401, "登录已失效");
         }
@@ -596,7 +593,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
     @Override
     public PageResult<UserVO> getUserPage(UserQueryDTO userQueryDTO) {
         Page<UserVO> page = new Page<>(userQueryDTO.getPageNum(), userQueryDTO.getPageSize());
-        Page<UserVO> users = baseMapper.selectUserPage(page, userQueryDTO);
+        Page<UserVO> users = userMapper.selectUserPage(page, userQueryDTO);
         List<String> avatars = CollUtil.map(users.getRecords(), UserVO::getAvatar, true);
         avatars = CollUtil.distinct(avatars);
         Map<String, String> avatarUrls = fileRecordService.getImageUrls(avatars);
@@ -707,16 +704,10 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
      *
      * @param userId 用户 ID
      * @param status 1 启用，0 禁用
-     * @throws BusinessException 用户不存在或尝试停用本人
+     * @throws BusinessException 用户不存在
      */
     @Override
     public void updateUserStatus(Long userId, Integer status) {
-        if (status == 0) {
-            Long operatorId = SaManager.getStpLogic("admin").getLoginIdAsLong();
-            if (userId.equals(operatorId)) {
-                throw new BusinessException(409, "不能停用本人账号");
-            }
-        }
         boolean updated = lambdaUpdate()
                 .eq(User::getId, userId)
                 .set(User::getStatus, status)
@@ -730,22 +721,17 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
     }
 
     /**
-     * 锁定实际存在的用户，整批检查内容后清理账号关联并保留历史记录
+     * 整批检查已有用户的内容，清理账号关联并保留历史记录
      *
      * @param userIds 待删除的用户 ID 列表
-     * @throws BusinessException 包含本人或仍有文章、评论、留言的用户
+     * @throws BusinessException 待删除的用户仍有文章、评论或留言
      */
     @Override
     @Transactional
     public void deleteUsers(List<Long> userIds) {
-        Long operatorId = SaManager.getStpLogic("admin").getLoginIdAsLong();
-        if (userIds.contains(operatorId)) {
-            throw new BusinessException(409, "不能删除本人账号");
-        }
         List<Long> existingIds = lambdaQuery()
                 .select(User::getId)
                 .in(User::getId, userIds)
-                .last("FOR UPDATE")
                 .list()
                 .stream()
                 .map(User::getId)
@@ -753,7 +739,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
         if (existingIds.isEmpty()) {
             return;
         }
-        boolean hasContent = baseMapper.existsUserContent(existingIds);
+        boolean hasContent = userMapper.existsUserContent(existingIds);
         if (hasContent) {
             throw new BusinessException(409, "用户仍有文章、评论或留言，请先处理相关内容或停用账号");
         }

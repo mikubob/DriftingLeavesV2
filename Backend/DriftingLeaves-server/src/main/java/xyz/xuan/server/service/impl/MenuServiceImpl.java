@@ -33,6 +33,7 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class MenuServiceImpl extends ServiceImpl<MenuMapper, Menu> implements MenuService {
 
+    private final MenuMapper menuMapper;
     private final PermissionMapper permissionMapper;
     private final RoleMenuMapper roleMenuMapper;
 
@@ -44,7 +45,7 @@ public class MenuServiceImpl extends ServiceImpl<MenuMapper, Menu> implements Me
      */
     @Override
     public List<MenuRouteVO> getRouteTreeByUserId(Long userId) {
-        List<Menu> authorizedMenus = baseMapper.selectAuthorizedMenusByUserId(userId);
+        List<Menu> authorizedMenus = menuMapper.selectAuthorizedMenusByUserId(userId);
         return buildMenuTree(authorizedMenus);
     }
 
@@ -145,7 +146,6 @@ public class MenuServiceImpl extends ServiceImpl<MenuMapper, Menu> implements Me
      * @throws BusinessException 父菜单不存在
      */
     @Override
-    @Transactional
     public Long addMenu(MenuDTO menuDTO) {
         Menu menu = buildMenu(menuDTO);
         menu.setIsDisable(0);
@@ -161,7 +161,6 @@ public class MenuServiceImpl extends ServiceImpl<MenuMapper, Menu> implements Me
      * @throws BusinessException 菜单或父菜单不存在，或调整层级会形成循环
      */
     @Override
-    @Transactional
     public void updateMenu(Long menuId, MenuDTO menuDTO) {
         Menu currentMenu = getById(menuId);
         if (currentMenu == null) {
@@ -174,8 +173,8 @@ public class MenuServiceImpl extends ServiceImpl<MenuMapper, Menu> implements Me
                     .select(Menu::getId, Menu::getParentId)
                     .list();
             Map<Long, Long> parentIdByMenuId = new HashMap<>();
-            for (Menu item : menus) {
-                parentIdByMenuId.put(item.getId(), item.getParentId());
+            for (Menu candidateMenu : menus) {
+                parentIdByMenuId.put(candidateMenu.getId(), candidateMenu.getParentId());
             }
             while (parentId != null) {
                 if (parentId.equals(menuId)) {
@@ -185,7 +184,10 @@ public class MenuServiceImpl extends ServiceImpl<MenuMapper, Menu> implements Me
             }
         }
         menu.setId(menuId);
-        updateById(menu);
+        boolean updated = updateById(menu);
+        if (!updated) {
+            throw new BusinessException(404, "菜单不存在");
+        }
     }
 
     /**
@@ -203,7 +205,7 @@ public class MenuServiceImpl extends ServiceImpl<MenuMapper, Menu> implements Me
         if (parentId == null) {
             return menu;
         }
-        Menu parentMenu = baseMapper.selectMenuForShare(parentId);
+        Menu parentMenu = menuMapper.selectById(parentId);
         if (parentMenu == null) {
             throw new BusinessException(404, "父菜单不存在");
         }
@@ -237,12 +239,10 @@ public class MenuServiceImpl extends ServiceImpl<MenuMapper, Menu> implements Me
     @Override
     @Transactional
     public void deleteMenu(Long menuId) {
-        Menu menu = lambdaQuery()
-                .select(Menu::getId)
+        boolean menuExists = lambdaQuery()
                 .eq(Menu::getId, menuId)
-                .last("FOR UPDATE")
-                .one();
-        if (menu == null) {
+                .exists();
+        if (!menuExists) {
             return;
         }
 

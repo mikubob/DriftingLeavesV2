@@ -26,7 +26,7 @@ public interface UserMapper extends BaseMapper<User> {
     /**
      * 检查待删除用户是否仍有文章、评论或留言
      *
-     * @param userIds 已锁定的用户 ID 列表
+     * @param userIds 待删除的用户 ID 列表
      * @return 任一用户仍有内容时返回 true
      */
     boolean existsUserContent(@Param("userIds") List<Long> userIds);

@@ -294,21 +294,79 @@ class UserControllerTest extends AuthorizationTestSupport {
     }
 
     /**
-     * 验证本人账号保护，角色变更回滚后保留独立的失败日志
+     * 本人停用账号后两端会话失效，操作日志保留执行人
      *
      * @throws Exception 请求失败
      */
     @Test
-    void protectAdministrator() throws Exception {
-        submit(put(USERS + "/7/status"), admin, "{\"status\":0}").andExpect(status().isConflict());
-        submit(delete(USERS), admin, "{\"ids\":[9,7]}").andExpect(status().isConflict());
-        submit(put(USERS + "/7/roles"), admin, "{\"roleIds\":[2,4]}").andExpect(status().isConflict());
-        mockMvc.perform(get(USERS + "/7").header("Authorization", admin))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.roleIds", contains(1, 2, 3)));
+    void disableOwnAccount() throws Exception {
+        String blog = loginAndGetAuthorizationHeader(mockMvc, "/auth/login", "admin");
+        submit(put(USERS + "/7/status"), admin, "{\"status\":0}").andExpect(status().isOk());
+
+        mockMvc.perform(get("/admin/me").header("Authorization", admin)).andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/me").header("Authorization", blog)).andExpect(status().isUnauthorized());
+        mockMvc.perform(buildLoginRequest("/admin/auth/login", "admin", " password "))
+                .andExpect(status().isForbidden());
         List<OperationLog> logs = operationLogService.list();
-        assertThat(logs).hasSize(3).allMatch(log -> log.getSuccess() == 0);
-        submit(put(USERS + "/7/roles"), admin, "{\"roleIds\":[1]}").andExpect(status().isOk());
+        OperationLog log = logs.getFirst();
+        assertThat(log.getUserId()).isEqualTo(7L);
+        assertThat(log.getSuccess()).isOne();
+    }
+
+    /**
+     * 最后一个账号可以删除本人，事务提交后两端会话均失效
+     *
+     * @throws Exception 请求失败
+     */
+    @Test
+    void deleteLastAccount() throws Exception {
+        String blog = loginAndGetAuthorizationHeader(mockMvc, "/auth/login", "admin");
+        submit(delete(USERS), admin, "{\"ids\":[8,9,10,11]}").andExpect(status().isOk());
+        long remainingUsers = userService.count();
+        assertThat(remainingUsers).isOne();
+        submit(delete(USERS), admin, "{\"ids\":[7]}").andExpect(status().isOk());
+
+        long userCount = userService.count();
+        long assignmentCount = userRoleService.count();
+        assertThat(userCount).isZero();
+        assertThat(assignmentCount).isZero();
+        mockMvc.perform(get("/admin/me").header("Authorization", admin)).andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/me").header("Authorization", blog)).andExpect(status().isUnauthorized());
+        List<OperationLog> logs = operationLogService.list();
+        assertThat(logs).extracting(OperationLog::getUserId).containsExactly(7L, 7L);
+    }
+
+    /**
+     * 清空本人角色后失去后台入口，博客会话仍可使用
+     *
+     * @throws Exception 请求失败
+     */
+    @Test
+    void clearOwnRoles() throws Exception {
+        String blog = loginAndGetAuthorizationHeader(mockMvc, "/auth/login", "admin");
+        submit(put(USERS + "/7/roles"), admin, "{\"roleIds\":[]}").andExpect(status().isOk());
+        mockMvc.perform(get("/admin/me").header("Authorization", admin)).andExpect(status().isForbidden());
+        mockMvc.perform(get("/me").header("Authorization", blog))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.roles").isEmpty())
+                .andExpect(jsonPath("$.data.permissions").isEmpty());
+    }
+
+    /**
+     * 授予和撤销预置角色只校验实际增减所需的操作权限
+     *
+     * @throws Exception 请求失败
+     */
+    @Test
+    @Sql(statements = "INSERT INTO role_permission (role_id, permission_id) VALUES (2, 26)")
+    void assignAndRevokeOwnRole() throws Exception {
+        String author = loginAndGetAuthorizationHeader(mockMvc, "/admin/auth/login", "author");
+        String path = USERS + "/10/roles";
+        mockMvc.perform(get(USERS).header("Authorization", author)).andExpect(status().isForbidden());
+        submit(put(path), author, "{\"roleIds\":[1,2]}").andExpect(status().isOk());
+        mockMvc.perform(get(USERS).header("Authorization", author)).andExpect(status().isOk());
+        submit(put(path), author, "{\"roleIds\":[2]}").andExpect(status().isOk());
+        mockMvc.perform(get(USERS).header("Authorization", author)).andExpect(status().isForbidden());
     }
 
     /**

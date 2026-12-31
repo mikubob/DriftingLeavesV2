@@ -4,14 +4,11 @@
         "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="xyz.xuan.server.mapper.MenuMapper">
 
-    <select id="selectMenuForShare" resultType="xyz.xuan.pojo.entity.Menu">
-        SELECT id, is_disable FROM menu WHERE id = #{menuId} FOR SHARE
-    </select>
-
-    <!-- 合并多角色授权的菜单，保留隐藏菜单，排除停用菜单。 -->
+    <!-- 合并启用角色授权的菜单，保留隐藏菜单，排除停用菜单。 -->
     <select id="selectAuthorizedMenusByUserId" resultType="xyz.xuan.pojo.entity.Menu">
         SELECT DISTINCT menu.*
         FROM user_role
+        JOIN `user` ON `user`.id = user_role.user_id AND `user`.status = 1
         JOIN `role` ON `role`.id = user_role.role_id AND `role`.status = 1
         JOIN role_menu ON role_menu.role_id = `role`.id
         JOIN menu ON menu.id = role_menu.menu_id AND menu.is_disable = 0

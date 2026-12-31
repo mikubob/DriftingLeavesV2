@@ -259,6 +259,54 @@ class SaTokenConfigTest extends AuthorizationTestSupport {
     }
 
     /**
+     * 编辑菜单时校验父菜单，缺失的菜单不能更新
+     *
+     * @throws Exception 请求失败
+     */
+    @Test
+    @Sql({"/authorization.sql", "/menu-permission.sql"})
+    void updateMenuWithParent() throws Exception {
+        String admin = loginAndGetAuthorizationHeader(mockMvc, "/admin/auth/login", "admin");
+        String menu = """
+                {"title":"文章","path":"/articles","parentId":3,"affix":0,"hideInMenu":0,
+                 "hideInBreadcrumb":0,"hideChildrenInMenu":0,"keepAlive":0,"orderNum":1}
+                """;
+        mockMvc.perform(put("/admin/menus/31").header("Authorization", admin)
+                        .contentType("application/json").content(menu))
+                .andExpect(status().isOk());
+        mockMvc.perform(get("/admin/menus/31").header("Authorization", admin))
+                .andExpect(jsonPath("$.data.title").value("文章"));
+        mockMvc.perform(put("/admin/menus/999").header("Authorization", admin)
+                        .contentType("application/json").content(menu))
+                .andExpect(status().isNotFound());
+    }
+
+    /**
+     * 权限可移至启用菜单，不能移至停用菜单
+     *
+     * @throws Exception 请求失败
+     */
+    @Test
+    @Sql({"/authorization.sql", "/menu-permission.sql"})
+    void updatePermissionMenu() throws Exception {
+        String admin = loginAndGetAuthorizationHeader(mockMvc, "/admin/auth/login", "admin");
+        String permission = """
+                {"menuId":%d,"permissionKey":"article:edit","permissionDesc":"编辑文章"}
+                """;
+        mockMvc.perform(put("/admin/permissions/2").header("Authorization", admin)
+                        .contentType("application/json").content(permission.formatted(3)))
+                .andExpect(status().isOk());
+        mockMvc.perform(put("/admin/permissions/2").header("Authorization", admin)
+                        .contentType("application/json").content(permission.formatted(4)))
+                .andExpect(status().isConflict());
+        mockMvc.perform(get("/admin/permissions/2").header("Authorization", admin))
+                .andExpect(jsonPath("$.data.menuId").value(3));
+        mockMvc.perform(put("/admin/permissions/999").header("Authorization", admin)
+                        .contentType("application/json").content(permission.formatted(3)))
+                .andExpect(status().isNotFound());
+    }
+
+    /**
      * 验证菜单和动作权限的启停对已有会话立即生效
      *
      * @throws Exception 模拟请求失败
