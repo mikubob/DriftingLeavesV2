@@ -243,7 +243,7 @@ CREATE TABLE guestbook_message (
     KEY idx_guestbook_message_user (user_id, create_time, id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_ci COMMENT='留言板与管理员回复';
 
--- 友链可暂不分组。删除分组或申请账号后保留友链，联系邮箱仅从申请账号读取。
+-- 友链分组可为空。删除分组或申请账号后保留友链，联系邮箱仅从申请账号读取。
 CREATE TABLE friend_link_group (
     id          BIGINT      NOT NULL AUTO_INCREMENT COMMENT '分组 ID',
     name        VARCHAR(64) NOT NULL COMMENT '分组名称',
@@ -441,7 +441,7 @@ CREATE TABLE page_view (
 
 -- 按 IP 而非访客标识封禁。地址固定在规则中，不随访客换网改变。
 CREATE TABLE ip_block (
-    ip_address  VARBINARY(16) NOT NULL COMMENT '封禁的 IPv4 或 IPv6 地址，用 INET6_ATON 转换',
+    ip_address  VARBINARY(16) NOT NULL COMMENT '网络字节序，IPv4 和 IPv4 映射地址存 4 字节，IPv6 存 16 字节',
     reason      VARCHAR(255)  DEFAULT NULL COMMENT '封禁原因',
     expire_time DATETIME      DEFAULT NULL COMMENT '到期时间，空表示永久封禁',
     create_time DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
@@ -770,7 +770,7 @@ WHERE `role`.role_key = 'AUTHOR' AND permission.permission_key IN (
 
 COMMIT;
 
--- 下方示例仅供后端实现参考，不随初始化执行。:参数 表示绑定值，:user_id 取自登录会话，:now 为本次操作时间。
+-- 以下 SQL 示例不参与初始化。:参数 表示绑定值，:user_id 取自登录会话，:now 为操作时间。
 -- 每项多表删除由 Service 开启事务，先锁定要删除的记录，检查不通过或写入失败时回滚。
 -- 新建或修改关联时，在同一事务内用 SELECT ... FOR SHARE 确认被引用的记录存在。数据库批量写入整批提交，普通删除跳过缺失记录。文件删除按文件处理。
 -- ids 和排序 items 限 1 至 100 项，排序拒绝重复 ID。全量授权和文章标签数组可为空，去重后保存，不按批量上限截断。
@@ -801,7 +801,7 @@ COMMIT;
 
 -- 3. 新增或编辑权限时检查所属菜单存在且启用。菜单停用不撤销已有动作权限。
 -- SELECT id, is_disable FROM menu WHERE id = :menu_id FOR SHARE;
--- 批量删除权限，:permission_ids 只取本次查询返回的 ID，结果为空时结束。
+-- 批量删除权限时，:permission_ids 仅包含已锁定的权限 ID，查询结果为空时结束。
 -- SELECT id FROM permission WHERE id IN (:ids) FOR UPDATE;
 -- DELETE FROM role_permission WHERE permission_id IN (:permission_ids);
 -- DELETE FROM permission WHERE id IN (:permission_ids);
@@ -919,14 +919,14 @@ COMMIT;
 -- UPDATE article SET status = 0, reject_reason = NULL, trash_time = NULL, purge_time = NULL
 -- WHERE id = :id AND author_id = :user_id AND trash_time IS NOT NULL;
 
--- 9. 永久删除回收站文章。事务内按入口选用下面一条查询，锁定本次待删文章。
+-- 9. 永久删除回收站文章。按删除方式选择一条查询，在事务内锁定待删除的文章。
 -- 管理员手动删除时校验所选文章均在回收站，否则回滚。
 -- SELECT id FROM article WHERE id IN (:ids) AND trash_time IS NOT NULL FOR UPDATE;
 -- 定时任务每批最多处理 100 篇，只选已到期且仍在回收站的文章。
 -- SELECT id FROM article WHERE trash_time IS NOT NULL AND purge_time IS NOT NULL AND purge_time <= :now
 -- ORDER BY purge_time, id LIMIT 100 FOR UPDATE;
 
--- :purge_ids 只取上面锁定的 ID。结果为空时结束本批。以下操作与查询在同一事务内完成。
+-- :purge_ids 仅包含已锁定的文章 ID。查询与删除在同一事务内执行，查询结果为空时结束。
 -- DELETE FROM article_content WHERE article_id IN (:purge_ids);
 -- DELETE FROM article_tag WHERE article_id IN (:purge_ids);
 -- DELETE FROM article_comment WHERE article_id IN (:purge_ids);
@@ -1293,7 +1293,7 @@ COMMIT;
 --                        country, province, city, browser, device_type, view_time)
 -- VALUES (:site, @visitor_id, :user_id, :article_id, :page_path, :referrer_host,
 --         :country, :province, :city, :browser, :device_type, :now);
--- 仅文章详情执行下一句。若文章已被下架或回收，更新行数为 0 时回滚本次详情计数。
+-- 仅文章详情增加阅读量。文章已下架或移入回收站时，更新行数为 0，访问计数随事务回滚。
 -- UPDATE article SET visit_count = visit_count + 1
 -- WHERE id = :article_id AND status = 2 AND trash_time IS NULL;
 -- COMMIT;
@@ -1319,20 +1319,23 @@ COMMIT;
 
 -- IP 封禁操作示例（仅供后端实现参考，不随初始化执行）
 -- 1. 在 Blog、Home、CV 请求入口检查，命中时拒绝请求且不计入访问统计。
--- 服务端从连接或受信任代理获取实际 IP，统一处理 IPv4 映射地址，不使用客户端自报的 IP。
--- SELECT 1 FROM ip_block WHERE ip_address = INET6_ATON(:ip)
---   AND (expire_time IS NULL OR expire_time > CURRENT_TIMESTAMP);
+-- 客户端 IP 取自连接或可信代理。:ip_address 使用网络字节序，IPv4 映射地址按 IPv4 存储。
+-- SELECT 1 FROM ip_block WHERE ip_address = :ip_address
+--   AND (expire_time IS NULL OR expire_time > :now);
 
--- 2. 管理员对确认的具体 IP 新增或更新规则。限时封禁传未来时间，永久封禁传 NULL。
--- INSERT INTO ip_block (ip_address, reason, expire_time)
--- VALUES (INET6_ATON(:ip), :reason, :expire_time)
--- ON DUPLICATE KEY UPDATE reason = :reason, expire_time = :expire_time;
+-- 2. 按 IP 新增或更新封禁规则，更新时保留创建时间。
+-- SELECT COUNT(*) FROM ip_block WHERE ip_address = :ip_address;
+-- INSERT INTO ip_block (ip_address, reason, expire_time, create_time, update_time)
+-- VALUES (:ip_address, :reason, :expire_time, :now, :now);
+-- 原因和期限均可更新为 NULL，空期限表示永久封禁。
+-- UPDATE ip_block SET reason = :reason, expire_time = :expire_time, update_time = :now
+-- WHERE ip_address = :ip_address;
 
--- 3. 仅展示生效中的规则。到期后无须定时任务即可放行，管理员也可提前解除封禁。
+-- 3. 查询生效中的封禁规则。到期自动放行，也可按 IP 提前解封。
 -- SELECT INET6_NTOA(ip_address) AS ip, reason, expire_time, create_time, update_time FROM ip_block
--- WHERE expire_time IS NULL OR expire_time > CURRENT_TIMESTAMP
+-- WHERE expire_time IS NULL OR expire_time > :now
 -- ORDER BY update_time DESC, ip_address LIMIT :page_size OFFSET :offset;
--- DELETE FROM ip_block WHERE ip_address = INET6_ATON(:ip);
+-- DELETE FROM ip_block WHERE ip_address = :ip_address;
 
 -- 登录和操作日志示例（仅供后端实现参考，不随初始化执行）
 -- 1. 认证成功时在同一事务更新最近登录信息和写入日志。认证失败只写日志，保留业务原因原文。
@@ -1344,7 +1347,8 @@ COMMIT;
 -- VALUES (:user_id, :login_entry, :login_method, :success, :failure_reason,
 --         :ip, :region, :browser, :device_type, :now);
 
--- 2. 只记录后台写操作。操作人从会话取得，在业务事务结果确定后独立记录，避免失败日志随业务回滚。
+-- 2. 后台写操作日志独立提交，操作人 ID 取自后台会话。
+-- :target_id 为十进制业务 ID 或规范化的目标 IP，无法确定单个目标时为空。:ip 为操作人 IP。
 -- INSERT INTO operation_log (user_id, action, target_type, target_id, success, failure_reason, ip_address)
 -- VALUES (:user_id, :action, :target_type, :target_id, :success, :failure_reason, :ip);
 
@@ -1370,7 +1374,7 @@ COMMIT;
 -- ORDER BY operation_time, id LIMIT 500;
 
 -- 文件管理操作示例（仅供后端实现参考，不随初始化执行）
--- 1. 各业务上传共用。新对象使用新的唯一键，外链不登记。写库失败时清理本次新建的对象。
+-- 1. 上传文件使用唯一对象键，外链不登记。文件记录写入失败时清理对应的上传对象。
 -- INSERT INTO `file` (object_key, original_name, stored_name, mime_type, size_bytes, purpose, business_id, uploader_id)
 -- VALUES (:object_key, :original_name, :stored_name, :mime_type, :size_bytes, :purpose, :business_id, :user_id);
 

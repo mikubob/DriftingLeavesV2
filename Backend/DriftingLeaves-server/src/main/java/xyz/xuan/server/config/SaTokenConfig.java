@@ -30,7 +30,7 @@ public class SaTokenConfig implements WebMvcConfigurer, StpInterface {
     private final RoleService roleService;
 
     /**
-     * 配置默认登录类型，供 StpUtil 和未指定类型的鉴权注解使用
+     * 配置默认的博客会话
      *
      * @return 博客会话管理对象
      */
@@ -41,7 +41,7 @@ public class SaTokenConfig implements WebMvcConfigurer, StpInterface {
     }
 
     /**
-     * 配置后台登录类型，使后台令牌与博客令牌相互独立
+     * 配置独立的后台会话
      *
      * @return 后台会话管理对象
      */
@@ -117,7 +117,7 @@ public class SaTokenConfig implements WebMvcConfigurer, StpInterface {
     }
 
     /**
-     * 直接使用账号 ID，仅解析 Sa-Token 从会话中读取的文本标识
+     * 将会话登录标识解析为用户 ID
      *
      * @param loginId 登录标识
      * @return 正整数用户 ID，格式无效时返回空值
@@ -134,7 +134,7 @@ public class SaTokenConfig implements WebMvcConfigurer, StpInterface {
         if (userId == null || userId <= 0) {
             return null;
         }
-        // 避免 Hutool 将 7xyz 等标识解析为其他账号的 ID
+        // 文本标识必须与用户 ID 的十进制表示完全一致
         String canonicalId = userId.toString();
         if (!canonicalId.equals(loginIdText)) {
             return null;

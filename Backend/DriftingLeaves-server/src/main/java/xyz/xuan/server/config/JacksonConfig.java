@@ -22,7 +22,7 @@ import java.util.TimeZone;
 public class JacksonConfig implements JsonMapperBuilderCustomizer {
 
     /**
-     * 配置接口 JSON，业务 ID、状态和数量均使用整数
+     * 配置 JSON 日期格式和字段类型转换规则
      *
      * @param builder 接口 JSON 映射器构建器
      */
@@ -47,7 +47,7 @@ public class JacksonConfig implements JsonMapperBuilderCustomizer {
     static void configureJsonTime(JsonMapper.Builder builder) {
         SimpleModule dateTimeModule = new SimpleModule();
         dateTimeModule.addSerializer(LocalDateTime.class, new LocalDateTimeSerializer(TimeConfig.DATE_TIME_FORMATTER));
-        // 只按约定的文本格式解析，避免数字被当作天数或数组被当作日期。
+        // 日期和日期时间仅接受指定格式的字符串
         dateTimeModule.addDeserializer(LocalDate.class, new FunctionalScalarDeserializer<>(LocalDate.class,
                 (parser, context) -> LocalDate.parse(parser.getString())));
         dateTimeModule.addDeserializer(LocalDateTime.class, new FunctionalScalarDeserializer<>(LocalDateTime.class,

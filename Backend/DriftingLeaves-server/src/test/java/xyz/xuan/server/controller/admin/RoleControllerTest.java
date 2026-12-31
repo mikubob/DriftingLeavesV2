@@ -8,16 +8,22 @@ import org.springframework.test.context.jdbc.Sql;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.DefaultTransactionDefinition;
 import tools.jackson.databind.json.JsonMapper;
+import xyz.xuan.pojo.entity.OperationLog;
 import xyz.xuan.pojo.entity.RoleMenu;
 import xyz.xuan.pojo.entity.RolePermission;
 import xyz.xuan.pojo.entity.UserRole;
 import xyz.xuan.server.AuthorizationTestSupport;
+import xyz.xuan.server.service.OperationLogService;
 import xyz.xuan.server.service.RoleMenuService;
 import xyz.xuan.server.service.RolePermissionService;
 import xyz.xuan.server.service.UserRoleService;
 
 import java.util.Collections;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
@@ -39,7 +45,7 @@ class RoleControllerTest extends AuthorizationTestSupport {
     private String admin;
 
     /**
-     * 创建本次测试的管理员会话
+     * 创建管理员会话
      *
      * @throws Exception 登录失败
      */
@@ -116,6 +122,36 @@ class RoleControllerTest extends AuthorizationTestSupport {
     }
 
     /**
+     * 验证角色变更回滚后仍可查询操作日志
+     *
+     * @param transactionManager  测试事务管理器
+     * @param operationLogService 操作日志服务
+     * @throws Exception 请求失败
+     */
+    @Test
+    void retainLogsAfterRollback(@Autowired PlatformTransactionManager transactionManager,
+                                 @Autowired OperationLogService operationLogService) throws Exception {
+        var definition = new DefaultTransactionDefinition(TransactionDefinition.PROPAGATION_NESTED);
+        var changes = transactionManager.getTransaction(definition);
+        try {
+            submit(put("/admin/roles/2/status"), admin, "{\"status\":0}").andExpect(status().isOk());
+            mockMvc.perform(get("/admin/roles/2").header("Authorization", admin))
+                    .andExpect(jsonPath("$.data.status").value(0));
+            submit(delete("/admin/roles"), admin, "{\"ids\":[3,4]}").andExpect(status().isOk());
+        } finally {
+            transactionManager.rollback(changes);
+        }
+
+        mockMvc.perform(get("/admin/roles/2").header("Authorization", admin))
+                .andExpect(jsonPath("$.data.status").value(1));
+        List<OperationLog> logs = operationLogService.lambdaQuery()
+                .orderByAsc(OperationLog::getId)
+                .list();
+        assertThat(logs).extracting(OperationLog::getTargetId).containsExactly("2", null);
+        assertThat(logs).extracting(OperationLog::getAction).containsExactly("启停", "删除");
+    }
+
+    /**
      * 验证菜单独立覆盖、父目录校验及重复 ID 去重
      *
      * @throws Exception 请求失败
@@ -145,7 +181,7 @@ class RoleControllerTest extends AuthorizationTestSupport {
     }
 
     /**
-     * 只授予或只撤销时校验对应权限，同时增减需具备两项权限
+     * 验证同时增减授权时需要授予和撤销两项权限
      *
      * @throws Exception 请求失败
      */
@@ -169,7 +205,7 @@ class RoleControllerTest extends AuthorizationTestSupport {
     }
 
     /**
-     * 重复提交相同授权时，仍须具备授予或撤销权限
+     * 验证授权范围不变时的权限校验
      *
      * @throws Exception 请求失败
      */
@@ -184,7 +220,7 @@ class RoleControllerTest extends AuthorizationTestSupport {
     }
 
     /**
-     * 验证停用、恢复、撤销对原令牌生效，其他角色提供的相同权限仍可用
+     * 验证角色启停和授权变更对已有会话的影响
      *
      * @throws Exception 请求失败
      */
@@ -204,7 +240,7 @@ class RoleControllerTest extends AuthorizationTestSupport {
     }
 
     /**
-     * 删除预置角色后只清理对应关联，账号、菜单、权限和其他角色仍保留
+     * 验证批量删除角色时的关联清理范围
      *
      * @param userRoleService       用户角色关联服务
      * @param roleMenuService       角色菜单关联服务
@@ -229,7 +265,7 @@ class RoleControllerTest extends AuthorizationTestSupport {
     }
 
     /**
-     * 区分删除上限与全量授权，拒绝缺失数组、非法 ID 和不存在的角色
+     * 验证批量删除上限、授权参数及角色存在性
      *
      * @throws Exception 请求失败
      */

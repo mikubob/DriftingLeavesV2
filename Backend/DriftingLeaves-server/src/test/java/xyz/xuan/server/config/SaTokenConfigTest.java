@@ -42,7 +42,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class SaTokenConfigTest extends AuthorizationTestSupport {
 
     /**
-     * 验证账号去除首尾空白，密码保持原值，打印登录对象时不暴露凭据
+     * 验证登录参数的空白处理和敏感字段保护
      */
     @Test
     void verifyLoginCredentials() {
@@ -78,7 +78,7 @@ class SaTokenConfigTest extends AuthorizationTestSupport {
     }
 
     /**
-     * 防止非标准登录标识被转换为有效的管理员 ID
+     * 验证无效登录标识无法获得权限
      */
     @Test
     void rejectInvalidLoginIds() {
@@ -89,7 +89,7 @@ class SaTokenConfigTest extends AuthorizationTestSupport {
     }
 
     /**
-     * 验证个人资料与私有头像都禁止缓存，仅在本地生成签名
+     * 验证个人资料和头像的缓存策略
      *
      * @param mockMvc 模拟请求客户端
      * @throws Exception 模拟请求失败
@@ -175,7 +175,7 @@ class SaTokenConfigTest extends AuthorizationTestSupport {
     }
 
     /**
-     * 验证认证失败不更新最近登录时间，成功后账号与日志使用同一登录时间
+     * 验证认证结果、登录日志与最近登录时间的一致性
      *
      * @param mockMvc         模拟请求客户端
      * @param loginLogService 登录日志服务
@@ -240,7 +240,7 @@ class SaTokenConfigTest extends AuthorizationTestSupport {
     }
 
     /**
-     * 用原令牌验证菜单停用只隐藏路由分支，停用动作权限立即禁止访问
+     * 验证菜单和动作权限启停对已有会话的影响
      *
      * @param mockMvc 模拟请求客户端
      * @throws Exception 模拟请求失败

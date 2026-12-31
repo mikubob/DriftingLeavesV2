@@ -9095,7 +9095,7 @@ DELETE /api/admin/page-views?site=BLOG&cutoff=2026-04-01%2000:00:00
 <a id="visitors"></a>
 ## 18. 访客与 IP 封禁
 
-浏览器访客用持久化 UUID 识别。封禁针对具体 IP，在 Blog、Home 和 CV 入口计数前生效。服务端从连接或可信代理取得真实地址，统一处理 IPv4、IPv6 和映射地址。访客换网后原 IP 规则保持不变。
+浏览器访客用持久化 UUID 识别。封禁针对具体 IP，在 Blog、Home 和 CV 入口计数前生效。服务端从连接或可信代理取得真实地址，统一处理 IPv4、IPv6 和映射地址。访客换网后原 IP 规则保持不变。只接受单个 IP 地址，不接受域名、端口或网段。IPv4 映射地址与对应的 IPv4 共用一条规则，例如 `::ffff:192.0.2.8` 和 `192.0.2.8`。
 
 [18.1 查询与搜索访客](#visitors-list) · [18.2 查询访客详情](#visitors-detail) · [18.3 查询生效中的封禁](#blocks) · [18.4 封禁或更新 IP](#block) · [18.5 解除 IP 封禁](#unblock)
 
@@ -9244,7 +9244,7 @@ GET /api/admin/visitors/601
 >
 > 请求方式：GET
 >
-> 接口描述：按更新时间倒序分页。到期自动放行，列表只显示当前生效的规则。
+> 接口描述：仅查询生效中的规则，按更新时间倒序分页。同一秒更新的规则按 IP 地址的二进制值升序排列。
 >
 > 访问权限：`traffic:visitor:block:list`
 
@@ -9316,11 +9316,11 @@ GET /api/admin/ip-blocks?pageNum=1&pageSize=10
 >
 > 请求方式：PUT
 >
-> 接口描述：以 IP 为准新增或覆盖规则。命中后拒绝前台请求，不计访问、阅读或心跳。
+> 接口描述：按 IP 新增或覆盖规则。命中后博客、首页和简历接口返回 403，后台仍可访问。
 >
 > 访问权限：`traffic:visitor:block`
 
-示例按 2026 年 5 月 18 日操作。到期后自动解除，永久封禁传 `null`。
+示例按 2026 年 5 月 18 日操作。到期时自动放行。省略到期时间或传 `null` 表示永久封禁。再次提交同一地址时保留创建时间，未填写的原因会清空。
 
 #### 18.4.2 请求参数
 
@@ -9381,7 +9381,7 @@ PUT /api/admin/ip-blocks
 >
 > 请求方式：DELETE
 >
-> 接口描述：按具体 IP 提前解除封禁，之后可正常访问。
+> 接口描述：按具体 IP 解封，下次请求即可访问。地址没有封禁规则时也返回成功。
 >
 > 访问权限：`traffic:visitor:unblock`
 
@@ -9601,7 +9601,11 @@ GET /api/admin/login-logs/801
 <a id="operation-logs"></a>
 ## 20. 操作日志
 
-只记录后台写操作，包括新增、编辑、删除、审核、授权和封禁等。业务结果确定后独立记录，失败时保留业务失败原因原文。两类日志分别授权，共用[日志保留天数](#log-retention)。有对应权限的人可查看全部审计字段原值。日志不采集密码、验证码、令牌、原始异常或完整请求和响应。
+只记录进入后台写操作方法的请求，包括新增、编辑、删除、审核、授权和封禁等。业务失败时保留失败原因原文，业务回滚不撤销已独立提交的日志。鉴权或参数校验在方法执行前拒绝的请求不产生操作日志。
+
+两类日志分别授权，共用[日志保留天数](#log-retention)。有对应权限的人可查看全部审计字段原值。日志不采集密码、验证码、令牌、原始异常或完整请求和响应。
+
+`targetId` 是字符串。单个业务 ID 按十进制记录。封禁和解封时，`targetId` 记录规范化后的目标 IP，`ipAddress` 记录操作人的 IP。例如封禁 `::ffff:192.0.2.8` 后，可用 `targetId=192.0.2.8` 查询记录。新增或批量操作没有单个目标参数时，以及目标解析失败时，`targetId` 为 `null`。
 
 <a id="operation-logs-list"></a>
 ### 20.1 查询与搜索操作日志
@@ -9634,7 +9638,7 @@ GET /api/admin/login-logs/801
 | success | number | 非必须 | 1 成功，0 失败 |
 | action | string | 非必须 | 操作名称 |
 | targetType | string | 非必须 | 对象类型 |
-| targetId | string | 非必须 | 目标标识，可以是 ID 或 IP |
+| targetId | string | 非必须 | 十进制业务 ID 或规范化的目标 IP |
 
 请求参数样例：
 
@@ -9659,10 +9663,10 @@ GET /api/admin/operation-logs?pageNum=1&pageSize=10&startTime=2026-05-18%2000:00
 | \|- \|- userId | number | 必须 | 操作人 ID |
 | \|- \|- action | string | 必须 | 操作名称 |
 | \|- \|- targetType | string | 必须 | 对象类型 |
-| \|- \|- targetId | string | 非必须 | 目标标识，可以是 ID 或 IP，批量时可空 |
+| \|- \|- targetId | string | 非必须 | 十进制业务 ID 或规范化的目标 IP，无单个目标或解析失败时为空 |
 | \|- \|- success | number | 必须 | 1 成功，0 失败 |
 | \|- \|- failureReason | string | 非必须 | 业务失败原因原文，成功时为空 |
-| \|- \|- ipAddress | string | 必须 | 事件发生时的 IP |
+| \|- \|- ipAddress | string | 必须 | 操作人 IP |
 | \|- \|- operationTime | string | 必须 | 操作时间 |
 
 响应数据样例：
@@ -9736,10 +9740,10 @@ GET /api/admin/operation-logs/901
 | \|- userId | number | 必须 | 操作人 ID |
 | \|- action | string | 必须 | 操作名称 |
 | \|- targetType | string | 必须 | 对象类型 |
-| \|- targetId | string | 非必须 | 目标标识，可以是 ID 或 IP，批量时可空 |
+| \|- targetId | string | 非必须 | 十进制业务 ID 或规范化的目标 IP，无单个目标或解析失败时为空 |
 | \|- success | number | 必须 | 1 成功，0 失败 |
 | \|- failureReason | string | 非必须 | 业务失败原因原文，成功时为空 |
-| \|- ipAddress | string | 必须 | 事件发生时的 IP |
+| \|- ipAddress | string | 必须 | 操作人 IP |
 | \|- operationTime | string | 必须 | 操作时间 |
 
 响应数据样例：

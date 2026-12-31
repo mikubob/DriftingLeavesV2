@@ -10,6 +10,7 @@ import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 import org.springframework.web.servlet.mvc.WebContentInterceptor;
 import xyz.xuan.server.interceptor.AccessLimitInterceptor;
+import xyz.xuan.server.interceptor.IpBlockInterceptor;
 
 /**
  * Web 配置
@@ -19,12 +20,13 @@ import xyz.xuan.server.interceptor.AccessLimitInterceptor;
 public class WebConfig implements WebMvcConfigurer {
 
     private final AccessLimitInterceptor accessLimitInterceptor;
+    private final IpBlockInterceptor ipBlockInterceptor;
 
     @Value("${app.origins}")
     private String[] allowedOrigins;
 
     /**
-     * 在鉴权和限流前禁止缓存四端接口响应
+     * 注册响应缓存控制、IP 封禁和限流拦截器
      *
      * @param registry 拦截器注册器
      */
@@ -33,6 +35,10 @@ public class WebConfig implements WebMvcConfigurer {
         WebContentInterceptor cacheInterceptor = new WebContentInterceptor();
         cacheInterceptor.setCacheControl(CacheControl.noStore());
         registry.addInterceptor(cacheInterceptor).order(Ordered.HIGHEST_PRECEDENCE);
+        registry.addInterceptor(ipBlockInterceptor)
+                .addPathPatterns("/auth/**", "/me/**", "/blog/**", "/cv/**",
+                        "/site", "/social-links", "/page-views", "/heartbeat")
+                .order(Ordered.HIGHEST_PRECEDENCE + 1);
         registry.addInterceptor(accessLimitInterceptor);
     }
 

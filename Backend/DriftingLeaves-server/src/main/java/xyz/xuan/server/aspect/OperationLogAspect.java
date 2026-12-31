@@ -1,27 +1,23 @@
 package xyz.xuan.server.aspect;
 
 import cn.dev33.satoken.SaManager;
-import xyz.xuan.server.annotation.LogOperation;
-import xyz.xuan.pojo.entity.OperationLog;
-import xyz.xuan.common.exception.BusinessException;
-import xyz.xuan.common.result.ResponseResult;
-import xyz.xuan.server.service.OperationLogService;
-import xyz.xuan.server.utils.IpUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.aspectj.lang.ProceedingJoinPoint;
 import org.aspectj.lang.annotation.Around;
 import org.aspectj.lang.annotation.Aspect;
+import org.aspectj.lang.reflect.MethodSignature;
 import org.springframework.core.annotation.Order;
-import org.springframework.http.ResponseEntity;
+import org.springframework.expression.spel.standard.SpelExpressionParser;
+import org.springframework.expression.spel.support.SimpleEvaluationContext;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.TransactionDefinition;
-import org.springframework.transaction.support.TransactionTemplate;
-import org.springframework.web.servlet.HandlerMapping;
+import xyz.xuan.common.exception.BusinessException;
+import xyz.xuan.pojo.entity.OperationLog;
+import xyz.xuan.server.annotation.LogOperation;
+import xyz.xuan.server.service.OperationLogService;
+import xyz.xuan.server.utils.IpUtils;
 
-import java.util.Map;
 import java.util.Set;
 
 /**
@@ -35,25 +31,21 @@ import java.util.Set;
 public class OperationLogAspect {
 
     private static final Set<String> WRITE_HTTP_METHODS = Set.of("POST", "PUT", "PATCH", "DELETE");
+    private static final SpelExpressionParser EXPRESSION_PARSER = new SpelExpressionParser();
 
     private final HttpServletRequest request;
     private final OperationLogService operationLogService;
-    private final PlatformTransactionManager transactionManager;
 
     /**
-     * 记录后台写操作结果
+     * 记录后台写操作的执行结果
      *
      * @param joinPoint 切入点
      * @param operation 操作注解
      * @return 接口返回值
      * @throws Throwable 接口异常
      */
-    @Around("@annotation(operation)")
+    @Around("within(xyz.xuan.server.controller.admin..*) && @annotation(operation)")
     public Object recordOperation(ProceedingJoinPoint joinPoint, LogOperation operation) throws Throwable {
-        String servletPath = request.getServletPath();
-        if (!servletPath.startsWith("/admin/")) {
-            return joinPoint.proceed();
-        }
         if (!WRITE_HTTP_METHODS.contains(request.getMethod())) {
             return joinPoint.proceed();
         }
@@ -62,51 +54,54 @@ public class OperationLogAspect {
                 .userId(SaManager.getStpLogic("admin").getLoginIdAsLong())
                 .action(operation.action())
                 .targetType(operation.targetType())
-                .targetId(getTargetId(operation.targetVariable()))
+                .targetId(resolveTargetId(joinPoint, operation.targetId()))
                 .ipAddress(IpUtils.getClientIp(request))
                 .success(0)
                 .build();
 
         try {
-            Object controllerResult = joinPoint.proceed();
-            Object responseBody = controllerResult;
-            boolean hasHttpError = false;
-            if (controllerResult instanceof ResponseEntity<?> response) {
-                responseBody = response.getBody();
-                hasHttpError = response.getStatusCode().isError();
-            }
-            if (responseBody instanceof ResponseResult<?> responseResult && responseResult.getCode() >= 400) {
-                operationLog.setFailureReason(responseResult.getMsg());
-            } else if (!hasHttpError) {
-                operationLog.setSuccess(1);
-            }
-            return controllerResult;
+            Object result = joinPoint.proceed();
+            operationLog.setSuccess(1);
+            return result;
         } catch (BusinessException exception) {
             operationLog.setFailureReason(exception.getMessage());
             throw exception;
         } finally {
-            // 日志写入失败不影响业务结果
             try {
-                // 业务回滚时仍保留操作记录
-                TransactionTemplate logTransaction = new TransactionTemplate(transactionManager);
-                logTransaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
-                logTransaction.executeWithoutResult(status -> operationLogService.save(operationLog));
+                operationLogService.saveOperationLog(operationLog);
             } catch (RuntimeException exception) {
+                // 日志异常不影响业务结果
                 log.error("操作日志写入失败 {}", exception.getClass().getSimpleName());
             }
         }
     }
 
     /**
-     * 从路径变量读取目标标识
+     * 从方法参数中提取操作目标标识
      *
-     * @param variableName 路径变量名
-     * @return 目标标识
+     * @param joinPoint  控制器切入点
+     * @param expression 目标标识表达式
+     * @return 十进制业务 ID 或规范化 IP，无法提取时为空
      */
-    private String getTargetId(String variableName) {
-        Object pathVariablesAttribute = request.getAttribute(HandlerMapping.URI_TEMPLATE_VARIABLES_ATTRIBUTE);
-        if (pathVariablesAttribute instanceof Map<?, ?> pathVariables) {
-            return (String) pathVariables.get(variableName);
+    private String resolveTargetId(ProceedingJoinPoint joinPoint, String expression) {
+        try {
+            MethodSignature signature = (MethodSignature) joinPoint.getSignature();
+            String[] parameterNames = signature.getParameterNames();
+            Object[] arguments = joinPoint.getArgs();
+            SimpleEvaluationContext context = SimpleEvaluationContext.forReadOnlyDataBinding().build();
+            for (int index = 0; index < parameterNames.length; index++) {
+                context.setVariable(parameterNames[index], arguments[index]);
+            }
+
+            Object target = EXPRESSION_PARSER.parseExpression(expression).getValue(context);
+            if (target instanceof Long id) {
+                return id.toString();
+            }
+            if (target instanceof String ip) {
+                return IpUtils.normalize(ip);
+            }
+        } catch (RuntimeException exception) {
+            log.warn("操作日志目标解析失败 {} {}", expression, exception.getClass().getSimpleName());
         }
         return null;
     }

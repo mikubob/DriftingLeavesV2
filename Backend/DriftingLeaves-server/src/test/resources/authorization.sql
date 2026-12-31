@@ -5,6 +5,15 @@ CREATE TABLE `user` (
     last_login_location VARCHAR(192), create_time DATETIME, update_time DATETIME
 );
 CREATE TABLE user_oauth (user_id BIGINT, source VARCHAR(32));
+CREATE TABLE ip_block (
+    ip_address VARBINARY(16) PRIMARY KEY, reason VARCHAR(255), expire_time DATETIME,
+    create_time DATETIME NOT NULL, update_time DATETIME NOT NULL
+);
+CREATE TABLE operation_log (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY, user_id BIGINT, action VARCHAR(64), target_type VARCHAR(64),
+    target_id VARCHAR(128), success INT, failure_reason VARCHAR(255), ip_address VARCHAR(45),
+    operation_time DATETIME DEFAULT CURRENT_TIMESTAMP
+);
 CREATE TABLE login_log (
     id BIGINT AUTO_INCREMENT PRIMARY KEY, user_id BIGINT, login_entry VARCHAR(32), login_method VARCHAR(32),
     success INT, failure_reason VARCHAR(255), ip_address VARCHAR(45), region VARCHAR(192),

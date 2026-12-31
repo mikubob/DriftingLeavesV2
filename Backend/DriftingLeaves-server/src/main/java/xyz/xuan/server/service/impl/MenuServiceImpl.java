@@ -36,7 +36,7 @@ public class MenuServiceImpl extends ServiceImpl<MenuMapper, Menu> implements Me
     private final RoleMenuMapper roleMenuMapper;
 
     /**
-     * 查询用户获授权的启用菜单，保留隐藏的导航项
+     * 查询用户可访问的路由，包含隐藏菜单
      *
      * @param userId 用户 ID
      * @return 可访问的路由树
@@ -48,7 +48,7 @@ public class MenuServiceImpl extends ServiceImpl<MenuMapper, Menu> implements Me
     }
 
     /**
-     * 按同级顺序和 ID 组装完整管理树，搜索时保留匹配项的上级目录
+     * 查询管理菜单树，保留匹配菜单的上级目录
      *
      * @param menuQueryDTO 菜单筛选条件
      * @return 管理菜单树
@@ -66,7 +66,7 @@ public class MenuServiceImpl extends ServiceImpl<MenuMapper, Menu> implements Me
     }
 
     /**
-     * 按父子关系组装菜单树，缺少上级的分支不进入结果
+     * 按父子关系构建菜单树，忽略缺少父节点的分支
      *
      * @param menus 已排序的菜单列表
      * @return 菜单树
@@ -84,7 +84,6 @@ public class MenuServiceImpl extends ServiceImpl<MenuMapper, Menu> implements Me
                 rootRoutes.add(route);
                 continue;
             }
-            // 父菜单停用或未授权时，整条分支不进入路由树
             MenuRouteVO parentRoute = routeById.get(route.getParentId());
             if (parentRoute != null) {
                 parentRoute.getChildren().add(route);
@@ -154,7 +153,7 @@ public class MenuServiceImpl extends ServiceImpl<MenuMapper, Menu> implements Me
     }
 
     /**
-     * 保存完整菜单资料，移动前沿新父菜单向上检查循环引用
+     * 校验菜单层级并更新菜单资料
      *
      * @param menuId  菜单 ID
      * @param menuDTO 菜单资料
@@ -211,7 +210,7 @@ public class MenuServiceImpl extends ServiceImpl<MenuMapper, Menu> implements Me
     }
 
     /**
-     * 仅修改菜单自身的禁用状态，保留下级状态和角色授权
+     * 设置菜单启停状态，子菜单状态和角色授权保持不变
      *
      * @param menuId    菜单 ID
      * @param isDisable 0 启用，1 禁用

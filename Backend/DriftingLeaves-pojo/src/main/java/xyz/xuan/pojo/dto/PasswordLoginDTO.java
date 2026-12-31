@@ -40,9 +40,9 @@ public class PasswordLoginDTO {
     }
 
     /**
-     * 校验密码编码后的字节数，避免超过 BCrypt 的长度限制
+     * 校验 BCrypt 密码的 UTF-8 字节长度
      *
-     * @return 密码的 UTF-8 编码是否在 72 字节以内，空值由必填校验处理
+     * @return 密码是否在 72 字节以内，空值由必填校验处理
      */
     @AssertTrue
     public boolean isPasswordWithinLimit() {

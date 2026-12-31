@@ -9,5 +9,5 @@ INSERT INTO permission (id, menu_id, permission_key, status) VALUES
     (25, 1, 'system:permission:delete', 1), (26, 1, 'system:permission:add', 1),
     (27, 1, 'system:permission:update', 1);
 INSERT INTO role_permission (role_id, permission_id) SELECT 1, id FROM permission WHERE id > 10;
--- 作者可浏览菜单、搜索权限，反向操作需另行授权
+-- 作者可浏览菜单和搜索权限，不能搜索菜单或浏览权限列表。
 INSERT INTO role_permission (role_id, permission_id) VALUES (2, 11), (2, 22);

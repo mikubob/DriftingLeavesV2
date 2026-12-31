@@ -25,7 +25,7 @@ public class PageView {
     // 访客 ID
     private Long visitorId;
 
-    // 本次访问的登录用户 ID，匿名为空
+    // 访问用户 ID，匿名访问时为空
     private Long userId;
 
     // 文章详情对应的文章 ID，其他页面为空

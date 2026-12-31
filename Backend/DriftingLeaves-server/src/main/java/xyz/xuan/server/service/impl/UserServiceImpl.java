@@ -112,11 +112,11 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
     }
 
     /**
-     * 根据登录入口和本次请求获取登录日志的基本信息
+     * 根据登录入口和客户端信息创建登录日志
      *
      * @param stpLogic    当前端的会话管理对象
      * @param loginMethod 登录方式，分为用户名和邮箱
-     * @return 尚未填写认证结果的登录日志
+     * @return 待记录认证结果的登录日志
      */
     private LoginLog createLoginLog(StpLogic stpLogic, String loginMethod) {
         String clientIp = IpUtils.getClientIp(request);
@@ -167,7 +167,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
             userProfile.setHasPassword(1);
         }
         if (user.getAvatar() != null) {
-            // 浏览器直接访问 OSS，头像响应也要禁止缓存。
+            // 头像由 OSS 直接返回，缓存策略由签名 URL 指定
             ResponseHeaderOverrides responseHeaders = new ResponseHeaderOverrides();
             responseHeaders.setCacheControl("no-store");
             GeneratePresignedUrlRequest avatarRequest = new GeneratePresignedUrlRequest(

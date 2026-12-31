@@ -102,7 +102,7 @@ public class PermissionServiceImpl extends ServiceImpl<PermissionMapper, Permiss
     }
 
     /**
-     * 更新所属菜单、权限码和说明，保留原有状态和角色关联
+     * 更新权限的所属菜单、权限码和说明
      *
      * @param permissionId  权限 ID
      * @param permissionDTO 权限资料
@@ -141,7 +141,7 @@ public class PermissionServiceImpl extends ServiceImpl<PermissionMapper, Permiss
     }
 
     /**
-     * 修改权限状态，后续请求按新状态计算有效授权
+     * 更新动作权限的启停状态
      *
      * @param permissionId 权限 ID
      * @param status       1 启用，0 禁用
@@ -160,7 +160,7 @@ public class PermissionServiceImpl extends ServiceImpl<PermissionMapper, Permiss
     }
 
     /**
-     * 只删除本次锁定的权限和对应的角色授权，跳过缺失项
+     * 批量删除权限及关联授权，忽略不存在的权限
      *
      * @param permissionIds 权限 ID 列表
      */

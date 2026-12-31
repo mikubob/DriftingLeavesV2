@@ -52,7 +52,7 @@ public class Article {
     // 状态，0 草稿，1 待审核，2 已发布，3 已驳回，4 已下架
     private Integer status;
 
-    // 本次审核驳回原因，重新提交时清空
+    // 审核驳回原因，重新提交时清空
     private String rejectReason;
 
     // 可见性，0 公开，1 登录可见，2 私密

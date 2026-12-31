@@ -59,10 +59,10 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, Role> implements Ro
     }
 
     /**
-     * 按角色名称或标识搜索，显示顺序相同时按 ID 排列
+     * 按角色名称、标识和启停状态分页查询
      *
      * @param roleQueryDTO 分页和筛选条件
-     * @return 角色列表，不加载授权项
+     * @return 角色分页结果，按显示顺序和 ID 升序排列
      */
     @Override
     public PageResult<RoleVO> getRolePage(RoleQueryDTO roleQueryDTO) {
@@ -82,7 +82,7 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, Role> implements Ro
     }
 
     /**
-     * 回显角色直接关联的菜单和权限，停用项也保留勾选
+     * 查询角色及其直接授权的菜单和权限，包含停用项
      *
      * @param roleId 角色 ID
      * @return 角色详情
@@ -127,7 +127,7 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, Role> implements Ro
     }
 
     /**
-     * 新建启用的角色，暂不授予菜单和权限
+     * 创建默认启用且无初始授权的角色
      *
      * @param roleDTO 角色资料
      * @return 新建角色的 ID
@@ -171,7 +171,7 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, Role> implements Ro
     }
 
     /**
-     * 只更新角色状态，已有会话下次请求时重新查询有效授权
+     * 更新角色的启停状态
      *
      * @param roleId 角色 ID
      * @param status 1 启用，0 禁用
@@ -189,7 +189,7 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, Role> implements Ro
     }
 
     /**
-     * 跳过不存在的角色，在同一事务内清理三类关联并删除角色
+     * 批量删除角色并清理用户、菜单和权限关联
      *
      * @param roleIds 角色 ID 列表
      */
@@ -219,7 +219,7 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, Role> implements Ro
     }
 
     /**
-     * 校验整组选中菜单及父目录后，只替换该角色的菜单
+     * 校验菜单层级并更新角色的菜单授权
      *
      * @param roleId  角色 ID
      * @param menuIds 最终保留的菜单 ID 列表
@@ -247,7 +247,7 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, Role> implements Ro
     }
 
     /**
-     * 批量确认菜单存在，每个子菜单都须在本角色内选中父目录
+     * 校验菜单是否存在及其父目录是否选中
      *
      * @param selectedIds 去重后的菜单 ID
      * @throws BusinessException 菜单不存在或未选择父目录
@@ -273,7 +273,7 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, Role> implements Ro
     }
 
     /**
-     * 只增删本角色变化的权限，在写入前分别检查授予和撤销权限
+     * 按授予和撤销权限分别鉴权，更新角色授权
      *
      * @param roleId        角色 ID
      * @param permissionIds 最终保留的权限 ID 列表
@@ -321,7 +321,7 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, Role> implements Ro
     }
 
     /**
-     * 让同一角色的授权覆盖与删除按顺序执行，避免清理后又写入关联
+     * 锁定角色，防止授权与删除并发执行
      *
      * @param roleId 角色 ID
      * @throws BusinessException 角色不存在

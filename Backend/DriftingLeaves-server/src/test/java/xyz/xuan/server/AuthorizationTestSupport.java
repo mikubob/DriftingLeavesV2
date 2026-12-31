@@ -19,6 +19,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -31,7 +32,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
- * 使用内存数据库和会话的授权接口测试环境
+ * 授权接口测试环境
  */
 @SpringBootTest(properties = {
         "spring.datasource.type=org.springframework.jdbc.datasource.DriverManagerDataSource",
@@ -57,7 +58,7 @@ public abstract class AuthorizationTestSupport {
     private SaTokenDao originalSaTokenDao;
 
     /**
-     * 使用内存会话和模拟的限流计数，避免连接外部 Redis
+     * 初始化内存会话和模拟限流计数
      */
     @BeforeEach
     void useMemorySessions() {
@@ -68,7 +69,7 @@ public abstract class AuthorizationTestSupport {
     }
 
     /**
-     * 恢复测试前的会话存储，避免影响其他测试
+     * 恢复测试前的会话存储
      */
     @AfterEach
     void restoreSessions() {
@@ -114,6 +115,13 @@ public abstract class AuthorizationTestSupport {
     @TestComponent
     @RestController
     public static class ProbeController {
+
+        /**
+         * 提供首页和简历的 IP 封禁测试入口
+         */
+        @RequestMapping(value = {"/site", "/social-links", "/cv/skills", "/page-views", "/heartbeat"}, params = "probe")
+        void checkPublicAccess() {
+        }
 
         /**
          * 验证未指定登录类型时使用博客会话

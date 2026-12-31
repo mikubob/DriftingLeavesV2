@@ -1,6 +1,6 @@
 # DriftingLeaves
 
-后端使用 Java 21、Spring Boot 4.1.2、UTF-8 和 Maven。当前提供健康检查、博客与后台密码登录、退出、本人信息、后台路由菜单、角色授权、菜单管理和动作权限管理。
+后端使用 Java 21、Spring Boot 4.1.2、UTF-8 和 Maven。当前提供健康检查、博客与后台密码登录、退出、本人信息、后台路由菜单、角色授权、菜单管理、动作权限管理和 IP 封禁。
 
 按[接口开发分批清单](docs/api/batches.md)查看每批涉及的四端接口和验收要点。
 
@@ -50,6 +50,7 @@ curl.exe -i http://127.0.0.1:8080/api/health
 | 角色与授权 | — | [分页、详情、新增、编辑、启停、批量删除、设置菜单和权限](docs/api/admin.md#roles) |
 | 菜单管理 | — | [菜单树、详情、新增、编辑、启停和删除](docs/api/admin.md#menus) |
 | 动作权限管理 | — | [分页、详情、新增、编辑、启停和批量删除](docs/api/admin.md#permissions) |
+| IP 封禁 | — | [生效规则分页、封禁或更新、解封](docs/api/admin.md#blocks) |
 
 使用用户名或已验证邮箱登录，密码按原值进行 BCrypt 校验。每个 IP 在每个登录入口 60 秒内最多请求 10 次。本人信息中的头像根据 OSS 对象键即时生成 1 小时有效的签名地址，无头像时返回 `null`，无需配置 OSS。
 
@@ -115,7 +116,7 @@ curl.exe -i http://127.0.0.1:8080/api/health
 
 [RedisConfig](Backend/DriftingLeaves-server/src/main/java/xyz/xuan/server/config/RedisConfig.java) 为业务缓存提供 `RedisTemplate<String, Object>`。键和 Hash 字段名使用 UTF-8 字符串，值和 Hash 字段值使用 Jackson 3 JSON。限流计数沿用 `StringRedisTemplate`，Sa-Token 会话沿用插件的序列化方式和 `dl:<环境>:session:` 前缀。
 
-## 权限与限流
+## 权限、IP 封禁与限流
 
 [SaTokenConfig](Backend/DriftingLeaves-server/src/main/java/xyz/xuan/server/config/SaTokenConfig.java) 用 Sa-Token 的 `blog`、`admin` 登录类型隔离令牌和会话。两端均使用 `Authorization: Bearer <token>`。登录入口由服务端确定。退出只注销当前端的当前令牌。
 
@@ -132,13 +133,26 @@ curl.exe -i http://127.0.0.1:8080/api/health
 
 [友链申请](docs/api/blog.md#link-apply)约定在 `POST /api/blog/links` 方法上使用 `@AccessLimit(seconds = 60, maxCount = 10)`。[邮箱验证码](docs/api/blog.md#email-codes)发送方法使用 `@AccessLimit(seconds = 60, maxCount = 1)`。两个接口各自按 IP 计数，超限返回 429。计数使用 `StringRedisTemplate`，只对标注的方法生效。当前尚未声明这两个业务方法。
 
-限流和操作日志共用 `IpUtils.getClientIp`。反向代理部署时，边缘代理应覆盖客户端传入的转发头，由 Tomcat 按可信代理配置解析 `X-Forwarded-For`。跨域读取文章时，[WebConfig](Backend/DriftingLeaves-server/src/main/java/xyz/xuan/server/config/WebConfig.java) 允许白名单站点携带 `X-Visitor-Key` 和 `X-Referrer-Host`。
+[IP 封禁拦截器](Backend/DriftingLeaves-server/src/main/java/xyz/xuan/server/interceptor/IpBlockInterceptor.java) 在博客、首页和简历接口鉴权及限流前检查生效规则。命中时返回 403，不进入业务处理。后台和健康检查不受影响。规则按二进制地址查表，IPv4 映射地址与对应的 IPv4 共用规则。到期或解封后下次请求即可放行。
+
+封禁、限流和操作日志均使用 Tomcat 还原的客户端地址。反向代理部署时，边缘代理应覆盖客户端传入的转发头，由 Tomcat 按可信代理配置解析 `X-Forwarded-For`。跨域读取文章时，[WebConfig](Backend/DriftingLeaves-server/src/main/java/xyz/xuan/server/config/WebConfig.java) 允许白名单站点携带 `X-Visitor-Key` 和 `X-Referrer-Host`。
 
 ## 操作日志
 
-在后台写接口上添加 `@LogOperation(action = "编辑", targetType = "文章")`。[操作日志切面](Backend/DriftingLeaves-server/src/main/java/xyz/xuan/server/aspect/OperationLogAspect.java) 默认从路径变量 `id` 读取目标标识，可用 `targetVariable` 指定其他变量名。日志独立写入，保留业务失败原因，不采集完整请求、响应或原始异常。
+[日志切面](Backend/DriftingLeaves-server/src/main/java/xyz/xuan/server/aspect/OperationLogAspect.java) 只处理 `controller.admin` 包及子包中标注 `@LogOperation` 的 POST、PUT、PATCH 和 DELETE 请求。方法正常返回记为成功，抛出异常记为失败。业务失败统一抛出 `BusinessException`，由全局异常处理器生成响应，日志保留业务失败原因原文。
 
-两端密码认证成功或失败时写入 `login_log`，成功时同步更新账号最近登录时间、IP 和所在地。参数校验和限流在认证前完成，400 和 429 不产生登录记录。
+| 目标来源 | 注解配置 |
+| --- | --- |
+| 方法参数 `Long id` | `@LogOperation(action = "编辑", targetType = "角色")`，默认取 `#id` |
+| 方法参数 `Long roleId` | `@LogOperation(action = "编辑", targetType = "角色", targetId = "#roleId")` |
+| 请求体字段 | `@LogOperation(action = "封禁", targetType = "IP 封禁规则", targetId = "#ipBlockDTO.ip")` |
+| 查询参数 | `@LogOperation(action = "解封", targetType = "IP 封禁规则", targetId = "#ip")` |
+
+`targetId` 使用固定的只读 SpEL 表达式，按 Java 方法参数名提取单个 `Long` 业务 ID 或 IP 字符串。新增、批量操作等没有对应参数时，或表达式解析失败时，目标留空。重命名参数或 DTO 字段时须同步检查注解。
+
+[操作日志服务](Backend/DriftingLeaves-server/src/main/java/xyz/xuan/server/service/impl/OperationLogServiceImpl.java) 使用 `REQUIRES_NEW` 独立提交日志。业务回滚时保留操作记录，日志写入失败也不会覆盖业务返回值或原异常。日志不采集完整请求、响应或原始异常。
+
+封禁和解封时，`targetId` 记录规范化后的目标 IP，`ipAddress` 记录操作人 IP。两端密码认证成功或失败时写入 `login_log`，成功时同步更新账号最近登录时间、IP 和所在地。认证前因 IP 封禁、参数错误或限流被拒绝的请求不产生登录记录。
 
 [OssProperties](Backend/DriftingLeaves-server/src/main/java/xyz/xuan/server/properties/OssProperties.java) 绑定 `app.oss` 下的参数。[OssConfig](Backend/DriftingLeaves-server/src/main/java/xyz/xuan/server/config/OssConfig.java) 在首次使用客户端时调用属性校验并创建客户端，应用关闭时释放资源。访问节点与地域需匹配。
 

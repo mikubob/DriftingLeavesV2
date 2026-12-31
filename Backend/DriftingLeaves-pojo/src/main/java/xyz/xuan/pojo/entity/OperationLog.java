@@ -28,7 +28,7 @@ public class OperationLog {
     // 操作对象类型，如文章、角色、IP 封禁规则
     private String targetType;
 
-    // 目标 ID 或 IP，批量操作可为空
+    // 目标业务 ID 或 IP，无单个目标时为空
     private String targetId;
 
     // 操作结果，1 成功，0 失败

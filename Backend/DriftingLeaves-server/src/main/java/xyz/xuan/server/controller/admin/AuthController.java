@@ -37,7 +37,7 @@ public class AuthController {
     }
 
     /**
-     * 退出后台，仅注销本次请求携带的令牌
+     * 注销当前后台会话
      *
      * @return 退出结果
      */

@@ -21,7 +21,6 @@ public class IpUtils {
      * @return 规范化的 IP 地址
      */
     public String getClientIp(HttpServletRequest request) {
-        // 转发头由 Tomcat 统一处理，业务代码只读取连接地址
         return normalize(request.getRemoteAddr());
     }
 
@@ -40,7 +39,7 @@ public class IpUtils {
      * 转换为封禁表和离线归属地库使用的网络字节序
      *
      * @param ip IP 地址
-     * @return IPv4 的 4 字节或 IPv6 的 16 字节
+     * @return IPv4 和 IPv4 映射地址占 4 字节，其他 IPv6 地址占 16 字节
      * @throws BusinessException 地址格式错误
      */
     public byte[] toBytes(String ip) {
@@ -100,7 +99,7 @@ public class IpUtils {
     }
 
     /**
-     * 通过 JDK 统一处理 IPv4 映射地址
+     * 将网络字节序的地址转换为 InetAddress
      *
      * @param address IP 字节
      * @return 地址对象

@@ -54,7 +54,7 @@ public class RoleController {
     }
 
     /**
-     * 查询角色资料和已勾选的授权项
+     * 查询角色资料及授权项
      *
      * @param id 角色 ID
      * @return 角色详情
@@ -141,7 +141,7 @@ public class RoleController {
     }
 
     /**
-     * 设置角色动作权限，实际增减范围由业务层校验
+     * 设置角色的动作权限
      *
      * @param id                角色 ID
      * @param rolePermissionDTO 最终保留的权限

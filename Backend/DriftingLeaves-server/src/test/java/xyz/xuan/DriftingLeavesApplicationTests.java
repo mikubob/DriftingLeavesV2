@@ -211,7 +211,7 @@ class DriftingLeavesApplicationTests {
     }
 
     /**
-     * 验证 JSON 文本和整数之间不会隐式转换，无数据的响应保留 data 字段
+     * 验证 JSON 字段类型约束和空响应数据的序列化
      *
      * @param jsonMapper 接口 JSON 映射器
      */
@@ -329,7 +329,7 @@ class DriftingLeavesApplicationTests {
     }
 
     /**
-     * 验证批量业务 ID 按 Long 接收，拒绝字符串、小数及溢出值
+     * 验证批量业务 ID 的类型和取值范围
      *
      * @param jsonMapper 接口 JSON 映射器
      */
@@ -403,7 +403,7 @@ class DriftingLeavesApplicationTests {
     }
 
     /**
-     * 验证站点可独立配置，基址只允许 HTTP 或 HTTPS 和可选路径
+     * 验证各端站点地址的协议和路径限制
      */
     @Test
     void validateWebsiteBaseAddresses() {

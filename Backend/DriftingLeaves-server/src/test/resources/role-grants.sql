@@ -5,7 +5,7 @@ INSERT INTO permission (id, menu_id, permission_key, status) VALUES
     (17, 1, 'system:role:delete', 1), (18, 1, 'system:role:menu:assign', 1),
     (19, 1, 'system:permission:role:add', 1), (20, 1, 'system:permission:role:delete', 1);
 INSERT INTO role_permission (role_id, permission_id) SELECT 1, id FROM permission WHERE id >= 11;
--- 作者只能搜索角色和授予权限，不能撤销权限。
+-- 作者可搜索角色、授予权限，不能撤销权限。
 INSERT INTO role_permission (role_id, permission_id) VALUES (2, 12), (2, 19);
--- 单独验证只有撤销权限的账号。
+-- 普通用户可访问后台并撤销权限。
 INSERT INTO role_permission (role_id, permission_id) VALUES (4, 1), (4, 20);
