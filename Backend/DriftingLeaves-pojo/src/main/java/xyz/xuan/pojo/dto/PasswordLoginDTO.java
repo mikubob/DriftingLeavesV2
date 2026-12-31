@@ -1,12 +1,9 @@
 package xyz.xuan.pojo.dto;
 
-import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import lombok.Data;
-
-import java.nio.charset.StandardCharsets;
 
 /**
  * 博客和后台共用的密码登录参数
@@ -22,7 +19,7 @@ public class PasswordLoginDTO {
 
     // 本站密码，保留首尾空白
     @NotBlank
-    @Size(min = 8, max = 64)
+    @Size(min = 8, max = 20)
     private String password;
 
     /**
@@ -35,19 +32,5 @@ public class PasswordLoginDTO {
             account = account.strip();
         }
         this.account = account;
-    }
-
-    /**
-     * 校验 BCrypt 密码的 UTF-8 字节长度
-     *
-     * @return 密码是否在 72 字节以内，空值由必填校验处理
-     */
-    @AssertTrue
-    public boolean isPasswordWithinLimit() {
-        if (password == null) {
-            return true;
-        }
-        int byteLength = password.getBytes(StandardCharsets.UTF_8).length;
-        return byteLength <= 72;
     }
 }

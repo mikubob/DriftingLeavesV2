@@ -1,8 +1,9 @@
 CREATE TABLE `user` (
-    id BIGINT PRIMARY KEY, status INT, username VARCHAR(64), nickname VARCHAR(64),
-    password_hash VARCHAR(255), email VARCHAR(254), email_verified_time DATETIME,
+    id BIGINT AUTO_INCREMENT PRIMARY KEY, status INT, username VARCHAR_IGNORECASE(64) UNIQUE, nickname VARCHAR(64),
+    password_hash VARCHAR(255), email VARCHAR_IGNORECASE(254) UNIQUE, email_verified_time DATETIME,
     avatar VARCHAR(512), intro VARCHAR(500), last_login_time DATETIME, last_login_ip VARCHAR(45),
-    last_login_location VARCHAR(192), create_time DATETIME, update_time DATETIME
+    last_login_location VARCHAR(192), create_time DATETIME DEFAULT CURRENT_TIMESTAMP,
+    update_time DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 );
 CREATE TABLE `file` (
     id BIGINT AUTO_INCREMENT PRIMARY KEY, object_key VARCHAR(512) NOT NULL UNIQUE,

@@ -1,6 +1,5 @@
 package xyz.xuan.server.controller.admin;
 
-import cn.dev33.satoken.SaManager;
 import cn.dev33.satoken.annotation.SaCheckPermission;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Positive;
@@ -40,12 +39,8 @@ public class PermissionController {
      * @return 权限分页结果
      */
     @GetMapping
+    @SaCheckPermission(type = "admin", value = "system:permission:list")
     public ResponseResult<PageResult<PermissionVO>> getPermissionPage(@Valid PermissionQueryDTO permissionQueryDTO) {
-        if (permissionQueryDTO.hasFilters()) {
-            SaManager.getStpLogic("admin").checkPermission("system:permission:search");
-        } else {
-            SaManager.getStpLogic("admin").checkPermission("system:permission:list");
-        }
         return ResponseResult.ok(permissionService.getPermissionPage(permissionQueryDTO));
     }
 

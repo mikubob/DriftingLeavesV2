@@ -4,11 +4,19 @@ import cn.dev33.satoken.stp.StpLogic;
 import com.baomidou.mybatisplus.spring.service.IService;
 import org.springframework.web.multipart.MultipartFile;
 import xyz.xuan.common.exception.BusinessException;
+import xyz.xuan.common.result.PageResult;
 import xyz.xuan.pojo.dto.PasswordLoginDTO;
+import xyz.xuan.pojo.dto.admin.UserCreateDTO;
+import xyz.xuan.pojo.dto.admin.UserDTO;
+import xyz.xuan.pojo.dto.admin.UserQueryDTO;
 import xyz.xuan.pojo.entity.User;
 import xyz.xuan.pojo.vo.LoginTokenVO;
 import xyz.xuan.pojo.vo.UserAvatarVO;
 import xyz.xuan.pojo.vo.UserProfileVO;
+import xyz.xuan.pojo.vo.admin.UserDetailVO;
+import xyz.xuan.pojo.vo.admin.UserVO;
+
+import java.util.List;
 
 /**
  * 用户服务
@@ -42,4 +50,56 @@ public interface UserService extends IService<User> {
      * @throws BusinessException 图片无效、上传失败或登录失效
      */
     UserAvatarVO updateCurrentUserAvatar(MultipartFile file);
+
+    /**
+     * 查询或搜索用户
+     *
+     * @param userQueryDTO 分页和筛选条件
+     * @return 用户分页结果
+     */
+    PageResult<UserVO> getUserPage(UserQueryDTO userQueryDTO);
+
+    /**
+     * 查询用户资料和已分配的角色
+     *
+     * @param userId 用户 ID
+     * @return 用户详情
+     * @throws BusinessException 用户不存在
+     */
+    UserDetailVO getUserDetail(Long userId);
+
+    /**
+     * 创建启用且尚未分配角色的账号
+     *
+     * @param userCreateDTO 用户资料和初始密码
+     * @return 用户 ID
+     * @throws BusinessException 指定头像未登记
+     */
+    Long addUser(UserCreateDTO userCreateDTO);
+
+    /**
+     * 编辑用户资料，保留登录凭据和授权
+     *
+     * @param userId  用户 ID
+     * @param userDTO 用户资料
+     * @throws BusinessException 用户或新头像不存在
+     */
+    void updateUser(Long userId, UserDTO userDTO);
+
+    /**
+     * 启用或停用用户
+     *
+     * @param userId 用户 ID
+     * @param status 1 启用，0 禁用
+     * @throws BusinessException 用户不存在或尝试停用本人
+     */
+    void updateUserStatus(Long userId, Integer status);
+
+    /**
+     * 批量删除用户并清理关联数据
+     *
+     * @param userIds 待删除的用户 ID 列表
+     * @throws BusinessException 包含本人或仍有文章、评论、留言的用户
+     */
+    void deleteUsers(List<Long> userIds);
 }

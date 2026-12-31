@@ -1,6 +1,5 @@
 package xyz.xuan.server.controller.admin;
 
-import cn.dev33.satoken.SaManager;
 import cn.dev33.satoken.annotation.SaCheckPermission;
 import cn.dev33.satoken.annotation.SaMode;
 import jakarta.validation.Valid;
@@ -44,12 +43,8 @@ public class RoleController {
      * @return 角色分页结果
      */
     @GetMapping
+    @SaCheckPermission(type = "admin", value = "system:role:list")
     public ResponseResult<PageResult<RoleVO>> getRolePage(@Valid RoleQueryDTO roleQueryDTO) {
-        if (roleQueryDTO.hasFilters()) {
-            SaManager.getStpLogic("admin").checkPermission("system:role:search");
-        } else {
-            SaManager.getStpLogic("admin").checkPermission("system:role:list");
-        }
         return ResponseResult.ok(roleService.getRolePage(roleQueryDTO));
     }
 

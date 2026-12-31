@@ -3,17 +3,35 @@ package xyz.xuan.server.controller.admin;
 import cn.dev33.satoken.SaManager;
 import cn.dev33.satoken.annotation.SaCheckPermission;
 import cn.dev33.satoken.annotation.SaMode;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.Positive;
 import lombok.RequiredArgsConstructor;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
+import xyz.xuan.common.result.PageResult;
 import xyz.xuan.common.result.ResponseResult;
+import xyz.xuan.pojo.dto.admin.BatchDeleteDTO;
+import xyz.xuan.pojo.dto.admin.StatusDTO;
+import xyz.xuan.pojo.dto.admin.UserCreateDTO;
+import xyz.xuan.pojo.dto.admin.UserDTO;
+import xyz.xuan.pojo.dto.admin.UserQueryDTO;
+import xyz.xuan.pojo.dto.admin.UserRoleDTO;
 import xyz.xuan.pojo.vo.ImageUploadVO;
+import xyz.xuan.pojo.vo.admin.UserDetailVO;
+import xyz.xuan.pojo.vo.admin.UserVO;
 import xyz.xuan.server.annotation.AccessLimit;
 import xyz.xuan.server.annotation.LogOperation;
 import xyz.xuan.server.service.FileRecordService;
+import xyz.xuan.server.service.UserRoleService;
+import xyz.xuan.server.service.UserService;
 
 /**
  * 用户管理接口
@@ -23,7 +41,109 @@ import xyz.xuan.server.service.FileRecordService;
 @RequiredArgsConstructor
 public class UserController {
 
+    private final UserService userService;
+    private final UserRoleService userRoleService;
     private final FileRecordService fileRecordService;
+
+    /**
+     * 分页浏览或搜索用户
+     *
+     * @param userQueryDTO 分页和筛选条件
+     * @return 用户分页结果
+     */
+    @GetMapping
+    @SaCheckPermission(type = "admin", value = "system:user:list")
+    public ResponseResult<PageResult<UserVO>> getUserPage(@Valid UserQueryDTO userQueryDTO) {
+        return ResponseResult.ok(userService.getUserPage(userQueryDTO));
+    }
+
+    /**
+     * 查询用户资料及关联角色
+     *
+     * @param id 用户 ID
+     * @return 用户详情
+     */
+    @GetMapping("/{id}")
+    @SaCheckPermission(type = "admin", value = "system:user:details")
+    public ResponseResult<UserDetailVO> getUserDetail(@PathVariable @Positive Long id) {
+        return ResponseResult.ok(userService.getUserDetail(id));
+    }
+
+    /**
+     * 新增用户
+     *
+     * @param userCreateDTO 用户资料和初始密码
+     * @return 新增用户的 ID
+     */
+    @PostMapping
+    @SaCheckPermission(type = "admin", value = "system:user:add")
+    @LogOperation(action = "新增", targetType = "用户")
+    public ResponseResult<Long> addUser(@Valid @RequestBody UserCreateDTO userCreateDTO) {
+        Long userId = userService.addUser(userCreateDTO);
+        return ResponseResult.ok(userId);
+    }
+
+    /**
+     * 编辑用户资料
+     *
+     * @param id      用户 ID
+     * @param userDTO 用户资料
+     * @return 编辑结果
+     */
+    @PutMapping("/{id}")
+    @SaCheckPermission(type = "admin", value = "system:user:update")
+    @LogOperation(action = "编辑", targetType = "用户")
+    public ResponseResult<Void> updateUser(@PathVariable @Positive Long id, @Valid @RequestBody UserDTO userDTO) {
+        userService.updateUser(id, userDTO);
+        return ResponseResult.ok();
+    }
+
+    /**
+     * 启用或停用用户
+     *
+     * @param id        用户 ID
+     * @param statusDTO 启停参数
+     * @return 启停结果
+     */
+    @PutMapping("/{id}/status")
+    @SaCheckPermission(type = "admin", value = "system:user:status:update")
+    @LogOperation(action = "启停", targetType = "用户")
+    public ResponseResult<Void> updateUserStatus(@PathVariable @Positive Long id,
+                                                 @Valid @RequestBody StatusDTO statusDTO) {
+        userService.updateUserStatus(id, statusDTO.getStatus());
+        return ResponseResult.ok();
+    }
+
+    /**
+     * 批量删除用户及其关联数据
+     *
+     * @param batchDeleteDTO 待删除的用户 ID 列表
+     * @return 删除结果
+     */
+    @DeleteMapping
+    @SaCheckPermission(type = "admin", value = "system:user:delete")
+    @LogOperation(action = "删除", targetType = "用户")
+    public ResponseResult<Void> deleteUsers(@Valid @RequestBody BatchDeleteDTO batchDeleteDTO) {
+        userService.deleteUsers(batchDeleteDTO.getIds());
+        return ResponseResult.ok();
+    }
+
+    /**
+     * 更新用户的角色
+     *
+     * @param id          用户 ID
+     * @param userRoleDTO 最终保留的角色
+     * @return 设置结果
+     */
+    @PutMapping("/{id}/roles")
+    @SaCheckPermission(type = "admin", mode = SaMode.OR,
+            value = {"system:user:role:add", "system:user:role:delete"})
+    @LogOperation(action = "设置角色", targetType = "用户")
+    public ResponseResult<Void> setUserRoles(@PathVariable @Positive Long id,
+                                             @Valid @RequestBody UserRoleDTO userRoleDTO) {
+        userRoleService.setUserRoles(id, userRoleDTO.getRoleIds());
+        return ResponseResult.ok();
+    }
 
     /**
      * 上传创建或编辑用户时选取的头像

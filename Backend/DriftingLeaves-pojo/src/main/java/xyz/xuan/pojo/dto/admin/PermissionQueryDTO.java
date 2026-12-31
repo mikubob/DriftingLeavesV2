@@ -38,16 +38,4 @@ public class PermissionQueryDTO extends PageQuery {
             this.keyword = keyword.strip();
         }
     }
-
-    /**
-     * 判断是否指定了权限筛选条件
-     *
-     * @return 指定菜单、状态或关键字非空时返回 true
-     */
-    public boolean hasFilters() {
-        if (menuId != null || status != null) {
-            return true;
-        }
-        return keyword != null && !keyword.isEmpty();
-    }
 }

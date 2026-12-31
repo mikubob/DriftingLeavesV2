@@ -198,7 +198,7 @@ class SaTokenConfigTest extends AuthorizationTestSupport {
      */
     @Test
     void verifyLoginLogs() throws Exception {
-        mockMvc.perform(buildLoginRequest("/auth/login", "reader", "汉".repeat(25)))
+        mockMvc.perform(buildLoginRequest("/auth/login", "reader", "汉".repeat(21)))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.msg").value("请求参数错误"))
                 .andExpect(jsonPath("$.data").isEmpty());
@@ -320,23 +320,27 @@ class SaTokenConfigTest extends AuthorizationTestSupport {
     }
 
     /**
-     * 验证无筛选条件时校验列表权限，有筛选条件时校验搜索权限
+     * 验证菜单和动作权限的筛选与浏览各自共用列表权限
      *
      * @throws Exception 模拟请求失败
      */
     @Test
     @Sql({"/authorization.sql", "/menu-permission.sql"})
-    void separateListAndSearchPermissions() throws Exception {
+    void checkListPermissionsWithFilters() throws Exception {
         String author = loginAndGetAuthorizationHeader(mockMvc, "/admin/auth/login", "author");
         mockMvc.perform(get("/admin/menus").param("keyword", "  ").header("Authorization", author))
                 .andExpect(status().isOk());
         mockMvc.perform(get("/admin/menus").param("isDisable", "0").header("Authorization", author))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isOk());
         mockMvc.perform(get("/admin/permissions").param("menuId", " ").param("pageNum", "1")
                         .header("Authorization", author))
                 .andExpect(status().isForbidden());
+        mockMvc.perform(get("/admin/permissions").param("menuId", "31").header("Authorization", author))
+                .andExpect(status().isForbidden());
+
+        String admin = loginAndGetAuthorizationHeader(mockMvc, "/admin/auth/login", "admin");
         mockMvc.perform(get("/admin/permissions").param("menuId", "31").param("keyword", " article ")
-                        .param("pageSize", "1").param("pageNum", "2").header("Authorization", author))
+                        .param("pageSize", "1").param("pageNum", "2").header("Authorization", admin))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.total").value(2))
                 .andExpect(jsonPath("$.data.rows[0].id").value(3))

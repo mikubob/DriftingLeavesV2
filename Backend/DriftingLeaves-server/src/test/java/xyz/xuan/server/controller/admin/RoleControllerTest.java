@@ -56,7 +56,7 @@ class RoleControllerTest extends AuthorizationTestSupport {
     }
 
     /**
-     * 验证角色分页排序及列表权限与搜索权限的区分
+     * 验证角色分页排序和列表权限下的条件筛选
      *
      * @throws Exception 请求失败
      */
@@ -72,7 +72,8 @@ class RoleControllerTest extends AuthorizationTestSupport {
 
         String author = loginAndGetAuthorizationHeader(mockMvc, "/admin/auth/login", "author");
         mockMvc.perform(get("/admin/roles").header("Authorization", author).param("keyword", "  "))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.total").value(4));
         mockMvc.perform(get("/admin/roles").header("Authorization", author).param("keyword", " AUTH "))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.rows[0].roleName").value("作者"));
@@ -166,7 +167,7 @@ class RoleControllerTest extends AuthorizationTestSupport {
         submit(put(path), admin, "{\"menuIds\":[3,99]}").andExpect(status().isNotFound());
         mockMvc.perform(get("/admin/roles/2").header("Authorization", admin))
                 .andExpect(jsonPath("$.data.menuIds", contains(3, 4, 31)))
-                .andExpect(jsonPath("$.data.permissionIds", contains(1, 2, 3, 12, 19)));
+                .andExpect(jsonPath("$.data.permissionIds", contains(1, 2, 3, 11, 19)));
 
         String author = loginAndGetAuthorizationHeader(mockMvc, "/admin/auth/login", "author");
         mockMvc.perform(get("/admin/routes").header("Authorization", author))

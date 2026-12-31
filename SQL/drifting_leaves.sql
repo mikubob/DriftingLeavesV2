@@ -546,11 +546,11 @@ INSERT INTO menu (id, parent_id, title, name, path, component, redirect, icon, h
     (61, 6, '登录日志', 'LoginLog', '/log/login', '/log/login', NULL, 'LoginOutlined', 0, 0, 1),
     (62, 6, '操作日志', 'OperationLog', '/log/operation', '/log/operation', NULL, 'HistoryOutlined', 0, 0, 2);
 
+-- 浏览和筛选共用列表权限，带 :own 的权限仅允许查询本人范围内的数据。
 INSERT INTO permission (menu_id, permission_key, permission_desc) VALUES
     (1, 'admin:access', '进入后台'),
 
     (21, 'system:user:list', '用户列表'),
-    (21, 'system:user:search', '搜索用户'),
     (21, 'system:user:details', '用户详情'),
     (21, 'system:user:add', '新增用户'),
     (21, 'system:user:update', '编辑用户'),
@@ -560,7 +560,6 @@ INSERT INTO permission (menu_id, permission_key, permission_desc) VALUES
     (21, 'system:user:role:delete', '撤销用户角色'),
 
     (22, 'system:role:list', '角色列表'),
-    (22, 'system:role:search', '搜索角色'),
     (22, 'system:role:details', '角色详情'),
     (22, 'system:role:add', '新增角色'),
     (22, 'system:role:update', '编辑角色'),
@@ -569,7 +568,6 @@ INSERT INTO permission (menu_id, permission_key, permission_desc) VALUES
     (22, 'system:role:menu:assign', '分配或撤销角色菜单'),
 
     (23, 'system:permission:list', '权限列表'),
-    (23, 'system:permission:search', '搜索权限'),
     (23, 'system:permission:details', '权限详情'),
     (23, 'system:permission:add', '新增权限'),
     (23, 'system:permission:update', '编辑权限'),
@@ -579,7 +577,6 @@ INSERT INTO permission (menu_id, permission_key, permission_desc) VALUES
     (23, 'system:permission:role:delete', '撤销角色权限'),
 
     (24, 'system:menu:list', '菜单列表'),
-    (24, 'system:menu:search', '搜索菜单'),
     (24, 'system:menu:details', '菜单详情'),
     (24, 'system:menu:add', '新增菜单'),
     (24, 'system:menu:update', '编辑菜单'),
@@ -594,7 +591,6 @@ INSERT INTO permission (menu_id, permission_key, permission_desc) VALUES
     (25, 'system:website:log-retention:update', '设置登录和操作日志保留天数'),
 
     (26, 'system:social-link:list', '社交链接列表'),
-    (26, 'system:social-link:search', '搜索社交链接'),
     (26, 'system:social-link:details', '社交链接详情'),
     (26, 'system:social-link:add', '新增社交链接'),
     (26, 'system:social-link:update', '编辑社交链接'),
@@ -603,13 +599,11 @@ INSERT INTO permission (menu_id, permission_key, permission_desc) VALUES
     (26, 'system:social-link:delete', '删除社交链接'),
 
     (27, 'system:subscription:list', '订阅列表'),
-    (27, 'system:subscription:search', '搜索订阅'),
     (27, 'system:subscription:details', '查看订阅详情'),
     (27, 'system:subscription:status:update', '暂停或恢复邮件投递'),
     (27, 'system:subscription:delete', '删除订阅记录'),
 
     (31, 'blog:article:list:own', '本人文章列表'),
-    (31, 'blog:article:search:own', '搜索本人文章'),
     (31, 'blog:article:details:own', '查看本人文章详情及审核进度'),
     (31, 'blog:article:add', '新增本人文章'),
     (31, 'blog:article:options', '文章编辑页选用已有的可见分类和标签'),
@@ -618,7 +612,6 @@ INSERT INTO permission (menu_id, permission_key, permission_desc) VALUES
     (31, 'blog:article:trash:own', '将本人文章移入回收站'),
     (31, 'blog:article:restore:own', '将本人回收站文章恢复为草稿'),
     (31, 'blog:article:list', '全部文章列表'),
-    (31, 'blog:article:search', '搜索全部文章'),
     (31, 'blog:article:details', '查看任意文章详情'),
     (31, 'blog:article:update', '编辑任意文章'),
     (31, 'blog:article:review', '审核文章'),
@@ -633,14 +626,12 @@ INSERT INTO permission (menu_id, permission_key, permission_desc) VALUES
     (32, 'blog:comment:reply:own', '回复本人文章下已通过的评论，按站点设置审核'),
     (32, 'blog:comment:progress:own', '查看本人回复的审核进度'),
     (32, 'blog:comment:list', '全部评论列表'),
-    (32, 'blog:comment:search', '搜索全部评论'),
     (32, 'blog:comment:details', '查看任意评论详情'),
     (32, 'blog:comment:reply', '管理员回复任意文章的评论并直接公开'),
     (32, 'blog:comment:review', '审核评论和回复'),
     (32, 'blog:comment:delete', '删除评论及其全部下级回复'),
 
     (33, 'blog:category:list', '分类列表'),
-    (33, 'blog:category:search', '搜索分类'),
     (33, 'blog:category:details', '分类详情'),
     (33, 'blog:category:add', '新增分类'),
     (33, 'blog:category:update', '编辑分类'),
@@ -649,7 +640,6 @@ INSERT INTO permission (menu_id, permission_key, permission_desc) VALUES
     (33, 'blog:category:delete', '删除分类'),
 
     (34, 'blog:tag:list', '标签列表'),
-    (34, 'blog:tag:search', '搜索标签'),
     (34, 'blog:tag:details', '标签详情'),
     (34, 'blog:tag:add', '新增标签'),
     (34, 'blog:tag:update', '编辑标签'),
@@ -658,14 +648,12 @@ INSERT INTO permission (menu_id, permission_key, permission_desc) VALUES
     (34, 'blog:tag:delete', '删除标签'),
 
     (35, 'blog:leave-word:list', '留言列表'),
-    (35, 'blog:leave-word:search', '搜索留言'),
     (35, 'blog:leave-word:details', '查看留言和回复详情'),
     (35, 'blog:leave-word:review', '审核留言'),
     (35, 'blog:leave-word:reply', '管理员免审回复留言'),
     (35, 'blog:leave-word:delete', '删除留言或回复及其全部下级回复'),
 
     (36, 'blog:link:list', '友链列表'),
-    (36, 'blog:link:search', '搜索友链'),
     (36, 'blog:link:details', '查看友链详情及申请人联系邮箱'),
     (36, 'blog:link:add', '直接添加友链'),
     (36, 'blog:link:update', '编辑友链及所属分组'),
@@ -680,7 +668,6 @@ INSERT INTO permission (menu_id, permission_key, permission_desc) VALUES
     (36, 'blog:link:group:delete', '删除友链分组'),
 
     (41, 'cv:experience:list', '经历列表'),
-    (41, 'cv:experience:search', '搜索经历'),
     (41, 'cv:experience:details', '经历详情'),
     (41, 'cv:experience:add', '新增经历'),
     (41, 'cv:experience:update', '编辑经历'),
@@ -694,7 +681,6 @@ INSERT INTO permission (menu_id, permission_key, permission_desc) VALUES
     (41, 'cv:experience:type:delete', '删除经历类型'),
 
     (42, 'cv:skill:list', '技能列表'),
-    (42, 'cv:skill:search', '搜索技能'),
     (42, 'cv:skill:details', '技能详情'),
     (42, 'cv:skill:add', '新增技能'),
     (42, 'cv:skill:update', '编辑技能及所属分组'),
@@ -712,17 +698,14 @@ INSERT INTO permission (menu_id, permission_key, permission_desc) VALUES
     (51, 'traffic:page-view:list', '查看页面访问记录'),
     (51, 'traffic:page-view:clear', '清理页面访问记录'),
     (52, 'traffic:visitor:list', '访客列表'),
-    (52, 'traffic:visitor:search', '搜索访客'),
     (52, 'traffic:visitor:details', '查看访客详情及最近访问 IP'),
     (52, 'traffic:visitor:block:list', '查看 IP 封禁列表'),
     (52, 'traffic:visitor:block', '封禁 IP'),
     (52, 'traffic:visitor:unblock', '解除 IP 封禁'),
 
     (61, 'log:login:list', '登录日志列表'),
-    (61, 'log:login:search', '搜索登录日志'),
     (61, 'log:login:details', '登录日志详情'),
     (62, 'log:operation:list', '操作日志列表'),
-    (62, 'log:operation:search', '搜索操作日志'),
     (62, 'log:operation:details', '操作日志详情'),
 
     (28, 'system:file:list', '查询和筛选上传文件'),
@@ -755,7 +738,6 @@ FROM `role` CROSS JOIN permission
 WHERE `role`.role_key = 'AUTHOR' AND permission.permission_key IN (
     'admin:access',
     'blog:article:list:own',
-    'blog:article:search:own',
     'blog:article:details:own',
     'blog:article:add',
     'blog:article:options',
@@ -777,20 +759,48 @@ COMMIT;
 -- 账号含 @ 时只匹配已验证邮箱，其他输入只匹配用户名。第三方按 source 和 uuid 识别，首次创建的账号密码为空。
 -- 业务图片字段保留对象键，友链 logo 也可为外链。列表和详情的预览地址在返回时生成，不写入表中。
 
--- 账号和权限删除示例
--- 1. 有文章（含回收站）、评论或留言的账号须先处理这些内容。日志和文件保留原操作人、上传人 ID。
+-- 后台用户管理示例
+-- 1. 列表按 ID 倒序。仅拼接已指定的条件，关键字在绑定前加上两端的 %，角色筛选包含停用角色。
+-- SELECT id, username, nickname, email, email_verified_time, avatar, intro, status,
+--        last_login_time, last_login_ip, last_login_location, create_time, update_time
+-- FROM `user`
+-- WHERE (username LIKE :keyword OR nickname LIKE :keyword OR email LIKE :keyword)
+--   AND status = :status
+--   AND EXISTS (SELECT 1 FROM user_role WHERE user_id = `user`.id AND role_id = :role_id)
+-- ORDER BY id DESC LIMIT :page_size OFFSET :offset;
+
+-- 2. 新建账号启用，邮箱未验证，无初始角色。用户名和非空邮箱分别由唯一索引判重。
+-- 新选头像须已登记为 USER_AVATAR。密码为 8～20 个字符，保留首尾空白，按原值计算 BCrypt 哈希，编辑资料时不写密码和状态。
+-- SELECT id FROM `file` WHERE object_key = :avatar AND purpose = 'USER_AVATAR';
+-- INSERT INTO `user` (username, nickname, email, avatar, intro, password_hash, status)
+-- VALUES (:username, :nickname, :email, :avatar, :intro, :password_hash, 1);
+-- 邮箱变更或清空时同步清除验证时间，未变更时不更新这两列。
+-- UPDATE `user` SET email = :email, email_verified_time = NULL WHERE id = :id;
+-- 不能停用本人。停用后注销博客和后台会话。
+-- UPDATE `user` SET status = :status WHERE id = :id;
+
+-- 3. 设置角色时锁定用户，比较去重后的角色列表，分别校验分配和撤销权限，只执行有变化的部分。
 -- SELECT id FROM `user` WHERE id = :id FOR UPDATE;
--- SELECT EXISTS (SELECT 1 FROM article WHERE author_id = :id)
---     OR EXISTS (SELECT 1 FROM article_comment WHERE user_id = :id)
---     OR EXISTS (SELECT 1 FROM guestbook_message WHERE user_id = :id) AS has_content;
--- 仅当 has_content = 0 时继续。
--- DELETE FROM user_oauth WHERE user_id = :id;
--- DELETE FROM user_role WHERE user_id = :id;
--- DELETE FROM article_like WHERE user_id = :id;
--- DELETE FROM subscription WHERE user_id = :id;
--- UPDATE friend_link SET user_id = NULL WHERE user_id = :id;
--- UPDATE page_view SET user_id = NULL WHERE user_id = :id;
--- DELETE FROM `user` WHERE id = :id;
+-- SELECT role_id FROM user_role WHERE user_id = :id ORDER BY role_id;
+-- SELECT id FROM `role` WHERE id IN (:added_ids) FOR UPDATE;
+-- INSERT INTO user_role (user_id, role_id) VALUES (:id, :role_id);
+-- DELETE FROM user_role WHERE user_id = :id AND role_id IN (:removed_ids);
+-- 撤销本人角色后检查有效权限，缺少 admin:access 或 system:user:role:add 则回滚。
+
+-- 账号和权限删除示例
+-- 1. 禁止删除本人。:existing_ids 只取锁定的用户 ID，空列表直接结束。
+-- SELECT id FROM `user` WHERE id IN (:ids) FOR UPDATE;
+-- SELECT EXISTS (SELECT 1 FROM article WHERE author_id IN (:existing_ids))
+--     OR EXISTS (SELECT 1 FROM article_comment WHERE user_id IN (:existing_ids))
+--     OR EXISTS (SELECT 1 FROM guestbook_message WHERE user_id IN (:existing_ids)) AS has_content;
+-- 有文章（含回收站）、评论或留言时整批不删除。保留日志和文件原有的用户 ID，提交后注销两端会话。
+-- DELETE FROM user_oauth WHERE user_id IN (:existing_ids);
+-- DELETE FROM user_role WHERE user_id IN (:existing_ids);
+-- DELETE FROM article_like WHERE user_id IN (:existing_ids);
+-- DELETE FROM subscription WHERE user_id IN (:existing_ids);
+-- UPDATE friend_link SET user_id = NULL WHERE user_id IN (:existing_ids);
+-- UPDATE page_view SET user_id = NULL WHERE user_id IN (:existing_ids);
+-- DELETE FROM `user` WHERE id IN (:existing_ids);
 
 -- 2. 批量删除角色，:role_ids 只取查询返回的 ID。保留用户、菜单、权限和其他角色的关联。
 -- SELECT id FROM `role` WHERE id IN (:ids) FOR UPDATE;

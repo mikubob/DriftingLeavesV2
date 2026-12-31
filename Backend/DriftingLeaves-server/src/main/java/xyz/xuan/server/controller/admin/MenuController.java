@@ -1,6 +1,5 @@
 package xyz.xuan.server.controller.admin;
 
-import cn.dev33.satoken.SaManager;
 import cn.dev33.satoken.annotation.SaCheckPermission;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Positive;
@@ -41,12 +40,8 @@ public class MenuController {
      * @return 包含上级目录的菜单树
      */
     @GetMapping
+    @SaCheckPermission(type = "admin", value = "system:menu:list")
     public ResponseResult<List<MenuRouteVO>> getMenuTree(@Valid MenuQueryDTO menuQueryDTO) {
-        if (menuQueryDTO.hasFilters()) {
-            SaManager.getStpLogic("admin").checkPermission("system:menu:search");
-        } else {
-            SaManager.getStpLogic("admin").checkPermission("system:menu:list");
-        }
         return ResponseResult.ok(menuService.getMenuTree(menuQueryDTO));
     }
 

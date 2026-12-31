@@ -35,13 +35,13 @@
 
 | 初始角色 | 菜单节点 | 权限项 | 使用范围 |
 | --- | --- | --- | --- |
-| ADMIN 管理员 | 26 | 163 | 按实际授权管理全站 |
-| AUTHOR 作者 | 4 | 13 | 后台首页、内容管理、文章管理、评论管理 |
+| ADMIN 管理员 | 26 | 145 | 按实际授权管理全站 |
+| AUTHOR 作者 | 4 | 12 | 后台首页、内容管理、文章管理、评论管理 |
 | USER 普通用户 | 0 | 0 | 仅前台 |
 
 账号可有多个角色。合并启用角色的有效授权并去重，菜单和操作权限分开计算。兼有全站和本人权限时，该动作可处理全站数据。仅有本人权限时，单条、搜索和批量操作都按登录用户限定归属。
 
-列表和搜索共用 GET。只传分页用列表权限，带筛选条件用搜索权限，特殊情况在接口中说明。忽略仅含空白的筛选条件。`admin:access` 只控制后台入口，具体动作以启用角色授予的权限码为准。
+浏览和搜索共用同一个 GET 接口和列表权限。筛选条件不改变可访问的数据范围。忽略仅含空白的筛选条件。`admin:access` 只控制后台入口，具体动作以启用角色授予的权限码为准。
 
 修改本人角色、停用账号或删除授权前，先确认保留可用的后台入口和管理权限。
 
@@ -77,7 +77,7 @@
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
 | account | string | 必须 | 用户名或已验证邮箱，去除首尾空白，含 @ 时只按邮箱查询 |
-| password | string | 必须 | 本站密码，保留首尾空白，8～64 个字符，UTF-8 最多 72 字节 |
+| password | string | 必须 | 本站密码，保留首尾空白，8～20 个字符 |
 
 请求参数样例：
 
@@ -189,7 +189,6 @@ GET /api/admin/me
     "permissions": [
       "admin:access",
       "blog:article:list:own",
-      "blog:article:search:own",
       "blog:article:details:own",
       "blog:article:add",
       "blog:article:options",
@@ -416,7 +415,7 @@ POST /api/admin/auth/logout
 <a id="users"></a>
 ## 2. 用户与角色分配
 
-用户资料和角色分开保存。停用或变更授权后，受影响的会话立即更新权限或失效。
+用户资料和角色分开保存。用户名和非空邮箱分别按不区分大小写的方式判重。列表和详情不返回密码或密码哈希。头像字段保存对象键，`avatarUrl` 是一小时有效的签名地址。文件删除后保留原键，预览地址返回 `null`。
 
 [2.1 查询与搜索用户](#users-list) · [2.2 查询用户详情](#users-detail) · [2.3 新增用户](#users-add) · [2.4 编辑用户](#users-edit) · [2.5 启停用户](#users-status) · [2.6 删除用户](#users-delete) · [2.7 分配或撤销用户角色](#user-roles)
 
@@ -429,9 +428,9 @@ POST /api/admin/auth/logout
 >
 > 请求方式：GET
 >
-> 接口描述：分页查询用户。可按下列条件筛选。
+> 接口描述：按用户 ID 倒序分页。关键字、状态和角色条件同时生效，角色筛选包含停用角色。
 >
-> 访问权限：浏览用 `system:user:list`，按条件筛选用 `system:user:search`
+> 访问权限：`system:user:list`
 
 #### 2.1.2 请求参数
 
@@ -450,7 +449,7 @@ POST /api/admin/auth/logout
 请求参数样例：
 
 ```http
-GET /api/admin/users?pageNum=1&pageSize=10&keyword=ye
+GET /api/admin/users?pageNum=1&pageSize=10&keyword=ye&status=1&roleId=2
 ```
 
 #### 2.1.3 响应数据
@@ -495,8 +494,8 @@ GET /api/admin/users?pageNum=1&pageSize=10&keyword=ye
         "username": "ye",
         "nickname": "叶舟",
         "email": "ye@example.com",
-        "avatar": "avatar/ye.webp",
-        "avatarUrl": "https://img.example.com/avatar/ye.webp",
+        "avatar": "avatar/32fa79141bc1400197949b0486ec89da.webp",
+        "avatarUrl": "https://img.example.com/avatar/32fa79141bc1400197949b0486ec89da.webp",
         "intro": "记录河岸的四季。",
         "emailVerifiedTime": "2026-05-16 09:00:00",
         "status": 1,
@@ -522,7 +521,7 @@ GET /api/admin/users?pageNum=1&pageSize=10&keyword=ye
 >
 > 请求方式：GET
 >
-> 接口描述：按 ID 读取用户详情。
+> 接口描述：按 ID 读取用户资料和已关联的角色 ID，包含停用角色。
 >
 > 访问权限：`system:user:details`
 
@@ -580,8 +579,8 @@ GET /api/admin/users/12
     "username": "ye",
     "nickname": "叶舟",
     "email": "ye@example.com",
-    "avatar": "avatar/ye.webp",
-    "avatarUrl": "https://img.example.com/avatar/ye.webp",
+    "avatar": "avatar/32fa79141bc1400197949b0486ec89da.webp",
+    "avatarUrl": "https://img.example.com/avatar/32fa79141bc1400197949b0486ec89da.webp",
     "intro": "记录河岸的四季。",
     "emailVerifiedTime": "2026-05-16 09:00:00",
     "status": 1,
@@ -608,11 +607,13 @@ GET /api/admin/users/12
 >
 > 请求方式：POST
 >
-> 接口描述：创建启用账号，邮箱初始未验证。随后按需分配一个或多个角色。
+> 接口描述：创建启用账号，邮箱初始未验证，默认不分配角色。
 >
 > 访问权限：`system:user:add`
 
-账号头像由[用户头像上传](#user-image)返回对象键。用户也可在[个人中心](./blog.md#avatar)直接更换。
+创建作者时，先保存用户，再用返回的 ID [分配作者角色](#user-roles)。邮箱验证前使用用户名登录。初始密码保留首尾空白，服务端只保存 BCrypt 哈希。
+
+新增或更换头像时，提交[用户头像上传](#user-image)返回的 `key`，文件用途须为 `USER_AVATAR`。用户也可在[个人中心](./blog.md#avatar)直接更换。
 
 #### 2.3.2 请求参数
 
@@ -627,7 +628,7 @@ GET /api/admin/users/12
 | email | string | 非必须 | 当前绑定邮箱，最多 254 个字符 |
 | avatar | string | 非必须 | 头像对象键，最多 512 个字符 |
 | intro | string | 非必须 | 个人简介，最多 500 个字符 |
-| password | string | 必须 | 初始密码，8～64 个字符，UTF-8 最多 72 字节 |
+| password | string | 必须 | 初始密码，8～20 个字符 |
 
 请求参数样例：
 
@@ -640,7 +641,7 @@ POST /api/admin/users
   "username": "ye",
   "nickname": "叶舟",
   "email": "ye@example.com",
-  "avatar": "avatar/ye.webp",
+  "avatar": "avatar/32fa79141bc1400197949b0486ec89da.webp",
   "intro": "记录河岸的四季。",
   "password": "<initial-password>"
 }
@@ -668,7 +669,7 @@ POST /api/admin/users
 }
 ```
 
-**常见错误**　409 用户名或非空邮箱已被使用。
+**常见错误**　400 资料或密码格式无效，404 头像未登记或用途不符，409 用户名或非空邮箱已被使用。
 
 <a id="users-edit"></a>
 ### 2.4 编辑用户
@@ -682,6 +683,8 @@ POST /api/admin/users
 > 接口描述：邮箱变更或清空时一并清空验证时间。用户可在[个人中心](./blog.md#email)验证新地址。
 >
 > 访问权限：`system:user:update`
+
+编辑资料保留密码、状态和角色。邮箱未变更时保留验证时间。头像文件已删除时可原样提交旧键，或传 `null` 清空。
 
 #### 2.4.2 请求参数
 
@@ -709,7 +712,7 @@ PUT /api/admin/users/12
   "username": "ye",
   "nickname": "叶舟",
   "email": "ye@example.com",
-  "avatar": "avatar/ye.webp",
+  "avatar": "avatar/32fa79141bc1400197949b0486ec89da.webp",
   "intro": "记录河岸的四季，周六更新。"
 }
 ```
@@ -736,7 +739,7 @@ PUT /api/admin/users/12
 }
 ```
 
-**常见错误**　404 用户不存在。409 用户名或非空邮箱已被使用。
+**常见错误**　404 用户或新选的头像不存在，409 用户名或非空邮箱已被使用。
 
 <a id="users-status"></a>
 ### 2.5 启停用户
@@ -747,7 +750,7 @@ PUT /api/admin/users/12
 >
 > 请求方式：PUT
 >
-> 接口描述：修改用户状态。停用后相关授权立即失效。
+> 接口描述：停用后注销该用户的博客和后台会话，重新启用后须重新登录。不能停用本人。
 >
 > 访问权限：`system:user:status:update`
 
@@ -796,7 +799,7 @@ PUT /api/admin/users/12/status
 }
 ```
 
-**常见错误**　404 用户不存在。
+**常见错误**　404 用户不存在，409 不能停用本人。
 
 <a id="users-delete"></a>
 ### 2.6 删除用户
@@ -807,11 +810,11 @@ PUT /api/admin/users/12/status
 >
 > 请求方式：DELETE
 >
-> 接口描述：清理身份绑定、角色关联、点赞和订阅。友链和历史访问记录保留，用户 ID 置空。
+> 接口描述：清理身份绑定、角色关联、点赞和订阅。友链和历史访问记录保留，用户 ID 置空。不能删除本人或有文章、评论、留言的用户。
 >
 > 访问权限：`system:user:delete`
 
-示例假定该用户尚未发表文章、评论或留言。
+先检查整批用户。回收站文章、待审内容和回复也会阻止删除。删除成功后注销两端会话，日志和文件登记保留原用户 ID。
 
 #### 2.6.2 请求参数
 
@@ -859,7 +862,7 @@ DELETE /api/admin/users
 }
 ```
 
-**常见错误**　409 用户仍有关联文章、评论或留言，可改为停用账号。
+**常见错误**　409 包含本人或仍有文章、评论、留言的用户，整批不删除。其他用户有内容时可改为停用。
 
 <a id="user-roles"></a>
 ### 2.7 分配或撤销用户角色
@@ -870,11 +873,11 @@ DELETE /api/admin/users
 >
 > 请求方式：PUT
 >
-> 接口描述：提交该用户最终保留的角色 ID。按实际新增和移除的关联分别校验，去重后一次保存。
+> 接口描述：提交完整角色 ID 列表，去重后按实际增减分别鉴权。撤销本人角色后须保留后台入口和角色分配权限。
 >
 > 访问权限：新增用 `system:user:role:add`，移除用 `system:user:role:delete`
 
-从[用户详情](#users-detail)取当前角色，从[角色列表](#roles-list)取可选项。示例授予作者角色，同时保留普通用户角色时传 `[2,3]`。
+从[用户详情](#users-detail)取当前角色，从[角色列表](#roles-list)取可选项。示例授予作者角色，同时保留普通用户角色时传 `[2,3]`。同时新增和移除时需要两项权限，未发生变化时有任一项权限即可。新授权从下次请求起生效。撤销本人角色后必须仍有 `admin:access` 和 `system:user:role:add`。
 
 #### 2.7.2 请求参数
 
@@ -923,7 +926,7 @@ PUT /api/admin/users/12/roles
 }
 ```
 
-**常见错误**　400 缺少 roleIds，403 缺少本次增减所需的权限，404 用户或角色不存在。
+**常见错误**　400 缺少 roleIds，403 缺少本次增减所需的权限，404 用户或角色不存在，409 撤销后本人会失去后台入口或角色分配权限。
 
 <a id="roles"></a>
 ## 3. 角色与授权
@@ -943,7 +946,7 @@ PUT /api/admin/users/12/roles
 >
 > 接口描述：按显示顺序和 ID 升序分页，可按角色名称或标识模糊搜索，也可按状态筛选。
 >
-> 访问权限：浏览用 `system:role:list`，按条件筛选用 `system:role:search`
+> 访问权限：`system:role:list`
 
 #### 3.1.2 请求参数
 
@@ -1086,18 +1089,17 @@ GET /api/admin/roles/2
     ],
     "permissionIds": [
       1,
+      48,
+      49,
+      50,
+      51,
+      52,
+      53,
       54,
       55,
-      56,
-      57,
-      58,
-      59,
-      60,
-      61,
-      62,
-      74,
-      75,
-      76
+      66,
+      67,
+      68
     ]
   }
 }
@@ -1460,18 +1462,17 @@ PUT /api/admin/roles/2/permissions
 {
   "permissionIds": [
     1,
+    48,
+    49,
+    50,
+    51,
+    52,
+    53,
     54,
     55,
-    56,
-    57,
-    58,
-    59,
-    60,
-    61,
-    62,
-    74,
-    75,
-    76
+    66,
+    67,
+    68
   ]
 }
 ```
@@ -1518,7 +1519,7 @@ PUT /api/admin/roles/2/permissions
 >
 > 接口描述：按权限 ID 升序分页，可按权限码或说明、所属菜单和状态筛选。
 >
-> 访问权限：浏览用 `system:permission:list`，按条件筛选用 `system:permission:search`
+> 访问权限：`system:permission:list`
 
 #### 4.1.2 请求参数
 
@@ -1571,7 +1572,7 @@ GET /api/admin/permissions?pageNum=1&pageSize=10&keyword=review&menuId=31
     "total": 1,
     "rows": [
       {
-        "id": 67,
+        "id": 59,
         "menuId": 31,
         "permissionKey": "blog:article:review",
         "permissionDesc": "审核文章",
@@ -1614,7 +1615,7 @@ GET /api/admin/permissions?pageNum=1&pageSize=10&keyword=review&menuId=31
 请求参数样例：
 
 ```http
-GET /api/admin/permissions/67
+GET /api/admin/permissions/59
 ```
 
 #### 4.2.3 响应数据
@@ -1643,7 +1644,7 @@ GET /api/admin/permissions/67
   "code": 200,
   "msg": "success",
   "data": {
-    "id": 67,
+    "id": 59,
     "menuId": 31,
     "permissionKey": "blog:article:review",
     "permissionDesc": "审核文章",
@@ -1715,7 +1716,7 @@ POST /api/admin/permissions
 {
   "code": 200,
   "msg": "success",
-  "data": 164
+  "data": 146
 }
 ```
 
@@ -1750,7 +1751,7 @@ POST /api/admin/permissions
 请求参数样例：
 
 ```http
-PUT /api/admin/permissions/67
+PUT /api/admin/permissions/59
 ```
 
 ```json
@@ -1812,7 +1813,7 @@ PUT /api/admin/permissions/67
 请求参数样例：
 
 ```http
-PUT /api/admin/permissions/67/status
+PUT /api/admin/permissions/59/status
 ```
 
 ```json
@@ -1877,7 +1878,7 @@ DELETE /api/admin/permissions
 ```json
 {
   "ids": [
-    67
+    59
   ]
 }
 ```
@@ -1953,7 +1954,7 @@ DELETE /api/admin/permissions
 >
 > 接口描述：返回完整菜单树，包含停用和导航隐藏的节点。搜索时保留匹配节点及其上级目录。
 >
-> 访问权限：浏览用 `system:menu:list`，按条件筛选用 `system:menu:search`
+> 访问权限：`system:menu:list`
 
 #### 5.1.2 请求参数
 
@@ -2441,7 +2442,7 @@ DELETE /api/admin/menus/63
 >
 > 接口描述：分页查询分类。可按下列条件筛选。
 >
-> 访问权限：浏览用 `blog:category:list`，按条件筛选用 `blog:category:search`
+> 访问权限：`blog:category:list`
 
 #### 6.1.2 请求参数
 
@@ -2911,7 +2912,7 @@ DELETE /api/admin/categories
 >
 > 接口描述：分页查询标签。可按下列条件筛选。
 >
-> 访问权限：浏览用 `blog:tag:list`，按条件筛选用 `blog:tag:search`
+> 访问权限：`blog:tag:list`
 
 #### 7.1.2 请求参数
 
@@ -3395,9 +3396,9 @@ DELETE /api/admin/tags
 >
 > 接口描述：同一列表切换普通稿件和回收站。仅返回列表字段，不加载 Markdown 或 HTML。
 >
-> 访问权限：浏览用 `blog:article:list` 或 `blog:article:list:own`，筛选用 `blog:article:search` 或 `blog:article:search:own`
+> 访问权限：全站用 `blog:article:list`，仅本人用 `blog:article:list:own`
 
-只切换 `inTrash` 仍用列表权限。带 `:own` 的权限只返回本人的稿件，回收站同样按归属过滤。
+带 `:own` 的权限只返回本人的稿件，回收站同样按归属过滤。
 
 #### 8.1.2 请求参数
 
@@ -3412,7 +3413,7 @@ DELETE /api/admin/tags
 | inTrash | number | 非必须 | 0 普通列表，1 回收站，默认 0 |
 | keyword | string | 非必须 | 标题关键字，最多 100 个字符 |
 | status | number | 非必须 | 状态，见本节状态表 |
-| authorId | number | 非必须 | 作者 ID，仅限全站搜索 |
+| authorId | number | 非必须 | 作者 ID，仅全站列表可按作者筛选 |
 | visibility | number | 非必须 | 0 公开，1 登录可见，2 私密 |
 | categoryId | number | 非必须 | 分类 ID |
 | tagId | number | 非必须 | 标签 ID |
@@ -4201,9 +4202,9 @@ DELETE /api/admin/articles
 >
 > 接口描述：管理员可查评论和回复。作者只看本人文章下已通过的内容。
 >
-> 访问权限：全站浏览用 `blog:comment:list`，搜索用 `blog:comment:search`。作者用 `blog:comment:list:own`
+> 访问权限：全站用 `blog:comment:list`，本人文章用 `blog:comment:list:own`
 
-只有 `blog:comment:list:own` 时允许按本人文章的 `articleId` 筛选。使用 `keyword` 或 `status` 另需 `blog:comment:search`。查自己的待审和驳回回复用[回复进度](#comments-progress)。
+只有 `blog:comment:list:own` 时可按关键字和本人文章 ID 筛选，结果仅包含本人文章下已通过的评论和回复。查自己的待审和驳回回复用[回复进度](#comments-progress)。
 
 #### 9.1.2 请求参数
 
@@ -4215,8 +4216,8 @@ DELETE /api/admin/articles
 | --- | --- | --- | --- |
 | pageNum | number | 非必须 | 页码，默认 1 |
 | pageSize | number | 非必须 | 每页条数，默认 10，最多 100 |
-| keyword | string | 非必须 | 正文关键字，仅全站搜索可用，最多 100 个字符 |
-| status | number | 非必须 | 0 待审核，1 已通过，2 已驳回。仅全站搜索可用 |
+| keyword | string | 非必须 | 正文关键字，最多 100 个字符 |
+| status | number | 非必须 | 0 待审核，1 已通过，2 已驳回。仅全站列表可按状态筛选 |
 | articleId | number | 非必须 | 所属文章 ID |
 
 请求参数样例：
@@ -4639,7 +4640,7 @@ DELETE /api/admin/comments
 >
 > 接口描述：分页查看主留言和管理员回复。私密筛选按主留言计算。
 >
-> 访问权限：浏览用 `blog:leave-word:list`，按条件筛选用 `blog:leave-word:search`
+> 访问权限：`blog:leave-word:list`
 
 #### 10.1.2 请求参数
 
@@ -5295,7 +5296,7 @@ DELETE /api/admin/link-groups
 >
 > 接口描述：分页查询友链。可按下列条件筛选。
 >
-> 访问权限：浏览用 `blog:link:list`，按条件筛选用 `blog:link:search`
+> 访问权限：`blog:link:list`
 
 #### 11.6.2 请求参数
 
@@ -6299,7 +6300,7 @@ PUT /api/admin/site/log-retention
 >
 > 接口描述：分页查询社交链接。可按下列条件筛选。
 >
-> 访问权限：浏览用 `system:social-link:list`，按条件筛选用 `system:social-link:search`
+> 访问权限：`system:social-link:list`
 
 #### 13.1.2 请求参数
 
@@ -6798,7 +6799,7 @@ DELETE /api/admin/social-links
 >
 > 接口描述：按账号、邮箱或订阅状态分页查询。
 >
-> 访问权限：浏览用 `system:subscription:list`，按条件筛选用 `system:subscription:search`
+> 访问权限：`system:subscription:list`
 
 #### 14.1.2 请求参数
 
@@ -7387,7 +7388,7 @@ DELETE /api/admin/experience-types
 >
 > 接口描述：分页查询经历。可按下列条件筛选。
 >
-> 访问权限：浏览用 `cv:experience:list`，按条件筛选用 `cv:experience:search`
+> 访问权限：`cv:experience:list`
 
 #### 15.6.2 请求参数
 
@@ -8206,7 +8207,7 @@ DELETE /api/admin/skill-groups
 >
 > 接口描述：分页查询技能。可按下列条件筛选。
 >
-> 访问权限：浏览用 `cv:skill:list`，按条件筛选用 `cv:skill:search`
+> 访问权限：`cv:skill:list`
 
 #### 16.6.2 请求参数
 
@@ -9110,7 +9111,7 @@ DELETE /api/admin/page-views?site=BLOG&cutoff=2026-04-01%2000:00:00
 >
 > 接口描述：按最近访问时间倒序列出访客，同一浏览器可访问多个站点。
 >
-> 访问权限：浏览用 `traffic:visitor:list`，按条件筛选用 `traffic:visitor:search`
+> 访问权限：`traffic:visitor:list`
 
 #### 18.1.2 请求参数
 
@@ -9441,9 +9442,7 @@ DELETE /api/admin/ip-blocks?ip=192.0.2.8
 >
 > 接口描述：按登录时间、ID 倒序分页。起止时间必填，含开始、不含结束。
 >
-> 访问权限：浏览用 `log:login:list`，按条件筛选用 `log:login:search`
-
-只传时间范围和分页用列表权限。按其他字段筛选用搜索权限。
+> 访问权限：`log:login:list`
 
 #### 19.1.2 请求参数
 
@@ -9618,9 +9617,7 @@ GET /api/admin/login-logs/801
 >
 > 接口描述：按操作时间、ID 倒序分页。起止时间必填，含开始、不含结束。
 >
-> 访问权限：浏览用 `log:operation:list`，按条件筛选用 `log:operation:search`
-
-只传时间范围和分页用列表权限。按其他字段筛选用搜索权限。
+> 访问权限：`log:operation:list`
 
 #### 20.1.2 请求参数
 

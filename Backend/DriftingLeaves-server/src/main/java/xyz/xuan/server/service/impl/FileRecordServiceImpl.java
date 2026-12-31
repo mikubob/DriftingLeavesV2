@@ -39,6 +39,8 @@ import java.time.temporal.ChronoUnit;
 import java.util.Date;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 /**
  * OSS 图片存储和文件记录管理
@@ -147,13 +149,28 @@ public class FileRecordServiceImpl extends ServiceImpl<FileRecordMapper, FileRec
         if (objectKey == null) {
             return null;
         }
-        boolean fileExists = lambdaQuery()
-                .eq(FileRecord::getObjectKey, objectKey)
-                .exists();
-        if (!fileExists) {
-            return null;
+        Map<String, String> imageUrls = getImageUrls(List.of(objectKey));
+        return imageUrls.get(objectKey);
+    }
+
+    /**
+     * 一次查询图片登记记录，每个对象只签名一次
+     *
+     * @param objectKeys 图片对象键列表
+     * @return 已登记图片的对象键和签名地址
+     */
+    @Override
+    public Map<String, String> getImageUrls(List<String> objectKeys) {
+        if (objectKeys.isEmpty()) {
+            return Map.of();
         }
-        return signImageUrl(objectKey);
+        List<FileRecord> images = lambdaQuery()
+                .select(FileRecord::getObjectKey)
+                .in(FileRecord::getObjectKey, objectKeys)
+                .list();
+        return images.stream()
+                .map(FileRecord::getObjectKey)
+                .collect(Collectors.toMap(objectKey -> objectKey, this::signImageUrl));
     }
 
     /**

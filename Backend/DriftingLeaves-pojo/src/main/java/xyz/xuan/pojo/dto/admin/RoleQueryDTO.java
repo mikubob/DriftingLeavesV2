@@ -34,16 +34,4 @@ public class RoleQueryDTO extends PageQuery {
         }
         this.keyword = keyword;
     }
-
-    /**
-     * 判断是否指定了角色筛选条件
-     *
-     * @return 指定状态或关键字非空时返回 true
-     */
-    public boolean hasFilters() {
-        if (status != null) {
-            return true;
-        }
-        return keyword != null && !keyword.isEmpty();
-    }
 }

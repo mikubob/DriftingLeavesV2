@@ -11,6 +11,7 @@ import xyz.xuan.pojo.vo.admin.FilePreviewVO;
 import xyz.xuan.pojo.vo.admin.FileRecordVO;
 
 import java.util.List;
+import java.util.Map;
 
 /**
  * 文件上传、查询和删除服务
@@ -35,6 +36,14 @@ public interface FileRecordService extends IService<FileRecord> {
      * @return 签名地址，未设置或记录已删除时为空
      */
     String getImageUrl(String objectKey);
+
+    /**
+     * 批量获取仍有文件记录的图片访问地址
+     *
+     * @param objectKeys 图片对象键列表
+     * @return 对象键对应的签名地址
+     */
+    Map<String, String> getImageUrls(List<String> objectKeys);
 
     /**
      * 按文件名、用途和时间分页查询上传记录
