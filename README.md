@@ -1,6 +1,6 @@
 # DriftingLeaves
 
-后端使用 Java 21、Spring Boot 4.1.2、UTF-8 和 Maven。当前提供健康检查、博客与后台密码登录、退出、本人信息、后台路由菜单、菜单管理和动作权限管理。
+后端使用 Java 21、Spring Boot 4.1.2、UTF-8 和 Maven。当前提供健康检查、博客与后台密码登录、退出、本人信息、后台路由菜单、角色授权、菜单管理和动作权限管理。
 
 按[接口开发分批清单](docs/api/batches.md)查看每批涉及的四端接口和验收要点。
 
@@ -47,6 +47,7 @@ curl.exe -i http://127.0.0.1:8080/api/health
 | 退出当前会话 | [POST /api/auth/logout](docs/api/blog.md#logout) | [POST /api/admin/auth/logout](docs/api/admin.md#logout) |
 | 当前用户 | [GET /api/me](docs/api/blog.md#me) | [GET /api/admin/me](docs/api/admin.md#me) |
 | 本人路由菜单 | — | [GET /api/admin/routes](docs/api/admin.md#routes) |
+| 角色与授权 | — | [分页、详情、新增、编辑、启停、批量删除、设置菜单和权限](docs/api/admin.md#roles) |
 | 菜单管理 | — | [菜单树、详情、新增、编辑、启停和删除](docs/api/admin.md#menus) |
 | 动作权限管理 | — | [分页、详情、新增、编辑、启停和批量删除](docs/api/admin.md#permissions) |
 
@@ -123,7 +124,9 @@ curl.exe -i http://127.0.0.1:8080/api/health
 
 `SaTokenConfig` 在授权回调中直接使用正数 `Long`。Sa-Token 从会话读出文本标识时，只接受能原样转为正数 `Long` 的十进制文本。比如 `"7"` 可用于查询，`"07"`、`"7.5"`、`"7xyz"` 和溢出值均返回空授权列表。该规则仅用于框架回调，接口 JSON 仍要求数字 ID。
 
-`RoleService` 和 `PermissionService` 只为启用账号查询已启用的角色及其有效权限，多个角色授予的相同权限码合并去重。
+启用账号的菜单和动作权限分别按启用角色合并去重。停用角色或撤销授权后，原令牌从下次请求起按最新授权校验，其他角色授予的相同权限仍然有效。
+
+后台分别提交指定角色的完整菜单和权限 ID 数组，`[]` 表示清空该项授权。选择子菜单时须一并选择父目录。授予或撤销动作权限时按实际变化鉴权，同时增减须具备两项权限。
 
 管理菜单树保留隐藏和停用项，搜索时保留命中节点的上级目录。停用父菜单后，本人路由树移除整条分支，角色授权保持不变。停用动作权限后，原令牌从下一次请求起失去该权限。菜单和权限列表按有效筛选条件分别检查浏览或搜索权限。
 

@@ -8,6 +8,6 @@ INSERT INTO permission (id, menu_id, permission_key, status) VALUES
     (23, 1, 'system:permission:details', 1), (24, 1, 'system:permission:status:update', 1),
     (25, 1, 'system:permission:delete', 1), (26, 1, 'system:permission:add', 1),
     (27, 1, 'system:permission:update', 1);
-INSERT INTO role_permission SELECT 1, id FROM permission WHERE id > 10;
+INSERT INTO role_permission (role_id, permission_id) SELECT 1, id FROM permission WHERE id > 10;
 -- 作者可浏览菜单、搜索权限，反向操作需另行授权
-INSERT INTO role_permission VALUES (2, 11), (2, 22);
+INSERT INTO role_permission (role_id, permission_id) VALUES (2, 11), (2, 22);

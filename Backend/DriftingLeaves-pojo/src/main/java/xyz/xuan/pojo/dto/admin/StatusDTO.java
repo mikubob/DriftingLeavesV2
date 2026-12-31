@@ -6,10 +6,10 @@ import jakarta.validation.constraints.NotNull;
 import lombok.Data;
 
 /**
- * 动作权限启停参数
+ * 后台启停参数
  */
 @Data
-public class PermissionStatusDTO {
+public class StatusDTO {
 
     // 1 启用，0 禁用
     @NotNull

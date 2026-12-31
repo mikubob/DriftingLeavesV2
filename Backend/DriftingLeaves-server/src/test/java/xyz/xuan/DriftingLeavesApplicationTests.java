@@ -13,7 +13,7 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import xyz.xuan.common.result.PageResult;
 import xyz.xuan.common.result.ResponseResult;
 import xyz.xuan.pojo.dto.PageQuery;
-import xyz.xuan.pojo.dto.admin.PermissionDeleteDTO;
+import xyz.xuan.pojo.dto.admin.BatchDeleteDTO;
 import xyz.xuan.pojo.entity.Article;
 import xyz.xuan.pojo.entity.Category;
 import xyz.xuan.pojo.entity.Experience;
@@ -335,14 +335,14 @@ class DriftingLeavesApplicationTests {
      */
     @Test
     void verifyNumericIdList(@Autowired JsonMapper jsonMapper) {
-        PermissionDeleteDTO request = jsonMapper.readValue("""
+        BatchDeleteDTO request = jsonMapper.readValue("""
                 {"ids":[1,2147483648,9223372036854775807]}
-                """, PermissionDeleteDTO.class);
+                """, BatchDeleteDTO.class);
         assertThat(request.getIds()).containsExactly(1L, 2147483648L, Long.MAX_VALUE);
 
         for (String invalidId : List.of("\"1\"", "1.5", "9223372036854775808")) {
             String body = "{\"ids\":[" + invalidId + "]}";
-            assertThatThrownBy(() -> jsonMapper.readValue(body, PermissionDeleteDTO.class))
+            assertThatThrownBy(() -> jsonMapper.readValue(body, BatchDeleteDTO.class))
                     .as(body)
                     .isInstanceOf(JacksonException.class);
         }

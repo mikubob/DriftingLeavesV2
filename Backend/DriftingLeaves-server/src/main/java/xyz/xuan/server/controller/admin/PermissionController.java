@@ -15,10 +15,10 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import xyz.xuan.common.result.PageResult;
 import xyz.xuan.common.result.ResponseResult;
+import xyz.xuan.pojo.dto.admin.BatchDeleteDTO;
 import xyz.xuan.pojo.dto.admin.PermissionDTO;
-import xyz.xuan.pojo.dto.admin.PermissionDeleteDTO;
 import xyz.xuan.pojo.dto.admin.PermissionQueryDTO;
-import xyz.xuan.pojo.dto.admin.PermissionStatusDTO;
+import xyz.xuan.pojo.dto.admin.StatusDTO;
 import xyz.xuan.pojo.vo.admin.PermissionVO;
 import xyz.xuan.server.annotation.LogOperation;
 import xyz.xuan.server.service.PermissionService;
@@ -95,30 +95,30 @@ public class PermissionController {
     /**
      * 启用或停用权限
      *
-     * @param id                  权限 ID
-     * @param permissionStatusDTO 启停参数
+     * @param id        权限 ID
+     * @param statusDTO 启停参数
      * @return 启停结果
      */
     @PutMapping("/{id}/status")
     @SaCheckPermission(type = "admin", value = "system:permission:status:update")
     @LogOperation(action = "启停", targetType = "权限")
     public ResponseResult<Void> updatePermissionStatus(@PathVariable @Positive Long id,
-                                                       @Valid @RequestBody PermissionStatusDTO permissionStatusDTO) {
-        permissionService.updatePermissionStatus(id, permissionStatusDTO.getStatus());
+                                                       @Valid @RequestBody StatusDTO statusDTO) {
+        permissionService.updatePermissionStatus(id, statusDTO.getStatus());
         return ResponseResult.ok();
     }
 
     /**
      * 批量删除权限
      *
-     * @param permissionDeleteDTO 待删除的权限 ID 列表
+     * @param batchDeleteDTO 待删除的权限 ID 列表
      * @return 删除结果
      */
     @DeleteMapping
     @SaCheckPermission(type = "admin", value = "system:permission:delete")
     @LogOperation(action = "删除", targetType = "权限")
-    public ResponseResult<Void> deletePermissions(@Valid @RequestBody PermissionDeleteDTO permissionDeleteDTO) {
-        permissionService.deletePermissions(permissionDeleteDTO.getIds());
+    public ResponseResult<Void> deletePermissions(@Valid @RequestBody BatchDeleteDTO batchDeleteDTO) {
+        permissionService.deletePermissions(batchDeleteDTO.getIds());
         return ResponseResult.ok();
     }
 }

@@ -1,0 +1,262 @@
+package xyz.xuan.server.controller.admin;
+
+import lombok.RequiredArgsConstructor;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.test.context.jdbc.Sql;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import tools.jackson.databind.json.JsonMapper;
+import xyz.xuan.pojo.entity.RoleMenu;
+import xyz.xuan.pojo.entity.RolePermission;
+import xyz.xuan.pojo.entity.UserRole;
+import xyz.xuan.server.AuthorizationTestSupport;
+import xyz.xuan.server.service.RoleMenuService;
+import xyz.xuan.server.service.RolePermissionService;
+import xyz.xuan.server.service.UserRoleService;
+
+import java.util.Collections;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.contains;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+/**
+ * 后台角色管理和多角色授权测试
+ */
+@Sql({"/authorization.sql", "/role-grants.sql"})
+@RequiredArgsConstructor(onConstructor_ = @Autowired)
+class RoleControllerTest extends AuthorizationTestSupport {
+
+    private final MockMvc mockMvc;
+    private String admin;
+
+    /**
+     * 创建本次测试的管理员会话
+     *
+     * @throws Exception 登录失败
+     */
+    @BeforeEach
+    void loginAdmin() throws Exception {
+        admin = loginAndGetAuthorizationHeader(mockMvc, "/admin/auth/login", "admin");
+    }
+
+    /**
+     * 验证角色列表顺序、分页、条件筛选与浏览权限分离
+     *
+     * @throws Exception 请求失败
+     */
+    @Test
+    void searchRoles() throws Exception {
+        mockMvc.perform(get("/admin/roles").header("Authorization", admin)
+                        .param("pageNum", "2").param("pageSize", "2"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.total").value(4))
+                .andExpect(jsonPath("$.data.rows[0].id").value(3))
+                .andExpect(jsonPath("$.data.rows[1].id").value(4))
+                .andExpect(jsonPath("$.data.rows[0].menuIds").doesNotHaveJsonPath());
+
+        String author = loginAndGetAuthorizationHeader(mockMvc, "/admin/auth/login", "author");
+        mockMvc.perform(get("/admin/roles").header("Authorization", author).param("keyword", "  "))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(get("/admin/roles").header("Authorization", author).param("keyword", " AUTH "))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.rows[0].roleName").value("作者"));
+        mockMvc.perform(get("/admin/roles").header("Authorization", author)
+                        .param("keyword", "角色").param("status", "0"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.total").value(1))
+                .andExpect(jsonPath("$.data.rows[0].id").value(3));
+        mockMvc.perform(get("/admin/roles/2").header("Authorization", author))
+                .andExpect(status().isForbidden());
+    }
+
+    /**
+     * 验证新增默认值、唯一标识、启停及清空备注
+     *
+     * @throws Exception 请求失败
+     */
+    @Test
+    void editRole() throws Exception {
+        String role = """
+                {"roleName":" 校对员 ","roleKey":" PROOFREADER ","orderNum":4,"remark":"校对"}
+                """;
+        String response = submit(post("/admin/roles"), admin, role)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data").isNumber())
+                .andReturn().getResponse().getContentAsString();
+        Long roleId = JsonMapper.shared().readTree(response).at("/data").asLong();
+        String path = "/admin/roles/" + roleId;
+        mockMvc.perform(get(path).header("Authorization", admin))
+                .andExpect(jsonPath("$.data.roleName").value("校对员"))
+                .andExpect(jsonPath("$.data.roleKey").value("PROOFREADER"))
+                .andExpect(jsonPath("$.data.status").value(1))
+                .andExpect(jsonPath("$.data.menuIds").isEmpty())
+                .andExpect(jsonPath("$.data.permissionIds").isEmpty())
+                .andExpect(jsonPath("$.data.createTime").isString());
+        submit(put(path + "/status"), admin, "{\"status\":0}").andExpect(status().isOk());
+        mockMvc.perform(get(path).header("Authorization", admin))
+                .andExpect(jsonPath("$.data.remark").value("校对"));
+        submit(put(path), admin, """
+                {"roleName":"编辑","roleKey":"EDITOR","orderNum":5,"remark":null}
+                """).andExpect(status().isOk());
+        mockMvc.perform(get(path).header("Authorization", admin))
+                .andExpect(jsonPath("$.data.roleKey").value("EDITOR"))
+                .andExpect(jsonPath("$.data.status").value(0))
+                .andExpect(jsonPath("$.data.remark").isEmpty());
+        submit(post("/admin/roles"), admin, role.replace("PROOFREADER", "ADMIN"))
+                .andExpect(status().isConflict());
+    }
+
+    /**
+     * 验证菜单独立覆盖、父目录校验及重复 ID 去重
+     *
+     * @throws Exception 请求失败
+     */
+    @Test
+    void setMenus() throws Exception {
+        String path = "/admin/roles/2/menus";
+        submit(put(path), admin, "{\"menuIds\":[31,3,31,4]}").andExpect(status().isOk());
+        submit(put(path), admin, "{\"menuIds\":[31]}").andExpect(status().isBadRequest());
+        submit(put(path), admin, "{\"menuIds\":[3,99]}").andExpect(status().isNotFound());
+        mockMvc.perform(get("/admin/roles/2").header("Authorization", admin))
+                .andExpect(jsonPath("$.data.menuIds", contains(3, 4, 31)))
+                .andExpect(jsonPath("$.data.permissionIds", contains(1, 2, 3, 12, 19)));
+
+        String author = loginAndGetAuthorizationHeader(mockMvc, "/admin/auth/login", "author");
+        mockMvc.perform(get("/admin/routes").header("Authorization", author))
+                .andExpect(jsonPath("$.data.length()").value(1))
+                .andExpect(jsonPath("$.data[0].children[0].id").value(31));
+        submit(put(path), author, "{\"menuIds\":[]}").andExpect(status().isForbidden());
+        submit(put(path), admin, "{\"menuIds\":[]}").andExpect(status().isOk());
+        mockMvc.perform(get("/admin/routes").header("Authorization", author))
+                .andExpect(jsonPath("$.data").isEmpty());
+        mockMvc.perform(get("/admin/probe").header("Authorization", author)).andExpect(status().isOk());
+        mockMvc.perform(get("/admin/routes").header("Authorization", admin))
+                .andExpect(jsonPath("$.data.length()").value(2))
+                .andExpect(jsonPath("$.data[0].id").value(1));
+    }
+
+    /**
+     * 只授予或只撤销时校验对应权限，同时增减需具备两项权限
+     *
+     * @throws Exception 请求失败
+     */
+    @Test
+    void checkGrantChangesBeforeWriting() throws Exception {
+        String author = loginAndGetAuthorizationHeader(mockMvc, "/admin/auth/login", "author");
+        String reader = loginAndGetAuthorizationHeader(mockMvc, "/admin/auth/login", "reader");
+        String path = "/admin/roles/3/permissions";
+        submit(put(path), author, "{\"permissionIds\":[1,2,2]}").andExpect(status().isOk());
+        submit(put(path), author, "{\"permissionIds\":[1,3]}").andExpect(status().isForbidden());
+        submit(put(path), reader, "{\"permissionIds\":[1,3]}").andExpect(status().isForbidden());
+        submit(put(path), admin, "{\"permissionIds\":[99]}").andExpect(status().isNotFound());
+        mockMvc.perform(get("/admin/roles/3").header("Authorization", admin))
+                .andExpect(jsonPath("$.data.permissionIds", contains(1, 2)));
+        submit(put(path), admin, "{\"permissionIds\":[2,3]}").andExpect(status().isOk());
+        mockMvc.perform(get("/admin/roles/3").header("Authorization", admin))
+                .andExpect(jsonPath("$.data.permissionIds", contains(2, 3)));
+        submit(put(path), reader, "{\"permissionIds\":[]}").andExpect(status().isOk());
+        mockMvc.perform(get("/admin/roles/3").header("Authorization", admin))
+                .andExpect(jsonPath("$.data.permissionIds").isEmpty());
+    }
+
+    /**
+     * 重复提交相同授权时，仍须具备授予或撤销权限
+     *
+     * @throws Exception 请求失败
+     */
+    @Test
+    void checkUnchangedGrants() throws Exception {
+        String author = loginAndGetAuthorizationHeader(mockMvc, "/admin/auth/login", "author");
+        String path = "/admin/roles/3/permissions";
+        String grants = "{\"permissionIds\":[1]}";
+        submit(put(path), author, grants).andExpect(status().isOk());
+        submit(put("/admin/roles/2/permissions"), admin, grants).andExpect(status().isOk());
+        submit(put(path), author, grants).andExpect(status().isForbidden());
+    }
+
+    /**
+     * 验证停用、恢复、撤销对原令牌生效，其他角色提供的相同权限仍可用
+     *
+     * @throws Exception 请求失败
+     */
+    @Test
+    void mergeGrantsAcrossRoles() throws Exception {
+        String author = loginAndGetAuthorizationHeader(mockMvc, "/admin/auth/login", "author");
+        submit(put("/admin/roles/2/status"), admin, "{\"status\":0}").andExpect(status().isOk());
+        mockMvc.perform(get("/admin/me").header("Authorization", author)).andExpect(status().isForbidden());
+        mockMvc.perform(get("/admin/probe").header("Authorization", admin)).andExpect(status().isOk());
+        submit(put("/admin/roles/2/status"), admin, "{\"status\":1}").andExpect(status().isOk());
+        mockMvc.perform(get("/admin/probe").header("Authorization", author)).andExpect(status().isOk());
+        submit(put("/admin/roles/2/permissions"), admin, "{\"permissionIds\":[1]}").andExpect(status().isOk());
+        mockMvc.perform(get("/admin/probe").header("Authorization", author)).andExpect(status().isForbidden());
+        mockMvc.perform(get("/admin/probe").header("Authorization", admin)).andExpect(status().isOk());
+        mockMvc.perform(get("/admin/routes").header("Authorization", author))
+                .andExpect(jsonPath("$.data.length()").value(2));
+    }
+
+    /**
+     * 删除预置角色后只清理对应关联，账号、菜单、权限和其他角色仍保留
+     *
+     * @param userRoleService       用户角色关联服务
+     * @param roleMenuService       角色菜单关联服务
+     * @param rolePermissionService 角色权限关联服务
+     * @throws Exception 请求失败
+     */
+    @Test
+    void deleteRoles(@Autowired UserRoleService userRoleService, @Autowired RoleMenuService roleMenuService,
+                     @Autowired RolePermissionService rolePermissionService) throws Exception {
+        String author = loginAndGetAuthorizationHeader(mockMvc, "/admin/auth/login", "author");
+        submit(delete("/admin/roles"), admin, "{\"ids\":[2,3,2,99]}").andExpect(status().isOk());
+        submit(delete("/admin/roles"), admin, "{\"ids\":[2]}").andExpect(status().isOk());
+        mockMvc.perform(get("/admin/roles/2").header("Authorization", admin)).andExpect(status().isNotFound());
+        mockMvc.perform(get("/admin/me").header("Authorization", author)).andExpect(status().isForbidden());
+        mockMvc.perform(get("/admin/probe").header("Authorization", admin)).andExpect(status().isOk());
+        boolean hasUsers = userRoleService.lambdaQuery().in(UserRole::getRoleId, 2L, 3L).exists();
+        boolean hasMenus = roleMenuService.lambdaQuery().in(RoleMenu::getRoleId, 2L, 3L).exists();
+        boolean hasPermissions = rolePermissionService.lambdaQuery().in(RolePermission::getRoleId, 2L, 3L).exists();
+        assertThat(hasUsers).isFalse();
+        assertThat(hasMenus).isFalse();
+        assertThat(hasPermissions).isFalse();
+    }
+
+    /**
+     * 区分删除上限与全量授权，拒绝缺失数组、非法 ID 和不存在的角色
+     *
+     * @throws Exception 请求失败
+     */
+    @Test
+    void validateRoleRequests() throws Exception {
+        String manyIds = String.join(",", Collections.nCopies(101, "1"));
+        submit(delete("/admin/roles"), admin, "{\"ids\":[" + manyIds + "]}").andExpect(status().isBadRequest());
+        submit(put("/admin/roles/2/menus"), admin, "{\"menuIds\":[" + manyIds + "]}").andExpect(status().isOk());
+        submit(put("/admin/roles/2/permissions"), admin, "{}").andExpect(status().isBadRequest());
+        submit(put("/admin/roles/2/menus"), admin, "{\"menuIds\":[null]}").andExpect(status().isBadRequest());
+        submit(put("/admin/roles/2/permissions"), admin, "{\"permissionIds\":[0]}").andExpect(status().isBadRequest());
+        submit(put("/admin/roles/99/menus"), admin, "{\"menuIds\":[]}").andExpect(status().isNotFound());
+        submit(put("/admin/roles/99/status"), admin, "{\"status\":0}").andExpect(status().isNotFound());
+        submit(put("/admin/roles/2/status"), admin, "{\"status\":2}").andExpect(status().isBadRequest());
+        submit(post("/admin/roles"), admin, "{}").andExpect(status().isBadRequest());
+    }
+
+    /**
+     * 使用指定的后台令牌提交角色变更
+     *
+     * @param request       请求构造器
+     * @param authorization 认证请求头
+     * @param body          JSON 请求体
+     * @return 响应断言入口
+     * @throws Exception 模拟请求失败
+     */
+    private ResultActions submit(MockHttpServletRequestBuilder request, String authorization, String body) throws Exception {
+        return mockMvc.perform(request.header("Authorization", authorization).contentType("application/json").content(body));
+    }
+}

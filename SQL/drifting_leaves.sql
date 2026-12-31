@@ -792,12 +792,12 @@ COMMIT;
 -- UPDATE page_view SET user_id = NULL WHERE user_id = :id;
 -- DELETE FROM `user` WHERE id = :id;
 
--- 2. 删除角色只清理授权关系，保留用户、菜单和权限。
--- SELECT id FROM `role` WHERE id = :id FOR UPDATE;
--- DELETE FROM user_role WHERE role_id = :id;
--- DELETE FROM role_menu WHERE role_id = :id;
--- DELETE FROM role_permission WHERE role_id = :id;
--- DELETE FROM `role` WHERE id = :id;
+-- 2. 批量删除角色，:role_ids 只取查询返回的 ID。保留用户、菜单、权限和其他角色的关联。
+-- SELECT id FROM `role` WHERE id IN (:ids) FOR UPDATE;
+-- DELETE FROM user_role WHERE role_id IN (:role_ids);
+-- DELETE FROM role_menu WHERE role_id IN (:role_ids);
+-- DELETE FROM role_permission WHERE role_id IN (:role_ids);
+-- DELETE FROM `role` WHERE id IN (:role_ids);
 
 -- 3. 新增或编辑权限时检查所属菜单存在且启用。菜单停用不撤销已有动作权限。
 -- SELECT id, is_disable FROM menu WHERE id = :menu_id FOR SHARE;
@@ -812,6 +812,18 @@ COMMIT;
 -- SELECT id FROM permission WHERE menu_id = :id LIMIT 1;
 -- DELETE FROM role_menu WHERE menu_id = :id;
 -- DELETE FROM menu WHERE id = :id;
+
+-- 角色授权示例（菜单和权限分两次提交，每次只锁定并修改指定角色的授权）
+-- SELECT id FROM `role` WHERE id = :role_id FOR UPDATE;
+-- 1. 菜单去重后校验存在性及父目录，空数组直接清空。非空时删除旧关联后批量写入。
+-- SELECT id, parent_id FROM menu WHERE id IN (:menu_ids) FOR UPDATE;
+-- DELETE FROM role_menu WHERE role_id = :role_id;
+-- INSERT INTO role_menu (role_id, menu_id) VALUES (:role_id, :menu_id);
+-- 2. 对比原有权限和提交列表，分别校验授予和撤销权限。只执行有变化的部分。
+-- SELECT permission_id FROM role_permission WHERE role_id = :role_id ORDER BY permission_id;
+-- SELECT id FROM permission WHERE id IN (:added_ids) FOR UPDATE;
+-- INSERT INTO role_permission (role_id, permission_id) VALUES (:role_id, :permission_id);
+-- DELETE FROM role_permission WHERE role_id = :role_id AND permission_id IN (:removed_ids);
 
 -- 分类和标签删除示例（包括回收站文章的关联）
 -- 1. 删除分类，原分类下的文章变为未分类。

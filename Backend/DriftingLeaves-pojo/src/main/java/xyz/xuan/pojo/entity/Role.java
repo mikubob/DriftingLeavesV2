@@ -1,5 +1,7 @@
 package xyz.xuan.pojo.entity;
 
+import com.baomidou.mybatisplus.annotation.FieldStrategy;
+import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableName;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -33,6 +35,7 @@ public class Role extends BaseEntity {
     // 显示顺序，数值越小越靠前
     private Integer orderNum;
 
-    // 备注
+    // 备注，编辑时允许清空
+    @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private String remark;
 }

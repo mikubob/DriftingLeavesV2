@@ -8,12 +8,12 @@ import lombok.Data;
 import java.util.List;
 
 /**
- * 批量删除动作权限
+ * 后台批量删除参数
  */
 @Data
-public class PermissionDeleteDTO {
+public class BatchDeleteDTO {
 
-    // 权限 ID 列表，去重前最多 100 项
+    // 待删除的记录 ID，去重前最多 100 项
     @NotNull
     @Size(min = 1, max = 100)
     private List<@NotNull @Positive Long> ids;
