@@ -18,14 +18,14 @@ import java.util.Map;
 public class RedisConfig {
 
     /**
-     * 配置业务对象序列化
+     * 配置字符串键和 JSON 格式的业务数据
      *
      * @param connectionFactory Redis 连接工厂
      * @return 业务对象模板
      */
     @Bean
     public RedisTemplate<String, Object> redisTemplate(RedisConnectionFactory connectionFactory) {
-        // 仅允许还原项目对象和常用数据类型
+        // 限制多态反序列化允许的类型范围
         var polymorphicTypeValidator = BasicPolymorphicTypeValidator.builder()
                 .allowIfSubType("xyz.xuan.")
                 .allowIfSubType("java.time.")

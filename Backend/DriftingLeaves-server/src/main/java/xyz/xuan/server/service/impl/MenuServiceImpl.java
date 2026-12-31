@@ -93,7 +93,7 @@ public class MenuServiceImpl extends ServiceImpl<MenuMapper, Menu> implements Me
     }
 
     /**
-     * 从叶子向上移除没有匹配项的分支
+     * 仅保留匹配筛选条件的菜单及其上级目录
      *
      * @param menus        当前层菜单
      * @param menuQueryDTO 菜单筛选条件
@@ -137,7 +137,7 @@ public class MenuServiceImpl extends ServiceImpl<MenuMapper, Menu> implements Me
     }
 
     /**
-     * 确认父菜单存在后新增启用的菜单
+     * 新增菜单，默认启用
      *
      * @param menuDTO 菜单资料
      * @return 新增菜单的 ID
@@ -157,7 +157,7 @@ public class MenuServiceImpl extends ServiceImpl<MenuMapper, Menu> implements Me
      *
      * @param menuId  菜单 ID
      * @param menuDTO 菜单资料
-     * @throws BusinessException 菜单不存在或移动会形成循环
+     * @throws BusinessException 菜单或父菜单不存在，或调整层级会形成循环
      */
     @Override
     @Transactional
@@ -228,7 +228,7 @@ public class MenuServiceImpl extends ServiceImpl<MenuMapper, Menu> implements Me
     }
 
     /**
-     * 检查子菜单和所属权限，解除角色授权后删除菜单
+     * 删除菜单及其角色授权，忽略不存在的菜单
      *
      * @param menuId 菜单 ID
      * @throws BusinessException 仍有子菜单或权限引用该菜单

@@ -22,7 +22,7 @@ public class Article {
     // 文章 ID
     private Long id;
 
-    // 作者用户 ID
+    // 作者 ID
     private Long authorId;
 
     // 分类 ID，空表示未分类
@@ -70,7 +70,7 @@ public class Article {
     // 首次发布时间，重新发布时保留
     private LocalDateTime publishTime;
 
-    // 首次公开发布时间
+    // 已发布文章首次对所有人公开的时间，从未公开时为空
     private LocalDateTime firstPublicTime;
 
     // 移入回收站时间，空表示未回收
@@ -83,6 +83,6 @@ public class Article {
     @TableField(fill = FieldFill.INSERT, updateStrategy = FieldStrategy.NEVER)
     private LocalDateTime createTime;
 
-    // 文章修改时间，阅读计数不更新
+    // 最近一次保存稿件的时间，审核和阅读不更新
     private LocalDateTime updateTime;
 }

@@ -7,12 +7,12 @@ import lombok.Data;
 import java.util.List;
 
 /**
- * 设置角色的菜单
+ * 角色菜单授权参数
  */
 @Data
 public class RoleMenuDTO {
 
-    // 完整的菜单 ID 列表，空数组表示清空
+    // 授权后的完整菜单 ID 列表，空数组表示清空菜单授权
     @NotNull
     private List<@NotNull @Positive Long> menuIds;
 }

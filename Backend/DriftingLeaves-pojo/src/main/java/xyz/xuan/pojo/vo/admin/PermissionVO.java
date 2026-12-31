@@ -22,7 +22,7 @@ public class PermissionVO {
     // 权限说明
     private String permissionDesc;
 
-    // 1 启用，0 禁用
+    // 权限状态，1 启用，0 禁用
     private Integer status;
 
     // 创建时间

@@ -19,7 +19,7 @@ public class LoginLog {
     // 登录日志 ID
     private Long id;
 
-    // 登录用户 ID，失败时无法识别用户则为空
+    // 登录用户 ID，无法识别账号时为空
     private Long userId;
 
     // 登录入口，BLOG 或 ADMIN

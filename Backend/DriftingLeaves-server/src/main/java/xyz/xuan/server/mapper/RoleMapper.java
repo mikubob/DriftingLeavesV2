@@ -12,10 +12,10 @@ import java.util.List;
 public interface RoleMapper extends BaseMapper<Role> {
 
     /**
-     * 查询启用账号的已启用角色
+     * 查询用户的有效角色标识
      *
      * @param userId 用户 ID
-     * @return 角色标识列表
+     * @return 已启用的角色标识，账号停用时返回空列表
      */
     List<String> selectRoleKeysByUserId(@Param("userId") Long userId);
 }

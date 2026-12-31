@@ -22,7 +22,7 @@ import java.time.LocalDateTime;
 @EqualsAndHashCode(callSuper = true)
 public class IpBlock extends BaseEntity {
 
-    // IPv4 或 IPv6 二进制地址
+    // 网络字节序的 IP 地址，IPv4 映射地址按 IPv4 存储
     @TableId(type = IdType.INPUT)
     private byte[] ipAddress;
 

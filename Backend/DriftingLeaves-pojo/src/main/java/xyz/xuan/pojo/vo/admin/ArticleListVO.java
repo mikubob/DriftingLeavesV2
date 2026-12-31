@@ -35,47 +35,47 @@ public class ArticleListVO {
     // 文章摘要
     private String summary;
 
-    // 封面对象键
+    // 封面 OSS 对象键
     private String cover;
 
     // 分类 ID，空表示未分类
     private Long categoryId;
 
-    // 关联标签 ID
+    // 关联标签 ID 列表
     @Builder.Default
     private List<Long> tagIds = List.of();
 
-    // 文章类型
+    // 文章类型，1 原创，2 转载，3 翻译
     private Integer articleType;
 
-    // 阅读范围
+    // 可见性，0 公开，1 登录可见，2 私密
     private Integer visibility;
 
-    // 是否置顶
+    // 是否置顶，1 是，0 否
     private Integer isTop;
 
-    // 是否允许评论
+    // 是否允许评论，1 是，0 否
     private Integer allowComment;
 
-    // 文章状态
+    // 文章状态，0 草稿，1 待审核，2 已发布，3 已驳回，4 已下架
     private Integer status;
 
     // 累计阅读量
     private Long visitCount;
 
-    // 首次发布时间
+    // 首次发布时间，重新发布时保留
     private LocalDateTime publishTime;
 
-    // 移入回收站时间
+    // 移入回收站时间，空表示未回收
     private LocalDateTime trashTime;
 
-    // 永久删除时间
+    // 计划永久删除时间，空表示不自动删除
     private LocalDateTime purgeTime;
 
     // 创建时间
     private LocalDateTime createTime;
 
-    // 更新时间
+    // 最近一次保存稿件的时间
     private LocalDateTime updateTime;
 
     // 封面预览地址

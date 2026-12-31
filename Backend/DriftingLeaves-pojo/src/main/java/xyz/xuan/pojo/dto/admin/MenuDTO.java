@@ -33,7 +33,7 @@ public class MenuDTO {
     @Size(max = 255)
     private String path;
 
-    // 目录用 RouteView，内嵌页用 Iframe
+    // 页面组件，目录用 RouteView，内嵌页用 Iframe
     @Size(max = 255)
     private String component;
 
@@ -83,18 +83,18 @@ public class MenuDTO {
     @Max(1)
     private Integer keepAlive;
 
-    // 外链打开方式
+    // 外链打开方式，非外链菜单为空
     @Pattern(regexp = "_blank|_self|_parent")
     private String target;
 
-    // 同级显示顺序
+    // 同级显示顺序，数值越小越靠前
     @NotNull
     private Integer orderNum;
 
     /**
      * 校验内嵌页和外链的地址及打开方式
      *
-     * @return 地址为 HTTP(S) 且符合菜单类型要求时返回 true
+     * @return 地址和打开方式是否符合菜单类型要求
      */
     @AssertTrue
     public boolean isLinkValid() {

@@ -11,7 +11,7 @@ import lombok.Data;
 @Data
 public class StatusDTO {
 
-    // 1 启用，0 禁用
+    // 启用状态，1 启用，0 禁用
     @NotNull
     @Min(0)
     @Max(1)

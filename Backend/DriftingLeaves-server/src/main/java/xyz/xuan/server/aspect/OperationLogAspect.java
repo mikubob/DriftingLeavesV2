@@ -42,7 +42,7 @@ public class OperationLogAspect {
      * @param joinPoint 切入点
      * @param operation 操作注解
      * @return 接口返回值
-     * @throws Throwable 接口异常
+     * @throws Throwable 后台接口抛出的原始异常
      */
     @Around("within(xyz.xuan.server.controller.admin..*) && @annotation(operation)")
     public Object recordOperation(ProceedingJoinPoint joinPoint, LogOperation operation) throws Throwable {

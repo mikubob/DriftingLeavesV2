@@ -22,7 +22,7 @@ public class Visitor {
     // 浏览器持久化的随机 UUID
     private String visitorKey;
 
-    // 服务端取得并规范化的最近访问 IP
+    // 最近一次访问的客户端 IP，按标准格式保存
     private String lastIp;
 
     // 首次访问时间

@@ -20,7 +20,7 @@ public class PageResult<T> {
     private final List<T> rows;
 
     /**
-     * 创建分页结果，保留查询时的记录顺序
+     * 按原顺序保存当前页记录，记录列表为 null 时使用空列表
      *
      * @param total 符合查询条件的总条数
      * @param rows  当前页记录

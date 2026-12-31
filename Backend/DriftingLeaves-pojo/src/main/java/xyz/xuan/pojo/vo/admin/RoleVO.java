@@ -19,13 +19,13 @@ public class RoleVO {
     // 唯一角色标识
     private String roleKey;
 
-    // 显示顺序
+    // 显示顺序，数值越小越靠前
     private Integer orderNum;
 
     // 角色备注
     private String remark;
 
-    // 1 启用，0 禁用
+    // 角色状态，1 启用，0 禁用
     private Integer status;
 
     // 创建时间

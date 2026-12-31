@@ -52,7 +52,7 @@ public class MenuVO {
     // 是否缓存页面，1 是，0 否
     private Integer keepAlive;
 
-    // 外链打开方式
+    // 外链打开方式，非外链菜单为空
     private String target;
 
     // 同级菜单的显示顺序，数值越小越靠前

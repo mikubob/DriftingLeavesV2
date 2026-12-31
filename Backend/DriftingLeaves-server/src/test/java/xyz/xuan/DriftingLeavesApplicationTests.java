@@ -59,7 +59,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
- * 应用启动测试
+ * 应用启动与基础配置测试
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
         "server.address=127.0.0.1",
@@ -118,7 +118,7 @@ class DriftingLeavesApplicationTests {
     }
 
     /**
-     * 验证各类有效期可独立配置
+     * 验证图形验证码、邮箱验证码和第三方授权状态的有效期相互独立
      *
      * @param verificationProperties 验证配置
      */
@@ -130,7 +130,7 @@ class DriftingLeavesApplicationTests {
     }
 
     /**
-     * 验证公共时间字段填充
+     * 验证新增和更新记录时自动填充的时间字段
      *
      * @param sqlSessionFactory 会话工厂
      */
@@ -190,7 +190,7 @@ class DriftingLeavesApplicationTests {
     }
 
     /**
-     * 日期和日期时间只接收约定格式的字符串，可空字段保留 null
+     * 验证日期字段仅接受约定格式的字符串或 null
      *
      * @param jsonMapper 接口 JSON 映射器
      */
@@ -211,7 +211,7 @@ class DriftingLeavesApplicationTests {
     }
 
     /**
-     * 验证 JSON 字段类型约束和空响应数据的序列化
+     * 验证 JSON 字符串与整数的类型约束及空数据的序列化
      *
      * @param jsonMapper 接口 JSON 映射器
      */
@@ -232,7 +232,7 @@ class DriftingLeavesApplicationTests {
     }
 
     /**
-     * 验证无外部连接时的组件装配
+     * 验证应用启动时无需建立数据库连接
      *
      * @param dataSource        数据源
      * @param sqlSessionFactory 会话工厂
@@ -403,7 +403,7 @@ class DriftingLeavesApplicationTests {
     }
 
     /**
-     * 验证各端站点地址的协议和路径限制
+     * 验证站点基址允许子路径，拒绝用户信息、查询参数和片段
      */
     @Test
     void validateWebsiteBaseAddresses() {
@@ -431,7 +431,7 @@ class DriftingLeavesApplicationTests {
     }
 
     /**
-     * 验证分页插件和线程池配置
+     * 验证数据库拦截器顺序、分页上限和异步线程池配置
      *
      * @param mybatisPlusInterceptor MyBatis-Plus 拦截器
      * @param taskExecutor           任务执行器

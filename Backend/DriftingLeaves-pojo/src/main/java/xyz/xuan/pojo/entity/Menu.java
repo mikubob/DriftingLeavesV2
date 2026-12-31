@@ -66,7 +66,7 @@ public class Menu extends BaseEntity {
     // 缓存页面，1 是，0 否
     private Integer keepAlive;
 
-    // 外链打开方式
+    // 外链打开方式，非外链菜单为空
     @TableField(updateStrategy = FieldStrategy.ALWAYS)
     private String target;
 

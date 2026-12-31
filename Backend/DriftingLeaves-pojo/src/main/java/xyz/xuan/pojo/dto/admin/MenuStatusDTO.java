@@ -11,7 +11,7 @@ import lombok.Data;
 @Data
 public class MenuStatusDTO {
 
-    // 0 启用，1 禁用
+    // 菜单状态，0 启用，1 禁用
     @NotNull
     @Min(0)
     @Max(1)

@@ -51,8 +51,8 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
     private final OssProperties ossProperties;
 
     /**
-     * 校验账号和密码，登录后台时还需校验后台访问权限。
-     * 认证失败时保留登录日志，仅在成功时更新用户的最近登录信息。
+     * 使用本站密码登录，后台登录另需入口权限。
+     * 认证失败仍保留日志，最近登录信息仅在成功时更新。
      *
      * @param passwordLoginDTO 登录账号和密码
      * @param stpLogic         当前端的会话管理对象
@@ -148,7 +148,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
     }
 
     /**
-     * 查询当前用户的账号资料，生成头像访问地址并获取有效授权
+     * 查询当前用户的资料、第三方绑定和有效授权
      *
      * @param stpLogic 当前端的会话管理对象
      * @return 用户资料、已绑定平台、角色和权限
@@ -167,7 +167,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
             userProfile.setHasPassword(1);
         }
         if (user.getAvatar() != null) {
-            // 头像由 OSS 直接返回，缓存策略由签名 URL 指定
+            // 头像由 OSS 直接响应，签名中指定禁止缓存
             ResponseHeaderOverrides responseHeaders = new ResponseHeaderOverrides();
             responseHeaders.setCacheControl("no-store");
             GeneratePresignedUrlRequest avatarRequest = new GeneratePresignedUrlRequest(

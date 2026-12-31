@@ -24,7 +24,7 @@ public class ResponseResult<T> {
     private T data;
 
     /**
-     * 返回成功结果
+     * 构建包含业务数据的成功响应
      *
      * @param <T>  数据类型
      * @param data 响应数据
@@ -35,7 +35,7 @@ public class ResponseResult<T> {
     }
 
     /**
-     * 返回无数据的成功结果
+     * 构建不含业务数据的成功响应
      *
      * @return 成功响应
      */

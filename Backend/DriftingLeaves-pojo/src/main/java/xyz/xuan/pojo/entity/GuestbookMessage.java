@@ -31,9 +31,9 @@ public class GuestbookMessage extends BaseEntity {
     // 留言或回复内容
     private String content;
 
-    // 主留言 0 公开，1 私密，回复继承主留言
+    // 可见性，0 公开，1 私密，回复留空并继承主留言
     private Integer isPrivate;
 
-    // 0 待审核，1 已通过，2 已驳回
+    // 审核状态，0 待审核，1 已通过，2 已驳回
     private Integer status;
 }

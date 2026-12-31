@@ -51,7 +51,7 @@ public class SaTokenConfig implements WebMvcConfigurer, StpInterface {
     }
 
     /**
-     * 配置访问权限
+     * 按请求路径校验登录状态和后台入口权限
      *
      * @param registry 拦截器注册器
      */
@@ -71,7 +71,7 @@ public class SaTokenConfig implements WebMvcConfigurer, StpInterface {
     }
 
     /**
-     * 校验控制器请求，跳过跨域预检
+     * 仅对控制器方法执行入口校验
      *
      * @param accessCheck 校验规则
      * @return 路径拦截器
@@ -85,7 +85,7 @@ public class SaTokenConfig implements WebMvcConfigurer, StpInterface {
     }
 
     /**
-     * 查询用户权限
+     * 查询用户的有效权限码
      *
      * @param loginId   用户 ID
      * @param loginType 账号类型
@@ -101,7 +101,7 @@ public class SaTokenConfig implements WebMvcConfigurer, StpInterface {
     }
 
     /**
-     * 查询用户角色
+     * 查询用户的有效角色标识
      *
      * @param loginId   用户 ID
      * @param loginType 账号类型

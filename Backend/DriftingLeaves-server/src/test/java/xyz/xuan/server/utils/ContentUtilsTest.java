@@ -24,7 +24,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class ContentUtilsTest {
 
     /**
-     * 保留排版、代码样式和稳定图片键
+     * 验证正文过滤后保留排版、代码样式和图片对象键
      */
     @Test
     void renderMarkdown() {
@@ -43,7 +43,7 @@ class ContentUtilsTest {
     }
 
     /**
-     * 过滤脚本、事件属性和不允许的地址
+     * 验证正文过滤会移除脚本、事件属性和非法地址
      */
     @Test
     void sanitizeHtml() {
@@ -57,7 +57,7 @@ class ContentUtilsTest {
     }
 
     /**
-     * 区分本地文件名、存储文件名和对象键
+     * 验证原始文件名、存储文件名和对象键的处理规则
      */
     @Test
     void verifyFileNamesAndObjectKeys() {
@@ -79,7 +79,7 @@ class ContentUtilsTest {
     }
 
     /**
-     * 用真实文件内容判断格式，检查尺寸和大小边界
+     * 验证图片格式与扩展名一致且尺寸和大小未超限
      *
      * @throws IOException 创建测试图片失败
      */

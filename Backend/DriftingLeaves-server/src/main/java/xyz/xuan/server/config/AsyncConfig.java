@@ -21,13 +21,13 @@ import java.util.concurrent.ThreadPoolExecutor;
 public class AsyncConfig implements AsyncConfigurer {
 
     /**
-     * 设置线程池拒绝策略
+     * 配置异步线程池的任务拒绝策略
      *
      * @return 线程池定制器
      */
     @Bean
     public static ThreadPoolTaskExecutorCustomizer taskExecutorCustomizer() {
-        // 队列满时由提交线程执行任务
+        // 线程数达到上限且队列已满时，由提交线程执行任务
         return executor -> executor.setRejectedExecutionHandler(new ThreadPoolExecutor.CallerRunsPolicy());
     }
 

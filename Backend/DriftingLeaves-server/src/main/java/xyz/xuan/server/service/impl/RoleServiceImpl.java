@@ -48,7 +48,7 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, Role> implements Ro
     private final RolePermissionService rolePermissionService;
 
     /**
-     * 查询当前账号已启用的角色
+     * 查询指定用户已启用的角色
      *
      * @param userId 用户 ID
      * @return 角色标识列表，账号停用时返回空列表
@@ -110,7 +110,7 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, Role> implements Ro
     }
 
     /**
-     * 按 ID 顺序读取角色的全部权限关联
+     * 按权限 ID 升序查询角色的动作权限
      *
      * @param roleId 角色 ID
      * @return 权限 ID 列表
@@ -273,11 +273,11 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, Role> implements Ro
     }
 
     /**
-     * 按授予和撤销权限分别鉴权，更新角色授权
+     * 更新角色的动作权限，授予和撤销分别鉴权
      *
      * @param roleId        角色 ID
      * @param permissionIds 最终保留的权限 ID 列表
-     * @throws BusinessException 角色或权限不存在
+     * @throws BusinessException 角色或新增的权限不存在
      */
     @Override
     @Transactional

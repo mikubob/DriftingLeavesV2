@@ -36,7 +36,7 @@ public class IpUtils {
     }
 
     /**
-     * 转换为封禁表和离线归属地库使用的网络字节序
+     * 将 IP 地址转换为网络字节序的字节数组
      *
      * @param ip IP 地址
      * @return IPv4 和 IPv4 映射地址占 4 字节，其他 IPv6 地址占 16 字节
@@ -47,9 +47,9 @@ public class IpUtils {
     }
 
     /**
-     * 还原封禁表中的 IP 地址
+     * 将网络字节序的 IP 地址转换为标准文本
      *
-     * @param address IP 字节
+     * @param address 网络字节序的 IP 地址
      * @return 规范化的 IP 地址
      * @throws BusinessException 地址长度错误
      */
@@ -101,7 +101,7 @@ public class IpUtils {
     /**
      * 将网络字节序的地址转换为 InetAddress
      *
-     * @param address IP 字节
+     * @param address 网络字节序的 IP 地址
      * @return 地址对象
      * @throws BusinessException 地址长度错误
      */

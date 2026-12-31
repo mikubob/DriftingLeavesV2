@@ -60,13 +60,13 @@ public class SiteSetting extends BaseEntity {
     // 允许用户申请友链，1 开启，0 关闭
     private Integer linkApplyEnabled;
 
-    // 文章评论审核，1 开启，0 关闭
+    // 文章评论和回复审核，1 开启，0 关闭，管理员回复免审
     private Integer commentReview;
 
     // 主留言审核，1 开启，0 关闭
     private Integer guestbookReview;
 
-    // 回收站保留天数，0 关闭自动清理
+    // 新移入回收站的文章保留天数，0 关闭自动清理
     private Integer articleTrashDays;
 
     // 登录和操作日志保留天数，0 关闭自动清理

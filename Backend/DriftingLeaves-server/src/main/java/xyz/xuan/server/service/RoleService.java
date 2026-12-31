@@ -16,10 +16,10 @@ import java.util.List;
 public interface RoleService extends IService<Role> {
 
     /**
-     * 查询启用账号的已启用角色
+     * 查询用户的有效角色标识
      *
      * @param userId 用户 ID
-     * @return 角色标识列表
+     * @return 已启用的角色标识，账号停用时返回空列表
      */
     List<String> getRoleKeysByUserId(Long userId);
 
@@ -36,6 +36,7 @@ public interface RoleService extends IService<Role> {
      *
      * @param roleId 角色 ID
      * @return 角色详情
+     * @throws BusinessException 角色不存在
      */
     RoleDetailVO getRoleDetail(Long roleId);
 
@@ -52,6 +53,7 @@ public interface RoleService extends IService<Role> {
      *
      * @param roleId  角色 ID
      * @param roleDTO 角色资料
+     * @throws BusinessException 角色不存在
      */
     void updateRole(Long roleId, RoleDTO roleDTO);
 
@@ -60,29 +62,32 @@ public interface RoleService extends IService<Role> {
      *
      * @param roleId 角色 ID
      * @param status 1 启用，0 禁用
+     * @throws BusinessException 角色不存在
      */
     void updateRoleStatus(Long roleId, Integer status);
 
     /**
-     * 批量删除角色及关联记录
+     * 批量删除角色并解除用户、菜单和动作权限关联
      *
      * @param roleIds 角色 ID 列表
      */
     void deleteRoles(List<Long> roleIds);
 
     /**
-     * 覆盖角色菜单，空列表清空授权
+     * 覆盖角色的菜单授权，不影响动作权限
      *
      * @param roleId  角色 ID
-     * @param menuIds 最终保留的菜单 ID 列表
+     * @param menuIds 完整的菜单 ID 列表，空列表清空菜单授权
+     * @throws BusinessException 角色或菜单不存在，或未选择父目录
      */
     void setRoleMenus(Long roleId, List<Long> menuIds);
 
     /**
-     * 按实际增减项设置角色权限
+     * 根据提交的完整列表授予或撤销动作权限
      *
      * @param roleId        角色 ID
-     * @param permissionIds 最终保留的权限 ID 列表
+     * @param permissionIds 完整的动作权限 ID 列表，空列表清空动作权限
+     * @throws BusinessException 角色或新增的权限不存在
      */
     void setRolePermissions(Long roleId, List<Long> permissionIds);
 }

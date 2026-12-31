@@ -7,12 +7,12 @@ import lombok.Data;
 import java.util.List;
 
 /**
- * 设置角色的动作权限
+ * 角色动作权限设置参数
  */
 @Data
 public class RolePermissionDTO {
 
-    // 完整的动作权限 ID 列表，空数组表示清空
+    // 授权后的完整动作权限 ID 列表，空数组表示清空动作权限
     @NotNull
     private List<@NotNull @Positive Long> permissionIds;
 }

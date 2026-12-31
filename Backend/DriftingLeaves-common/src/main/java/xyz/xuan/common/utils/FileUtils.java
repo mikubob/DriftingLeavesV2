@@ -20,7 +20,7 @@ public class FileUtils {
     private final Pattern FILE_EXTENSION_PATTERN = Pattern.compile("[a-zA-Z0-9]{1,16}");
 
     /**
-     * 去掉上传时携带的本地路径，保留原文件名
+     * 提取上传文件名，去除本地路径和首尾空白
      *
      * @param filename 上传文件名
      * @return 不含路径的文件名
@@ -60,7 +60,7 @@ public class FileUtils {
     }
 
     /**
-     * 按已校验的文件格式生成随机存储文件名
+     * 生成带小写扩展名的随机存储文件名
      *
      * @param extension 不含点号的扩展名
      * @return 含扩展名的存储文件名
@@ -74,10 +74,10 @@ public class FileUtils {
     }
 
     /**
-     * 校验本站生成的相对对象键，排除外链、路径回退和临时签名
+     * 校验 OSS 相对对象键的长度和路径格式
      *
      * @param objectKey 对象键
-     * @return 是否合法
+     * @return 对象键是否符合本站命名规则
      */
     public boolean isValidObjectKey(String objectKey) {
         if (objectKey == null || objectKey.isBlank()) {

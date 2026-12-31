@@ -23,7 +23,7 @@ public class PermissionQueryDTO extends PageQuery {
     @Positive
     private Long menuId;
 
-    // 1 启用，0 禁用，空值查全部
+    // 权限状态，1 启用，0 禁用，空表示不限
     @Min(0)
     @Max(1)
     private Integer status;
@@ -40,9 +40,9 @@ public class PermissionQueryDTO extends PageQuery {
     }
 
     /**
-     * 判断是否按条件搜索权限
+     * 判断是否指定了权限筛选条件
      *
-     * @return 是否指定了分页以外的筛选条件
+     * @return 指定菜单、状态或关键字非空时返回 true
      */
     public boolean hasFilters() {
         if (menuId != null || status != null) {

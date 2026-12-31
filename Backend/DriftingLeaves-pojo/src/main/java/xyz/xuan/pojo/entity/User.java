@@ -36,7 +36,7 @@ public class User extends BaseEntity {
     // 邮箱，未绑定时为空
     private String email;
 
-    // 当前邮箱验证时间
+    // 当前邮箱的验证时间，未验证时为空
     private LocalDateTime emailVerifiedTime;
 
     // 显示昵称

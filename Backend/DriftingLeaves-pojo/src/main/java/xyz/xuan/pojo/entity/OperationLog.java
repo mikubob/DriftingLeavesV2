@@ -34,7 +34,7 @@ public class OperationLog {
     // 操作结果，1 成功，0 失败
     private Integer success;
 
-    // 业务失败原因原文，成功时为空
+    // 业务异常的提示信息，成功或发生非业务异常时为空
     private String failureReason;
 
     // 操作人 IP

@@ -31,7 +31,7 @@ public class BrowserUtils {
     }
 
     /**
-     * 从请求中一次解析浏览器、操作系统和设备
+     * 根据 User-Agent 识别浏览器、操作系统和设备类型
      *
      * @param request 当前请求
      * @return 客户端信息，无法识别的字段为空
@@ -63,7 +63,7 @@ public class BrowserUtils {
      *
      * @param userAgent       解析结果
      * @param userAgentHeader 原始 User-Agent
-     * @return 设备类型
+     * @return 设备类型，无法识别时为空
      */
     private String getDeviceType(UserAgent userAgent, String userAgentHeader) {
         String lowercaseUserAgent = userAgentHeader.toLowerCase(Locale.ROOT);

@@ -24,7 +24,7 @@ public class IpBlockInterceptor implements HandlerInterceptor {
      * @param request  HTTP 请求
      * @param response HTTP 响应
      * @param handler  请求处理器
-     * @return 是否放行
+     * @return 无需检查或未命中封禁规则时返回 true
      * @throws BusinessException 当前 IP 已被封禁
      */
     @Override

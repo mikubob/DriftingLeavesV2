@@ -18,7 +18,7 @@ public class RoleQueryDTO extends PageQuery {
     @Size(max = 100)
     private String keyword;
 
-    // 1 启用，0 禁用，空值查全部
+    // 角色状态，1 启用，0 禁用，空表示不限
     @Min(0)
     @Max(1)
     private Integer status;
@@ -36,9 +36,9 @@ public class RoleQueryDTO extends PageQuery {
     }
 
     /**
-     * 判断是否使用搜索权限
+     * 判断是否指定了角色筛选条件
      *
-     * @return 是否指定了有效的角色筛选条件
+     * @return 指定状态或关键字非空时返回 true
      */
     public boolean hasFilters() {
         if (status != null) {

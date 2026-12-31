@@ -24,6 +24,7 @@ public interface IpBlockService extends IService<IpBlock> {
      * 新增或更新指定 IP 的封禁规则
      *
      * @param ipBlockDTO 封禁规则
+     * @throws BusinessException IP 地址格式错误
      */
     void blockIp(IpBlockDTO ipBlockDTO);
 
@@ -31,14 +32,16 @@ public interface IpBlockService extends IService<IpBlock> {
      * 删除指定 IP 的封禁规则
      *
      * @param ip IPv4 或 IPv6 地址
+     * @throws BusinessException IP 地址格式错误
      */
     void unblockIp(String ip);
 
     /**
-     * 判断前台请求地址是否被封禁
+     * 判断客户端 IP 是否被封禁
      *
      * @param ip 客户端 IP 地址
      * @return 是否命中生效中的规则
+     * @throws BusinessException IP 地址格式错误
      */
     boolean isIpBlocked(String ip);
 }

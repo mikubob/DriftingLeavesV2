@@ -30,7 +30,7 @@ public class FileRecord {
     // 上传时的原始文件名，不含本地路径
     private String originalName;
 
-    // 存储文件名
+    // 对象键末尾的文件名，含扩展名
     private String storedName;
 
     // 文件媒体类型，如 image/webp
@@ -39,13 +39,13 @@ public class FileRecord {
     // 文件大小，单位为字节
     private Long sizeBytes;
 
-    // 上传用途
+    // 上传用途，由上传入口决定
     private String purpose;
 
-    // 上传时的业务记录 ID
+    // 上传时的业务记录 ID，尚未关联时为空
     private Long businessId;
 
-    // 上传用户 ID
+    // 上传人 ID，账号删除后保留
     private Long uploaderId;
 
     // 上传时间

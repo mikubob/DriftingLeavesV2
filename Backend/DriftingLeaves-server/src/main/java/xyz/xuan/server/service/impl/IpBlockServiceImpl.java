@@ -55,6 +55,7 @@ public class IpBlockServiceImpl extends ServiceImpl<IpBlockMapper, IpBlock> impl
      * 按 IP 保存封禁原因和到期时间
      *
      * @param ipBlockDTO 封禁规则
+     * @throws BusinessException IP 地址格式错误
      */
     @Override
     public void blockIp(IpBlockDTO ipBlockDTO) {
@@ -77,6 +78,7 @@ public class IpBlockServiceImpl extends ServiceImpl<IpBlockMapper, IpBlock> impl
      * 解除 IP 封禁，忽略不存在的规则
      *
      * @param ip IPv4 或 IPv6 地址
+     * @throws BusinessException IP 地址格式错误
      */
     @Override
     public void unblockIp(String ip) {
@@ -91,6 +93,7 @@ public class IpBlockServiceImpl extends ServiceImpl<IpBlockMapper, IpBlock> impl
      *
      * @param ip 客户端 IP 地址
      * @return 是否命中封禁规则
+     * @throws BusinessException IP 地址格式错误
      */
     @Override
     public boolean isIpBlocked(String ip) {
@@ -103,7 +106,7 @@ public class IpBlockServiceImpl extends ServiceImpl<IpBlockMapper, IpBlock> impl
     /**
      * 筛选永久封禁和未到期的限时封禁
      *
-     * @return 带生效条件的查询
+     * @return 当前生效的封禁规则查询条件
      */
     private LambdaQueryChainWrapper<IpBlock> queryActiveBlocks() {
         LocalDateTime now = LocalDateTime.now(clock);

@@ -19,7 +19,7 @@ public interface MenuService extends IService<Menu> {
      * 查询用户的后台路由菜单
      *
      * @param userId 用户 ID
-     * @return 当前用户可访问的路由菜单树
+     * @return 指定用户可访问的路由菜单树
      */
     List<MenuRouteVO> getRouteTreeByUserId(Long userId);
 
@@ -68,7 +68,7 @@ public interface MenuService extends IService<Menu> {
     void updateMenuStatus(Long menuId, Integer isDisable);
 
     /**
-     * 删除无子菜单和权限的菜单，清理角色菜单关联
+     * 删除菜单及其角色授权，要求菜单下没有子菜单和动作权限
      *
      * @param menuId 菜单 ID
      * @throws BusinessException 菜单仍有子菜单或所属权限

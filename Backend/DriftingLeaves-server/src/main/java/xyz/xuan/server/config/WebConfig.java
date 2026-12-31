@@ -13,7 +13,7 @@ import xyz.xuan.server.interceptor.AccessLimitInterceptor;
 import xyz.xuan.server.interceptor.IpBlockInterceptor;
 
 /**
- * Web 配置
+ * 接口拦截器与跨域配置
  */
 @Configuration
 @RequiredArgsConstructor
@@ -26,7 +26,7 @@ public class WebConfig implements WebMvcConfigurer {
     private String[] allowedOrigins;
 
     /**
-     * 注册响应缓存控制、IP 封禁和限流拦截器
+     * 禁止缓存接口响应，按访问范围检查 IP 封禁和请求频率
      *
      * @param registry 拦截器注册器
      */

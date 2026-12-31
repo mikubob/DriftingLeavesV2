@@ -25,7 +25,7 @@ public class ImageUtils {
     private final ImageProperties imageProperties;
 
     /**
-     * 解码确认的图片信息
+     * 通过校验的图片信息
      */
     @Data
     public static class ImageInfo {
@@ -44,7 +44,7 @@ public class ImageUtils {
     }
 
     /**
-     * 按统一配置校验图片大小、格式和尺寸
+     * 校验图片大小、格式、尺寸和文件内容
      *
      * @param uploadedImage 上传图片
      * @return 实际图片信息
@@ -67,7 +67,7 @@ public class ImageUtils {
         if (!formatAllowed) {
             throw new BusinessException(400, "不支持的图片格式");
         }
-        // 以文件内容识别格式，不依赖客户端提交的 Content-Type
+        // 文件实际格式必须与扩展名一致
         try (InputStream input = uploadedImage.getInputStream();
              var imageInputStream = new MemoryCacheImageInputStream(input)) {
             Iterator<ImageReader> imageReaders = ImageIO.getImageReaders(imageInputStream);
@@ -89,7 +89,7 @@ public class ImageUtils {
                 if (height <= 0 || height > maxDimension) {
                     throw new BusinessException(400, "图片尺寸超过限制");
                 }
-                // 在解码前限制内存占用，使用长整型计算像素数
+                // 解码前限制总像素数，避免大图占用过多内存
                 long pixelCount = (long) width * height;
                 if (pixelCount > imageProperties.getMaxPixels()) {
                     throw new BusinessException(400, "图片尺寸超过限制");

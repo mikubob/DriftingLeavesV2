@@ -55,7 +55,7 @@ class RoleControllerTest extends AuthorizationTestSupport {
     }
 
     /**
-     * 验证角色列表顺序、分页、条件筛选与浏览权限分离
+     * 验证角色分页排序及列表权限与搜索权限的区分
      *
      * @throws Exception 请求失败
      */
@@ -85,7 +85,7 @@ class RoleControllerTest extends AuthorizationTestSupport {
     }
 
     /**
-     * 验证新增默认值、唯一标识、启停及清空备注
+     * 验证角色创建时的默认状态和标识唯一性，以及编辑时的状态和备注
      *
      * @throws Exception 请求失败
      */
@@ -152,7 +152,7 @@ class RoleControllerTest extends AuthorizationTestSupport {
     }
 
     /**
-     * 验证菜单独立覆盖、父目录校验及重复 ID 去重
+     * 验证菜单授权包含父目录、自动去重且不影响动作权限
      *
      * @throws Exception 请求失败
      */
@@ -205,7 +205,7 @@ class RoleControllerTest extends AuthorizationTestSupport {
     }
 
     /**
-     * 验证授权范围不变时的权限校验
+     * 验证授权未变化时仍需具备授予或撤销权限之一
      *
      * @throws Exception 请求失败
      */
@@ -265,7 +265,7 @@ class RoleControllerTest extends AuthorizationTestSupport {
     }
 
     /**
-     * 验证批量删除上限、授权参数及角色存在性
+     * 验证角色批量删除的数量限制和授权请求的参数约束
      *
      * @throws Exception 请求失败
      */

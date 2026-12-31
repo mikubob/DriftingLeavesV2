@@ -14,7 +14,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class RequestUtilsTest {
 
     /**
-     * 只使用容器提供的地址，合并 IPv4 和映射地址
+     * 验证客户端 IP 取自容器，IPv4 及其映射地址解析结果一致
      */
     @Test
     void getClientIp() {
@@ -30,7 +30,7 @@ class RequestUtilsTest {
     }
 
     /**
-     * 校验本地网段，拒绝域名、端口和无效地址
+     * 验证本地地址识别和 IP 格式限制
      */
     @Test
     void validateIp() {
@@ -46,7 +46,7 @@ class RequestUtilsTest {
     }
 
     /**
-     * 通过随包离线库验证双协议查询和 IPv4 映射地址
+     * 验证离线库可查询 IPv4、IPv6 和 IPv4 映射地址的归属地
      */
     @Test
     void lookupOfflineRegion() {
@@ -60,7 +60,7 @@ class RequestUtilsTest {
     }
 
     /**
-     * 省市去重，空地区不写占位文字
+     * 验证省市同名时只显示一次，未知地区不显示占位符
      */
     @Test
     void displayRegion() {
@@ -71,7 +71,7 @@ class RequestUtilsTest {
     }
 
     /**
-     * 区分桌面浏览器、平板、手机和未知客户端
+     * 验证电脑、平板、手机和未知客户端的识别结果
      */
     @Test
     void parseBrowser() {

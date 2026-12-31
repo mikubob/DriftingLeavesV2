@@ -16,7 +16,7 @@ services:
             SERVER_PORT: "8080"
             JAVA_TOOL_OPTIONS: "-Xms256m -Xmx1024m"
             DL_LOG_FILE: /app/logs/drifting-leaves.log
-            # 仅接受下方 Nginx 容器提供的真实客户端地址
+            # 仅信任 Nginx 容器转发的客户端地址
             DL_TRUSTED_PROXY_PATTERN: '172[.]29[.]251[.]2'
         volumes:
             - backend-logs:/app/logs
@@ -69,6 +69,6 @@ networks:
                 - subnet: 172.29.251.0/29
                   # 动态分配范围避开 Nginx 的固定地址
                   ip_range: 172.29.251.4/30
-    # 沿用独立部署的 MySQL 和 Redis 所在网络
+    # 外部 MySQL 和 Redis 所在网络
     driftingleaves:
         external: true

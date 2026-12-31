@@ -21,7 +21,7 @@ public class AddressUtils {
     private final Region UNKNOWN_REGION = new Region(null, null, null);
 
     /**
-     * 访问统计使用的国家、省份和城市
+     * IP 归属地信息
      */
     @Data
     public static class Region {
@@ -36,7 +36,7 @@ public class AddressUtils {
         private final String city;
 
         /**
-         * 合并省市供登录日志使用
+         * 生成登录日志中的地区名称，省市同名时只显示一次
          *
          * @return 省市名称，省市未知时返回国家或地区
          */
@@ -72,7 +72,7 @@ public class AddressUtils {
             return UNKNOWN_REGION;
         }
         try {
-            // ip2region 3.x 默认字段为国家、省份、城市、运营商和国家代码
+            // 离线库前三列依次为国家或地区、省份、城市
             String[] regionFields = StrUtil.splitToArray(searcher.search(ipAddressBytes), "|");
             if (regionFields.length < 3) {
                 return UNKNOWN_REGION;
@@ -88,7 +88,7 @@ public class AddressUtils {
     }
 
     /**
-     * 加载并校验离线库，缺少数据时不影响访问和登录
+     * 加载离线归属地库并校验地址版本
      *
      * @param version      地址版本
      * @param databasePath 类路径下的离线库
@@ -129,10 +129,10 @@ public class AddressUtils {
     }
 
     /**
-     * 去掉省市和自治区后缀
+     * 去除省、市、自治区和特别行政区后缀
      *
      * @param regionField 省市字段
-     * @return 统计展示名称
+     * @return 地区简称，未知时为空
      */
     private String removeRegionSuffix(String regionField) {
         String regionName = normalizeRegionField(regionField);

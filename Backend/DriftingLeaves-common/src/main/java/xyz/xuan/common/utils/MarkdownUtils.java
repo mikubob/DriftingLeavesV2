@@ -19,7 +19,7 @@ public class MarkdownUtils {
     private final HtmlRenderer HTML_RENDERER = HtmlRenderer.builder().build();
     private final Safelist HTML_SAFELIST = new Safelist(Safelist.relaxed()) {
         /**
-         * 正文图片允许使用本站的稳定对象键
+         * 正文图片的 src 属性允许使用本站 OSS 对象键
          *
          * @param tag       标签名
          * @param element   当前元素

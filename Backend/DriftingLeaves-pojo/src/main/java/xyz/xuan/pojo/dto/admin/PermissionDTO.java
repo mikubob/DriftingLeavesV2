@@ -18,7 +18,7 @@ public class PermissionDTO {
     @Positive
     private Long menuId;
 
-    // 操作权限码，禁止 Sa-Token 通配授权
+    // 动作权限码，不能包含通配符 *
     @NotBlank
     @Size(max = 100)
     @Pattern(regexp = "[^*]+")

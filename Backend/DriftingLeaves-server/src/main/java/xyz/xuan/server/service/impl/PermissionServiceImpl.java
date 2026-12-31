@@ -86,7 +86,7 @@ public class PermissionServiceImpl extends ServiceImpl<PermissionMapper, Permiss
     }
 
     /**
-     * 创建启用的权限项，角色授权单独设置
+     * 新增动作权限，默认启用且不授予任何角色
      *
      * @param permissionDTO 权限资料
      * @return 新增权限的 ID

@@ -23,7 +23,7 @@ import java.util.List;
 @RequiredArgsConstructor
 public class AccessLimitInterceptor implements HandlerInterceptor {
 
-    // 原子执行计数和首次过期设置
+    // 首次请求确定限流窗口，后续请求只增加计数
     private static final DefaultRedisScript<Long> COUNT_REQUESTS = new DefaultRedisScript<>("""
             local count = redis.call('INCR', KEYS[1])
             if count == 1 then redis.call('EXPIRE', KEYS[1], ARGV[1]) end
@@ -36,12 +36,13 @@ public class AccessLimitInterceptor implements HandlerInterceptor {
     private String environment;
 
     /**
-     * 校验接口访问次数
+     * 按客户端 IP 和接口检查请求频率
      *
      * @param request  HTTP 请求
      * @param response HTTP 响应
      * @param handler  请求处理器
-     * @return 是否放行
+     * @return 未限流时返回 true
+     * @throws BusinessException 请求次数超限或未取得计数
      */
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) {

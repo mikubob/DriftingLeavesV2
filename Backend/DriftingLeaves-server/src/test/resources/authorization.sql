@@ -50,7 +50,7 @@ INSERT INTO `user` (id, status, username, nickname, email, email_verified_time) 
     (8, 0, 'disabled', '停用', NULL, NULL),
     (9, 1, 'reader', '读者', 'reader@example.com', NULL),
     (10, 1, 'author', '作者', 'author@example.com', CURRENT_TIMESTAMP);
--- 独立测试库密码为两端各带一个空格的 password
+-- 测试账号密码为“ password ”，首尾各含一个空格。
 UPDATE `user` SET password_hash = '$2a$04$eaBjXL21Si6XUgOLpNRRTOJ3ieBgi/nwXPR.SDOssVpA2xkHK0VFy';
 INSERT INTO user_oauth VALUES (10, 'GITHUB');
 INSERT INTO `user` (id, status, username, nickname) VALUES (11, 1, 'no_password', '未设置密码');

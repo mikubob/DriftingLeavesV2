@@ -18,7 +18,7 @@ public class IpBlockDTO {
     @Size(max = 45)
     private String ip;
 
-    // 封禁原因
+    // 封禁原因，可为空
     @Size(max = 255)
     private String reason;
 

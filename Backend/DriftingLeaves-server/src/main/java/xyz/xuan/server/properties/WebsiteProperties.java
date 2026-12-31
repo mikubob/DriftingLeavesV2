@@ -19,22 +19,22 @@ import java.net.URI;
 @ConfigurationProperties(prefix = "app.website")
 public class WebsiteProperties {
 
-    // 后台管理
+    // 管理后台基址
     private URI admin;
 
-    // 博客
+    // 博客基址
     private URI blog;
 
-    // 个人主页
+    // 个人首页基址
     private URI home;
 
-    // 在线简历
+    // 在线简历基址
     private URI cv;
 
     /**
-     * 校验已配置的站点地址，允许各端独立部署
+     * 校验各端的 HTTP 或 HTTPS 基址，跳过未配置的站点
      *
-     * @return 是否均为有效的 HTTP 或 HTTPS 基址
+     * @return 所有已配置的地址是否有效
      */
     @AssertTrue(message = "站点地址须为含主机名的 HTTP 或 HTTPS 基址")
     public boolean isAddressValid() {

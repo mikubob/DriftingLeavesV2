@@ -12,9 +12,9 @@ import java.util.List;
 @EqualsAndHashCode(callSuper = true)
 public class RoleDetailVO extends RoleVO {
 
-    // 菜单 ID，含已停用的菜单
+    // 直接授予的菜单 ID 列表，含停用项
     private List<Long> menuIds;
 
-    // 权限 ID，含已停用的权限
+    // 直接授予的动作权限 ID 列表，含停用项
     private List<Long> permissionIds;
 }

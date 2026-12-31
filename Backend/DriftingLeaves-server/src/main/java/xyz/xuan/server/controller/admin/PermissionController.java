@@ -24,7 +24,7 @@ import xyz.xuan.server.annotation.LogOperation;
 import xyz.xuan.server.service.PermissionService;
 
 /**
- * 后台权限管理接口
+ * 后台动作权限管理接口
  */
 @RestController
 @RequestMapping("/admin/permissions")

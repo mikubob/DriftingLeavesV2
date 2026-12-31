@@ -58,7 +58,7 @@ class SaTokenConfigTest extends AuthorizationTestSupport {
     }
 
     /**
-     * 验证指定账号的授权范围、启停状态和跨角色去重
+     * 验证多角色权限合并去重，停用账号无有效授权
      */
     @Test
     void queryAccountGrants() {
@@ -107,7 +107,7 @@ class SaTokenConfigTest extends AuthorizationTestSupport {
     }
 
     /**
-     * 使用内存会话验证跨端访问、权限和独立退出
+     * 验证博客与后台会话隔离，退出一端不影响另一端
      *
      * @param mockMvc 模拟请求客户端
      * @throws Exception 模拟请求失败
@@ -240,7 +240,7 @@ class SaTokenConfigTest extends AuthorizationTestSupport {
     }
 
     /**
-     * 验证菜单和动作权限启停对已有会话的影响
+     * 验证菜单和动作权限的启停对已有会话立即生效
      *
      * @param mockMvc 模拟请求客户端
      * @throws Exception 模拟请求失败
@@ -303,7 +303,7 @@ class SaTokenConfigTest extends AuthorizationTestSupport {
     }
 
     /**
-     * 验证空白筛选只需列表权限，实际筛选只需搜索权限
+     * 验证无筛选条件时校验列表权限，有筛选条件时校验搜索权限
      *
      * @param mockMvc 模拟请求客户端
      * @throws Exception 模拟请求失败
@@ -328,7 +328,7 @@ class SaTokenConfigTest extends AuthorizationTestSupport {
     }
 
     /**
-     * 验证菜单引用限制、权限批量去重和关联授权清理
+     * 验证菜单的删除限制及批量删除权限时的授权清理
      *
      * @param mockMvc               模拟请求客户端
      * @param roleMenuService       角色菜单关联服务

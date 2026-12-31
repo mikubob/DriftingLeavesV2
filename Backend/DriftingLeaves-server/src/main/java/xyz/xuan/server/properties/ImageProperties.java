@@ -39,7 +39,7 @@ public class ImageProperties {
     /**
      * 校验图片大小上限
      *
-     * @return 是否为正数
+     * @return 已配置且字节数大于零时返回 true
      */
     @AssertTrue(message = "图片大小上限必须大于零")
     public boolean isMaxSizeValid() {

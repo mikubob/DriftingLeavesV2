@@ -111,7 +111,7 @@ public class RoleController {
     }
 
     /**
-     * 删除角色和相关授权
+     * 批量删除角色及其关联授权
      *
      * @param batchDeleteDTO 待删除的角色 ID 列表
      * @return 删除结果
@@ -125,7 +125,7 @@ public class RoleController {
     }
 
     /**
-     * 设置指定角色的菜单
+     * 覆盖角色的菜单授权
      *
      * @param id          角色 ID
      * @param roleMenuDTO 最终保留的菜单
@@ -141,7 +141,7 @@ public class RoleController {
     }
 
     /**
-     * 设置角色的动作权限
+     * 更新角色的动作权限
      *
      * @param id                角色 ID
      * @param rolePermissionDTO 最终保留的权限

@@ -31,7 +31,7 @@ public class Skill extends BaseEntity {
     // 熟练度百分比，0 到 100
     private Integer proficiency;
 
-    // 1 前端内置图标，2 自定义图片
+    // 图标类型，1 前端内置图标，2 自定义图片
     private Integer iconType;
 
     // 内置图标名称或自定义图标 OSS 对象键

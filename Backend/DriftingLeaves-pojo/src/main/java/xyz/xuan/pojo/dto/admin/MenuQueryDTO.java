@@ -6,7 +6,7 @@ import jakarta.validation.constraints.Size;
 import lombok.Data;
 
 /**
- * 管理菜单树查询条件
+ * 后台菜单树查询条件
  */
 @Data
 public class MenuQueryDTO {
@@ -15,7 +15,7 @@ public class MenuQueryDTO {
     @Size(max = 100)
     private String keyword;
 
-    // 0 启用，1 禁用，空值查全部
+    // 菜单状态，0 启用，1 禁用，空表示不限
     @Min(0)
     @Max(1)
     private Integer isDisable;
@@ -32,9 +32,9 @@ public class MenuQueryDTO {
     }
 
     /**
-     * 判断是否按条件搜索菜单
+     * 判断是否指定了菜单筛选条件
      *
-     * @return 是否指定了有效筛选条件
+     * @return 指定状态或关键字非空时返回 true
      */
     public boolean hasFilters() {
         if (isDisable != null) {

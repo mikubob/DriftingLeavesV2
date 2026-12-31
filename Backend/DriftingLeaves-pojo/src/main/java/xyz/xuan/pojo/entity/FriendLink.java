@@ -19,7 +19,7 @@ public class FriendLink extends BaseEntity {
     // 友链 ID
     private Long id;
 
-    // 友链申请人 ID
+    // 申请人 ID，管理员直接添加或申请账号删除后为空
     private Long userId;
 
     // 所属分组 ID，空表示未分组
@@ -37,7 +37,7 @@ public class FriendLink extends BaseEntity {
     // 网站头像或 Logo 地址
     private String logo;
 
-    // 0 待审核，1 已通过，2 已驳回
+    // 审核状态，0 待审核，1 已通过，2 已驳回
     private Integer status;
 
     // 是否展示已通过的友链，1 显示，0 隐藏

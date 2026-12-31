@@ -27,7 +27,7 @@ import java.util.TimeZone;
 public class TimeConfig implements WebMvcConfigurer {
 
     static final ZoneId ZONE_ID = ZoneId.of("Asia/Shanghai");
-    // 严格解析 yyyy 时补全公元纪年，拒绝不存在的日期
+    // 严格模式下 yyyy 表示纪年内的年份，未指定纪元时按公元解析
     static final DateTimeFormatter DATE_TIME_FORMATTER = new DateTimeFormatterBuilder()
             .appendPattern("yyyy-MM-dd HH:mm:ss")
             .parseDefaulting(ChronoField.ERA, IsoEra.CE.getValue())

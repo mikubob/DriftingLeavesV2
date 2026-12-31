@@ -1,6 +1,6 @@
 -- DriftingLeaves 初始化脚本（MySQL 8.0.13+），执行前请选择目标空库。
 -- MySQL 8.0.16 起执行 CHECK 约束，涵盖阅读量、文件字节数、经历日期和技能熟练度。
--- 表名采用小写单数和下划线，按业务对象或关联关系命名。端的访问范围由菜单和权限决定。
+-- 表名使用小写单数和下划线。菜单控制导航，动作权限控制接口访问。
 -- 只有文章可以移入回收站。其他删除直接执行 DELETE，显隐、启停和审核状态只控制业务行为。
 -- 表间通过 ID 关联，不建外键。后端在同一事务中检查引用、处理关联数据并删除目标记录。
 
@@ -112,7 +112,7 @@ CREATE TABLE role_permission (
     KEY idx_role_permission_permission (permission_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_ci COMMENT='角色与操作权限关联';
 
--- 文章可不选分类和标签，最多一个单层分类，可有多个标签。
+-- 每篇文章最多归属一个分类，可关联多个标签。分类和标签均可为空。
 -- 名称和 slug 各自在本表内唯一。隐藏项仍占用名称和 slug。
 -- 删除后，名称和 slug 可以重新使用。
 CREATE TABLE category (
@@ -439,7 +439,7 @@ CREATE TABLE page_view (
     KEY idx_page_view_article (article_id, view_time)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_ci COMMENT='页面访问记录';
 
--- 按 IP 而非访客标识封禁。地址固定在规则中，不随访客换网改变。
+-- 封禁规则按 IP 地址匹配，访客更换网络后按新地址判断。
 CREATE TABLE ip_block (
     ip_address  VARBINARY(16) NOT NULL COMMENT '网络字节序，IPv4 和 IPv4 映射地址存 4 字节，IPv6 存 16 字节',
     reason      VARCHAR(255)  DEFAULT NULL COMMENT '封禁原因',
@@ -450,7 +450,7 @@ CREATE TABLE ip_block (
     KEY idx_ip_block_expire (expire_time)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_ci COMMENT='IP 封禁规则';
 
--- 日志保留事件发生时的用户 ID，不跟随账号或业务记录删除。审计字段按原值记录，有对应权限的人可查看原值。
+-- 日志保留事件发生时的用户 ID，删除账号或业务记录不影响日志。查看审计原文需具备相应权限。
 -- 不记录密码、验证码、令牌、原始异常、完整请求体或响应体。
 CREATE TABLE login_log (
     id             BIGINT       NOT NULL AUTO_INCREMENT COMMENT '登录日志 ID',
@@ -487,7 +487,7 @@ CREATE TABLE operation_log (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_ci COMMENT='后台写操作日志';
 
 -- 一个上传成功的 OSS 对象对应一条记录。用途和业务 ID 只反映上传当时的来源。
--- 业务表继续保存对象键。删除文件无需查询或修改业务表，不建立引用关系表。
+-- 业务表直接保存对象键，删除文件不修改业务记录。
 CREATE TABLE `file` (
     id            BIGINT       NOT NULL AUTO_INCREMENT COMMENT '文件 ID',
     object_key    VARCHAR(512) COLLATE utf8mb4_bin NOT NULL COMMENT '当前 OSS 桶内的唯一对象键，区分大小写',
@@ -748,7 +748,7 @@ WHERE `role`.role_key = 'AUTHOR' AND menu.id IN (1, 3, 31, 32);
 
 -- 后端须按登录用户校验文章归属。作者投稿须送审，修改已上线文章时立即下架，
 -- 由管理员重新审核通过后展示。作者只能查看和回复本人文章下已通过的评论。
--- 作者回复按站点评论审核开关处理，作者可以单独查询自己回复的审核进度。
+-- 作者回复遵循站点的评论审核设置，可单独查询本人回复的审核进度。
 INSERT INTO role_permission (role_id, permission_id)
 SELECT `role`.id, permission.id
 FROM `role` CROSS JOIN permission
@@ -771,8 +771,8 @@ WHERE `role`.role_key = 'AUTHOR' AND permission.permission_key IN (
 COMMIT;
 
 -- 以下 SQL 示例不参与初始化。:参数 表示绑定值，:user_id 取自登录会话，:now 为操作时间。
--- 每项多表删除由 Service 开启事务，先锁定要删除的记录，检查不通过或写入失败时回滚。
--- 新建或修改关联时，在同一事务内用 SELECT ... FOR SHARE 确认被引用的记录存在。数据库批量写入整批提交，普通删除跳过缺失记录。文件删除按文件处理。
+-- 多表删除在同一事务内锁定目标记录，校验或写入失败时回滚。
+-- 关联写入时在事务内锁定并校验引用记录。批量写入整批提交，普通删除跳过缺失记录，文件逐个删除。
 -- ids 和排序 items 限 1 至 100 项，排序拒绝重复 ID。全量授权和文章标签数组可为空，去重后保存，不按批量上限截断。
 -- 账号含 @ 时只匹配已验证邮箱，其他输入只匹配用户名。第三方按 source 和 uuid 识别，首次创建的账号密码为空。
 -- 业务图片字段保留对象键，友链 logo 也可为外链。列表和详情的预览地址在返回时生成，不写入表中。
@@ -836,14 +836,14 @@ COMMIT;
 -- DELETE FROM article_tag WHERE tag_id IN (:ids);
 -- DELETE FROM tag WHERE id IN (:ids);
 
--- 文章操作示例（仅供后端实现参考，不随初始化执行）
+-- 文章操作示例
 -- 操作权限由后端检查，作者写入还须匹配 author_id，不从表单获取操作者或审核状态。
 -- 已启用角色的有效权限合并去重。后台入口要求 admin:access，再按动作校验权限和本人范围。
 -- 选项仅查可见分类和标签。编辑回显按原关联查询名称和 is_visible，包含隐藏项。
 -- 保存前核对分类及去重后的标签 ID。缺失返回 404，新增隐藏关联返回 409，原隐藏项可以保留或移除。
 -- 未回收文章可保存为草稿。本人从草稿、已发布、已驳回或已下架送审，待审稿要修改时先保存草稿。
 
--- 1. 公开文章列表只读主表。登录可见文章的列表将 visibility = 0 改为 visibility IN (0, 1)。
+-- 1. 文章列表只读主表。匿名访问仅展示公开文章，登录后可查看 visibility IN (0, 1) 的文章。
 -- SELECT id, title, slug, author_id, category_id, summary, cover, is_top, visit_count, publish_time
 -- FROM article
 -- WHERE status = 2 AND trash_time IS NULL AND visibility = 0
@@ -909,7 +909,7 @@ COMMIT;
 -- 6. 管理员设置全站保留天数，仅影响以后移入的文章。0 表示新回收文章不自动清理。
 -- UPDATE site_setting SET article_trash_days = :days WHERE id = 1;
 
--- 7. 作者回收本人文章。Spring Boot 读取设置，用 :now 加保留天数得到 :purge_time，
+-- 7. 作者将本人文章移入回收站。计划删除时间 :purge_time 为 :now 加上保留天数，
 -- 天数为 0 时传 NULL。重复回收不延长已有期限。管理员回收他人文章时另行校验管理权限。
 -- SELECT article_trash_days FROM site_setting WHERE id = 1;
 -- UPDATE article SET trash_time = :now, purge_time = :purge_time
@@ -935,7 +935,7 @@ COMMIT;
 -- DELETE FROM article WHERE id IN (:purge_ids) AND trash_time IS NOT NULL;
 -- 主表删除行数应与锁定数量相同，否则回滚。分类、标签、文件和历史访问记录保留。
 
--- 评论操作示例（仅供后端实现参考，不随初始化执行）
+-- 评论操作示例
 -- 1. 发表评论或回复前须登录并校验文章阅读权限。写入与删除都在事务中先锁定同一文章，
 -- 避免删除讨论时插入新回复。若文章关闭评论则终止发言，管理员免审也不能绕过开关。
 -- SELECT id, allow_comment FROM article
@@ -992,7 +992,7 @@ COMMIT;
 -- DELETE FROM article_comment WHERE article_id = :article_id AND id IN (:branch_ids);
 -- COMMIT;
 
--- 文章点赞操作示例（仅供后端实现参考，不随初始化执行）
+-- 文章点赞操作示例
 -- 1. 点赞和取消前由后端确认登录。:user_id 和 :can_read_private_article 均从登录会话及权限获取。
 -- 仅允许给当前可读的已发布文章点赞，重复请求保留原点赞时间。
 -- INSERT INTO article_like (article_id, user_id)
@@ -1011,7 +1011,7 @@ COMMIT;
 -- SELECT article_id, COUNT(*) AS like_count, COUNT(CASE WHEN user_id = :user_id THEN 1 END) AS liked
 -- FROM article_like WHERE article_id IN (:article_ids) GROUP BY article_id;
 
--- 留言板和审核设置示例（仅供后端实现参考，不随初始化执行）
+-- 留言板和审核设置示例
 -- :can_read_private_message 要求 admin:access 和 blog:leave-word:details。游客的 :user_id 为 NULL，权限值为 0。
 -- 私密留言的详情、列表和回复都按主留言检查身份。后台入口还要校验 admin:access。
 -- :can_review、:can_reply、:can_delete 分别对应 blog:leave-word:review、blog:leave-word:reply、blog:leave-word:delete。
@@ -1074,7 +1074,7 @@ COMMIT;
 -- DELETE FROM guestbook_message WHERE id IN (:branch_ids) AND COALESCE(root_id, id) = :root_id;
 -- COMMIT;
 
--- 友链操作示例（仅供后端实现参考，不随初始化执行）
+-- 友链操作示例
 -- 1. 申请人由登录会话确定，要求当前邮箱已验证。用户不能指定审核结果或排序。
 -- POST /api/blog/links 按客户端 IP 限流，每 60 秒最多 10 次，超限返回 429。计数在 Redis 维护。
 -- INSERT INTO friend_link (user_id, name, url, description, logo)
@@ -1109,7 +1109,7 @@ COMMIT;
 -- UPDATE friend_link SET group_id = NULL WHERE group_id = :group_id;
 -- DELETE FROM friend_link_group WHERE id = :group_id;
 
--- 站点设置操作示例（仅供后端实现参考，不随初始化执行）
+-- 站点设置操作示例
 -- 1. Blog 和 Home 共用公开资料。图片对象键由后端转换成展示地址。
 -- SELECT site_setting.site_name, site_setting.description, site_setting.logo,
 --        site_setting.favicon, site_setting.record_info, site_setting.start_time,
@@ -1135,7 +1135,7 @@ COMMIT;
 -- WHERE id = 1 AND :comment_enabled IN (0, 1) AND :guestbook_enabled IN (0, 1)
 --   AND :link_apply_enabled IN (0, 1);
 
--- 社交链接操作示例（仅供后端实现参考，不随初始化执行）
+-- 社交链接操作示例
 -- 1. 三端共用此查询。后端将图标和二维码的 OSS 对象键转成展示地址。
 -- SELECT id, name, icon_type, icon, action_type, action_value FROM social_link
 -- WHERE is_visible = 1 ORDER BY order_num, id;
@@ -1149,7 +1149,7 @@ COMMIT;
 -- UPDATE social_link SET is_visible = :is_visible WHERE id = :id AND :is_visible IN (0, 1);
 -- DELETE FROM social_link WHERE id = :id;
 
--- CV 经历操作示例（仅供后端实现参考，不随初始化执行）
+-- CV 经历操作示例
 -- 1. 公开页面只展示可见经历，按类型分组。日期显示为 2025.09.01，结束日期为空显示“至今”。
 -- SELECT experience_type.id AS type_id, experience_type.name AS type_name,
 --        experience.id, experience.title, experience.subtitle, experience.logo,
@@ -1179,7 +1179,7 @@ COMMIT;
 -- UPDATE experience SET is_visible = :is_visible WHERE id = :id AND :is_visible IN (0, 1);
 -- DELETE FROM experience WHERE id = :id;
 
--- CV 技能操作示例（仅供后端实现参考，不随初始化执行）
+-- CV 技能操作示例
 -- 1. 只展示可见技能。无可见技能的分组不展示，同一排序值按 ID 稳定排列。
 -- SELECT skill_group.id AS group_id, skill_group.name AS group_name, skill.id, skill.name, skill.description,
 --        skill.proficiency, skill.icon_type, skill.icon
@@ -1204,7 +1204,7 @@ COMMIT;
 -- UPDATE skill SET is_visible = :is_visible WHERE id = :id AND :is_visible IN (0, 1);
 -- DELETE FROM skill WHERE id = :id;
 
--- 邮件订阅操作示例（仅供后端实现参考，不随初始化执行）
+-- 邮件订阅操作示例
 -- 1. 用户操作的 :user_id 来自登录会话。首次订阅前先绑定并验证邮箱，三个偏好由用户分别选择。
 -- 账号换绑时，邮箱和验证时间在同一事务内更新。未经验证的邮箱不得接收订阅邮件。
 -- INSERT INTO subscription (user_id, notify_article, notify_comment_reply, notify_guestbook_reply)
@@ -1279,7 +1279,7 @@ COMMIT;
 --   AND subscription.is_subscribed = 1 AND subscription.is_disabled = 0 AND subscription.notify_guestbook_reply = 1
 --   AND `user`.status = 1 AND `user`.email IS NOT NULL AND `user`.email_verified_time IS NOT NULL;
 
--- 访问统计操作示例（仅供后端实现参考，不随初始化执行）
+-- 访问统计操作示例
 -- 1. 服务端核验来源站点、访问 IP 和文章阅读权限。只保留路径与来源域名，不保存完整 URL、查询串或原始 UA。
 -- 每次成功打开页面只上报一次，文章详情由详情入口记录，前端不再重复上报。刷新或再次打开另计一次。
 -- 在同一连接和事务内执行。:user_id 取自当前会话，未登录传 NULL，非文章页面的 :article_id 传 NULL。
@@ -1317,7 +1317,7 @@ COMMIT;
 -- 5. 按站点分批清理指定时间前的访问明细。清理会影响历史统计，不扣减文章累计阅读量。
 -- DELETE FROM page_view WHERE site = :site AND view_time < :cutoff ORDER BY view_time, id LIMIT 500;
 
--- IP 封禁操作示例（仅供后端实现参考，不随初始化执行）
+-- IP 封禁操作示例
 -- 1. 在 Blog、Home、CV 请求入口检查，命中时拒绝请求且不计入访问统计。
 -- 客户端 IP 取自连接或可信代理。:ip_address 使用网络字节序，IPv4 映射地址按 IPv4 存储。
 -- SELECT 1 FROM ip_block WHERE ip_address = :ip_address
@@ -1337,7 +1337,7 @@ COMMIT;
 -- ORDER BY update_time DESC, ip_address LIMIT :page_size OFFSET :offset;
 -- DELETE FROM ip_block WHERE ip_address = :ip_address;
 
--- 登录和操作日志示例（仅供后端实现参考，不随初始化执行）
+-- 登录和操作日志示例
 -- 1. 认证成功时在同一事务更新最近登录信息和写入日志。认证失败只写日志，保留业务原因原文。
 -- UPDATE `user` SET last_login_time = :now, last_login_ip = :ip, last_login_location = :region
 -- WHERE id = :user_id;
@@ -1364,7 +1364,7 @@ COMMIT;
 -- 4. 管理员修改统一保留天数，缩短期限会影响已存在的日志。
 -- UPDATE site_setting SET log_retention_days = :days WHERE id = 1 AND :days BETWEEN 0 AND 65535;
 
--- 5. Spring Boot 定时任务按批清理。天数为 0 或配置缺失时截止时间为空，两张表均不删除。
+-- 5. 定时任务分批清理日志。保留天数为 0 或未配置时，两类日志均不清理。
 -- 在同一连接内先计算截止时间，再分别执行删除，直至每批受影响行数不足 500。
 -- SET @log_cutoff = (SELECT DATE_SUB(CURRENT_TIMESTAMP, INTERVAL log_retention_days DAY)
 --                    FROM site_setting WHERE id = 1 AND log_retention_days > 0);
@@ -1373,7 +1373,7 @@ COMMIT;
 -- DELETE FROM operation_log WHERE @log_cutoff IS NOT NULL AND operation_time < (@log_cutoff)
 -- ORDER BY operation_time, id LIMIT 500;
 
--- 文件管理操作示例（仅供后端实现参考，不随初始化执行）
+-- 文件管理操作示例
 -- 1. 上传文件使用唯一对象键，外链不登记。文件记录写入失败时清理对应的上传对象。
 -- INSERT INTO `file` (object_key, original_name, stored_name, mime_type, size_bytes, purpose, business_id, uploader_id)
 -- VALUES (:object_key, :original_name, :stored_name, :mime_type, :size_bytes, :purpose, :business_id, :user_id);

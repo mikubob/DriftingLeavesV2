@@ -87,14 +87,13 @@ public class GlobalExceptionHandler {
     }
 
     /**
-     * 处理其他异常
+     * 处理未单独映射的异常，保留 Spring MVC 的 4xx 状态码
      *
      * @param exception 请求异常
      * @return 错误响应
      */
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ResponseResult<Void>> handleException(Exception exception) {
-        // 保留 Spring MVC 的 4xx 状态码
         if (exception instanceof ErrorResponse response) {
             var status = response.getStatusCode();
             int statusCode = status.value();
