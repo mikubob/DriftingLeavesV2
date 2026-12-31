@@ -1,5 +1,6 @@
 package xyz.xuan.pojo.dto.admin;
 
+import cn.hutool.core.util.StrUtil;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
@@ -41,10 +42,7 @@ public class UserDTO {
      * @param username 登录用户名
      */
     public void setUsername(String username) {
-        if (username != null) {
-            username = username.strip();
-        }
-        this.username = username;
+        this.username = StrUtil.trim(username, 0, Character::isWhitespace);
     }
 
     /**
@@ -53,10 +51,7 @@ public class UserDTO {
      * @param email 绑定邮箱
      */
     public void setEmail(String email) {
-        if (email == null || email.isBlank()) {
-            this.email = null;
-            return;
-        }
-        this.email = email.strip();
+        String address = StrUtil.trim(email, 0, Character::isWhitespace);
+        this.email = StrUtil.emptyToNull(address);
     }
 }

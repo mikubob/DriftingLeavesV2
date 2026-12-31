@@ -463,6 +463,8 @@ Content-Type: application/json
 {"account":"lin","password":"<password>"}
 ```
 
+使用已绑定平台确认身份时，获取 `LOGIN` 授权地址和提交回调都要携带同一原博客令牌。回调匹配到本人后，仅返回的新博客令牌获得 5 分钟确认状态。未绑定或属于其他用户时返回 401，不创建账号。绑定和解绑成功后，本次确认失效。
+
 第三方账号可以直接登录，无需先设置密码或绑定邮箱。清除密码或解绑后必须保留至少一种可用登录方式，停用的平台不计入。
 
 [2.1 查询本人信息](#me) · [2.2 修改公开资料](#profile) · [2.3 更换本人头像](#avatar) · [2.4 验证、绑定或换绑邮箱](#email) · [2.5 设置或修改密码](#password) · [2.6 清除本站密码](#clear-password)
@@ -796,7 +798,7 @@ Authorization: Bearer <确认身份后的新博客令牌>
 >
 > 请求方式：DELETE
 >
-> 接口描述：保留可用的第三方登录方式后才能清除密码，操作后重新登录。
+> 接口描述：至少保留一个已启用的绑定平台。清除后注销博客和后台全部会话，重新设置密码后才能登录后台。
 >
 > 访问权限：登录用户，用原账号密码或已绑定平台重新登录确认身份
 
@@ -808,6 +810,7 @@ Authorization: Bearer <确认身份后的新博客令牌>
 
 ```http
 DELETE /api/me/password
+Authorization: Bearer <确认身份后的新博客令牌>
 ```
 
 #### 2.6.3 响应数据
@@ -837,7 +840,9 @@ DELETE /api/me/password
 <a id="oauth"></a>
 ## 3. GitHub 与 Gitee
 
-同一账号可同时绑定 GitHub 和 Gitee，每个平台最多绑定一个身份。以下路径中的 `source` 使用 `GITHUB` 或 `GITEE`。
+同一账号可同时绑定 GitHub 和 Gitee，每个平台最多绑定一个身份。以下路径中的 `source` 使用 `GITHUB` 或 `GITEE`。其他值返回 400。已绑定但停用的平台仍显示在本人信息中，可以解绑，不能用于登录或确认身份。
+
+平台须配齐应用 ID、密钥和回跳地址。回跳地址固定为博客基址下的 `/oauth/callback/github` 和 `/oauth/callback/gitee`。浏览器发送 `Origin` 时须与博客来源一致。
 
 [3.1 查询可用平台](#providers) · [3.2 获取授权地址](#authorize) · [3.3 完成授权回调](#callback) · [3.4 解绑平台](#unbind)
 
@@ -900,11 +905,13 @@ GET /api/auth/oauth/providers
 >
 > 请求方式：GET
 >
-> 接口描述：登录或绑定共用入口。浏览器跳转到返回的授权地址，授权状态默认有效 5 分钟。
+> 接口描述：登录或绑定共用入口。浏览器跳转到返回的授权地址，授权状态默认有效 5 分钟。同一 IP 每 60 秒最多获取 5 次，两个平台和两种用途共用限额。
 >
 > 访问权限：LOGIN 公开，BIND 需登录并确认身份
 
-服务端生成一次性 `state`，记录平台和用途。绑定时同时记录当前用户和会话。平台回跳地址固定为 Blog 的授权完成页。
+普通登录的两次请求均不携带令牌。确认身份时使用已绑定平台的 `LOGIN`，绑定新平台时使用 `BIND`。这两种场景都要在授权和回调时携带同一博客令牌，绑定还要求确认状态在回调时仍有效。
+
+服务端生成一次性 `state`，记录平台、用途、回跳地址和发起会话。前端从返回的授权地址读取 `state`，连同平台标识暂存在当前标签页。回跳时先核对两者并删除暂存值，再从地址栏移除票据并提交回调。核对失败或未发起授权时中止流程。
 
 #### 3.2.2 请求参数
 
@@ -943,12 +950,19 @@ GET /api/auth/oauth/GITHUB/authorize?action=LOGIN
   "code": 200,
   "msg": "success",
   "data": {
-    "authorizeUrl": "https://github.com/login/oauth/authorize?client_id=demo&state=state-demo"
+    "authorizeUrl": "https://github.com/login/oauth/authorize?client_id=demo&redirect_uri=https%3A%2F%2Fblog.example.com%2Foauth%2Fcallback%2Fgithub&response_type=code&state=abcdef0123456789abcdef0123456789&code_challenge_method=S256&code_challenge=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
   }
 }
 ```
 
-**常见错误**　404 平台未启用，401 绑定时未登录或需重新登录。
+绑定时的请求样例
+
+```http
+GET /api/auth/oauth/GITEE/authorize?action=BIND
+Authorization: Bearer <确认身份后的新博客令牌>
+```
+
+**常见错误**　400 平台或用途错误，401 会话失效或绑定前未确认身份，403 来源不符，404 平台未启用，429 获取授权地址过于频繁。
 
 <a id="callback"></a>
 ### 3.3 完成授权回调
@@ -959,11 +973,11 @@ GET /api/auth/oauth/GITHUB/authorize?action=LOGIN
 >
 > 请求方式：POST
 >
-> 接口描述：Blog 授权完成页将平台返回的 code、state 交给后端。后端核对来源、回跳地址和 state，票据只消费一次。
+> 接口描述：Blog 授权完成页将平台返回的 code、state 交给后端。后端核对来源、回跳地址和 state，票据只消费一次。同一 IP 每 60 秒最多提交 5 次，两个平台和两种用途共用限额，独立于获取授权地址的次数。
 >
-> 访问权限：登录回调公开，绑定回调使用发起绑定的会话
+> 访问权限：普通登录公开，确认身份或绑定时使用发起授权的博客会话
 
-登录按平台和稳定用户 ID 匹配。首次登录自动创建普通账号并绑定，沿用[注册](#register)的 USER 规则。绑定到已有账号须从个人中心选择 BIND。第三方账号的本站用户名按注册规则生成，重名时换用唯一名称。仅按平台和稳定 ID 识别身份，不按同名或相同邮箱自动合并。本站密码初始为空，不保存平台令牌。
+登录按平台和稳定用户 ID 匹配。首次登录自动创建普通账号并绑定，沿用[注册](#register)的 USER 规则。绑定到已有账号须从个人中心选择 BIND。第三方账号的本站用户名按注册规则生成，重名时换用唯一名称。仅按平台和稳定 ID 识别身份，不按同名或相同邮箱自动合并。初始密码和邮箱为空，不保存平台令牌。只记录 LOGIN 的认证结果，成功时更新最近登录信息。
 
 #### 3.3.2 请求参数
 
@@ -974,8 +988,8 @@ GET /api/auth/oauth/GITHUB/authorize?action=LOGIN
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
 | source | string | 必须 | 路径，平台标识，GITHUB 或 GITEE |
-| code | string | 必须 | 请求体，平台授权码 |
-| state | string | 必须 | 请求体，原样传回的授权状态 |
+| code | string | 必须 | 请求体，平台授权码，1～512 个可见 ASCII 字符，不含空格 |
+| state | string | 必须 | 请求体，原样传回的 32 位小写十六进制授权状态 |
 
 请求参数样例：
 
@@ -986,7 +1000,7 @@ POST /api/auth/oauth/GITHUB/callback
 ```json
 {
   "code": "<oauth-code>",
-  "state": "state-demo"
+  "state": "abcdef0123456789abcdef0123456789"
 }
 ```
 
@@ -1019,7 +1033,31 @@ POST /api/auth/oauth/GITHUB/callback
 }
 ```
 
-**常见错误**　400 授权码或 state 失效，403 账号停用，409 平台身份已绑定其他账号或本账号已绑定该平台。
+绑定回调样例
+
+```http
+POST /api/auth/oauth/GITEE/callback
+Authorization: Bearer <发起绑定时的同一博客令牌>
+Content-Type: application/json
+
+{"code":"<oauth-code>","state":"0123456789abcdef0123456789abcdef"}
+```
+
+```json
+{
+  "code": 200,
+  "msg": "success",
+  "data": {
+    "action": "BIND",
+    "token": null,
+    "expiresIn": null
+  }
+}
+```
+
+用途和回跳地址由服务端决定，请求体只提交 `code` 和 `state`。回调被限流时不会消费票据或记录登录日志，等限流窗口结束后重新发起授权。其他回调失败时也需重新获取授权地址。
+
+**常见错误**　400 授权码或状态无效、已使用或平台不匹配，401 会话失效、身份未确认或账号不一致，403 账号停用或来源不符，404 平台未启用，409 重复绑定或普通用户角色不可用，429 提交回调过于频繁，500 平台服务不可用。
 
 <a id="unbind"></a>
 ### 3.4 解绑平台
@@ -1048,6 +1086,7 @@ POST /api/auth/oauth/GITHUB/callback
 
 ```http
 DELETE /api/me/oauth/GITHUB
+Authorization: Bearer <确认身份后的新博客令牌>
 ```
 
 #### 3.4.3 响应数据

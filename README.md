@@ -1,6 +1,6 @@
 # DriftingLeaves
 
-后端使用 Java 21、Spring Boot 4.1.2、UTF-8 和 Maven。当前提供健康检查、博客邮箱注册与找回密码、两端密码登录、退出、本人信息、博客资料编辑、后台路由菜单、用户管理、角色授权、菜单管理、动作权限管理、IP 封禁、头像上传和文件管理。
+后端使用 Java 21、Spring Boot 4.1.2、UTF-8 和 Maven。当前提供健康检查、博客邮箱注册与找回密码、GitHub 和 Gitee 登录与绑定、两端密码登录、退出、本人信息、博客资料编辑、后台路由菜单、用户管理、角色授权、菜单管理、动作权限管理、IP 封禁、头像上传和文件管理。
 
 按[接口开发分批清单](docs/api/batches.md)查看每批涉及的四端接口和验收要点。
 
@@ -53,6 +53,8 @@ curl.exe -i http://127.0.0.1:8080/api/health
 | 编辑公开资料 | [PUT /api/me](docs/api/blog.md#profile) | — |
 | 验证或换绑邮箱 | [PUT /api/me/email](docs/api/blog.md#email) | — |
 | 设置或修改密码 | [PUT /api/me/password](docs/api/blog.md#password) | — |
+| 清除本站密码 | [DELETE /api/me/password](docs/api/blog.md#clear-password) | — |
+| 第三方登录与绑定 | [可用平台、授权地址、回调、解绑](docs/api/blog.md#oauth) | — |
 | 本人路由菜单 | — | [GET /api/admin/routes](docs/api/admin.md#routes) |
 | 用户管理 | — | [分页与搜索、详情、新增、编辑、启停、批量删除和设置角色](docs/api/admin.md#users) |
 | 角色与授权 | — | [分页、详情、新增、编辑、启停、批量删除、设置菜单和权限](docs/api/admin.md#roles) |
@@ -131,7 +133,16 @@ curl.exe -i http://127.0.0.1:8080/api/health
 1. 获取图形验证码，前端显示 `image` 并保存对应的 `captchaId`。发送邮箱验证码时同时提交图中字符。图形码默认有效 2 分钟，校验一次即作废。
 2. 使用 `DL_MAIL_HOST`、`DL_MAIL_PORT`、`DL_MAIL_USERNAME` 和 `DL_MAIL_PASSWORD` 配置 SMTP，启用 STARTTLS，登录名同时作为发件邮箱。邮件发送成功后，六位数字验证码默认有效 5 分钟，保留前导零。邮箱验证码按用途、邮箱及换绑账号隔离，重发覆盖旧码，验证成功或连续输错 5 次即失效。验证码使用 Redis 6.2 及以上版本。
 3. `REGISTER` 用于注册，验证时间和启用的 `USER` 角色随账号一同保存。注册后单独登录。`RESET_PASSWORD` 仅能重置当前已验证邮箱对应的启用账号。
-4. 验证或换绑邮箱、设置或修改密码前，携带原博客令牌再次调用博客密码登录，账号须与当前用户一致。后续操作使用返回的新令牌，确认有效期为 5 分钟。`BIND_EMAIL` 验证码仅限申请的博客账号使用。换绑成功后确认失效，订阅偏好保持不变。修改或重置密码后博客和后台的全部会话失效。
+4. 验证或换绑邮箱、设置或清除密码、绑定或解绑平台前，携带原博客令牌使用密码或已绑定平台的 `LOGIN` 重新登录同一账号。后续操作使用返回的新令牌，确认有效期为 5 分钟。`BIND_EMAIL` 验证码仅限申请的博客账号使用。换绑成功后确认失效，订阅偏好保持不变。设置、修改、清除或重置密码后博客和后台的全部会话失效。
+
+## 博客第三方登录
+
+1. 配置 `DL_BLOG_URL` 和对应平台的应用凭据，将 GitHub、Gitee 的回跳地址分别设置为博客基址下的 `/oauth/callback/github`、`/oauth/callback/gitee`。平台登记地址与 `REDIRECT_URI` 须一致。配置不完整或地址不匹配时该平台停用。示例见 [Docker 环境变量](DockerForDriftingLeaves/.env.example)。
+2. 按[授权接口](docs/api/blog.md#oauth)获取地址并跳转。前端在当前标签页保存并核对平台和 `state`，回跳后清理地址栏中的票据。服务端用 Redis 一次性消费状态，并按平台记录授权码摘要。
+3. 普通 `LOGIN` 不带令牌。首次登录只创建带 `USER` 角色的普通账号，密码和邮箱留空。已有账号须先确认身份再用 `BIND` 绑定。身份确认和绑定的授权、回调都须携带各自发起时的同一博客令牌。绑定成功不签发令牌。
+4. 解绑或清除密码时只计算本站密码和已启用的绑定平台。后台仅支持密码登录，清除密码后须在博客重新设置密码才能再次登录后台。停用平台前请确认相关账号另有可用登录方式。
+
+[第三方授权组件](Backend/DriftingLeaves-server/src/main/java/xyz/xuan/server/oauth)使用 JustAuth 的 `AuthGithubRequest` 和 `AuthGiteeRequest` 生成授权地址、处理回调并解析平台令牌和用户资料。`JustAuthStateCache` 将授权用途、回跳地址和原会话摘要与状态一同保存，回调时先从 Redis 原子取出，再由 SDK 在本次请求中核对。GitHub 使用 S256 PKCE，仅查询公开资料。Gitee 仅申请 `user_info`。两个平台均通过表单提交密钥和授权码，令牌响应分别使用 GitHub 默认的表单格式和 Gitee 的 JSON 格式。查询本人资料时，GitHub 使用 SDK 原生请求头，Gitee 也通过请求头传递令牌。仅将平台稳定 ID 和用户名交给 `UserOauthService`。
 
 ## 权限、IP 封禁与限流
 
@@ -151,6 +162,8 @@ curl.exe -i http://127.0.0.1:8080/api/health
 后台分别提交指定角色的完整菜单和权限 ID 数组，`[]` 表示清空该项授权。选择子菜单时须一并选择父目录。授予或撤销动作权限时按实际变化鉴权，同时增减须具备两项权限。
 
 管理菜单树保留隐藏和停用项，搜索时保留命中节点的上级目录。停用父菜单后，本人路由树移除整条分支，角色授权保持不变。停用动作权限后，原令牌从下一次请求起失去该权限。后台同一列表的浏览和筛选共用列表权限，筛选时仍按授权限制数据范围。
+
+[第三方授权地址](docs/api/blog.md#authorize)和[授权回调](docs/api/blog.md#callback)按 IP 分别限流，每个入口每 60 秒最多请求 5 次。GitHub 和 Gitee、`LOGIN` 和 `BIND` 在同一入口共用限额。超限返回 429，不创建或消费授权状态，不访问平台，不记录登录日志。
 
 [图形验证码](docs/api/blog.md#captcha)和[邮箱验证码](docs/api/blog.md#email-codes)使用 `@AccessLimit` 按 IP 分别计数，每 60 秒最多获取 10 张图片、请求 1 次邮件。三种邮件用途共用发送限额，超限返回 429。限流计数使用 `StringRedisTemplate`。[友链申请](docs/api/blog.md#link-apply)约定每 60 秒最多请求 10 次，待第 21 批接入。
 
@@ -173,7 +186,7 @@ curl.exe -i http://127.0.0.1:8080/api/health
 
 [操作日志服务](Backend/DriftingLeaves-server/src/main/java/xyz/xuan/server/service/impl/OperationLogServiceImpl.java) 使用 `REQUIRES_NEW` 独立提交日志。业务回滚时保留操作记录，日志写入失败也不会覆盖业务返回值或原异常。日志不采集完整请求、响应或原始异常。
 
-封禁和解封时，`targetId` 记录规范化后的目标 IP，`ipAddress` 记录操作人 IP。两端密码认证成功或失败时写入 `login_log`，成功时同步更新账号最近登录时间、IP 和所在地。认证前因 IP 封禁、参数错误或限流被拒绝的请求不产生登录记录。
+封禁和解封时，`targetId` 记录规范化后的目标 IP，`ipAddress` 记录操作人 IP。两端密码认证和博客第三方登录成功或失败时写入 `login_log`，成功时同步更新账号最近登录时间、IP 和所在地。认证前因 IP 封禁、参数错误或限流被拒绝的请求不产生登录记录。
 
 ## 头像与文件管理
 
@@ -185,4 +198,4 @@ curl.exe -i http://127.0.0.1:8080/api/health
 
 文件列表按上传时间和 ID 倒序排列。前端只提交已选择的时间，未选择时省略对应参数。起始时间包含边界，结束时间不包含边界。预览时先检查 OSS 对象，再生成一小时有效的签名地址。永久删除会保留原业务字段。批量删除逐项执行，失败时可用原 ID 列表重试。
 
-第三方登录与绑定、订阅通知和其他业务图片上传尚未实现，接口约定见[四端文档](docs/api/index.html)。
+订阅通知和其他业务图片上传尚未实现，接口约定见[四端文档](docs/api/index.html)。

@@ -14,7 +14,9 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import xyz.xuan.common.result.PageResult;
 import xyz.xuan.common.result.ResponseResult;
 import xyz.xuan.pojo.dto.PageQuery;
+import xyz.xuan.pojo.dto.PasswordLoginDTO;
 import xyz.xuan.pojo.dto.admin.BatchDeleteDTO;
+import xyz.xuan.pojo.dto.admin.UserDTO;
 import xyz.xuan.pojo.entity.Article;
 import xyz.xuan.pojo.entity.Category;
 import xyz.xuan.pojo.entity.Experience;
@@ -311,6 +313,31 @@ class DriftingLeavesApplicationTests {
         assertThat(stringRedisTemplate.getValueSerializer()).isSameAs(RedisSerializer.string());
         SaTokenDaoForRedisTemplate sessionStore = (SaTokenDaoForRedisTemplate) SaManager.getSaTokenDao();
         assertThat(sessionStore.stringRedisTemplate.getValueSerializer()).isSameAs(RedisSerializer.string());
+    }
+
+    /**
+     * 账号和邮箱只去除首尾空白，密码保留原值，非法控制字符仍由参数校验拒绝
+     *
+     * @param validator 参数校验器
+     */
+    @Test
+    void normalizeAccountFields(@Autowired Validator validator) {
+        PasswordLoginDTO login = new PasswordLoginDTO();
+        login.setAccount("\u3000reader\t");
+        login.setPassword(" password ");
+        assertThat(login.getAccount()).isEqualTo("reader");
+        assertThat(login.getPassword()).isEqualTo(" password ");
+        login.setAccount(null);
+        assertThat(login.getAccount()).isNull();
+
+        UserDTO user = new UserDTO();
+        user.setUsername("reader\0");
+        user.setNickname("Reader");
+        user.setEmail(" \u3000");
+        assertThat(user.getEmail()).isNull();
+        assertThat(validator.validateProperty(user, "username")).hasSize(1);
+        user.setEmail("\treader@example.com ");
+        assertThat(user.getEmail()).isEqualTo("reader@example.com");
     }
 
     /**

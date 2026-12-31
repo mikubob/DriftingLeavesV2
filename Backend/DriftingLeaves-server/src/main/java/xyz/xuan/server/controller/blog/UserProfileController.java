@@ -3,7 +3,9 @@ package xyz.xuan.server.controller.blog;
 import cn.dev33.satoken.stp.StpUtil;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -86,6 +88,29 @@ public class UserProfileController {
     @PutMapping("/password")
     public ResponseResult<Void> updateCurrentUserPassword(@Valid @RequestBody UserPasswordDTO userPasswordDTO) {
         userService.updateCurrentUserPassword(userPasswordDTO.getNewPassword());
+        return ResponseResult.ok();
+    }
+
+    /**
+     * 清除本人本站密码
+     *
+     * @return 清除结果
+     */
+    @DeleteMapping("/password")
+    public ResponseResult<Void> clearCurrentUserPassword() {
+        userService.clearCurrentUserPassword();
+        return ResponseResult.ok();
+    }
+
+    /**
+     * 解绑本人指定平台
+     *
+     * @param source 平台标识
+     * @return 解绑结果
+     */
+    @DeleteMapping("/oauth/{source}")
+    public ResponseResult<Void> unbindUserOauth(@PathVariable String source) {
+        userService.unbindUserOauth(source);
         return ResponseResult.ok();
     }
 }

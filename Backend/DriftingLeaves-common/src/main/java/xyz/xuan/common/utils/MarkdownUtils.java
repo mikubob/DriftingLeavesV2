@@ -1,5 +1,6 @@
 package xyz.xuan.common.utils;
 
+import cn.hutool.core.util.StrUtil;
 import lombok.experimental.UtilityClass;
 import org.commonmark.node.Node;
 import org.commonmark.parser.Parser;
@@ -47,7 +48,7 @@ public class MarkdownUtils {
      * @return 过滤后的 HTML
      */
     public String toHtml(String markdown) {
-        if (markdown == null || markdown.isBlank()) {
+        if (StrUtil.isBlank(markdown)) {
             return "";
         }
         Node document = MARKDOWN_PARSER.parse(markdown);
@@ -62,7 +63,7 @@ public class MarkdownUtils {
      * @return 过滤后的 HTML
      */
     public String sanitizeHtml(String html) {
-        if (html == null || html.isBlank()) {
+        if (StrUtil.isBlank(html)) {
             return "";
         }
         return Jsoup.clean(html, "", HTML_SAFELIST, new Document.OutputSettings().prettyPrint(false));

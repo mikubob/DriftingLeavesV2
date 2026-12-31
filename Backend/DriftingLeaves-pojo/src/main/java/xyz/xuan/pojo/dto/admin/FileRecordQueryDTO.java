@@ -1,5 +1,6 @@
 package xyz.xuan.pojo.dto.admin;
 
+import cn.hutool.core.util.StrUtil;
 import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
@@ -37,10 +38,7 @@ public class FileRecordQueryDTO extends PageQuery {
      * @param keyword 文件名关键字
      */
     public void setKeyword(String keyword) {
-        if (keyword != null) {
-            keyword = keyword.strip();
-        }
-        this.keyword = keyword;
+        this.keyword = StrUtil.trim(keyword, 0, Character::isWhitespace);
     }
 
     /**
@@ -49,10 +47,7 @@ public class FileRecordQueryDTO extends PageQuery {
      * @param purpose 上传用途
      */
     public void setPurpose(String purpose) {
-        if (purpose != null) {
-            purpose = purpose.strip();
-        }
-        this.purpose = purpose;
+        this.purpose = StrUtil.trim(purpose, 0, Character::isWhitespace);
     }
 
     /**

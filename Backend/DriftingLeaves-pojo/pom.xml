@@ -11,6 +11,12 @@
     <artifactId>DriftingLeaves-pojo</artifactId>
 
     <dependencies>
+        <!-- 请求参数规范化 -->
+        <dependency>
+            <groupId>cn.hutool</groupId>
+            <artifactId>hutool-core</artifactId>
+            <version>${hutool.version}</version>
+        </dependency>
         <!-- 实体映射与参数校验注解 -->
         <dependency>
             <groupId>com.baomidou</groupId>

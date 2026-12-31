@@ -79,7 +79,7 @@ public class FileUtils {
      * @return 对象键是否符合本站命名规则
      */
     public boolean isValidObjectKey(String objectKey) {
-        if (objectKey == null || objectKey.isBlank()) {
+        if (StrUtil.isBlank(objectKey)) {
             return false;
         }
         if (objectKey.length() > 512) {

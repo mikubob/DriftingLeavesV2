@@ -1,5 +1,6 @@
 package xyz.xuan.pojo.dto.admin;
 
+import cn.hutool.core.util.StrUtil;
 import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -115,7 +116,7 @@ public class MenuDTO {
                 return false;
             }
             String scheme = address.getScheme();
-            return "http".equalsIgnoreCase(scheme) || "https".equalsIgnoreCase(scheme);
+            return StrUtil.equalsAnyIgnoreCase(scheme, "http", "https");
         } catch (URISyntaxException exception) {
             return false;
         }

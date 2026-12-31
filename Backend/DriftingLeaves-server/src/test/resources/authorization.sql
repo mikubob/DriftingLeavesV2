@@ -11,7 +11,11 @@ CREATE TABLE `file` (
     mime_type VARCHAR(100) NOT NULL, size_bytes BIGINT NOT NULL CHECK (size_bytes >= 0),
     purpose VARCHAR(32) NOT NULL, business_id BIGINT, uploader_id BIGINT NOT NULL, create_time DATETIME NOT NULL
 );
-CREATE TABLE user_oauth (user_id BIGINT, source VARCHAR(32));
+CREATE TABLE user_oauth (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY, user_id BIGINT NOT NULL, source VARCHAR(32) NOT NULL,
+    uuid VARCHAR(255) NOT NULL, create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE (user_id, source), UNIQUE (source, uuid)
+);
 CREATE TABLE ip_block (
     ip_address VARBINARY(16) PRIMARY KEY, reason VARCHAR(255), expire_time DATETIME,
     create_time DATETIME NOT NULL, update_time DATETIME NOT NULL
@@ -59,7 +63,7 @@ INSERT INTO `user` (id, status, username, nickname, email, email_verified_time) 
     (10, 1, 'author', '作者', 'author@example.com', CURRENT_TIMESTAMP);
 -- 测试账号密码为“ password ”，首尾各含一个空格。
 UPDATE `user` SET password_hash = '$2a$04$eaBjXL21Si6XUgOLpNRRTOJ3ieBgi/nwXPR.SDOssVpA2xkHK0VFy';
-INSERT INTO user_oauth VALUES (10, 'GITHUB');
+INSERT INTO user_oauth (user_id, source, uuid) VALUES (10, 'GITHUB', '10010');
 INSERT INTO `user` (id, status, username, nickname) VALUES (11, 1, 'no_password', '未设置密码');
 INSERT INTO `role` (id, role_name, role_key, status, order_num) VALUES
     (1, '管理员', 'ADMIN', 1, 1), (2, '作者', 'AUTHOR', 1, 2),

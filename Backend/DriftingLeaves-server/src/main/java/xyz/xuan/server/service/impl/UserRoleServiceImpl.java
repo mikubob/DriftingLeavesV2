@@ -2,6 +2,7 @@ package xyz.xuan.server.service.impl;
 
 import cn.dev33.satoken.SaManager;
 import cn.dev33.satoken.stp.StpLogic;
+import cn.hutool.core.collection.CollUtil;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import lombok.RequiredArgsConstructor;
@@ -68,10 +69,8 @@ public class UserRoleServiceImpl extends ServiceImpl<UserRoleMapper, UserRole> i
 
         Set<Long> currentIds = new LinkedHashSet<>(getRoleIdsByUserId(userId));
         Set<Long> selectedIds = new LinkedHashSet<>(roleIds);
-        Set<Long> addedIds = new LinkedHashSet<>(selectedIds);
-        addedIds.removeAll(currentIds);
-        Set<Long> removedIds = new LinkedHashSet<>(currentIds);
-        removedIds.removeAll(selectedIds);
+        List<Long> addedIds = CollUtil.subtractToList(selectedIds, currentIds);
+        List<Long> removedIds = CollUtil.subtractToList(currentIds, selectedIds);
 
         StpLogic admin = SaManager.getStpLogic("admin");
         if (!addedIds.isEmpty()) {

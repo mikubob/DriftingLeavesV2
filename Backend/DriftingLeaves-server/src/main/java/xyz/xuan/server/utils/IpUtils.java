@@ -1,5 +1,6 @@
 package xyz.xuan.server.utils;
 
+import cn.hutool.core.util.StrUtil;
 import io.netty.util.NetUtil;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.experimental.UtilityClass;
@@ -89,7 +90,7 @@ public class IpUtils {
      * @throws BusinessException 地址格式错误
      */
     private InetAddress parseIpAddress(String ip) {
-        if (ip == null || ip.isBlank()) {
+        if (StrUtil.isBlank(ip)) {
             throw new BusinessException(400, "IP 地址格式错误");
         }
         if (ip.contains("%") || ip.startsWith("[")) {

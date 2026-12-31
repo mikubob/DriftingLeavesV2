@@ -1,5 +1,6 @@
 package xyz.xuan.pojo.dto;
 
+import cn.hutool.core.util.StrUtil;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
@@ -28,9 +29,6 @@ public class PasswordLoginDTO {
      * @param account 用户名或邮箱
      */
     public void setAccount(String account) {
-        if (account != null) {
-            account = account.strip();
-        }
-        this.account = account;
+        this.account = StrUtil.trim(account, 0, Character::isWhitespace);
     }
 }

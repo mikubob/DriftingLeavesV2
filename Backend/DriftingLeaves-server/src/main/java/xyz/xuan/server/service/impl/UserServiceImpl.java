@@ -4,12 +4,16 @@ import cn.dev33.satoken.SaManager;
 import cn.dev33.satoken.stp.StpLogic;
 import cn.dev33.satoken.stp.StpUtil;
 import cn.hutool.core.bean.BeanUtil;
+import cn.hutool.core.collection.CollUtil;
 import cn.hutool.core.convert.Convert;
+import cn.hutool.core.util.IdUtil;
+import cn.hutool.core.util.ReUtil;
+import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.conditions.query.LambdaQueryChainWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
-import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -18,7 +22,6 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import org.springframework.web.multipart.MultipartFile;
 import xyz.xuan.common.exception.BusinessException;
 import xyz.xuan.common.result.PageResult;
-import xyz.xuan.common.utils.AddressUtils;
 import xyz.xuan.pojo.dto.PasswordLoginDTO;
 import xyz.xuan.pojo.dto.admin.UserCreateDTO;
 import xyz.xuan.pojo.dto.admin.UserDTO;
@@ -42,25 +45,24 @@ import xyz.xuan.pojo.vo.UserAvatarVO;
 import xyz.xuan.pojo.vo.UserProfileVO;
 import xyz.xuan.pojo.vo.admin.UserDetailVO;
 import xyz.xuan.pojo.vo.admin.UserVO;
-import xyz.xuan.server.mapper.LoginLogMapper;
 import xyz.xuan.server.mapper.UserMapper;
+import xyz.xuan.server.mapper.UserOauthMapper;
+import xyz.xuan.server.properties.UserOauthProperties;
+import xyz.xuan.server.properties.WebsiteProperties;
 import xyz.xuan.server.service.ArticleLikeService;
 import xyz.xuan.server.service.FileRecordService;
 import xyz.xuan.server.service.FriendLinkService;
+import xyz.xuan.server.service.LoginLogService;
 import xyz.xuan.server.service.PageViewService;
 import xyz.xuan.server.service.RoleService;
 import xyz.xuan.server.service.SubscriptionService;
-import xyz.xuan.server.service.UserOauthService;
 import xyz.xuan.server.service.UserRoleService;
 import xyz.xuan.server.service.UserService;
 import xyz.xuan.server.service.VerificationService;
-import xyz.xuan.server.utils.BrowserUtils;
-import xyz.xuan.server.utils.IpUtils;
 
 import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 
@@ -72,9 +74,10 @@ import java.util.Objects;
 public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements UserService {
 
     private final BCryptPasswordEncoder passwordEncoder;
-    private final LoginLogMapper loginLogMapper;
-    private final UserOauthService userOauthService;
-    private final HttpServletRequest request;
+    private final LoginLogService loginLogService;
+    private final UserOauthMapper userOauthMapper;
+    private final UserOauthProperties userOauthProperties;
+    private final WebsiteProperties websiteProperties;
     private final Clock clock;
     private final FileRecordService fileRecordService;
     private final UserRoleService userRoleService;
@@ -110,7 +113,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
         }
         User user = userQuery.one();
 
-        LoginLog loginLog = createLoginLog(stpLogic, loginMethod);
+        LoginLog loginLog = loginLogService.createLoginLog(stpLogic, loginMethod);
         if (user == null) {
             throw recordLoginFailure(loginLog, 401, "账号或密码错误");
         }
@@ -142,11 +145,26 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
             }
         }
 
+        return completeLogin(user, loginLog, stpLogic, confirmIdentity, passwordHash);
+    }
+
+    /**
+     * 更新最近登录信息，记录成功结果，仅为本人重新登录的新令牌开启安全验证
+     *
+     * @param user            登录用户
+     * @param loginLog        登录信息
+     * @param stpLogic        当前端会话管理对象
+     * @param confirmIdentity 是否重新确认本人身份
+     * @param passwordHash    本次核验的密码哈希，第三方登录为空
+     * @return 本次登录令牌
+     */
+    private LoginTokenVO completeLogin(User user, LoginLog loginLog, StpLogic stpLogic,
+                                       boolean confirmIdentity, String passwordHash) {
         // 密码核验期间账号可能被停用或重置密码
         boolean updated = lambdaUpdate()
                 .eq(User::getId, user.getId())
                 .eq(User::getStatus, 1)
-                .eq(User::getPasswordHash, passwordHash)
+                .eq(passwordHash != null, User::getPasswordHash, passwordHash)
                 .set(User::getLastLoginTime, loginLog.getLoginTime())
                 .set(User::getLastLoginIp, loginLog.getIpAddress())
                 .set(User::getLastLoginLocation, loginLog.getRegion())
@@ -155,34 +173,13 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
             throw recordLoginFailure(loginLog, 401, "登录凭据已失效");
         }
         loginLog.setSuccess(1);
-        loginLogMapper.insert(loginLog);
+        loginLogService.save(loginLog);
 
         stpLogic.login(user.getId());
         if (confirmIdentity) {
             stpLogic.openSafe(300);
         }
         return new LoginTokenVO(stpLogic.getTokenValue(), stpLogic.getTokenTimeout());
-    }
-
-    /**
-     * 根据登录入口和客户端信息创建登录日志
-     *
-     * @param stpLogic    当前端的会话管理对象
-     * @param loginMethod 登录方式，分为用户名和邮箱
-     * @return 待记录认证结果的登录日志
-     */
-    private LoginLog createLoginLog(StpLogic stpLogic, String loginMethod) {
-        String clientIp = IpUtils.getClientIp(request);
-        BrowserUtils.ClientInfo clientInfo = BrowserUtils.parseClientInfo(request);
-        return LoginLog.builder()
-                .loginEntry(stpLogic.getLoginType().toUpperCase(Locale.ROOT))
-                .loginMethod(loginMethod)
-                .ipAddress(clientIp)
-                .region(AddressUtils.getRegion(IpUtils.toBytes(clientIp)).displayName())
-                .browser(clientInfo.getBrowser())
-                .deviceType(clientInfo.getDeviceType())
-                .loginTime(LocalDateTime.now(clock))
-                .build();
     }
 
     /**
@@ -196,7 +193,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
     private BusinessException recordLoginFailure(LoginLog loginLog, int statusCode, String failureReason) {
         loginLog.setSuccess(0);
         loginLog.setFailureReason(failureReason);
-        loginLogMapper.insert(loginLog);
+        loginLogService.save(loginLog);
         return new BusinessException(statusCode, failureReason);
     }
 
@@ -220,10 +217,9 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
             userProfile.setHasPassword(1);
         }
         userProfile.setAvatar(fileRecordService.getImageUrl(user.getAvatar()));
-        List<String> sources = userOauthService.lambdaQuery()
-                .select(UserOauth::getSource)
-                .eq(UserOauth::getUserId, userId)
-                .list()
+        List<String> sources = userOauthMapper.selectList(Wrappers.<UserOauth>lambdaQuery()
+                        .select(UserOauth::getSource)
+                        .eq(UserOauth::getUserId, userId))
                 .stream()
                 .map(UserOauth::getSource)
                 .toList();
@@ -281,7 +277,17 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
         user.setPasswordHash(passwordEncoder.encode(userRegisterDTO.getPassword()));
         user.setStatus(1);
         user.setEmailVerifiedTime(LocalDateTime.now(clock));
+        return registerRegularUser(user, false);
+    }
 
+    /**
+     * 创建账号并仅分配启用的普通用户角色
+     *
+     * @param user              新账号
+     * @param renameOnDuplicate 第三方首次登录重名时是否生成新用户名
+     * @return 新用户 ID
+     */
+    private Long registerRegularUser(User user, boolean renameOnDuplicate) {
         Role role = roleService.lambdaQuery()
                 .select(Role::getId)
                 .eq(Role::getRoleKey, "USER")
@@ -291,7 +297,15 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
         if (role == null) {
             throw new BusinessException(409, "普通用户角色不可用");
         }
-        save(user);
+        try {
+            save(user);
+        } catch (DuplicateKeyException exception) {
+            if (!renameOnDuplicate) {
+                throw exception;
+            }
+            user.setUsername("user_" + IdUtil.randomUUID());
+            save(user);
+        }
         UserRole userRole = UserRole.builder()
                 .userId(user.getId())
                 .roleId(role.getId())
@@ -403,12 +417,174 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
      * @return 当前用户 ID
      * @throws BusinessException 需要重新登录确认身份
      */
-    private Long getConfirmedUserId() {
+    @Override
+    public Long getConfirmedUserId() {
         boolean confirmed = StpUtil.isSafe();
         if (!confirmed) {
             throw new BusinessException(401, "请重新登录确认身份");
         }
         return StpUtil.getLoginIdAsLong();
+    }
+
+    /**
+     * 首次登录时一并创建账号、角色关联和平台绑定，确认身份时只接受原账号
+     *
+     * @param userOauth     平台身份及已有绑定
+     * @param username      平台用户名
+     * @param currentUserId 原博客用户 ID，普通登录为空
+     * @return 博客令牌
+     */
+    @Override
+    @Transactional
+    public LoginTokenVO loginWithOauth(UserOauth userOauth, String username, Long currentUserId) {
+        boolean confirmIdentity = currentUserId != null;
+        if (confirmIdentity) {
+            boolean sameAccount = currentUserId.equals(userOauth.getUserId());
+            if (!sameAccount) {
+                throw new BusinessException(401, "请使用当前账号重新登录");
+            }
+        }
+
+        User user;
+        if (userOauth.getId() == null) {
+            boolean validUsername = ReUtil.isMatch("[\\p{IsHan}a-zA-Z0-9_-]{1,64}", username);
+            if (!validUsername) {
+                username = "user_" + IdUtil.randomUUID();
+            }
+            user = new User()
+                    .setUsername(username)
+                    .setNickname(username)
+                    .setStatus(1);
+            Long userId = registerRegularUser(user, true);
+            userOauth.setUserId(userId);
+            userOauthMapper.insert(userOauth);
+        } else {
+            user = lockUser(userOauth.getUserId());
+            if (user.getStatus() != 1) {
+                throw new BusinessException(403, "账号已停用");
+            }
+            // 等待用户行锁期间，原绑定可能已解除或被重新创建
+            UserOauth binding = userOauthMapper.selectById(userOauth.getId());
+            if (binding == null) {
+                throw new BusinessException(400, "平台绑定已失效");
+            }
+        }
+        // 授权期间原会话可能已被注销
+        if (confirmIdentity) {
+            Long sessionUserId = StpUtil.getLoginIdAsLong();
+            if (!currentUserId.equals(sessionUserId)) {
+                throw new BusinessException(401, "登录已失效");
+            }
+        }
+        StpLogic blog = StpUtil.getStpLogic();
+        LoginLog loginLog = loginLogService.createLoginLog(blog, userOauth.getSource());
+        loginLog.setUserId(user.getId());
+        return completeLogin(user, loginLog, blog, confirmIdentity, null);
+    }
+
+    /**
+     * 锁定账号后绑定本人平台，两个方向的重复绑定均由唯一索引阻止
+     *
+     * @param userOauth 待绑定的平台身份
+     */
+    @Override
+    @Transactional
+    public void bindUserOauth(UserOauth userOauth) {
+        User user = lockConfirmedUser();
+        userOauth.setUserId(user.getId());
+        userOauthMapper.insert(userOauth);
+        StpUtil.closeSafe();
+    }
+
+    /**
+     * 清除密码后只允许通过仍启用的已绑定平台登录
+     */
+    @Override
+    @Transactional
+    public void clearCurrentUserPassword() {
+        User user = lockConfirmedUser();
+        requireRemainingPlatform(user.getId(), null);
+        lambdaUpdate()
+                .eq(User::getId, user.getId())
+                .set(User::getPasswordHash, null)
+                .update();
+        logoutUser(user.getId());
+    }
+
+    /**
+     * 解绑指定平台，未设置密码时须有另一个可用平台
+     *
+     * @param source 平台标识
+     */
+    @Override
+    @Transactional
+    public void unbindUserOauth(String source) {
+        boolean supported = UserOauthProperties.SOURCES.contains(source);
+        if (!supported) {
+            throw new BusinessException(400, "平台标识无效");
+        }
+        User user = lockConfirmedUser();
+        if (user.getPasswordHash() == null) {
+            requireRemainingPlatform(user.getId(), source);
+        }
+        userOauthMapper.delete(Wrappers.<UserOauth>lambdaQuery()
+                .eq(UserOauth::getUserId, user.getId())
+                .eq(UserOauth::getSource, source));
+        StpUtil.closeSafe();
+    }
+
+    /**
+     * 先锁定同一账号，再检查登录方式，避免并发移除全部凭据
+     *
+     * @param userId 用户 ID
+     * @return 锁定的账号
+     */
+    private User lockUser(Long userId) {
+        User user = lambdaQuery()
+                .select(User::getId, User::getPasswordHash, User::getStatus)
+                .eq(User::getId, userId)
+                .last("FOR UPDATE")
+                .one();
+        if (user == null) {
+            throw new BusinessException(401, "登录已失效");
+        }
+        return user;
+    }
+
+    /**
+     * 核对本人身份并锁定启用账号
+     *
+     * @return 本人账号
+     */
+    private User lockConfirmedUser() {
+        Long userId = StpUtil.getLoginIdAsLong();
+        User user = lockUser(userId);
+        // 等待行锁时，其他请求可能已清除密码并注销全部会话
+        getConfirmedUserId();
+        if (user.getStatus() != 1) {
+            throw new BusinessException(401, "登录已失效");
+        }
+        return user;
+    }
+
+    /**
+     * 检查除待解绑平台外是否还有启用的第三方登录方式
+     *
+     * @param userId 用户 ID
+     * @param source 待解绑的平台，清除密码时为空
+     */
+    private void requireRemainingPlatform(Long userId, String source) {
+        List<String> enabledSources = userOauthProperties.getEnabledSources(websiteProperties.getBlog());
+        if (!enabledSources.isEmpty()) {
+            boolean available = userOauthMapper.exists(Wrappers.<UserOauth>lambdaQuery()
+                    .eq(UserOauth::getUserId, userId)
+                    .in(UserOauth::getSource, enabledSources)
+                    .ne(source != null, UserOauth::getSource, source));
+            if (available) {
+                return;
+            }
+        }
+        throw new BusinessException(409, "至少保留一种可用登录方式");
     }
 
     /**
@@ -421,12 +597,8 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
     public PageResult<UserVO> getUserPage(UserQueryDTO userQueryDTO) {
         Page<UserVO> page = new Page<>(userQueryDTO.getPageNum(), userQueryDTO.getPageSize());
         Page<UserVO> users = baseMapper.selectUserPage(page, userQueryDTO);
-        List<String> avatars = users.getRecords()
-                .stream()
-                .map(UserVO::getAvatar)
-                .filter(Objects::nonNull)
-                .distinct()
-                .toList();
+        List<String> avatars = CollUtil.map(users.getRecords(), UserVO::getAvatar, true);
+        avatars = CollUtil.distinct(avatars);
         Map<String, String> avatarUrls = fileRecordService.getImageUrls(avatars);
         for (UserVO user : users.getRecords()) {
             if (user.getAvatar() != null) {
@@ -586,9 +758,8 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
             throw new BusinessException(409, "用户仍有文章、评论或留言，请先处理相关内容或停用账号");
         }
 
-        userOauthService.lambdaUpdate()
-                .in(UserOauth::getUserId, existingIds)
-                .remove();
+        userOauthMapper.delete(Wrappers.<UserOauth>lambdaQuery()
+                .in(UserOauth::getUserId, existingIds));
         userRoleService.lambdaUpdate()
                 .in(UserRole::getUserId, existingIds)
                 .remove();

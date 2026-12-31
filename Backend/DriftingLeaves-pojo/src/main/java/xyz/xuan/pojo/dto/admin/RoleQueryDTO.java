@@ -1,5 +1,6 @@
 package xyz.xuan.pojo.dto.admin;
 
+import cn.hutool.core.util.StrUtil;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Size;
@@ -29,9 +30,6 @@ public class RoleQueryDTO extends PageQuery {
      * @param keyword 角色名称或标识
      */
     public void setKeyword(String keyword) {
-        if (keyword != null) {
-            keyword = keyword.strip();
-        }
-        this.keyword = keyword;
+        this.keyword = StrUtil.trim(keyword, 0, Character::isWhitespace);
     }
 }

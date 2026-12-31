@@ -1,5 +1,6 @@
 package xyz.xuan.server.utils;
 
+import cn.hutool.core.util.StrUtil;
 import cn.hutool.http.useragent.Browser;
 import cn.hutool.http.useragent.OS;
 import cn.hutool.http.useragent.Platform;
@@ -41,7 +42,7 @@ public class BrowserUtils {
      */
     public ClientInfo parseClientInfo(HttpServletRequest request) {
         String userAgentHeader = request.getHeader("User-Agent");
-        if (userAgentHeader == null || userAgentHeader.isBlank()) {
+        if (StrUtil.isBlank(userAgentHeader)) {
             return new ClientInfo(null, null, null);
         }
         UserAgent userAgent = UserAgentUtil.parse(userAgentHeader);

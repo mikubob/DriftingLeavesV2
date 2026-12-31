@@ -1,5 +1,6 @@
 package xyz.xuan.pojo.dto.admin;
 
+import cn.hutool.core.util.StrUtil;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Size;
@@ -26,9 +27,7 @@ public class MenuQueryDTO {
      * @param keyword 菜单标题或路由名
      */
     public void setKeyword(String keyword) {
-        if (keyword != null) {
-            this.keyword = keyword.strip();
-        }
+        this.keyword = StrUtil.trim(keyword, 0, Character::isWhitespace);
     }
 
     /**
@@ -40,6 +39,6 @@ public class MenuQueryDTO {
         if (isDisable != null) {
             return true;
         }
-        return keyword != null && !keyword.isEmpty();
+        return StrUtil.isNotEmpty(keyword);
     }
 }

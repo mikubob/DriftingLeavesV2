@@ -14,6 +14,7 @@ import xyz.xuan.pojo.dto.blog.ResetPasswordDTO;
 import xyz.xuan.pojo.dto.blog.UserProfileDTO;
 import xyz.xuan.pojo.dto.blog.UserRegisterDTO;
 import xyz.xuan.pojo.entity.User;
+import xyz.xuan.pojo.entity.UserOauth;
 import xyz.xuan.pojo.vo.LoginTokenVO;
 import xyz.xuan.pojo.vo.UserAvatarVO;
 import xyz.xuan.pojo.vo.UserProfileVO;
@@ -95,6 +96,42 @@ public interface UserService extends IService<User> {
      * @throws BusinessException 身份未确认或账号失效
      */
     void updateCurrentUserPassword(String newPassword);
+
+    /**
+     * 获取已确认身份的博客用户
+     *
+     * @return 本人用户 ID
+     */
+    Long getConfirmedUserId();
+
+    /**
+     * 使用平台身份登录博客，未绑定时注册普通账号
+     *
+     * @param userOauth     平台身份及已有绑定
+     * @param username      平台用户名
+     * @param currentUserId 确认身份时的原用户 ID，普通登录为空
+     * @return 博客令牌
+     */
+    LoginTokenVO loginWithOauth(UserOauth userOauth, String username, Long currentUserId);
+
+    /**
+     * 将平台身份绑定到已确认的本人账号
+     *
+     * @param userOauth 平台及账号标识
+     */
+    void bindUserOauth(UserOauth userOauth);
+
+    /**
+     * 解除本人指定平台的绑定
+     *
+     * @param source 平台标识
+     */
+    void unbindUserOauth(String source);
+
+    /**
+     * 清除本站密码并注销全部会话
+     */
+    void clearCurrentUserPassword();
 
     /**
      * 查询或搜索用户

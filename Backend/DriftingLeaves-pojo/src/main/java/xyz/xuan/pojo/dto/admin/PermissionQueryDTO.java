@@ -1,5 +1,6 @@
 package xyz.xuan.pojo.dto.admin;
 
+import cn.hutool.core.util.StrUtil;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Positive;
@@ -34,8 +35,6 @@ public class PermissionQueryDTO extends PageQuery {
      * @param keyword 权限码或说明
      */
     public void setKeyword(String keyword) {
-        if (keyword != null) {
-            this.keyword = keyword.strip();
-        }
+        this.keyword = StrUtil.trim(keyword, 0, Character::isWhitespace);
     }
 }

@@ -780,6 +780,23 @@ COMMIT;
 -- WHERE id = :id AND email = :email AND email_verified_time IS NOT NULL AND status = 1;
 -- 修改或重置密码成功后，注销该用户的博客和后台会话。
 
+-- 4. 第三方授权。state 和一次性授权码摘要仅存 Redis，平台令牌不入库。
+-- 授权和回调在 Redis 中按 IP 分别计数，每 60 秒各最多 5 次。平台和用途共用同一入口的限额，超限不写登录日志。
+-- LOGIN 按平台和稳定 ID 查找绑定。确认原账号身份时须匹配原用户 ID，未绑定不能自动注册。
+-- SELECT id, user_id FROM user_oauth WHERE source = :source AND uuid = :uuid;
+-- 已绑定时锁定用户并复核绑定仍存在。普通首次登录沿用第 1 步的 USER 角色检查与分配，
+-- 密码和邮箱均为空，用户名重复时生成新名称。账号、角色关联和绑定在同一事务内写入。
+-- BIND 仅在核验原会话后锁定本人账号并插入绑定，任一唯一索引冲突均拒绝。
+-- INSERT INTO user_oauth (user_id, source, uuid) VALUES (:user_id, :source, :uuid);
+
+-- 5. 解绑、清除密码都先锁定同一用户。无密码时解绑须排除目标平台，清除密码时检查所有已启用平台。
+-- SELECT id, password_hash, status FROM `user` WHERE id = :user_id FOR UPDATE;
+-- SELECT 1 FROM user_oauth WHERE user_id = :user_id AND source IN (:enabled_sources)
+--   AND (:removed_source IS NULL OR source <> :removed_source) LIMIT 1;
+-- 未保留可用登录方式时回滚。按请求只执行以下一项，清除密码后注销两端会话。
+-- DELETE FROM user_oauth WHERE user_id = :user_id AND source = :removed_source;
+-- UPDATE `user` SET password_hash = NULL WHERE id = :user_id;
+
 -- 后台用户管理示例
 -- 1. 列表按 ID 倒序。仅拼接已指定的条件，关键字在绑定前加上两端的 %，角色筛选包含停用角色。
 -- SELECT id, username, nickname, email, email_verified_time, avatar, intro, status,

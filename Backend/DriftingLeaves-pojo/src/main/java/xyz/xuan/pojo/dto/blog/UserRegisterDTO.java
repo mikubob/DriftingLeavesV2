@@ -1,5 +1,6 @@
 package xyz.xuan.pojo.dto.blog;
 
+import cn.hutool.core.util.StrUtil;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
@@ -34,9 +35,6 @@ public class UserRegisterDTO extends EmailVerificationDTO {
      * @param username 登录用户名
      */
     public void setUsername(String username) {
-        if (username != null) {
-            username = username.strip();
-        }
-        this.username = username;
+        this.username = StrUtil.trim(username, 0, Character::isWhitespace);
     }
 }

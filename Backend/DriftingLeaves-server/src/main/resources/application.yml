@@ -152,7 +152,7 @@ app:
     access-key-id: ${DL_OSS_ACCESS_KEY_ID:}
     access-key-secret: ${DL_OSS_ACCESS_KEY_SECRET:}
 
-  # 第三方登录配置
+  # 回跳地址须为博客基址下的 /oauth/callback/github 或 /oauth/callback/gitee，缺少凭据则停用对应平台
   justauth:
     github:
       client-id: ${DL_GITHUB_CLIENT_ID:}

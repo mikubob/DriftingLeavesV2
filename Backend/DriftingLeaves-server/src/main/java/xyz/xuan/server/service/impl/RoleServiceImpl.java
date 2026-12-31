@@ -3,6 +3,7 @@ package xyz.xuan.server.service.impl;
 import cn.dev33.satoken.SaManager;
 import cn.dev33.satoken.stp.StpLogic;
 import cn.hutool.core.bean.BeanUtil;
+import cn.hutool.core.collection.CollUtil;
 import cn.hutool.core.util.StrUtil;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
@@ -286,10 +287,8 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, Role> implements Ro
         lockRoleForGrant(roleId);
         Set<Long> currentIds = new LinkedHashSet<>(getRolePermissionIds(roleId));
         Set<Long> selectedIds = new LinkedHashSet<>(permissionIds);
-        Set<Long> addedIds = new LinkedHashSet<>(selectedIds);
-        addedIds.removeAll(currentIds);
-        Set<Long> removedIds = new LinkedHashSet<>(currentIds);
-        removedIds.removeAll(selectedIds);
+        List<Long> addedIds = CollUtil.subtractToList(selectedIds, currentIds);
+        List<Long> removedIds = CollUtil.subtractToList(currentIds, selectedIds);
 
         StpLogic admin = SaManager.getStpLogic("admin");
         if (!addedIds.isEmpty()) {
