@@ -174,7 +174,8 @@
     </select>
 
     <!-- 互动前按文章 ID 核对阅读资格，不增加阅读量。 -->
-    <select id="existsReadableArticle" resultType="boolean">
-        SELECT EXISTS (SELECT 1 FROM article WHERE article.id = #{articleId} AND <include refid="readableArticle"/>)
+    <select id="selectReadableArticle" resultType="xyz.xuan.pojo.entity.Article">
+        SELECT id, author_id, title, slug, allow_comment FROM article
+        WHERE article.id = #{articleId} AND <include refid="readableArticle"/>
     </select>
 </mapper>

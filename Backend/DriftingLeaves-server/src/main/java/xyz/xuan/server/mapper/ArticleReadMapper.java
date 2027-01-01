@@ -5,6 +5,7 @@ import org.apache.ibatis.annotations.MapKey;
 import org.apache.ibatis.annotations.Param;
 import xyz.xuan.pojo.dto.blog.ArticleQueryDTO;
 import xyz.xuan.pojo.dto.blog.ArticleReader;
+import xyz.xuan.pojo.entity.Article;
 import xyz.xuan.pojo.vo.blog.ArticleArchiveVO;
 import xyz.xuan.pojo.vo.blog.ArticleCardVO;
 import xyz.xuan.pojo.vo.blog.ArticleDetailVO;
@@ -110,11 +111,11 @@ public interface ArticleReadMapper {
                                              @Param("start") LocalDateTime start, @Param("end") LocalDateTime end);
 
     /**
-     * 校验互动目标是否可读
+     * 查询可读文章的互动资料
      *
      * @param articleId 文章 ID
      * @param reader    阅读范围
-     * @return 文章存在且允许阅读时为真
+     * @return 文章资料，不可读时为空
      */
-    boolean existsReadableArticle(@Param("articleId") Long articleId, @Param("reader") ArticleReader reader);
+    Article selectReadableArticle(@Param("articleId") Long articleId, @Param("reader") ArticleReader reader);
 }

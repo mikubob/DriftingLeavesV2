@@ -3,6 +3,7 @@ package xyz.xuan.server.service;
 import xyz.xuan.common.result.PageResult;
 import xyz.xuan.pojo.dto.blog.ArticleArchiveQueryDTO;
 import xyz.xuan.pojo.dto.blog.ArticleQueryDTO;
+import xyz.xuan.pojo.entity.Article;
 import xyz.xuan.pojo.vo.blog.ArticleArchiveVO;
 import xyz.xuan.pojo.vo.blog.ArticleCardVO;
 import xyz.xuan.pojo.vo.blog.ArticleDetailVO;
@@ -61,4 +62,13 @@ public interface ArticleReadService {
      * @param articleId 文章 ID
      */
     void checkArticleReadable(Long articleId);
+
+    /**
+     * 按指定用户的阅读范围查询互动所需的文章资料
+     *
+     * @param articleId 文章 ID
+     * @param userId    读者 ID，匿名时为空
+     * @return 文章资料，不可读时为空
+     */
+    Article getReadableArticle(Long articleId, Long userId);
 }

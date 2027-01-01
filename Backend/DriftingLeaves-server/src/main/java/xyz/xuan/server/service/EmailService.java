@@ -1,15 +1,14 @@
 package xyz.xuan.server.service;
 
 import xyz.xuan.common.exception.BusinessException;
-import xyz.xuan.pojo.entity.Article;
-import xyz.xuan.pojo.entity.ArticleComment;
 import xyz.xuan.pojo.entity.GuestbookMessage;
 import xyz.xuan.pojo.enums.EmailCodePurpose;
 
 import java.time.Duration;
+import java.util.List;
 
 /**
- * 验证码和订阅邮件服务。订阅通知由业务在事务提交并核对内容可见性后调用。
+ * 验证码和订阅邮件服务，订阅通知在业务事务提交后投递
  */
 public interface EmailService {
 
@@ -32,16 +31,11 @@ public interface EmailService {
     void sendArticleNotifications(Long articleId);
 
     /**
-     * 向仍有阅读权限的直接被回复人发送评论回复通知
+     * 事务提交后异步核对回复可见性和直接被回复人的投递资格
      *
-     * @param article       收件人可读的文章
-     * @param parentComment 直接被回复的评论
-     * @param replyComment  已通过的回复
-     * @param nickname      回复人昵称
-     * @throws BusinessException 邮件发送失败
+     * @param replyIds 首次通过的回复 ID 列表
      */
-    void sendArticleCommentReply(Article article, ArticleComment parentComment, ArticleComment replyComment,
-                                 String nickname);
+    void sendArticleCommentReplies(List<Long> replyIds);
 
     /**
      * 向有权查看讨论的直接被回复人发送留言回复通知

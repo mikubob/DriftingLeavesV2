@@ -1,0 +1,124 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="xyz.xuan.server.mapper.ArticleCommentMapper">
+
+    <!-- 主评论和回复只公开正文、时间和发言人展示资料。 -->
+    <sql id="publicColumns">
+        article_comment.id, article_comment.user_id, `user`.nickname, `user`.avatar,
+        article_comment.content, article_comment.create_time
+    </sql>
+
+    <!-- 仅统计已通过主评论，按发表时间和 ID 倒序分页。 -->
+    <select id="selectRootPage" resultType="xyz.xuan.pojo.vo.blog.ArticleCommentVO">
+        SELECT <include refid="publicColumns"/>
+        FROM article_comment JOIN `user` ON `user`.id = article_comment.user_id
+        WHERE article_comment.article_id = #{articleId} AND article_comment.root_id IS NULL
+          AND article_comment.status = 1
+        ORDER BY article_comment.create_time DESC, article_comment.id DESC
+    </select>
+
+    <!-- 直接目标须已通过，且属于同一篇文章的同一条讨论。 -->
+    <sql id="visibleParent">
+        JOIN article_comment AS parent_comment ON parent_comment.id = article_comment.reply_id
+          AND parent_comment.article_id = article_comment.article_id AND parent_comment.status = 1
+          AND COALESCE(parent_comment.root_id, parent_comment.id) = article_comment.root_id
+    </sql>
+
+    <!-- 本页主评论下各级已通过回复平铺，组内按发表时间和 ID 升序。 -->
+    <select id="selectReplies" resultType="xyz.xuan.pojo.vo.blog.ArticleCommentReplyVO">
+        SELECT <include refid="publicColumns"/>, article_comment.root_id, article_comment.reply_id
+        FROM article_comment JOIN `user` ON `user`.id = article_comment.user_id
+        <include refid="visibleParent"/>
+        WHERE article_comment.article_id = #{articleId} AND article_comment.status = 1
+          AND article_comment.root_id IN
+          <foreach collection="rootIds" item="rootId" open="(" separator="," close=")">#{rootId}</foreach>
+        ORDER BY article_comment.root_id, article_comment.create_time, article_comment.id
+    </select>
+
+    <!-- 回复所属的主评论须仍在同一篇文章下且已通过。 -->
+    <sql id="visibleRoot">
+        JOIN article_comment AS root_comment ON root_comment.id = article_comment.root_id
+          AND root_comment.article_id = article_comment.article_id AND root_comment.root_id IS NULL
+          AND root_comment.status = 1
+    </sql>
+
+    <!-- 只允许回复已通过的主评论，或主评论和直接目标仍可见的已通过回复。 -->
+    <select id="selectVisibleComment" resultType="xyz.xuan.pojo.entity.ArticleComment">
+        SELECT id, article_id, root_id FROM article_comment
+        WHERE id = #{id} AND status = 1 AND root_id IS NULL
+        UNION ALL
+        SELECT article_comment.id, article_comment.article_id, article_comment.root_id FROM article_comment
+        <include refid="visibleRoot"/>
+        <include refid="visibleParent"/>
+        WHERE article_comment.id = #{id} AND article_comment.status = 1
+    </select>
+
+    <!-- 后台列表和审核详情共用评论、文章和发言人字段。 -->
+    <sql id="adminColumns">
+        article_comment.id, article_comment.article_id, article.title AS article_title,
+        article_comment.user_id, `user`.nickname, article_comment.root_id, article_comment.reply_id,
+        article_comment.status, article_comment.create_time, article_comment.content
+    </sql>
+
+    <!-- 后台按正文原文、文章和状态筛选，作者只看本人文章下已通过的内容，最新发言在前。 -->
+    <select id="selectCommentPage" resultType="xyz.xuan.pojo.vo.admin.ArticleCommentListVO">
+        SELECT <include refid="adminColumns"/>
+        FROM article_comment JOIN article ON article.id = article_comment.article_id
+        JOIN `user` ON `user`.id = article_comment.user_id
+        <where>
+            <if test="authorId != null">
+                AND article.author_id = #{authorId} AND article_comment.status = 1
+            </if>
+            <if test="query.articleId != null">
+                AND article_comment.article_id = #{query.articleId}
+            </if>
+            <if test="query.status != null">
+                AND article_comment.status = #{query.status}
+            </if>
+            <if test="query.keyword != null and query.keyword != ''">
+                <bind name="keyword" value="'%' + query.likeKeyword + '%'"/>
+                AND article_comment.content LIKE #{keyword}
+            </if>
+        </where>
+        ORDER BY article_comment.create_time DESC, article_comment.id DESC
+    </select>
+
+    <!-- 按同篇文章取主评论和直接目标正文，缺少上级时仍可审核当前记录。 -->
+    <select id="selectCommentDetail" resultType="xyz.xuan.pojo.vo.admin.ArticleCommentDetailVO">
+        SELECT <include refid="adminColumns"/>, root_comment.content AS root_content,
+               parent_comment.content AS reply_content
+        FROM article_comment JOIN article ON article.id = article_comment.article_id
+        JOIN `user` ON `user`.id = article_comment.user_id
+        LEFT JOIN article_comment AS root_comment ON root_comment.id = article_comment.root_id
+          AND root_comment.article_id = article_comment.article_id
+        LEFT JOIN article_comment AS parent_comment ON parent_comment.id = article_comment.reply_id
+          AND parent_comment.article_id = article_comment.article_id
+        WHERE article_comment.id = #{id}
+    </select>
+
+    <!-- 沿同篇文章的直接回复关系递归取全部下级，包含待审回复，重叠分支只取一次。 -->
+    <select id="selectBranchIds" resultType="long">
+        WITH RECURSIVE branch (id, article_id) AS (
+            SELECT id, article_id FROM article_comment WHERE id IN
+            <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+            UNION
+            SELECT article_comment.id, article_comment.article_id FROM article_comment
+            JOIN branch ON branch.article_id = article_comment.article_id AND branch.id = article_comment.reply_id
+        )
+        SELECT id FROM branch
+    </select>
+
+    <!-- 提交后复核回复、主评论和直接目标仍可见，只取直接被回复人，排除自回复。 -->
+    <select id="selectReplyNotification" resultType="xyz.xuan.pojo.dto.ArticleCommentNotification">
+        SELECT article_comment.article_id, parent_comment.user_id AS recipient_id,
+               parent_comment.content AS parent_content, article_comment.user_id, `user`.nickname,
+               article_comment.content, article_comment.create_time
+        FROM article_comment JOIN `user` ON `user`.id = article_comment.user_id
+        <include refid="visibleRoot"/>
+        <include refid="visibleParent"/>
+        WHERE article_comment.id = #{id} AND article_comment.status = 1
+          AND article_comment.user_id &lt;&gt; parent_comment.user_id
+    </select>
+</mapper>

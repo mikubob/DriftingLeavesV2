@@ -1,6 +1,6 @@
 # DriftingLeaves
 
-后端使用 Java 21、Spring Boot 4.1.2、UTF-8 和 Maven。当前提供健康检查、博客邮箱注册与找回密码、GitHub 和 Gitee 登录与绑定、两端密码登录、退出、本人信息、博客资料编辑、后台路由菜单、用户管理、角色授权、菜单管理、动作权限管理、IP 封禁、站点与站长资料、社交链接、登录与操作日志、邮件订阅、访问记录、访客管理、在线人数、分类与标签管理、写稿与送审、文章审核与发布、回收站、博客阅读与点赞、图片上传和文件管理。
+后端使用 Java 21、Spring Boot 4.1.2、UTF-8 和 Maven。当前提供健康检查、博客邮箱注册与找回密码、GitHub 和 Gitee 登录与绑定、两端密码登录、退出、本人信息、博客资料编辑、后台路由菜单、用户管理、角色授权、菜单管理、动作权限管理、IP 封禁、站点与站长资料、社交链接、登录与操作日志、邮件订阅、访问记录、访客管理、在线人数、分类与标签管理、写稿与送审、文章审核与发布、回收站、博客阅读与点赞、评论与回复、图片上传和文件管理。
 
 按[接口开发分批清单](docs/api/batches.md)查看每批涉及的四端接口和验收要点。
 
@@ -75,6 +75,7 @@ curl.exe -i http://127.0.0.1:8080/api/health
 | 写稿与送审 | — | [文章与回收站列表、编辑选项、详情、新建和编辑送审](docs/api/admin.md#articles)、[上传封面和正文插图](docs/api/admin.md#article-image) |
 | 审核、发布与回收站 | — | [审核、发布与下架、回收与恢复、保留天数、永久删除](docs/api/admin.md#article-review) |
 | 阅读与点赞 | [文章列表、详情、分类与标签导航、归档](docs/api/blog.md#articles)、[点赞和取消点赞](docs/api/blog.md#like) | — |
+| 评论与回复 | [分页查看、发表评论或回复](docs/api/blog.md#discussion) | [列表、上下文、回复、本人回复进度、批量通过与删除](docs/api/admin.md#comments) |
 | 访问统计 | [三端共用页面访问上报和在线登记](docs/api/home.md#traffic) | [访客分页与详情](docs/api/admin.md#visitors)、[分站在线人数](docs/api/admin.md#online) |
 | IP 封禁 | — | [生效规则分页、封禁或更新、解封](docs/api/admin.md#blocks) |
 | 用户头像 | [更换本人头像](docs/api/blog.md#avatar) | [上传用户头像](docs/api/admin.md#user-image) |
@@ -102,7 +103,7 @@ curl.exe -i http://127.0.0.1:8080/api/health
 
 ## 分页与业务 ID
 
-用户、角色、权限、分类、标签、文章、社交链接、订阅和文件列表共用 [KeywordPageQuery](Backend/DriftingLeaves-pojo/src/main/java/xyz/xuan/pojo/dto/KeywordPageQuery.java)。`keyword` 去除首尾空白后最多 100 个字符，空串表示不限。LIKE 查询使用 `getLikeKeyword()` 转义反斜杠、百分号和下划线，按字面匹配。
+用户、角色、权限、分类、标签、文章、评论、社交链接、订阅和文件列表共用 [KeywordPageQuery](Backend/DriftingLeaves-pojo/src/main/java/xyz/xuan/pojo/dto/KeywordPageQuery.java)。`keyword` 去除首尾空白后最多 100 个字符，空串表示不限。LIKE 查询使用 `getLikeKeyword()` 转义反斜杠、百分号和下划线，按字面匹配。
 
 分页查询 DTO 可继承 [PageQuery](Backend/DriftingLeaves-pojo/src/main/java/xyz/xuan/pojo/dto/PageQuery.java)，接口参数使用 `@Valid` 启用校验。页码从 1 开始，默认每页 10 条，最多 100 条。请求校验和 MyBatis-Plus 分页插件共用 `PageQuery.MAX_PAGE_SIZE`。分页列表和菜单树的关键字最长 100 个字符。用 [PageResult.from](Backend/DriftingLeaves-common/src/main/java/xyz/xuan/common/result/PageResult.java) 从已映射为 VO 的分页对象提取 `total` 和 `rows`，空页返回 `[]`。
 
@@ -279,7 +280,7 @@ curl.exe -i http://127.0.0.1:8080/api/health
 
 [SubscriptionMapper.selectNotificationEmail](Backend/DriftingLeaves-server/src/main/resources/mapper/SubscriptionMapper.xml) 按用户 ID 和通知类型查询当前已验证邮箱。账号停用、邮箱未验证、已退订、投递暂停或对应偏好关闭时返回空。换绑后使用新地址。
 
-新文章通知在首次公开事务提交后异步发送，按用户 ID 升序每批最多 100 人。每封发送前，`selectArticleNotificationEmail` 再次确认文章仍公开可读、用户最近订阅时间不晚于首次公开时间，且当前仍有投递资格。单封发送失败不影响发布及其他收件人。评论和留言回复通知分别在第 18、19 批接入。
+新文章通知在首次公开事务提交后异步发送，按用户 ID 升序每批最多 100 人。每封发送前，`selectArticleNotificationEmail` 再次确认文章仍公开可读、用户最近订阅时间不晚于首次公开时间，且当前仍有投递资格。单封发送失败不影响发布及其他收件人。留言回复通知待第 19 批接入。
 
 ## 写稿与送审
 
@@ -302,6 +303,14 @@ curl.exe -i http://127.0.0.1:8080/api/health
 列表按置顶、首次发布时间、ID 倒序，归档和上下篇只按首次发布时间、ID 定位。分类和标签隐藏后不参与筛选、导航和关联推荐。列表按页批量查询标签和点赞信息。阅读详情只返回过滤后的 HTML，正文插图在读取时签名。
 
 点赞和取消均须登录，关闭评论仍可点赞。唯一索引保证每人每篇只有一条记录，重复点赞保留首次点赞时间。取消只删除本人的点赞，重复取消仍成功。两项操作均不记录阅读或页面访问。
+
+## 文章评论与回复
+
+[博客讨论](docs/api/blog.md#discussion)沿用文章阅读权限，不累计访问或阅读。只对已通过的主评论分页，每页批量加载已通过的回复和头像。回复只提交直接目标，服务端推导主评论。全站或本文关闭评论时，已有讨论仍可读，后台也不能新增回复。
+
+[后台评论管理](docs/api/admin.md#comments)按各操作的权限独立检查。作者只能查看和回复本人文章下已通过的内容，另可查看本人回复的待审和通过进度。博客发言和后台作者回复遵循审核开关，仅后台持有 `blog:comment:reply` 的管理回复免审。批量审核只通过待审记录，去重后更新数不符则整批回滚。删除沿直接回复关系清理所选分支，包含待审回复。
+
+回复首次通过或免审写入后，事务提交才异步发信。发送前复核回复、直接目标和主评论仍可见，按直接被回复人的当前权限检查文章可读性和订阅资格。自回复、待审和回滚均不通知。发送失败不影响已保存的回复。
 
 ## 图片与文件管理
 

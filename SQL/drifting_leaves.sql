@@ -204,7 +204,7 @@ CREATE TABLE article_comment (
     user_id     BIGINT   NOT NULL COMMENT '发表评论或回复的登录用户 ID',
     root_id     BIGINT   DEFAULT NULL COMMENT '所属主评论 ID',
     reply_id    BIGINT   DEFAULT NULL COMMENT '直接回复的评论 ID，可指向主评论或另一条回复',
-    content     TEXT     NOT NULL COMMENT '评论内容',
+    content     VARCHAR(2000) NOT NULL COMMENT '评论或回复正文',
     status      TINYINT  NOT NULL DEFAULT 0 COMMENT '0 待审核，1 已通过',
     create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '发表时间',
     update_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
@@ -213,7 +213,8 @@ CREATE TABLE article_comment (
     KEY idx_comment_reply (article_id, reply_id),
     KEY idx_comment_review (status, create_time, id),
     KEY idx_comment_user (user_id, create_time, id),
-    CHECK (status IN (0, 1))
+    CHECK (status IN (0, 1)),
+    CHECK ((root_id IS NULL AND reply_id IS NULL) OR (root_id IS NOT NULL AND reply_id IS NOT NULL))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_ci COMMENT='文章评论与回复';
 
 -- 仅保留当前有效的文章点赞。取消时删除对应行，再次点赞时记录新的点赞时间。
@@ -632,8 +633,8 @@ INSERT INTO permission (menu_id, permission_key, permission_desc) VALUES
     (32, 'blog:comment:progress:own', '查看本人回复的审核进度'),
     (32, 'blog:comment:list', '全部评论列表'),
     (32, 'blog:comment:details', '查看任意评论详情'),
-    (32, 'blog:comment:reply', '管理员回复任意文章的评论并直接公开'),
-    (32, 'blog:comment:review', '审核评论和回复'),
+    (32, 'blog:comment:reply', '后台免审回复可读文章下已通过的评论和回复'),
+    (32, 'blog:comment:review', '批量通过待审评论和回复'),
     (32, 'blog:comment:delete', '删除评论及其全部下级回复'),
 
     (33, 'blog:category:list', '分类列表'),
@@ -1051,12 +1052,17 @@ COMMIT;
 -- SELECT id, user_id, content, create_time FROM article_comment
 -- WHERE article_id = :article_id AND root_id IS NULL AND status = 1
 -- ORDER BY create_time DESC, id DESC LIMIT :page_size OFFSET :offset;
--- SELECT id, root_id, reply_id, user_id, content, create_time FROM article_comment
--- WHERE article_id = :article_id AND root_id IN (:root_ids) AND status = 1
--- ORDER BY root_id, create_time, id;
+-- SELECT reply_comment.id, reply_comment.root_id, reply_comment.reply_id, reply_comment.user_id,
+--        reply_comment.content, reply_comment.create_time FROM article_comment AS reply_comment
+-- JOIN article_comment AS parent_comment ON parent_comment.id = reply_comment.reply_id
+--   AND parent_comment.article_id = reply_comment.article_id AND parent_comment.status = 1
+--   AND COALESCE(parent_comment.root_id, parent_comment.id) = reply_comment.root_id
+-- WHERE reply_comment.article_id = :article_id AND reply_comment.root_id IN (:root_ids) AND reply_comment.status = 1
+-- ORDER BY reply_comment.root_id, reply_comment.create_time, reply_comment.id;
 
 -- 3. 作者单独查询自己在本人文章下的回复进度，不放宽公开列表的审核条件。
--- SELECT article_comment.id, article_comment.status, article_comment.create_time FROM article_comment
+-- SELECT article_comment.id, article_comment.article_id, article_comment.reply_id,
+--        article_comment.status, article_comment.create_time FROM article_comment
 -- JOIN article ON article.id = article_comment.article_id
 -- WHERE article.author_id = :user_id AND article_comment.user_id = :user_id
 --   AND article_comment.article_id = :article_id
@@ -1068,15 +1074,15 @@ COMMIT;
 
 -- 4. 管理员按直接回复关系删除目标及全部下级，包含待审核回复，保留其他分支。
 -- START TRANSACTION;
--- WITH RECURSIVE branch AS (
---     SELECT id FROM article_comment WHERE article_id = :article_id AND id = :id
---     UNION ALL
---     SELECT article_comment.id FROM article_comment JOIN branch ON article_comment.reply_id = branch.id
---     WHERE article_comment.article_id = :article_id
+-- WITH RECURSIVE branch (id, article_id) AS (
+--     SELECT id, article_id FROM article_comment WHERE id IN (:ids)
+--     UNION
+--     SELECT article_comment.id, article_comment.article_id FROM article_comment
+--     JOIN branch ON article_comment.article_id = branch.article_id AND article_comment.reply_id = branch.id
 -- )
 -- SELECT id FROM branch;
 -- 后端将查询结果绑定为 :branch_ids，结果为空则跳过删除。
--- DELETE FROM article_comment WHERE article_id = :article_id AND id IN (:branch_ids);
+-- DELETE FROM article_comment WHERE id IN (:branch_ids);
 -- COMMIT;
 
 -- 文章点赞操作示例
@@ -1360,11 +1366,14 @@ COMMIT;
 --   AND subscription.subscribe_time <= article.first_public_time AND subscription.user_id > :last_user_id
 -- ORDER BY subscription.user_id LIMIT 100;
 
--- 6. 回复首次通过审核或免审写入成功后，仅通知被直接回复的人，排除自己回复自己。
+-- 6. 回复首次通过审核或免审写入的事务提交后，仅通知被直接回复的人，排除自己回复自己。
 -- 文章评论回复发送前还须确认收件人仍有文章阅读权限。:id 为新回复 ID。
 -- SELECT `user`.email FROM article_comment AS reply_comment
 -- JOIN article_comment AS parent_comment ON parent_comment.id = reply_comment.reply_id
 --   AND parent_comment.article_id = reply_comment.article_id
+--   AND COALESCE(parent_comment.root_id, parent_comment.id) = reply_comment.root_id
+-- JOIN article_comment AS root_comment ON root_comment.id = reply_comment.root_id
+--   AND root_comment.article_id = reply_comment.article_id AND root_comment.root_id IS NULL AND root_comment.status = 1
 -- JOIN article ON article.id = reply_comment.article_id
 -- JOIN subscription ON subscription.user_id = parent_comment.user_id
 -- JOIN `user` ON `user`.id = subscription.user_id

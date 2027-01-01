@@ -18,8 +18,8 @@ import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 import xyz.xuan.common.exception.BusinessException;
+import xyz.xuan.pojo.dto.ArticleCommentNotification;
 import xyz.xuan.pojo.entity.Article;
-import xyz.xuan.pojo.entity.ArticleComment;
 import xyz.xuan.pojo.entity.ArticleContent;
 import xyz.xuan.pojo.entity.Category;
 import xyz.xuan.pojo.entity.GuestbookMessage;
@@ -32,11 +32,13 @@ import xyz.xuan.pojo.enums.SubscriptionNotification;
 import xyz.xuan.pojo.enums.VisibleEnum;
 import xyz.xuan.pojo.enums.YesNoEnum;
 import xyz.xuan.pojo.vo.admin.ArticleTagVO;
+import xyz.xuan.server.mapper.ArticleCommentMapper;
 import xyz.xuan.server.mapper.ArticleContentMapper;
 import xyz.xuan.server.mapper.ArticleMapper;
 import xyz.xuan.server.mapper.CategoryMapper;
 import xyz.xuan.server.mapper.SubscriptionMapper;
 import xyz.xuan.server.properties.WebsiteProperties;
+import xyz.xuan.server.service.ArticleReadService;
 import xyz.xuan.server.service.EmailService;
 import xyz.xuan.server.service.SiteSettingService;
 
@@ -63,6 +65,8 @@ public class EmailServiceImpl implements EmailService {
     private final SiteSettingService siteSettingService;
     private final SubscriptionMapper subscriptionMapper;
     private final ArticleMapper articleMapper;
+    private final ArticleCommentMapper articleCommentMapper;
+    private final ArticleReadService articleReadService;
     private final ArticleContentMapper articleContentMapper;
     private final CategoryMapper categoryMapper;
 
@@ -216,38 +220,53 @@ public class EmailServiceImpl implements EmailService {
     }
 
     /**
-     * 跳过自回复，核对评论回复偏好并标明文章作者
+     * 提交后逐条复核回复和收件人，单封失败不影响其他回复
      *
-     * @param article       收件人可读的文章
-     * @param parentComment 直接被回复的评论
-     * @param replyComment  已通过的回复
-     * @param nickname      回复人昵称
-     * @throws BusinessException 邮件发送失败
+     * @param replyIds 首次通过的回复 ID 列表
      */
+    @Async
     @Override
-    public void sendArticleCommentReply(Article article, ArticleComment parentComment, ArticleComment replyComment,
-                                        String nickname) {
-        if (parentComment.getUserId().equals(replyComment.getUserId())) {
+    public void sendArticleCommentReplies(List<Long> replyIds) {
+        for (Long replyId : replyIds) {
+            try {
+                sendArticleCommentReply(replyId);
+            } catch (BusinessException exception) {
+                log.warn("评论回复通知发送失败，回复 ID {}", replyId);
+            }
+        }
+    }
+
+    /**
+     * 只向仍能阅读文章的直接被回复人发信，使用当前已验证的订阅邮箱
+     *
+     * @param replyId 回复 ID
+     */
+    private void sendArticleCommentReply(Long replyId) {
+        ArticleCommentNotification reply = articleCommentMapper.selectReplyNotification(replyId);
+        if (reply == null) {
+            return;
+        }
+        Article article = articleReadService.getReadableArticle(reply.getArticleId(), reply.getRecipientId());
+        if (article == null) {
             return;
         }
         SubscriptionNotification notification = SubscriptionNotification.COMMENT_REPLY;
-        String email = subscriptionMapper.selectNotificationEmail(parentComment.getUserId(), notification);
+        String email = subscriptionMapper.selectNotificationEmail(reply.getRecipientId(), notification);
         if (email == null) {
             return;
         }
 
         Document card = createCard(notification.getTemplate(), null);
-        card.expectFirst("#preview").text(nickname + " 回复了你在《" + article.getTitle() + "》中的评论。");
+        card.expectFirst("#preview").text(reply.getNickname() + " 回复了你在《" + article.getTitle() + "》中的评论。");
         card.expectFirst("#reply-title").text("评论收到新回复");
         card.expectFirst("#discussion").text(article.getTitle());
         card.expectFirst("#quote-label").text("原评论");
-        if (article.getAuthorId().equals(replyComment.getUserId())) {
+        if (article.getAuthorId().equals(reply.getUserId())) {
             card.expectFirst("#badge").text("作者");
         } else {
             card.expectFirst("#badge").remove();
         }
-        fillConversation(card, nickname, parentComment.getContent(), replyComment.getContent(),
-                replyComment.getCreateTime());
+        fillConversation(card, reply.getNickname(), reply.getParentContent(), reply.getContent(), reply.getCreateTime());
         sendEmail(email, card, "/article/" + article.getSlug() + "#comments");
     }
 

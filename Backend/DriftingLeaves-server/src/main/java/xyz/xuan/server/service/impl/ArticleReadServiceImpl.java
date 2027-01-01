@@ -18,6 +18,7 @@ import xyz.xuan.pojo.dto.PageViewDTO;
 import xyz.xuan.pojo.dto.blog.ArticleArchiveQueryDTO;
 import xyz.xuan.pojo.dto.blog.ArticleQueryDTO;
 import xyz.xuan.pojo.dto.blog.ArticleReader;
+import xyz.xuan.pojo.entity.Article;
 import xyz.xuan.pojo.enums.SiteEnum;
 import xyz.xuan.pojo.enums.UploadEnum;
 import xyz.xuan.pojo.vo.blog.ArticleArchiveVO;
@@ -39,7 +40,7 @@ import java.util.Objects;
 import java.util.stream.Stream;
 
 /**
- * 按博客会话限定文章阅读范围，组装阅读资料并记录访问
+ * 按读者身份限定文章阅读范围，组装阅读资料并记录访问
  */
 @Service
 @RequiredArgsConstructor
@@ -51,12 +52,21 @@ public class ArticleReadServiceImpl implements ArticleReadService {
     private final PageViewService pageViewService;
 
     /**
-     * 只使用博客身份，管理员阅读他人私密稿须同时具备后台入口和全站详情权限
+     * 从博客会话获取当前读者
      *
      * @return 本次请求的阅读范围
      */
     private ArticleReader getCurrentReader() {
-        Long userId = Convert.toLong(StpUtil.getLoginIdDefaultNull());
+        return getReader(Convert.toLong(StpUtil.getLoginIdDefaultNull()));
+    }
+
+    /**
+     * 阅读他人私密稿须同时具备后台入口和全站详情权限
+     *
+     * @param userId 读者 ID，匿名时为空
+     * @return 当前有效授权对应的阅读范围
+     */
+    private ArticleReader getReader(Long userId) {
         if (userId == null) {
             return new ArticleReader(null, false);
         }
@@ -238,10 +248,22 @@ public class ArticleReadServiceImpl implements ArticleReadService {
      */
     @Override
     public void checkArticleReadable(Long articleId) {
-        ArticleReader reader = getCurrentReader();
-        boolean readable = articleReadMapper.existsReadableArticle(articleId, reader);
-        if (!readable) {
+        Article article = getReadableArticle(articleId, Convert.toLong(StpUtil.getLoginIdDefaultNull()));
+        if (article == null) {
             throw new BusinessException(404, MessageConstants.ARTICLE_NOT_FOUND);
         }
+    }
+
+    /**
+     * 按指定读者的当前授权查询文章，供两端发言和回复通知复核使用
+     *
+     * @param articleId 文章 ID
+     * @param userId    读者 ID，匿名时为空
+     * @return 可读文章的基本资料，不可读时为空
+     */
+    @Override
+    public Article getReadableArticle(Long articleId, Long userId) {
+        ArticleReader reader = getReader(userId);
+        return articleReadMapper.selectReadableArticle(articleId, reader);
     }
 }
