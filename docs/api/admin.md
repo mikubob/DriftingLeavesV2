@@ -5125,7 +5125,7 @@ POST /api/admin/link-groups
 }
 ```
 
-**常见错误**　409 名称已存在。
+**常见错误**　400 名称为空或超过 64 个字符，409 名称已存在。
 
 <a id="link-groups-edit"></a>
 ### 11.3 修改友链分组
@@ -5185,7 +5185,7 @@ PUT /api/admin/link-groups/9
 }
 ```
 
-**常见错误**　404 记录不存在，409 名称已存在。
+**常见错误**　400 ID 或名称无效，404 分组不存在，409 名称已存在。
 
 <a id="link-groups-order"></a>
 ### 11.4 调整友链分组顺序
@@ -5196,7 +5196,7 @@ PUT /api/admin/link-groups/9
 >
 > 请求方式：PUT
 >
-> 接口描述：只更新本次提交的排序项，同序按 ID 升序。
+> 接口描述：只更新提交的分组，同序按 ID 升序。任一分组不存在时整批回滚。
 >
 > 访问权限：`blog:link:group:sort`
 
@@ -5221,6 +5221,10 @@ PUT /api/admin/link-groups/order
 ```json
 {
   "items": [
+    {
+      "id": 8,
+      "orderNum": 1
+    },
     {
       "id": 9,
       "orderNum": 1
@@ -5251,7 +5255,7 @@ PUT /api/admin/link-groups/order
 }
 ```
 
-**常见错误**　400 排序项为空或 ID 重复。
+**常见错误**　400 排序项无效或 ID 重复，404 分组不存在。
 
 <a id="link-groups-delete"></a>
 ### 11.5 删除友链分组
@@ -5262,7 +5266,7 @@ PUT /api/admin/link-groups/order
 >
 > 请求方式：DELETE
 >
-> 接口描述：删除分组后保留友链，原组内友链归入未分组。
+> 接口描述：分组 ID 去重后批量删除，跳过不存在的分组。原组内友链移到未分组，审核状态、显隐和组内顺序不变。
 >
 > 访问权限：`blog:link:group:delete`
 
@@ -5285,6 +5289,7 @@ DELETE /api/admin/link-groups
 ```json
 {
   "ids": [
+    8,
     9
   ]
 }
@@ -5312,7 +5317,7 @@ DELETE /api/admin/link-groups
 }
 ```
 
-**常见错误**　400 请至少选择一项。
+**常见错误**　400 ID 列表为空、超过 100 项或含无效 ID。
 
 <a id="links-list"></a>
 ### 11.6 查询与搜索友链

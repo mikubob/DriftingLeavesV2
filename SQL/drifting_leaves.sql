@@ -1179,6 +1179,23 @@ COMMIT;
 -- DELETE FROM guestbook_message WHERE id IN (:branch_ids);
 -- COMMIT;
 
+-- 友链分组操作示例
+-- 1. 后台列出全部分组。名称去除首尾空白后保存，重名由唯一索引拦截。
+-- SELECT id, name, order_num FROM friend_link_group ORDER BY order_num, id;
+-- INSERT INTO friend_link_group (name) VALUES (:name);
+-- UPDATE friend_link_group SET name = :name WHERE id = :id;
+
+-- 2. 同一事务内逐项更新提交的顺序，任一分组不存在则整批回滚。
+-- START TRANSACTION;
+-- UPDATE friend_link_group SET order_num = :order_num WHERE id = :id;
+-- COMMIT;
+
+-- 3. 分组 ID 去重，跳过缺失项。保留全部友链及其审核状态、显隐和组内顺序。
+-- START TRANSACTION;
+-- UPDATE friend_link SET group_id = NULL WHERE group_id IN (:ids);
+-- DELETE FROM friend_link_group WHERE id IN (:ids);
+-- COMMIT;
+
 -- 友链操作示例
 -- 1. 申请人由登录会话确定，要求当前邮箱已验证。用户不能指定审核结果或排序。
 -- POST /api/blog/links 按客户端 IP 限流，每 60 秒最多 10 次，超限返回 429。计数在 Redis 维护。
@@ -1208,10 +1225,6 @@ COMMIT;
 -- WHERE friend_link.status = 1 AND friend_link.is_visible = 1
 -- ORDER BY friend_link_group.id IS NULL, friend_link_group.order_num, friend_link_group.id,
 --          friend_link.order_num, friend_link.id;
-
--- 5. 删除分组前将组内友链转为未分组。
--- UPDATE friend_link SET group_id = NULL WHERE group_id = :group_id;
--- DELETE FROM friend_link_group WHERE id = :group_id;
 
 -- 站点设置操作示例
 -- 发信时读取当前站名和页脚版权，换站名后下一封邮件使用新名称。

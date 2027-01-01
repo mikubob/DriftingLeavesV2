@@ -77,6 +77,7 @@ curl.exe -i http://127.0.0.1:8080/api/health
 | 阅读与点赞 | [文章列表、详情、分类与标签导航、归档](docs/api/blog.md#articles)、[点赞和取消点赞](docs/api/blog.md#like) | — |
 | 评论与回复 | [分页查看、发表评论或回复](docs/api/blog.md#discussion) | [列表、上下文、回复、本人回复进度、批量通过与删除](docs/api/admin.md#comments) |
 | 留言板 | [分页查看、发表主留言](docs/api/blog.md#guestbook) | [列表、详情、批量通过、回复与删除](docs/api/admin.md#messages) |
+| 友链分组 | — | [查询全部分组、新增、改名、排序和批量删除](docs/api/admin.md#link-groups-list) |
 | 访问统计 | [三端共用页面访问上报和在线登记](docs/api/home.md#traffic) | [访客分页与详情](docs/api/admin.md#visitors)、[分站在线人数](docs/api/admin.md#online) |
 | IP 封禁 | — | [生效规则分页、封禁或更新、解封](docs/api/admin.md#blocks) |
 | 用户头像 | [更换本人头像](docs/api/blog.md#avatar) | [上传用户头像](docs/api/admin.md#user-image) |
@@ -320,6 +321,12 @@ curl.exe -i http://127.0.0.1:8080/api/health
 [后台留言管理](docs/api/admin.md#messages)按动作权限授权。私密讨论只对主留言人和同时具有 `admin:access`、`blog:leave-word:details` 的管理员可见，回复人也受此限制。批量审核只通过待审主留言。删除权限独立，删除主留言清理整段讨论，删除回复清理该分支。
 
 管理员回复免审，条件插入须命中 1 行。事务提交后按回复 ID 异步复核主留言、直接目标和回复的状态，检查直接被回复人的当前查看权限和留言订阅资格。回复自己不发信，私密邮件只提示登录查看。回复日志以直接目标 ID 为准，批量审核和删除日志的目标 ID 为空。
+
+## 友链分组
+
+[后台友链分组](docs/api/admin.md#link-groups-list)按显示顺序、ID 升序返回全部分组。新增默认顺序为 0，改名保留排序和关联。排序只更新提交的分组，任一分组不存在则整批回滚。
+
+批量删除在同一事务内先将组内友链的 `group_id` 置空，再删除分组。待审、隐藏和可见的友链均保留，审核状态、显隐和组内顺序不变。
 
 ## 图片与文件管理
 
