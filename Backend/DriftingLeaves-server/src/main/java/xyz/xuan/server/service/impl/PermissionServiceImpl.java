@@ -86,8 +86,7 @@ public class PermissionServiceImpl extends ServiceImpl<PermissionMapper, Permiss
                         .like(Permission::getPermissionDesc, keyword))
                 .orderByAsc(Permission::getId)
                 .page(page);
-        List<PermissionVO> permissions = BeanUtil.copyToList(page.getRecords(), PermissionVO.class);
-        return new PageResult<>(page.getTotal(), permissions);
+        return PageResult.from(page, PermissionVO.class);
     }
 
     /**
@@ -183,13 +182,9 @@ public class PermissionServiceImpl extends ServiceImpl<PermissionMapper, Permiss
     @Override
     @Transactional
     public void deletePermissions(List<Long> permissionIds) {
-        List<Long> existingIds = lambdaQuery()
+        List<Long> existingIds = permissionMapper.selectObjs(Wrappers.<Permission>lambdaQuery()
                 .select(Permission::getId)
-                .in(Permission::getId, permissionIds)
-                .list()
-                .stream()
-                .map(Permission::getId)
-                .toList();
+                .in(Permission::getId, permissionIds));
         if (existingIds.isEmpty()) {
             return;
         }

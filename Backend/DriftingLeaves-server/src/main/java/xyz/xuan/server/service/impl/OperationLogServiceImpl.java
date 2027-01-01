@@ -3,6 +3,7 @@ package xyz.xuan.server.service.impl;
 import cn.hutool.core.bean.BeanUtil;
 import cn.hutool.core.convert.Convert;
 import cn.hutool.core.util.StrUtil;
+import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import lombok.RequiredArgsConstructor;
@@ -54,8 +55,7 @@ public class OperationLogServiceImpl extends ServiceImpl<OperationLogMapper, Ope
                 .eq(StrUtil.isNotBlank(targetId), OperationLog::getTargetId, targetId)
                 .orderByDesc(OperationLog::getOperationTime, OperationLog::getId)
                 .page(page);
-        List<OperationLogVO> rows = BeanUtil.copyToList(page.getRecords(), OperationLogVO.class);
-        return new PageResult<>(page.getTotal(), rows);
+        return PageResult.from(page, OperationLogVO.class);
     }
 
     /**
@@ -105,15 +105,11 @@ public class OperationLogServiceImpl extends ServiceImpl<OperationLogMapper, Ope
      */
     @Override
     public int deleteExpiredOperationLogs(LocalDateTime cutoff, int batchSize) {
-        List<Long> operationLogIds = lambdaQuery()
+        List<Long> operationLogIds = operationLogMapper.selectObjs(Wrappers.<OperationLog>lambdaQuery()
                 .select(OperationLog::getId)
                 .lt(OperationLog::getOperationTime, cutoff)
                 .orderByAsc(OperationLog::getOperationTime, OperationLog::getId)
-                .last("LIMIT " + batchSize)
-                .list()
-                .stream()
-                .map(OperationLog::getId)
-                .toList();
+                .last("LIMIT " + batchSize));
         if (operationLogIds.isEmpty()) {
             return 0;
         }

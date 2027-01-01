@@ -65,7 +65,7 @@ public class VisitorServiceImpl extends ServiceImpl<VisitorMapper, Visitor> impl
                 .eq(visitorKey != null, Visitor::getVisitorKey, visitorKey)
                 .orderByDesc(Visitor::getLastVisitTime, Visitor::getId)
                 .page(new Page<>(visitorQueryDTO.getPageNum(), visitorQueryDTO.getPageSize()));
-        return new PageResult<>(page.getTotal(), BeanUtil.copyToList(page.getRecords(), VisitorVO.class));
+        return PageResult.from(page, VisitorVO.class);
     }
 
     /**

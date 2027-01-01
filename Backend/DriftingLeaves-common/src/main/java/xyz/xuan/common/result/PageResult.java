@@ -1,5 +1,6 @@
 package xyz.xuan.common.result;
 
+import cn.hutool.core.bean.BeanUtil;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import lombok.Data;
 
@@ -43,5 +44,17 @@ public class PageResult<T> {
      */
     public static <T> PageResult<T> from(IPage<T> page) {
         return new PageResult<>(page.getTotal(), page.getRecords());
+    }
+
+    /**
+     * 将当前页记录按同名字段转换为 VO，保留总条数和记录顺序
+     *
+     * @param page   分页对象
+     * @param voType 目标 VO 类型
+     * @param <T>    目标记录类型
+     * @return 统一分页结果
+     */
+    public static <T> PageResult<T> from(IPage<?> page, Class<T> voType) {
+        return new PageResult<>(page.getTotal(), BeanUtil.copyToList(page.getRecords(), voType));
     }
 }

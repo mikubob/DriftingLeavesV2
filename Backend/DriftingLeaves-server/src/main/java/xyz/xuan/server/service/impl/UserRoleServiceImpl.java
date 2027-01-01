@@ -41,14 +41,10 @@ public class UserRoleServiceImpl extends ServiceImpl<UserRoleMapper, UserRole> i
      */
     @Override
     public List<Long> getRoleIdsByUserId(Long userId) {
-        return lambdaQuery()
+        return listObjs(Wrappers.<UserRole>lambdaQuery()
                 .select(UserRole::getRoleId)
                 .eq(UserRole::getUserId, userId)
-                .orderByAsc(UserRole::getRoleId)
-                .list()
-                .stream()
-                .map(UserRole::getRoleId)
-                .toList();
+                .orderByAsc(UserRole::getRoleId));
     }
 
     /**
@@ -80,10 +76,9 @@ public class UserRoleServiceImpl extends ServiceImpl<UserRoleMapper, UserRole> i
         }
 
         if (!addedIds.isEmpty()) {
-            List<Role> roles = roleMapper.selectList(Wrappers.<Role>lambdaQuery()
-                    .select(Role::getId)
+            long roleCount = roleMapper.selectCount(Wrappers.<Role>lambdaQuery()
                     .in(Role::getId, addedIds));
-            if (roles.size() != addedIds.size()) {
+            if (roleCount != addedIds.size()) {
                 throw new BusinessException(404, MessageConstants.ROLE_NOT_FOUND);
             }
             List<UserRole> grants = addedIds.stream()

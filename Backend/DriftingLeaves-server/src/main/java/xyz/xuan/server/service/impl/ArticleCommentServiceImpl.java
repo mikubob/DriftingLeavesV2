@@ -3,7 +3,6 @@ package xyz.xuan.server.service.impl;
 import cn.dev33.satoken.SaManager;
 import cn.dev33.satoken.stp.StpLogic;
 import cn.dev33.satoken.stp.StpUtil;
-import cn.hutool.core.bean.BeanUtil;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
@@ -243,8 +242,7 @@ public class ArticleCommentServiceImpl extends ServiceImpl<ArticleCommentMapper,
                 .eq(ArticleComment::getUserId, userId)
                 .isNotNull(ArticleComment::getReplyId)
                 .orderByDesc(ArticleComment::getCreateTime, ArticleComment::getId));
-        return new PageResult<>(replies.getTotal(),
-                BeanUtil.copyToList(replies.getRecords(), ArticleCommentProgressVO.class));
+        return PageResult.from(replies, ArticleCommentProgressVO.class);
     }
 
     /**

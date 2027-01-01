@@ -198,6 +198,8 @@ class GuestbookMessageServiceTest {
         PageResult<GuestbookMessageListVO> visible = guestbookMessageService.getAdminMessagePage(query);
         assertThat(visible.getRows()).extracting(GuestbookMessageListVO::getId).containsExactly(5L, 4L, 3L, 2L);
         GuestbookMessageDetailVO detail = guestbookMessageService.getGuestbookMessageDetail(4L);
+        assertThat(detail.getReplyId()).isEqualTo(3L);
+        assertThat(detail.getContent()).isEqualTo("下级回复");
         assertThat(detail.getIsPrivate()).isNull();
         assertThat(detail.getPrivateThread()).isOne();
         assertThat(detail.getRootContent()).isEqualTo("私密");
@@ -301,6 +303,10 @@ class GuestbookMessageServiceTest {
         assertThat(reply.getParentContent()).isNull();
         assertThat(reply.getContent()).isNull();
         assertThat(reply.getNickname()).isNull();
+        GuestbookMessageNotification publicReply = guestbookMessageMapper.selectReplyNotification(8L);
+        assertThat(publicReply.getParentContent()).isEqualTo("公开");
+        assertThat(publicReply.getContent()).isEqualTo("公开回复");
+        assertThat(publicReply.getNickname()).isEqualTo("作者");
         guestbookMessageMapper.deleteById(3L);
         GuestbookMessageNotification orphan = guestbookMessageMapper.selectReplyNotification(4L);
         assertThat(orphan).isNull();

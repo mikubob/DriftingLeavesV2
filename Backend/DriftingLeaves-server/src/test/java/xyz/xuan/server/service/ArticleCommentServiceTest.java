@@ -24,6 +24,7 @@ import xyz.xuan.pojo.dto.blog.ArticleCommentDTO;
 import xyz.xuan.pojo.entity.ArticleComment;
 import xyz.xuan.pojo.entity.SiteSetting;
 import xyz.xuan.pojo.vo.DiscussionResultVO;
+import xyz.xuan.pojo.vo.admin.ArticleCommentDetailVO;
 import xyz.xuan.pojo.vo.admin.ArticleCommentListVO;
 import xyz.xuan.pojo.vo.admin.ArticleCommentProgressVO;
 import xyz.xuan.pojo.vo.blog.DiscussionReplyVO;
@@ -207,6 +208,19 @@ class ArticleCommentServiceTest {
     }
 
     /**
+     * 后台回复详情包含当前发言、所属文章和两级上下文
+     */
+    @Test
+    void shouldReadCommentWithContext() {
+        ArticleCommentDetailVO detail = articleCommentService.getArticleCommentDetail(3L);
+        assertThat(detail.getArticleTitle()).isEqualTo("随笔");
+        assertThat(detail.getNickname()).isEqualTo("访客");
+        assertThat(detail.getContent()).isEqualTo("追问");
+        assertThat(detail.getRootContent()).isEqualTo("主评论");
+        assertThat(detail.getReplyContent()).isEqualTo("作者回复");
+    }
+
+    /**
      * 作者列表不含待审内容，进度仅含自己在本人文章下的回复
      */
     @Test
@@ -259,6 +273,10 @@ class ArticleCommentServiceTest {
         assertThat(self).isNull();
         assertThat(reply.getRecipientId()).isEqualTo(7L);
         assertThat(reply.getParentContent()).isEqualTo("作者回复");
+        assertThat(reply.getUserId()).isEqualTo(9L);
+        assertThat(reply.getContent()).isEqualTo("追问");
+        assertThat(reply.getNickname()).isEqualTo("访客");
+        assertThat(reply.getCreateTime()).isNotNull();
         articleCommentMapper.deleteById(2L);
         ArticleCommentNotification orphan = articleCommentMapper.selectReplyNotification(3L);
         assertThat(orphan).isNull();

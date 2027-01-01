@@ -1,12 +1,12 @@
 package xyz.xuan.server.service.impl;
 
-import cn.hutool.core.bean.BeanUtil;
 import cn.hutool.core.util.StrUtil;
 import com.aliyun.oss.OSS;
 import com.aliyun.oss.model.CannedAccessControlList;
 import com.aliyun.oss.model.GeneratePresignedUrlRequest;
 import com.aliyun.oss.model.ObjectMetadata;
 import com.aliyun.oss.model.ResponseHeaderOverrides;
+import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import lombok.RequiredArgsConstructor;
@@ -177,12 +177,10 @@ public class FileRecordServiceImpl extends ServiceImpl<FileRecordMapper, FileRec
         if (objectKeys.isEmpty()) {
             return Map.of();
         }
-        List<FileRecord> images = lambdaQuery()
+        List<String> imageKeys = listObjs(Wrappers.<FileRecord>lambdaQuery()
                 .select(FileRecord::getObjectKey)
-                .in(FileRecord::getObjectKey, objectKeys)
-                .list();
-        return images.stream()
-                .map(FileRecord::getObjectKey)
+                .in(FileRecord::getObjectKey, objectKeys));
+        return imageKeys.stream()
                 .collect(Collectors.toMap(objectKey -> objectKey, this::signImageUrl));
     }
 
@@ -225,8 +223,7 @@ public class FileRecordServiceImpl extends ServiceImpl<FileRecordMapper, FileRec
                 .lt(endTime != null, FileRecord::getCreateTime, endTime)
                 .orderByDesc(FileRecord::getCreateTime, FileRecord::getId)
                 .page(page);
-        List<FileRecordVO> rows = BeanUtil.copyToList(page.getRecords(), FileRecordVO.class);
-        return new PageResult<>(page.getTotal(), rows);
+        return PageResult.from(page, FileRecordVO.class);
     }
 
     /**

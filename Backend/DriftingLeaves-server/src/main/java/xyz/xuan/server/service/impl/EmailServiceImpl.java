@@ -19,6 +19,7 @@ import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 import xyz.xuan.common.exception.BusinessException;
 import xyz.xuan.pojo.dto.ArticleCommentNotification;
+import xyz.xuan.pojo.dto.DiscussionNotification;
 import xyz.xuan.pojo.dto.GuestbookMessageNotification;
 import xyz.xuan.pojo.entity.Article;
 import xyz.xuan.pojo.entity.ArticleContent;
@@ -47,7 +48,6 @@ import xyz.xuan.server.service.SiteSettingService;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
-import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Locale;
@@ -270,7 +270,7 @@ public class EmailServiceImpl implements EmailService {
         } else {
             card.expectFirst("#badge").remove();
         }
-        fillConversation(card, reply.getNickname(), reply.getParentContent(), reply.getContent(), reply.getCreateTime());
+        fillConversation(card, reply);
         sendEmail(email, card, "/article/" + article.getSlug() + "#comments");
     }
 
@@ -306,8 +306,7 @@ public class EmailServiceImpl implements EmailService {
         if (publicThread) {
             card.expectFirst("#quote-label").text("原留言");
             card.expectFirst("#badge").text("管理员");
-            fillConversation(card, reply.getNickname(), reply.getParentContent(), reply.getContent(),
-                    reply.getCreateTime());
+            fillConversation(card, reply);
         } else {
             card.expectFirst("#conversation").remove();
         }
@@ -321,19 +320,15 @@ public class EmailServiceImpl implements EmailService {
     /**
      * 填入可公开展示的原文和回复，用户内容只作为文本写入
      *
-     * @param card       邮件卡片
-     * @param nickname   回复人昵称
-     * @param original   被回复的内容
-     * @param reply      回复正文
-     * @param createTime 回复时间
+     * @param card  邮件卡片
+     * @param reply 可展示正文的回复资料
      */
-    private void fillConversation(Document card, String nickname, String original, String reply,
-                                  LocalDateTime createTime) {
+    private void fillConversation(Document card, DiscussionNotification reply) {
         card.expectFirst("#private").remove();
-        card.expectFirst("#quote").text(original);
-        card.expectFirst("#nickname").text(nickname);
-        card.expectFirst("#replied").text(MAIL_TIME.format(createTime));
-        card.expectFirst("#response").text(reply);
+        card.expectFirst("#quote").text(reply.getParentContent());
+        card.expectFirst("#nickname").text(reply.getNickname());
+        card.expectFirst("#replied").text(MAIL_TIME.format(reply.getCreateTime()));
+        card.expectFirst("#response").text(reply.getContent());
     }
 
     /**

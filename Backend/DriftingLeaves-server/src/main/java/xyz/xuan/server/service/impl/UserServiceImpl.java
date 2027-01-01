@@ -731,13 +731,9 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
     @Override
     @Transactional
     public void deleteUsers(List<Long> userIds) {
-        List<Long> existingIds = lambdaQuery()
+        List<Long> existingIds = userMapper.selectObjs(Wrappers.<User>lambdaQuery()
                 .select(User::getId)
-                .in(User::getId, userIds)
-                .list()
-                .stream()
-                .map(User::getId)
-                .toList();
+                .in(User::getId, userIds));
         if (existingIds.isEmpty()) {
             return;
         }

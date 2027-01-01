@@ -2,6 +2,7 @@ package xyz.xuan.server.service.impl;
 
 import cn.hutool.core.bean.BeanUtil;
 import cn.hutool.core.util.StrUtil;
+import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import jakarta.servlet.http.HttpServletRequest;
@@ -57,8 +58,7 @@ public class LoginLogServiceImpl extends ServiceImpl<LoginLogMapper, LoginLog> i
                 .eq(StrUtil.isNotBlank(loginMethod), LoginLog::getLoginMethod, loginMethod)
                 .orderByDesc(LoginLog::getLoginTime, LoginLog::getId)
                 .page(page);
-        List<LoginLogVO> rows = BeanUtil.copyToList(page.getRecords(), LoginLogVO.class);
-        return new PageResult<>(page.getTotal(), rows);
+        return PageResult.from(page, LoginLogVO.class);
     }
 
     /**
@@ -86,15 +86,11 @@ public class LoginLogServiceImpl extends ServiceImpl<LoginLogMapper, LoginLog> i
      */
     @Override
     public int deleteExpiredLoginLogs(LocalDateTime cutoff, int batchSize) {
-        List<Long> loginLogIds = lambdaQuery()
+        List<Long> loginLogIds = loginLogMapper.selectObjs(Wrappers.<LoginLog>lambdaQuery()
                 .select(LoginLog::getId)
                 .lt(LoginLog::getLoginTime, cutoff)
                 .orderByAsc(LoginLog::getLoginTime, LoginLog::getId)
-                .last("LIMIT " + batchSize)
-                .list()
-                .stream()
-                .map(LoginLog::getId)
-                .toList();
+                .last("LIMIT " + batchSize));
         if (loginLogIds.isEmpty()) {
             return 0;
         }

@@ -18,6 +18,7 @@ import xyz.xuan.server.properties.WebsiteProperties;
 import xyz.xuan.server.service.PermissionService;
 import xyz.xuan.server.service.SiteSettingService;
 
+import java.time.LocalDateTime;
 import java.util.Properties;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -26,7 +27,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
- * 使用内存邮件核对私密回复的收件资格和实际邮件内容
+ * 使用内存邮件核对留言回复的收件资格和邮件内容
  */
 @ExtendWith(MockitoExtension.class)
 class GuestbookMessageEmailTest {
@@ -78,13 +79,37 @@ class GuestbookMessageEmailTest {
      */
     @Test
     void shouldOmitPrivateConversation() throws Exception {
+        String html = renderReplyEmail(1);
+        assertThat(html).contains("请登录博客查看回复").doesNotContain("回复内容", "留言原文", "回复人姓名");
+    }
+
+    /**
+     * 公开留言邮件展示原文、回复内容和回复人
+     *
+     * @throws Exception 模板加载或内存邮件解析失败
+     */
+    @Test
+    void shouldIncludePublicConversation() throws Exception {
+        String html = renderReplyEmail(0);
+        assertThat(html).contains("回复内容", "留言原文", "回复人姓名", "2026-05-01 12:30");
+    }
+
+    /**
+     * 生成发送给主留言人的回复邮件
+     *
+     * @param isPrivate 主留言可见性，0 公开，1 私密
+     * @return 邮件正文
+     * @throws Exception 模板加载或内存邮件解析失败
+     */
+    private String renderReplyEmail(int isPrivate) throws Exception {
         GuestbookMessageNotification reply = new GuestbookMessageNotification();
-        reply.setIsPrivate(1);
+        reply.setIsPrivate(isPrivate);
         reply.setRootUserId(8L);
         reply.setRecipientId(8L);
         reply.setContent("回复内容");
-        reply.setParentContent("私人问题");
+        reply.setParentContent("留言原文");
         reply.setNickname("回复人姓名");
+        reply.setCreateTime(LocalDateTime.of(2026, 5, 1, 12, 30));
         when(guestbookMessageMapper.selectReplyNotification(3L)).thenReturn(reply);
         when(subscriptionMapper.selectNotificationEmail(8L, SubscriptionNotification.GUESTBOOK_REPLY))
                 .thenReturn("reader@example.invalid");
@@ -98,7 +123,6 @@ class GuestbookMessageEmailTest {
 
         emailService.sendGuestbookReply(3L);
         verify(mailSender).send(message);
-        String html = (String) message.getContent();
-        assertThat(html).contains("请登录博客查看回复").doesNotContain("回复内容", "私人问题", "回复人姓名");
+        return (String) message.getContent();
     }
 }

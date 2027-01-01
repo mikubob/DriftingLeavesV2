@@ -83,8 +83,7 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, Role> implements Ro
                         .like(Role::getRoleKey, keyword))
                 .orderByAsc(Role::getOrderNum, Role::getId)
                 .page(page);
-        List<RoleVO> roles = BeanUtil.copyToList(page.getRecords(), RoleVO.class);
-        return new PageResult<>(page.getTotal(), roles);
+        return PageResult.from(page, RoleVO.class);
     }
 
     /**
@@ -114,14 +113,10 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, Role> implements Ro
      * @return 菜单 ID 列表
      */
     private List<Long> getRoleMenuIds(Long roleId) {
-        return roleMenuService.lambdaQuery()
+        return roleMenuService.listObjs(Wrappers.<RoleMenu>lambdaQuery()
                 .select(RoleMenu::getMenuId)
                 .eq(RoleMenu::getRoleId, roleId)
-                .orderByAsc(RoleMenu::getMenuId)
-                .list()
-                .stream()
-                .map(RoleMenu::getMenuId)
-                .toList();
+                .orderByAsc(RoleMenu::getMenuId));
     }
 
     /**
@@ -131,14 +126,10 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, Role> implements Ro
      * @return 权限 ID 列表
      */
     private List<Long> getRolePermissionIds(Long roleId) {
-        return rolePermissionService.lambdaQuery()
+        return rolePermissionService.listObjs(Wrappers.<RolePermission>lambdaQuery()
                 .select(RolePermission::getPermissionId)
                 .eq(RolePermission::getRoleId, roleId)
-                .orderByAsc(RolePermission::getPermissionId)
-                .list()
-                .stream()
-                .map(RolePermission::getPermissionId)
-                .toList();
+                .orderByAsc(RolePermission::getPermissionId));
     }
 
     /**
@@ -211,13 +202,9 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, Role> implements Ro
     @Override
     @Transactional
     public void deleteRoles(List<Long> roleIds) {
-        List<Long> existingIds = lambdaQuery()
+        List<Long> existingIds = roleMapper.selectObjs(Wrappers.<Role>lambdaQuery()
                 .select(Role::getId)
-                .in(Role::getId, roleIds)
-                .list()
-                .stream()
-                .map(Role::getId)
-                .toList();
+                .in(Role::getId, roleIds));
         if (existingIds.isEmpty()) {
             return;
         }
@@ -319,11 +306,9 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, Role> implements Ro
         }
 
         if (!addedIds.isEmpty()) {
-            LambdaQueryWrapper<Permission> permissionQuery = Wrappers.<Permission>lambdaQuery()
-                    .select(Permission::getId)
-                    .in(Permission::getId, addedIds);
-            List<Permission> permissions = permissionMapper.selectList(permissionQuery);
-            if (permissions.size() != addedIds.size()) {
+            long permissionCount = permissionMapper.selectCount(Wrappers.<Permission>lambdaQuery()
+                    .in(Permission::getId, addedIds));
+            if (permissionCount != addedIds.size()) {
                 throw new BusinessException(404, MessageConstants.PERMISSION_NOT_FOUND);
             }
             List<RolePermission> grants = addedIds.stream()
