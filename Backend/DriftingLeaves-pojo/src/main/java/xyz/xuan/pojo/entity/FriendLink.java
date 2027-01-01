@@ -34,7 +34,7 @@ public class FriendLink extends BaseEntity {
     // 网站简介
     private String description;
 
-    // 网站头像或 Logo 地址
+    // 友链 Logo 对象键或 HTTP(S) 地址
     private String logo;
 
     // 审核状态，0 待审核，1 已通过

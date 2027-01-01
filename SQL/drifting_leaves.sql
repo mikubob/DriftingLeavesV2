@@ -266,7 +266,7 @@ CREATE TABLE friend_link (
     name        VARCHAR(100)  NOT NULL COMMENT '网站名称',
     url         VARCHAR(2048) NOT NULL COMMENT '网站地址',
     description VARCHAR(500)  DEFAULT NULL COMMENT '网站简介',
-    logo        VARCHAR(2048) DEFAULT NULL COMMENT '网站头像或 Logo 地址',
+    logo        VARCHAR(2048) DEFAULT NULL COMMENT '友链 Logo 对象键或 HTTP(S) 地址',
     status      TINYINT       NOT NULL DEFAULT 0 COMMENT '0 待审核，1 已通过',
     is_visible  TINYINT       NOT NULL DEFAULT 1 COMMENT '是否展示已通过的友链，1 显示，0 隐藏',
     order_num   INT           NOT NULL DEFAULT 0 COMMENT '组内顺序，数值越小越靠前',
@@ -1197,30 +1197,43 @@ COMMIT;
 -- COMMIT;
 
 -- 友链操作示例
--- 1. 申请人由登录会话确定，要求当前邮箱已验证。用户不能指定审核结果或排序。
--- POST /api/blog/links 按客户端 IP 限流，每 60 秒最多 10 次，超限返回 429。计数在 Redis 维护。
--- INSERT INTO friend_link (user_id, name, url, description, logo)
--- SELECT `user`.id, :name, :url, :description, :logo FROM `user`
--- JOIN site_setting ON site_setting.id = 1 AND site_setting.link_apply_enabled = 1
--- WHERE `user`.id = :user_id AND `user`.status = 1 AND `user`.email IS NOT NULL
---   AND TRIM(`user`.email) <> '' AND `user`.email_verified_time IS NOT NULL;
+-- 1. 申请按 IP 每 60 秒最多 10 次，Redis 独立计数。申请人取博客会话，Logo 只允许 HTTP(S) 地址。
+-- SELECT link_apply_enabled FROM site_setting WHERE id = 1;
+-- SELECT id, email, email_verified_time FROM `user` WHERE id = :user_id AND status = 1;
+-- 仅在开放申请、账号启用且当前邮箱非空并已验证时写入。默认显示、排序为 0、未分组。
+-- INSERT INTO friend_link (user_id, name, url, description, logo, status)
+-- VALUES (:user_id, :name, :url, :description, :logo, 0);
 
--- 2. 管理员审核时读取申请人当前已验证的邮箱，公开接口不返回申请人资料。
--- SELECT friend_link.id, friend_link.name, friend_link.url, friend_link.description,
---        friend_link.logo, friend_link.status, `user`.email AS contact_email
--- FROM friend_link
--- LEFT JOIN `user` ON `user`.id = friend_link.user_id AND `user`.email_verified_time IS NOT NULL
+-- 2. 后台列表按名称或网址原文搜索，按需组合审核、分组和显隐条件。联系邮箱只在详情查询。
+-- SELECT id, name, url, description, logo, group_id, order_num, is_visible, status, create_time, update_time
+-- FROM friend_link WHERE (name LIKE :pattern OR url LIKE :pattern)
+--   AND status = :status AND group_id = :group_id AND is_visible = :is_visible
+-- ORDER BY order_num, id LIMIT :offset, :page_size;
+-- SELECT friend_link.*, `user`.email AS contact_email
+-- FROM friend_link LEFT JOIN `user` ON `user`.id = friend_link.user_id
+--   AND `user`.email_verified_time IS NOT NULL AND TRIM(`user`.email) <> ''
 -- WHERE friend_link.id = :id;
--- UPDATE friend_link SET status = 1, group_id = :group_id
--- WHERE id IN (:ids) AND status = 0;
 
--- 3. 管理员直接添加友链，跳过申请审核。
--- INSERT INTO friend_link (name, url, description, logo, group_id, order_num, is_visible, status)
--- VALUES (:name, :url, :description, :logo, :group_id, :order_num, :is_visible, 1);
+-- 3. 新增、编辑和审核时检查指定的分组。后台新选对象键须登记为 LINK_LOGO，预览地址不入库。
+-- SELECT id FROM friend_link_group WHERE id = :group_id;
+-- SELECT object_key, purpose FROM `file` WHERE object_key = :logo;
+-- INSERT INTO friend_link (name, url, description, logo, group_id, status)
+-- VALUES (:name, :url, :description, :logo, :group_id, 1);
+-- UPDATE friend_link SET name = :name, url = :url, description = :description, logo = :logo, group_id = :group_id
+-- WHERE id = :id;
 
--- 4. 仅展示可见且审核通过的友链，未分组排在最后。
--- SELECT friend_link.id, friend_link.name, friend_link.url, friend_link.description,
---        friend_link.logo, friend_link.group_id, friend_link_group.name AS group_name
+-- 4. 审核只通过待审申请，分组可清空。影响行数必须等于去重后的申请数，否则整批回滚。
+-- START TRANSACTION;
+-- UPDATE friend_link SET status = 1, group_id = :group_id WHERE id IN (:ids) AND status = 0;
+-- COMMIT;
+-- 排序和显隐分别提交，目标缺失时各自整批回滚。删除跳过缺失项，保留分组、文件和限流计数。
+-- UPDATE friend_link SET order_num = :order_num, update_time = :now WHERE id = :id;
+-- UPDATE friend_link SET is_visible = :is_visible, update_time = :now WHERE id IN (:ids);
+-- DELETE FROM friend_link WHERE id IN (:ids);
+
+-- 5. 仅展示可见且审核通过的友链，未分组排在最后。
+-- SELECT friend_link_group.id AS group_id, COALESCE(friend_link_group.name, '未分组') AS group_name,
+--        friend_link.id, friend_link.name, friend_link.url, friend_link.description, friend_link.logo
 -- FROM friend_link LEFT JOIN friend_link_group ON friend_link_group.id = friend_link.group_id
 -- WHERE friend_link.status = 1 AND friend_link.is_visible = 1
 -- ORDER BY friend_link_group.id IS NULL, friend_link_group.order_num, friend_link_group.id,

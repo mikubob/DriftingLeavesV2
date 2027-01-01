@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="xyz.xuan.server.mapper.FriendLinkMapper">
+
+    <!-- 未分组的 ID 为空，使用名称一起归并同组记录。 -->
+    <resultMap id="publicFriendLinkGroup" type="xyz.xuan.pojo.vo.blog.PublicFriendLinkGroupVO">
+        <id column="group_id" property="groupId"/>
+        <id column="group_name" property="groupName"/>
+        <collection property="links" ofType="xyz.xuan.pojo.vo.blog.PublicFriendLinkVO">
+            <id column="id" property="id"/>
+            <result column="name" property="name"/>
+            <result column="url" property="url"/>
+            <result column="description" property="description"/>
+            <result column="logo" property="logo"/>
+        </collection>
+    </resultMap>
+
+    <!-- 仅展示已通过且可见的友链，分组和组内都按顺序、ID 升序，未分组排最后。 -->
+    <select id="selectPublicFriendLinks" resultMap="publicFriendLinkGroup" resultOrdered="true">
+        SELECT friend_link_group.id AS group_id, COALESCE(friend_link_group.name, '未分组') AS group_name,
+               friend_link.id, friend_link.name, friend_link.url, friend_link.description, friend_link.logo
+        FROM friend_link LEFT JOIN friend_link_group ON friend_link_group.id = friend_link.group_id
+        WHERE friend_link.status = 1 AND friend_link.is_visible = 1
+        ORDER BY friend_link_group.id IS NULL, friend_link_group.order_num, friend_link_group.id,
+                 friend_link.order_num, friend_link.id
+    </select>
+
+    <!-- 仅详情查询申请人的当前邮箱，账号缺失或邮箱未验证时保留友链并隐藏联系方式。 -->
+    <select id="selectFriendLinkDetail" resultType="xyz.xuan.pojo.vo.admin.FriendLinkDetailVO">
+        SELECT friend_link.id, friend_link.name, friend_link.url, friend_link.description, friend_link.logo,
+               friend_link.group_id, friend_link.order_num, friend_link.is_visible, friend_link.status,
+               friend_link.create_time, friend_link.update_time, friend_link.user_id, `user`.email AS contact_email
+        FROM friend_link LEFT JOIN `user` ON `user`.id = friend_link.user_id
+          AND `user`.email_verified_time IS NOT NULL AND TRIM(`user`.email) &lt;&gt; ''
+        WHERE friend_link.id = #{friendLinkId}
+    </select>
+</mapper>

@@ -28,6 +28,7 @@ public final class MessageConstants {
     public static final String TAG_NOT_FOUND = "标签不存在";
     public static final String ARTICLE_NOT_FOUND = "文章不存在";
     public static final String ARTICLE_SLUG_CONFLICT = "文章别名已占用";
+    public static final String FRIEND_LINK_NOT_FOUND = "友链不存在";
     public static final String FRIEND_LINK_GROUP_NOT_FOUND = "友链分组不存在";
     public static final String FRIEND_LINK_GROUP_NAME_CONFLICT = "友链分组名称已存在";
     public static final String SOCIAL_LINK_NOT_FOUND = "社交链接不存在";

@@ -77,6 +77,7 @@ curl.exe -i http://127.0.0.1:8080/api/health
 | 阅读与点赞 | [文章列表、详情、分类与标签导航、归档](docs/api/blog.md#articles)、[点赞和取消点赞](docs/api/blog.md#like) | — |
 | 评论与回复 | [分页查看、发表评论或回复](docs/api/blog.md#discussion) | [列表、上下文、回复、本人回复进度、批量通过与删除](docs/api/admin.md#comments) |
 | 留言板 | [分页查看、发表主留言](docs/api/blog.md#guestbook) | [列表、详情、批量通过、回复与删除](docs/api/admin.md#messages) |
+| 友链 | [分组浏览和申请](docs/api/blog.md#links) | [列表、详情、增删改、排序、显隐和审核](docs/api/admin.md#links-list)、[上传 Logo](docs/api/admin.md#link-image) |
 | 友链分组 | — | [查询全部分组、新增、改名、排序和批量删除](docs/api/admin.md#link-groups-list) |
 | 访问统计 | [三端共用页面访问上报和在线登记](docs/api/home.md#traffic) | [访客分页与详情](docs/api/admin.md#visitors)、[分站在线人数](docs/api/admin.md#online) |
 | IP 封禁 | — | [生效规则分页、封禁或更新、解封](docs/api/admin.md#blocks) |
@@ -233,7 +234,7 @@ curl.exe -i http://127.0.0.1:8080/api/health
 
 [第三方授权地址](docs/api/blog.md#authorize)和[授权回调](docs/api/blog.md#callback)按 IP 分别限流，每个入口每 60 秒最多请求 5 次。GitHub 和 Gitee、`LOGIN` 和 `BIND` 在同一入口共用限额。超限返回 429，不创建或消费授权状态，不访问平台，不记录登录日志。
 
-[图形验证码](docs/api/blog.md#captcha)和[邮箱验证码](docs/api/blog.md#email-codes)使用 `@AccessLimit` 按 IP 分别计数，每 60 秒最多获取 10 张图片、请求 1 次邮件。三种邮件用途共用发送限额，超限返回 429。限流计数使用 `StringRedisTemplate`。[友链申请](docs/api/blog.md#link-apply)约定每 60 秒最多请求 10 次，待第 21 批接入。
+[图形验证码](docs/api/blog.md#captcha)和[邮箱验证码](docs/api/blog.md#email-codes)使用 `@AccessLimit` 按 IP 分别计数，每 60 秒最多获取 10 张图片、请求 1 次邮件。三种邮件用途共用发送限额，超限返回 429。限流计数使用 `StringRedisTemplate`。[友链申请](docs/api/blog.md#link-apply)每个 IP 每 60 秒最多请求 10 次，同一 IP 的账号共用额度，删除申请不重置计数。
 
 [IP 封禁拦截器](Backend/DriftingLeaves-server/src/main/java/xyz/xuan/server/interceptor/IpBlockInterceptor.java) 在博客、首页和简历接口鉴权及限流前检查生效规则。命中时返回 403，不进入业务处理。后台和健康检查不受影响。封禁规则按二进制地址新增或覆盖，保留首次创建时间。IPv4 映射地址与对应的 IPv4 共用规则。到期或解封后下次请求即可放行。
 
@@ -322,7 +323,13 @@ curl.exe -i http://127.0.0.1:8080/api/health
 
 管理员回复免审，条件插入须命中 1 行。事务提交后按回复 ID 异步复核主留言、直接目标和回复的状态，检查直接被回复人的当前查看权限和留言订阅资格。回复自己不发信，私密邮件只提示登录查看。回复日志以直接目标 ID 为准，批量审核和删除日志的目标 ID 为空。
 
-## 友链分组
+## 友链分组与审核
+
+[博客友链](docs/api/blog.md#links)只展示已通过且可见的友链，跳过空组，未分组排最后。申请开放时，登录且邮箱已验证的用户可提交网站资料和外部 Logo。新申请须审核，关闭申请不影响已有展示。
+
+[后台友链管理](docs/api/admin.md#links-list)仅在详情返回申请人 ID 和当前已验证的邮箱。直接新增免审，编辑保留审核状态。批量审核只通过待审申请，可同时指定分组。去重后更新数量不符则整批回滚。不通过时按删除权限另行删除。
+
+Logo 可为 HTTP(S) 地址或已登记的友链图片对象键。外链直接展示，站内图片批量签名。文件删除后保留原键，预览和公开地址为空。
 
 [后台友链分组](docs/api/admin.md#link-groups-list)按显示顺序、ID 升序返回全部分组。新增默认顺序为 0，改名保留排序和关联。排序只更新提交的分组，任一分组不存在则整批回滚。
 
@@ -334,7 +341,7 @@ curl.exe -i http://127.0.0.1:8080/api/health
 
 [OssProperties](Backend/DriftingLeaves-server/src/main/java/xyz/xuan/server/properties/OssProperties.java) 绑定 `app.oss` 下的参数。[OssConfig](Backend/DriftingLeaves-server/src/main/java/xyz/xuan/server/config/OssConfig.java) 在首次使用客户端时检查必填配置并创建客户端，应用关闭时释放资源。访问节点与地域需匹配。
 
-上传、预览和删除使用同一个私有桶。两端都以 `multipart/form-data` 提交一张图片，后端只处理 `file` 字段中的第一张图片。每个 IP 每 60 秒最多请求博客头像接口 3 次、后台用户头像接口 5 次、站点图片接口 5 次、社交图片接口 5 次。各入口独立计数，站点图片的四种用途共用一个限额，社交图标和二维码共用另一个限额，超限返回 429。
+上传、预览和删除使用同一个私有桶。两端都以 `multipart/form-data` 提交一张图片，后端只处理 `file` 字段中的第一张图片。每个 IP 每 60 秒最多请求博客头像接口 3 次、后台用户头像接口 5 次、站点图片接口 5 次、社交图片接口 5 次、友链 Logo 接口 5 次。各入口独立计数，站点图片的四种用途共用一个限额，社交图标和二维码共用另一个限额，超限返回 429。
 
 文章图片按 `kind` 分组限流，每个 IP 每 60 秒最多上传 5 次封面（`COVER`）和 30 次正文插图（`CONTENT`）。新稿省略 `articleId`，已有稿件上传时须有对应编辑权限。正文使用稳定对象键引用插图。
 
