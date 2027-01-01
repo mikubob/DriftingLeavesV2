@@ -2,16 +2,16 @@ package xyz.xuan.server.service;
 
 import com.baomidou.mybatisplus.spring.service.IService;
 import xyz.xuan.common.result.PageResult;
-import xyz.xuan.pojo.dto.ArticleCommentReplyDTO;
+import xyz.xuan.pojo.dto.DiscussionContentDTO;
 import xyz.xuan.pojo.dto.PageQuery;
 import xyz.xuan.pojo.dto.admin.ArticleCommentQueryDTO;
 import xyz.xuan.pojo.dto.blog.ArticleCommentDTO;
 import xyz.xuan.pojo.entity.ArticleComment;
-import xyz.xuan.pojo.vo.ArticleCommentResultVO;
+import xyz.xuan.pojo.vo.DiscussionResultVO;
 import xyz.xuan.pojo.vo.admin.ArticleCommentDetailVO;
 import xyz.xuan.pojo.vo.admin.ArticleCommentListVO;
 import xyz.xuan.pojo.vo.admin.ArticleCommentProgressVO;
-import xyz.xuan.pojo.vo.blog.ArticleCommentVO;
+import xyz.xuan.pojo.vo.blog.DiscussionVO;
 
 import java.util.List;
 
@@ -27,7 +27,7 @@ public interface ArticleCommentService extends IService<ArticleComment> {
      * @param pageQuery 分页条件
      * @return 主评论分页结果
      */
-    PageResult<ArticleCommentVO> getArticleCommentPage(Long articleId, PageQuery pageQuery);
+    PageResult<DiscussionVO> getArticleCommentPage(Long articleId, PageQuery pageQuery);
 
     /**
      * 发表主评论或回复已通过的评论
@@ -36,7 +36,7 @@ public interface ArticleCommentService extends IService<ArticleComment> {
      * @param articleCommentDTO 评论内容和直接目标
      * @return 新评论 ID 和审核状态
      */
-    ArticleCommentResultVO addArticleComment(Long articleId, ArticleCommentDTO articleCommentDTO);
+    DiscussionResultVO addArticleComment(Long articleId, ArticleCommentDTO articleCommentDTO);
 
     /**
      * 按管理范围查询文章评论和回复
@@ -57,11 +57,11 @@ public interface ArticleCommentService extends IService<ArticleComment> {
     /**
      * 通过后台回复文章评论
      *
-     * @param id                     直接回复目标 ID
-     * @param articleCommentReplyDTO 回复内容
+     * @param id                   直接回复目标 ID
+     * @param discussionContentDTO 回复内容
      * @return 新回复 ID 和审核状态
      */
-    ArticleCommentResultVO replyArticleComment(Long id, ArticleCommentReplyDTO articleCommentReplyDTO);
+    DiscussionResultVO replyArticleComment(Long id, DiscussionContentDTO discussionContentDTO);
 
     /**
      * 查询本人文章下自己发出的回复进度

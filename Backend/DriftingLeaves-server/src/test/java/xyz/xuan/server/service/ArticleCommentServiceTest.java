@@ -17,17 +17,17 @@ import xyz.xuan.common.constants.AuthConstants;
 import xyz.xuan.common.exception.BusinessException;
 import xyz.xuan.common.result.PageResult;
 import xyz.xuan.pojo.dto.ArticleCommentNotification;
-import xyz.xuan.pojo.dto.ArticleCommentReplyDTO;
+import xyz.xuan.pojo.dto.DiscussionContentDTO;
 import xyz.xuan.pojo.dto.PageQuery;
 import xyz.xuan.pojo.dto.admin.ArticleCommentQueryDTO;
 import xyz.xuan.pojo.dto.blog.ArticleCommentDTO;
 import xyz.xuan.pojo.entity.ArticleComment;
 import xyz.xuan.pojo.entity.SiteSetting;
-import xyz.xuan.pojo.vo.ArticleCommentResultVO;
+import xyz.xuan.pojo.vo.DiscussionResultVO;
 import xyz.xuan.pojo.vo.admin.ArticleCommentListVO;
 import xyz.xuan.pojo.vo.admin.ArticleCommentProgressVO;
-import xyz.xuan.pojo.vo.blog.ArticleCommentReplyVO;
-import xyz.xuan.pojo.vo.blog.ArticleCommentVO;
+import xyz.xuan.pojo.vo.blog.DiscussionReplyVO;
+import xyz.xuan.pojo.vo.blog.DiscussionVO;
 import xyz.xuan.server.mapper.ArticleCommentMapper;
 
 import java.util.List;
@@ -135,10 +135,10 @@ class ArticleCommentServiceTest {
         when(fileRecordService.getImageUrls(List.of("avatar.png"))).thenReturn(Map.of("avatar.png", "signed"));
         try (MockedStatic<StpUtil> session = mockStatic(StpUtil.class)) {
             session.when(StpUtil::getLoginIdDefaultNull).thenReturn(null);
-            PageResult<ArticleCommentVO> page = articleCommentService.getArticleCommentPage(1L, new PageQuery());
+            PageResult<DiscussionVO> page = articleCommentService.getArticleCommentPage(1L, new PageQuery());
             assertThat(page.getTotal()).isOne();
-            List<ArticleCommentReplyVO> replies = page.getRows().getFirst().getReplies();
-            assertThat(replies).extracting(ArticleCommentReplyVO::getId).containsExactly(2L, 3L, 7L);
+            List<DiscussionReplyVO> replies = page.getRows().getFirst().getReplies();
+            assertThat(replies).extracting(DiscussionReplyVO::getId).containsExactly(2L, 3L, 7L);
             assertThat(replies.getFirst().getAvatar()).isEqualTo("signed");
             assertThat(replies.get(1).getReplyId()).isEqualTo(2L);
         }
@@ -147,6 +147,21 @@ class ArticleCommentServiceTest {
                 () -> articleCommentService.replyArticleComment(1L, buildReply()));
         assertThat(closed.getCode()).isEqualTo(403);
         verifyNoInteractions(emailService);
+    }
+
+    /**
+     * 没有回复时保留空列表，未登记的头像不返回对象键
+     */
+    @Test
+    void shouldKeepEmptyRepliesAndHideMissingAvatar() {
+        try (MockedStatic<StpUtil> session = mockStatic(StpUtil.class)) {
+            session.when(StpUtil::getLoginIdDefaultNull).thenReturn(null);
+            PageResult<DiscussionVO> comments = articleCommentService.getArticleCommentPage(2L, new PageQuery());
+            DiscussionVO root = comments.getRows().getFirst();
+            assertThat(root.getReplies()).isEmpty();
+            assertThat(root.getAvatar()).isNull();
+            verify(fileRecordService).getImageUrls(List.of("avatar.png"));
+        }
     }
 
     /**
@@ -166,12 +181,12 @@ class ArticleCommentServiceTest {
                 assertThat(denied.getCode()).isEqualTo(404);
             }
             comment.setReplyId(3L);
-            ArticleCommentResultVO pending = articleCommentService.addArticleComment(1L, comment);
+            DiscussionResultVO pending = articleCommentService.addArticleComment(1L, comment);
             assertThat(pending.getStatus()).isZero();
             verifyNoInteractions(emailService);
 
             site.setCommentReview(0);
-            ArticleCommentResultVO approved = articleCommentService.addArticleComment(1L, comment);
+            DiscussionResultVO approved = articleCommentService.addArticleComment(1L, comment);
             ArticleComment saved = articleCommentMapper.selectById(approved.getId());
             assertThat(saved.getStatus()).isOne();
             assertThat(saved.getContent()).isEqualTo("回复正文");
@@ -256,14 +271,14 @@ class ArticleCommentServiceTest {
     void shouldWaitForReplyCommit() {
         when(admin.hasPermission(AuthConstants.COMMENT_REPLY)).thenReturn(true);
         transactionTemplate.executeWithoutResult(transaction -> {
-            ArticleCommentResultVO reply = articleCommentService.replyArticleComment(3L, buildReply());
+            DiscussionResultVO reply = articleCommentService.replyArticleComment(3L, buildReply());
             ArticleComment saved = articleCommentMapper.selectById(reply.getId());
             assertThat(saved.getRootId()).isEqualTo(1L);
             assertThat(saved.getStatus()).isOne();
             transaction.setRollbackOnly();
         });
         verifyNoInteractions(emailService);
-        ArticleCommentResultVO reply = articleCommentService.replyArticleComment(3L, buildReply());
+        DiscussionResultVO reply = articleCommentService.replyArticleComment(3L, buildReply());
         verify(emailService).sendArticleCommentReplies(List.of(reply.getId()));
     }
 
@@ -285,8 +300,8 @@ class ArticleCommentServiceTest {
      *
      * @return 回复表单
      */
-    private ArticleCommentReplyDTO buildReply() {
-        ArticleCommentReplyDTO reply = new ArticleCommentReplyDTO();
+    private DiscussionContentDTO buildReply() {
+        DiscussionContentDTO reply = new DiscussionContentDTO();
         reply.setContent("沿河两公里");
         return reply;
     }

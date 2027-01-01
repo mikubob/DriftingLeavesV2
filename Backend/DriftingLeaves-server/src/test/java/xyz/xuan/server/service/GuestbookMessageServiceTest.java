@@ -15,17 +15,17 @@ import org.springframework.transaction.support.TransactionTemplate;
 import xyz.xuan.common.constants.AuthConstants;
 import xyz.xuan.common.exception.BusinessException;
 import xyz.xuan.common.result.PageResult;
+import xyz.xuan.pojo.dto.DiscussionContentDTO;
 import xyz.xuan.pojo.dto.GuestbookMessageNotification;
-import xyz.xuan.pojo.dto.GuestbookMessageReplyDTO;
 import xyz.xuan.pojo.dto.PageQuery;
 import xyz.xuan.pojo.dto.admin.GuestbookMessageQueryDTO;
 import xyz.xuan.pojo.dto.blog.GuestbookMessageDTO;
 import xyz.xuan.pojo.entity.GuestbookMessage;
 import xyz.xuan.pojo.entity.SiteSetting;
-import xyz.xuan.pojo.vo.GuestbookMessageResultVO;
+import xyz.xuan.pojo.vo.DiscussionResultVO;
 import xyz.xuan.pojo.vo.admin.GuestbookMessageDetailVO;
 import xyz.xuan.pojo.vo.admin.GuestbookMessageListVO;
-import xyz.xuan.pojo.vo.blog.GuestbookMessageReplyVO;
+import xyz.xuan.pojo.vo.blog.DiscussionReplyVO;
 import xyz.xuan.pojo.vo.blog.GuestbookMessageVO;
 import xyz.xuan.server.mapper.GuestbookMessageMapper;
 
@@ -136,9 +136,12 @@ class GuestbookMessageServiceTest {
             session.when(StpUtil::getLoginIdDefaultNull).thenReturn(8L);
             PageResult<GuestbookMessageVO> owner = guestbookMessageService.getGuestbookMessagePage(new PageQuery());
             assertThat(owner.getRows()).extracting(GuestbookMessageVO::getId).containsExactly(2L, 1L);
-            List<GuestbookMessageReplyVO> replies = owner.getRows().getFirst().getReplies();
-            assertThat(replies).extracting(GuestbookMessageReplyVO::getId).containsExactly(3L, 4L, 5L);
+            List<DiscussionReplyVO> replies = owner.getRows().getFirst().getReplies();
+            assertThat(replies).extracting(DiscussionReplyVO::getId).containsExactly(3L, 4L, 5L);
             assertThat(replies.getFirst().getAvatar()).isEqualTo("signed");
+            assertThat(owner.getRows().getFirst().getIsPrivate()).isOne();
+            assertThat(owner.getRows().getLast().getReplies()).extracting(DiscussionReplyVO::getId)
+                    .containsExactly(8L, 9L);
 
             session.when(StpUtil::getLoginIdDefaultNull).thenReturn(7L);
             PageResult<GuestbookMessageVO> other = guestbookMessageService.getGuestbookMessagePage(new PageQuery());
@@ -159,10 +162,10 @@ class GuestbookMessageServiceTest {
         message.setIsPrivate(1);
         try (MockedStatic<StpUtil> session = mockStatic(StpUtil.class)) {
             session.when(StpUtil::getLoginIdAsLong).thenReturn(8L);
-            GuestbookMessageResultVO pending = guestbookMessageService.addGuestbookMessage(message);
+            DiscussionResultVO pending = guestbookMessageService.addGuestbookMessage(message);
             assertThat(pending.getStatus()).isZero();
             site.setGuestbookReview(0);
-            GuestbookMessageResultVO approved = guestbookMessageService.addGuestbookMessage(message);
+            DiscussionResultVO approved = guestbookMessageService.addGuestbookMessage(message);
             assertThat(approved.getStatus()).isOne();
             GuestbookMessage saved = guestbookMessageMapper.selectById(pending.getId());
             assertThat(saved.getStatus()).isZero();
@@ -241,7 +244,7 @@ class GuestbookMessageServiceTest {
     @Test
     void shouldRejectReplyWithoutRoot() {
         guestbookMessageMapper.deleteById(2L);
-        GuestbookMessageReplyDTO reply = new GuestbookMessageReplyDTO();
+        DiscussionContentDTO reply = new DiscussionContentDTO();
         reply.setContent("管理员回复");
         BusinessException missingRoot = catchThrowableOfType(BusinessException.class,
                 () -> guestbookMessageService.replyGuestbookMessage(3L, reply));
@@ -254,7 +257,7 @@ class GuestbookMessageServiceTest {
      */
     @Test
     void shouldNotifyOnlyAfterOneReplyCommits() {
-        GuestbookMessageReplyDTO reply = new GuestbookMessageReplyDTO();
+        DiscussionContentDTO reply = new DiscussionContentDTO();
         reply.setContent("管理员回复");
         for (Long targetId : List.of(2L, 3L)) {
             BusinessException denied = catchThrowableOfType(BusinessException.class,

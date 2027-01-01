@@ -11,7 +11,7 @@
     </sql>
 
     <!-- 仅统计已通过主评论，按发表时间和 ID 倒序分页。 -->
-    <select id="selectRootPage" resultType="xyz.xuan.pojo.vo.blog.ArticleCommentVO">
+    <select id="selectRootPage" resultType="xyz.xuan.pojo.vo.blog.DiscussionVO">
         SELECT <include refid="publicColumns"/>
         FROM article_comment JOIN `user` ON `user`.id = article_comment.user_id
         WHERE article_comment.article_id = #{articleId} AND article_comment.root_id IS NULL
@@ -27,7 +27,7 @@
     </sql>
 
     <!-- 本页主评论下各级已通过回复平铺，组内按发表时间和 ID 升序。 -->
-    <select id="selectReplies" resultType="xyz.xuan.pojo.vo.blog.ArticleCommentReplyVO">
+    <select id="selectReplies" resultType="xyz.xuan.pojo.vo.blog.DiscussionReplyVO">
         SELECT <include refid="publicColumns"/>, article_comment.root_id, article_comment.reply_id
         FROM article_comment JOIN `user` ON `user`.id = article_comment.user_id
         <include refid="visibleParent"/>

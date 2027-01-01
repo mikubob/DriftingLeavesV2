@@ -12,7 +12,7 @@ import xyz.xuan.common.result.PageResult;
 import xyz.xuan.common.result.ResponseResult;
 import xyz.xuan.pojo.dto.PageQuery;
 import xyz.xuan.pojo.dto.blog.GuestbookMessageDTO;
-import xyz.xuan.pojo.vo.GuestbookMessageResultVO;
+import xyz.xuan.pojo.vo.DiscussionResultVO;
 import xyz.xuan.pojo.vo.blog.GuestbookMessageVO;
 import xyz.xuan.server.service.GuestbookMessageService;
 
@@ -45,7 +45,7 @@ public class GuestbookMessageController {
      */
     @PostMapping
     @SaCheckLogin
-    public ResponseResult<GuestbookMessageResultVO> addGuestbookMessage(
+    public ResponseResult<DiscussionResultVO> addGuestbookMessage(
             @Valid @RequestBody GuestbookMessageDTO guestbookMessageDTO) {
         return ResponseResult.ok(guestbookMessageService.addGuestbookMessage(guestbookMessageDTO));
     }

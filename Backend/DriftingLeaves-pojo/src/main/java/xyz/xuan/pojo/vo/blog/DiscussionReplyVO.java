@@ -4,13 +4,13 @@ import lombok.Data;
 import lombok.EqualsAndHashCode;
 
 /**
- * 博客主评论下的回复
+ * 博客评论或留言下的回复
  */
 @Data
 @EqualsAndHashCode(callSuper = true)
-public class ArticleCommentReplyVO extends ArticleCommentContentVO {
+public class DiscussionReplyVO extends DiscussionContentVO {
 
-    // 主评论 ID
+    // 所属主评论或主留言 ID
     private Long rootId;
 
     // 直接回复目标 ID

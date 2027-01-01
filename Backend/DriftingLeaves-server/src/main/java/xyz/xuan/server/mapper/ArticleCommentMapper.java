@@ -8,8 +8,8 @@ import xyz.xuan.pojo.dto.admin.ArticleCommentQueryDTO;
 import xyz.xuan.pojo.entity.ArticleComment;
 import xyz.xuan.pojo.vo.admin.ArticleCommentDetailVO;
 import xyz.xuan.pojo.vo.admin.ArticleCommentListVO;
-import xyz.xuan.pojo.vo.blog.ArticleCommentReplyVO;
-import xyz.xuan.pojo.vo.blog.ArticleCommentVO;
+import xyz.xuan.pojo.vo.blog.DiscussionReplyVO;
+import xyz.xuan.pojo.vo.blog.DiscussionVO;
 
 import java.util.List;
 
@@ -25,7 +25,7 @@ public interface ArticleCommentMapper extends BaseMapper<ArticleComment> {
      * @param articleId 文章 ID
      * @return 主评论分页结果
      */
-    Page<ArticleCommentVO> selectRootPage(Page<ArticleCommentVO> page, @Param("articleId") Long articleId);
+    Page<DiscussionVO> selectRootPage(Page<DiscussionVO> page, @Param("articleId") Long articleId);
 
     /**
      * 批量查询本页讨论中的已通过回复
@@ -34,7 +34,7 @@ public interface ArticleCommentMapper extends BaseMapper<ArticleComment> {
      * @param rootIds   主评论 ID 列表
      * @return 按发表顺序排列的回复
      */
-    List<ArticleCommentReplyVO> selectReplies(@Param("articleId") Long articleId, @Param("rootIds") List<Long> rootIds);
+    List<DiscussionReplyVO> selectReplies(@Param("articleId") Long articleId, @Param("rootIds") List<Long> rootIds);
 
     /**
      * 查询可回复的目标及其所属讨论

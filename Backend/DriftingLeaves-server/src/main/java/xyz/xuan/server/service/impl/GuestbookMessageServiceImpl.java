@@ -11,13 +11,11 @@ import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 import xyz.xuan.common.constants.AuthConstants;
 import xyz.xuan.common.exception.BusinessException;
 import xyz.xuan.common.result.PageResult;
+import xyz.xuan.pojo.dto.DiscussionContentDTO;
 import xyz.xuan.pojo.dto.GuestbookMessageReader;
-import xyz.xuan.pojo.dto.GuestbookMessageReplyDTO;
 import xyz.xuan.pojo.dto.PageQuery;
 import xyz.xuan.pojo.dto.admin.GuestbookMessageQueryDTO;
 import xyz.xuan.pojo.dto.blog.GuestbookMessageDTO;
@@ -25,24 +23,20 @@ import xyz.xuan.pojo.entity.GuestbookMessage;
 import xyz.xuan.pojo.entity.SiteSetting;
 import xyz.xuan.pojo.enums.ReviewStatusEnum;
 import xyz.xuan.pojo.enums.YesNoEnum;
-import xyz.xuan.pojo.vo.GuestbookMessageResultVO;
+import xyz.xuan.pojo.vo.DiscussionResultVO;
 import xyz.xuan.pojo.vo.admin.GuestbookMessageDetailVO;
 import xyz.xuan.pojo.vo.admin.GuestbookMessageListVO;
-import xyz.xuan.pojo.vo.blog.GuestbookMessageContentVO;
-import xyz.xuan.pojo.vo.blog.GuestbookMessageReplyVO;
+import xyz.xuan.pojo.vo.blog.DiscussionReplyVO;
 import xyz.xuan.pojo.vo.blog.GuestbookMessageVO;
 import xyz.xuan.server.mapper.GuestbookMessageMapper;
 import xyz.xuan.server.service.EmailService;
-import xyz.xuan.server.service.FileRecordService;
 import xyz.xuan.server.service.GuestbookMessageService;
 import xyz.xuan.server.service.PermissionService;
 import xyz.xuan.server.service.SiteSettingService;
+import xyz.xuan.server.utils.DiscussionUtils;
+import xyz.xuan.server.utils.TransactionUtils;
 
 import java.util.List;
-import java.util.Map;
-import java.util.Objects;
-import java.util.stream.Collectors;
-import java.util.stream.Stream;
 
 /**
  * 按主留言的可见范围处理留言、审核和回复通知
@@ -55,7 +49,7 @@ public class GuestbookMessageServiceImpl extends ServiceImpl<GuestbookMessageMap
     private final GuestbookMessageMapper guestbookMessageMapper;
     private final PermissionService permissionService;
     private final SiteSettingService siteSettingService;
-    private final FileRecordService fileRecordService;
+    private final DiscussionUtils discussionUtils;
     private final EmailService emailService;
 
     /**
@@ -73,31 +67,10 @@ public class GuestbookMessageServiceImpl extends ServiceImpl<GuestbookMessageMap
         Page<GuestbookMessageVO> page = new Page<>(pageQuery.getPageNum(), pageQuery.getPageSize());
         Page<GuestbookMessageVO> messages = guestbookMessageMapper.selectRootPage(page, reader);
         List<GuestbookMessageVO> roots = messages.getRecords();
-        if (roots.isEmpty()) {
-            return PageResult.from(messages);
-        }
-
-        List<Long> rootIds = roots.stream().map(GuestbookMessageVO::getId).toList();
-        List<GuestbookMessageReplyVO> replies = guestbookMessageMapper.selectReplies(rootIds, reader);
-        Map<Long, List<GuestbookMessageReplyVO>> repliesByRoot = replies.stream()
-                .collect(Collectors.groupingBy(GuestbookMessageReplyVO::getRootId));
-        for (GuestbookMessageVO root : roots) {
-            root.setReplies(repliesByRoot.getOrDefault(root.getId(), List.of()));
-        }
-
-        List<GuestbookMessageContentVO> entries = Stream.<GuestbookMessageContentVO>concat(roots.stream(),
-                        replies.stream())
-                .toList();
-        List<String> avatarKeys = entries.stream()
-                .map(GuestbookMessageContentVO::getAvatar)
-                .filter(Objects::nonNull)
-                .distinct()
-                .toList();
-        Map<String, String> avatarUrls = fileRecordService.getImageUrls(avatarKeys);
-        for (GuestbookMessageContentVO entry : entries) {
-            if (entry.getAvatar() != null) {
-                entry.setAvatar(avatarUrls.get(entry.getAvatar()));
-            }
+        if (!roots.isEmpty()) {
+            List<Long> rootIds = roots.stream().map(GuestbookMessageVO::getId).toList();
+            List<DiscussionReplyVO> replies = guestbookMessageMapper.selectReplies(rootIds, reader);
+            discussionUtils.fillRepliesAndAvatars(roots, replies);
         }
         return PageResult.from(messages);
     }
@@ -109,7 +82,7 @@ public class GuestbookMessageServiceImpl extends ServiceImpl<GuestbookMessageMap
      * @return 主留言 ID 和审核状态
      */
     @Override
-    public GuestbookMessageResultVO addGuestbookMessage(GuestbookMessageDTO guestbookMessageDTO) {
+    public DiscussionResultVO addGuestbookMessage(GuestbookMessageDTO guestbookMessageDTO) {
         Long userId = StpUtil.getLoginIdAsLong();
         SiteSetting site = getOpenGuestbook();
         GuestbookMessage message = BeanUtil.copyProperties(guestbookMessageDTO, GuestbookMessage.class);
@@ -122,7 +95,7 @@ public class GuestbookMessageServiceImpl extends ServiceImpl<GuestbookMessageMap
         if (inserted != 1) {
             throw new BusinessException(500, "留言保存失败");
         }
-        return new GuestbookMessageResultVO(message.getId(), message.getStatus());
+        return new DiscussionResultVO(message.getId(), message.getStatus());
     }
 
     /**
@@ -208,18 +181,18 @@ public class GuestbookMessageServiceImpl extends ServiceImpl<GuestbookMessageMap
     /**
      * 向可见且已通过的目标写入一条免审回复，提交后才通知直接被回复人
      *
-     * @param id                       直接回复目标 ID
-     * @param guestbookMessageReplyDTO 回复正文
+     * @param id                   直接回复目标 ID
+     * @param discussionContentDTO 回复正文
      * @return 新回复 ID
      */
     @Override
     @Transactional
-    public Long replyGuestbookMessage(Long id, GuestbookMessageReplyDTO guestbookMessageReplyDTO) {
+    public Long replyGuestbookMessage(Long id, DiscussionContentDTO discussionContentDTO) {
         getOpenGuestbook();
         GuestbookMessageReader reader = getAdminReader();
         GuestbookMessage reply = GuestbookMessage.builder()
                 .replyId(id)
-                .content(guestbookMessageReplyDTO.getContent())
+                .content(discussionContentDTO.getContent())
                 .build();
         int inserted = guestbookMessageMapper.insertReply(reply, reader);
         if (inserted != 1) {
@@ -231,15 +204,7 @@ public class GuestbookMessageServiceImpl extends ServiceImpl<GuestbookMessageMap
         }
 
         Long replyId = reply.getId();
-        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-            /**
-             * 提交成功后按回复 ID 异步复核投递条件
-             */
-            @Override
-            public void afterCommit() {
-                emailService.sendGuestbookReply(replyId);
-            }
-        });
+        TransactionUtils.afterCommit(() -> emailService.sendGuestbookReply(replyId));
         return replyId;
     }
 

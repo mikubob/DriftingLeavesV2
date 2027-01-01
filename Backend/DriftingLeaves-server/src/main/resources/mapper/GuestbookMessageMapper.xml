@@ -32,7 +32,7 @@
     </sql>
 
     <!-- 再次按主留言限定可见范围，组内按时间和 ID 升序平铺回复。 -->
-    <select id="selectReplies" resultType="xyz.xuan.pojo.vo.blog.GuestbookMessageReplyVO">
+    <select id="selectReplies" resultType="xyz.xuan.pojo.vo.blog.DiscussionReplyVO">
         SELECT reply_message.id, reply_message.user_id, `user`.nickname, `user`.avatar, reply_message.root_id,
                reply_message.reply_id, reply_message.content, reply_message.create_time
         <include refid="approvedReply"/>

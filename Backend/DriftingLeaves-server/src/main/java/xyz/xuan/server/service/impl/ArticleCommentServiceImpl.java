@@ -10,13 +10,11 @@ import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 import xyz.xuan.common.constants.AuthConstants;
 import xyz.xuan.common.constants.MessageConstants;
 import xyz.xuan.common.exception.BusinessException;
 import xyz.xuan.common.result.PageResult;
-import xyz.xuan.pojo.dto.ArticleCommentReplyDTO;
+import xyz.xuan.pojo.dto.DiscussionContentDTO;
 import xyz.xuan.pojo.dto.PageQuery;
 import xyz.xuan.pojo.dto.admin.ArticleCommentQueryDTO;
 import xyz.xuan.pojo.dto.blog.ArticleCommentDTO;
@@ -24,26 +22,23 @@ import xyz.xuan.pojo.entity.Article;
 import xyz.xuan.pojo.entity.ArticleComment;
 import xyz.xuan.pojo.entity.SiteSetting;
 import xyz.xuan.pojo.enums.ReviewStatusEnum;
-import xyz.xuan.pojo.vo.ArticleCommentResultVO;
+import xyz.xuan.pojo.vo.DiscussionResultVO;
 import xyz.xuan.pojo.vo.admin.ArticleCommentDetailVO;
 import xyz.xuan.pojo.vo.admin.ArticleCommentListVO;
 import xyz.xuan.pojo.vo.admin.ArticleCommentProgressVO;
-import xyz.xuan.pojo.vo.blog.ArticleCommentContentVO;
-import xyz.xuan.pojo.vo.blog.ArticleCommentReplyVO;
-import xyz.xuan.pojo.vo.blog.ArticleCommentVO;
+import xyz.xuan.pojo.vo.blog.DiscussionReplyVO;
+import xyz.xuan.pojo.vo.blog.DiscussionVO;
 import xyz.xuan.server.mapper.ArticleCommentMapper;
 import xyz.xuan.server.mapper.ArticleMapper;
 import xyz.xuan.server.service.ArticleCommentService;
 import xyz.xuan.server.service.ArticleReadService;
 import xyz.xuan.server.service.EmailService;
-import xyz.xuan.server.service.FileRecordService;
 import xyz.xuan.server.service.SiteSettingService;
+import xyz.xuan.server.utils.DiscussionUtils;
+import xyz.xuan.server.utils.TransactionUtils;
 
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
-import java.util.stream.Collectors;
-import java.util.stream.Stream;
 
 /**
  * 按文章阅读范围和管理权限处理评论、审核和回复通知
@@ -57,7 +52,7 @@ public class ArticleCommentServiceImpl extends ServiceImpl<ArticleCommentMapper,
     private final ArticleMapper articleMapper;
     private final ArticleReadService articleReadService;
     private final SiteSettingService siteSettingService;
-    private final FileRecordService fileRecordService;
+    private final DiscussionUtils discussionUtils;
     private final EmailService emailService;
 
     /**
@@ -69,35 +64,15 @@ public class ArticleCommentServiceImpl extends ServiceImpl<ArticleCommentMapper,
      */
     @Override
     @Transactional(readOnly = true)
-    public PageResult<ArticleCommentVO> getArticleCommentPage(Long articleId, PageQuery pageQuery) {
+    public PageResult<DiscussionVO> getArticleCommentPage(Long articleId, PageQuery pageQuery) {
         articleReadService.checkArticleReadable(articleId);
-        Page<ArticleCommentVO> page = new Page<>(pageQuery.getPageNum(), pageQuery.getPageSize());
-        Page<ArticleCommentVO> comments = articleCommentMapper.selectRootPage(page, articleId);
-        List<ArticleCommentVO> roots = comments.getRecords();
-        if (roots.isEmpty()) {
-            return PageResult.from(comments);
-        }
-
-        List<Long> rootIds = roots.stream().map(ArticleCommentVO::getId).toList();
-        List<ArticleCommentReplyVO> replies = articleCommentMapper.selectReplies(articleId, rootIds);
-        Map<Long, List<ArticleCommentReplyVO>> repliesByRoot = replies.stream()
-                .collect(Collectors.groupingBy(ArticleCommentReplyVO::getRootId));
-        for (ArticleCommentVO root : roots) {
-            root.setReplies(repliesByRoot.getOrDefault(root.getId(), List.of()));
-        }
-
-        List<ArticleCommentContentVO> entries = Stream.<ArticleCommentContentVO>concat(roots.stream(), replies.stream())
-                .toList();
-        List<String> avatarKeys = entries.stream()
-                .map(ArticleCommentContentVO::getAvatar)
-                .filter(Objects::nonNull)
-                .distinct()
-                .toList();
-        Map<String, String> avatarUrls = fileRecordService.getImageUrls(avatarKeys);
-        for (ArticleCommentContentVO entry : entries) {
-            if (entry.getAvatar() != null) {
-                entry.setAvatar(avatarUrls.get(entry.getAvatar()));
-            }
+        Page<DiscussionVO> page = new Page<>(pageQuery.getPageNum(), pageQuery.getPageSize());
+        Page<DiscussionVO> comments = articleCommentMapper.selectRootPage(page, articleId);
+        List<DiscussionVO> roots = comments.getRecords();
+        if (!roots.isEmpty()) {
+            List<Long> rootIds = roots.stream().map(DiscussionVO::getId).toList();
+            List<DiscussionReplyVO> replies = articleCommentMapper.selectReplies(articleId, rootIds);
+            discussionUtils.fillRepliesAndAvatars(roots, replies);
         }
         return PageResult.from(comments);
     }
@@ -111,7 +86,7 @@ public class ArticleCommentServiceImpl extends ServiceImpl<ArticleCommentMapper,
      */
     @Override
     @Transactional
-    public ArticleCommentResultVO addArticleComment(Long articleId, ArticleCommentDTO articleCommentDTO) {
+    public DiscussionResultVO addArticleComment(Long articleId, ArticleCommentDTO articleCommentDTO) {
         Long userId = StpUtil.getLoginIdAsLong();
         Article article = articleReadService.getReadableArticle(articleId, userId);
         if (article == null) {
@@ -131,13 +106,13 @@ public class ArticleCommentServiceImpl extends ServiceImpl<ArticleCommentMapper,
     /**
      * 后台管理回复免审，作者回复须核对文章归属
      *
-     * @param id                     直接回复目标 ID
-     * @param articleCommentReplyDTO 回复内容
+     * @param id                   直接回复目标 ID
+     * @param discussionContentDTO 回复内容
      * @return 新回复 ID 和审核状态
      */
     @Override
     @Transactional
-    public ArticleCommentResultVO replyArticleComment(Long id, ArticleCommentReplyDTO articleCommentReplyDTO) {
+    public DiscussionResultVO replyArticleComment(Long id, DiscussionContentDTO discussionContentDTO) {
         StpLogic admin = SaManager.getStpLogic(AuthConstants.ADMIN_LOGIN_TYPE);
         Long userId = admin.getLoginIdAsLong();
         ArticleComment parent = getReplyTarget(id);
@@ -149,7 +124,7 @@ public class ArticleCommentServiceImpl extends ServiceImpl<ArticleCommentMapper,
         if (!canReplyAll && !userId.equals(article.getAuthorId())) {
             throw new BusinessException(403, "无权回复他人文章下的评论");
         }
-        return saveComment(article, userId, parent, articleCommentReplyDTO.getContent(), canReplyAll);
+        return saveComment(article, userId, parent, discussionContentDTO.getContent(), canReplyAll);
     }
 
     /**
@@ -176,8 +151,8 @@ public class ArticleCommentServiceImpl extends ServiceImpl<ArticleCommentMapper,
      * @param adminReply 是否以后台管理身份回复
      * @return 发表结果
      */
-    private ArticleCommentResultVO saveComment(Article article, Long userId, ArticleComment parent, String content,
-                                               boolean adminReply) {
+    private DiscussionResultVO saveComment(Article article, Long userId, ArticleComment parent, String content,
+                                           boolean adminReply) {
         SiteSetting site = siteSettingService.getCurrentSiteSetting();
         if (site.getCommentEnabled() != 1 || article.getAllowComment() != 1) {
             throw new BusinessException(403, "评论已关闭");
@@ -201,9 +176,10 @@ public class ArticleCommentServiceImpl extends ServiceImpl<ArticleCommentMapper,
             throw new BusinessException(500, "评论保存失败");
         }
         if (parent != null && status == ReviewStatusEnum.APPROVED.getCode()) {
-            notifyAfterCommit(List.of(comment.getId()));
+            Long replyId = comment.getId();
+            TransactionUtils.afterCommit(() -> emailService.sendArticleCommentReplies(List.of(replyId)));
         }
-        return new ArticleCommentResultVO(comment.getId(), status);
+        return new DiscussionResultVO(comment.getId(), status);
     }
 
     /**
@@ -302,30 +278,13 @@ public class ArticleCommentServiceImpl extends ServiceImpl<ArticleCommentMapper,
         if (updated != uniqueIds.size()) {
             throw new BusinessException(409, "存在已处理或不可审核的评论");
         }
-        List<ArticleComment> replies = articleCommentMapper.selectList(Wrappers.<ArticleComment>lambdaQuery()
+        List<Long> replyIds = articleCommentMapper.selectObjs(Wrappers.<ArticleComment>lambdaQuery()
                 .select(ArticleComment::getId)
                 .in(ArticleComment::getId, uniqueIds)
                 .isNotNull(ArticleComment::getReplyId));
-        if (!replies.isEmpty()) {
-            notifyAfterCommit(replies.stream().map(ArticleComment::getId).toList());
+        if (!replyIds.isEmpty()) {
+            TransactionUtils.afterCommit(() -> emailService.sendArticleCommentReplies(replyIds));
         }
-    }
-
-    /**
-     * 仅在写入事务成功提交后投递回复通知
-     *
-     * @param replyIds 本次首次通过的回复 ID
-     */
-    private void notifyAfterCommit(List<Long> replyIds) {
-        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-            /**
-             * 提交后异步复核可见性和投递资格
-             */
-            @Override
-            public void afterCommit() {
-                emailService.sendArticleCommentReplies(replyIds);
-            }
-        });
     }
 
     /**

@@ -10,8 +10,6 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionSynchronization;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.multipart.MultipartFile;
 import xyz.xuan.common.constants.AuthConstants;
 import xyz.xuan.common.constants.MessageConstants;
@@ -45,6 +43,7 @@ import xyz.xuan.server.service.ArticleService;
 import xyz.xuan.server.service.ArticleTagService;
 import xyz.xuan.server.service.EmailService;
 import xyz.xuan.server.service.FileRecordService;
+import xyz.xuan.server.utils.TransactionUtils;
 
 import java.time.Clock;
 import java.time.LocalDateTime;
@@ -316,19 +315,9 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, Article> impl
                 .isNull(Article::getFirstPublicTime)
                 .set(Article::getFirstPublicTime, now)
                 .update();
-        if (!firstPublic) {
-            return;
+        if (firstPublic) {
+            TransactionUtils.afterCommit(() -> emailService.sendArticleNotifications(articleId));
         }
-
-        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-            /**
-             * 提交后异步投递，回滚时不发送
-             */
-            @Override
-            public void afterCommit() {
-                emailService.sendArticleNotifications(articleId);
-            }
-        });
     }
 
     /**

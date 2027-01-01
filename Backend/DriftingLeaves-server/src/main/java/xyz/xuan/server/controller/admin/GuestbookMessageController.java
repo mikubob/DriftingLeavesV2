@@ -15,7 +15,7 @@ import org.springframework.web.bind.annotation.RestController;
 import xyz.xuan.common.constants.AuthConstants;
 import xyz.xuan.common.result.PageResult;
 import xyz.xuan.common.result.ResponseResult;
-import xyz.xuan.pojo.dto.GuestbookMessageReplyDTO;
+import xyz.xuan.pojo.dto.DiscussionContentDTO;
 import xyz.xuan.pojo.dto.admin.BatchIdDTO;
 import xyz.xuan.pojo.dto.admin.GuestbookMessageQueryDTO;
 import xyz.xuan.pojo.enums.OperationType;
@@ -62,8 +62,8 @@ public class GuestbookMessageController {
     /**
      * 通过后台回复留言
      *
-     * @param id                       直接回复目标 ID
-     * @param guestbookMessageReplyDTO 回复内容
+     * @param id                   直接回复目标 ID
+     * @param discussionContentDTO 回复内容
      * @return 新回复 ID
      */
     @PostMapping("/{id}/replies")
@@ -71,8 +71,8 @@ public class GuestbookMessageController {
     @LogOperation(action = OperationType.REPLY, targetType = "留言")
     public ResponseResult<Long> replyGuestbookMessage(
             @PathVariable @Positive Long id,
-            @Valid @RequestBody GuestbookMessageReplyDTO guestbookMessageReplyDTO) {
-        return ResponseResult.ok(guestbookMessageService.replyGuestbookMessage(id, guestbookMessageReplyDTO));
+            @Valid @RequestBody DiscussionContentDTO discussionContentDTO) {
+        return ResponseResult.ok(guestbookMessageService.replyGuestbookMessage(id, discussionContentDTO));
     }
 
     /**

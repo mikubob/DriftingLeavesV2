@@ -2,12 +2,12 @@ package xyz.xuan.server.service;
 
 import com.baomidou.mybatisplus.spring.service.IService;
 import xyz.xuan.common.result.PageResult;
-import xyz.xuan.pojo.dto.GuestbookMessageReplyDTO;
+import xyz.xuan.pojo.dto.DiscussionContentDTO;
 import xyz.xuan.pojo.dto.PageQuery;
 import xyz.xuan.pojo.dto.admin.GuestbookMessageQueryDTO;
 import xyz.xuan.pojo.dto.blog.GuestbookMessageDTO;
 import xyz.xuan.pojo.entity.GuestbookMessage;
-import xyz.xuan.pojo.vo.GuestbookMessageResultVO;
+import xyz.xuan.pojo.vo.DiscussionResultVO;
 import xyz.xuan.pojo.vo.admin.GuestbookMessageDetailVO;
 import xyz.xuan.pojo.vo.admin.GuestbookMessageListVO;
 import xyz.xuan.pojo.vo.blog.GuestbookMessageVO;
@@ -33,7 +33,7 @@ public interface GuestbookMessageService extends IService<GuestbookMessage> {
      * @param guestbookMessageDTO 留言正文和私密设置
      * @return 新主留言 ID 和审核状态
      */
-    GuestbookMessageResultVO addGuestbookMessage(GuestbookMessageDTO guestbookMessageDTO);
+    DiscussionResultVO addGuestbookMessage(GuestbookMessageDTO guestbookMessageDTO);
 
     /**
      * 按管理范围查询留言和回复
@@ -54,11 +54,11 @@ public interface GuestbookMessageService extends IService<GuestbookMessage> {
     /**
      * 通过后台回复留言
      *
-     * @param id                       直接回复目标 ID
-     * @param guestbookMessageReplyDTO 回复内容
+     * @param id                   直接回复目标 ID
+     * @param discussionContentDTO 回复内容
      * @return 新回复 ID
      */
-    Long replyGuestbookMessage(Long id, GuestbookMessageReplyDTO guestbookMessageReplyDTO);
+    Long replyGuestbookMessage(Long id, DiscussionContentDTO discussionContentDTO);
 
     /**
      * 批量通过待审主留言

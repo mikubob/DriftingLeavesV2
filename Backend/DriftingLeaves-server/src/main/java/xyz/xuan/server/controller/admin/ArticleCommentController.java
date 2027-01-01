@@ -18,12 +18,12 @@ import org.springframework.web.bind.annotation.RestController;
 import xyz.xuan.common.constants.AuthConstants;
 import xyz.xuan.common.result.PageResult;
 import xyz.xuan.common.result.ResponseResult;
-import xyz.xuan.pojo.dto.ArticleCommentReplyDTO;
+import xyz.xuan.pojo.dto.DiscussionContentDTO;
 import xyz.xuan.pojo.dto.PageQuery;
 import xyz.xuan.pojo.dto.admin.ArticleCommentQueryDTO;
 import xyz.xuan.pojo.dto.admin.BatchIdDTO;
 import xyz.xuan.pojo.enums.OperationType;
-import xyz.xuan.pojo.vo.ArticleCommentResultVO;
+import xyz.xuan.pojo.vo.DiscussionResultVO;
 import xyz.xuan.pojo.vo.admin.ArticleCommentDetailVO;
 import xyz.xuan.pojo.vo.admin.ArticleCommentListVO;
 import xyz.xuan.pojo.vo.admin.ArticleCommentProgressVO;
@@ -69,18 +69,18 @@ public class ArticleCommentController {
     /**
      * 通过后台回复文章评论
      *
-     * @param id                     直接回复目标 ID
-     * @param articleCommentReplyDTO 回复内容
+     * @param id                   直接回复目标 ID
+     * @param discussionContentDTO 回复内容
      * @return 新回复 ID 和审核状态
      */
     @PostMapping("/{id}/replies")
     @SaCheckPermission(type = AuthConstants.ADMIN_LOGIN_TYPE, mode = SaMode.OR,
             value = {AuthConstants.COMMENT_REPLY, "blog:comment:reply:own"})
     @LogOperation(action = OperationType.REPLY, targetType = "文章评论")
-    public ResponseResult<ArticleCommentResultVO> replyArticleComment(
+    public ResponseResult<DiscussionResultVO> replyArticleComment(
             @PathVariable @Positive Long id,
-            @Valid @RequestBody ArticleCommentReplyDTO articleCommentReplyDTO) {
-        return ResponseResult.ok(articleCommentService.replyArticleComment(id, articleCommentReplyDTO));
+            @Valid @RequestBody DiscussionContentDTO discussionContentDTO) {
+        return ResponseResult.ok(articleCommentService.replyArticleComment(id, discussionContentDTO));
     }
 
     /**

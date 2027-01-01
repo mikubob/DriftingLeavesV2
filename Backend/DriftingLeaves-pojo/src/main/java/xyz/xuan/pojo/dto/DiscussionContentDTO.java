@@ -6,12 +6,12 @@ import jakarta.validation.constraints.Size;
 import lombok.Data;
 
 /**
- * 两端共用的文章评论回复正文
+ * 评论、留言和回复共用的正文
  */
 @Data
-public class ArticleCommentReplyDTO {
+public class DiscussionContentDTO {
 
-    // 评论或回复正文
+    // 发言正文
     @NotBlank
     @Size(max = 2000)
     private String content;
@@ -19,7 +19,7 @@ public class ArticleCommentReplyDTO {
     /**
      * 去除正文首尾空白后校验长度
      *
-     * @param content 评论或回复正文
+     * @param content 发言正文
      */
     public void setContent(String content) {
         this.content = StrUtil.trim(content, 0, Character::isWhitespace);

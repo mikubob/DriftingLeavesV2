@@ -9,7 +9,7 @@ import xyz.xuan.pojo.dto.admin.GuestbookMessageQueryDTO;
 import xyz.xuan.pojo.entity.GuestbookMessage;
 import xyz.xuan.pojo.vo.admin.GuestbookMessageDetailVO;
 import xyz.xuan.pojo.vo.admin.GuestbookMessageListVO;
-import xyz.xuan.pojo.vo.blog.GuestbookMessageReplyVO;
+import xyz.xuan.pojo.vo.blog.DiscussionReplyVO;
 import xyz.xuan.pojo.vo.blog.GuestbookMessageVO;
 
 import java.util.List;
@@ -36,7 +36,7 @@ public interface GuestbookMessageMapper extends BaseMapper<GuestbookMessage> {
      * @param reader  读者范围
      * @return 各讨论内按发表顺序排列的回复
      */
-    List<GuestbookMessageReplyVO> selectReplies(@Param("rootIds") List<Long> rootIds,
+    List<DiscussionReplyVO> selectReplies(@Param("rootIds") List<Long> rootIds,
                                                 @Param("reader") GuestbookMessageReader reader);
 
     /**

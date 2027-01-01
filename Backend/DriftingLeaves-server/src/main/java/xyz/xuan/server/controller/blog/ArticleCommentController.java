@@ -14,8 +14,8 @@ import xyz.xuan.common.result.PageResult;
 import xyz.xuan.common.result.ResponseResult;
 import xyz.xuan.pojo.dto.PageQuery;
 import xyz.xuan.pojo.dto.blog.ArticleCommentDTO;
-import xyz.xuan.pojo.vo.ArticleCommentResultVO;
-import xyz.xuan.pojo.vo.blog.ArticleCommentVO;
+import xyz.xuan.pojo.vo.DiscussionResultVO;
+import xyz.xuan.pojo.vo.blog.DiscussionVO;
 import xyz.xuan.server.service.ArticleCommentService;
 
 /**
@@ -36,7 +36,7 @@ public class ArticleCommentController {
      * @return 主评论分页结果
      */
     @GetMapping
-    public ResponseResult<PageResult<ArticleCommentVO>> getArticleCommentPage(
+    public ResponseResult<PageResult<DiscussionVO>> getArticleCommentPage(
             @PathVariable @Positive Long articleId,
             @Valid PageQuery pageQuery) {
         return ResponseResult.ok(articleCommentService.getArticleCommentPage(articleId, pageQuery));
@@ -51,7 +51,7 @@ public class ArticleCommentController {
      */
     @PostMapping
     @SaCheckLogin
-    public ResponseResult<ArticleCommentResultVO> addArticleComment(
+    public ResponseResult<DiscussionResultVO> addArticleComment(
             @PathVariable @Positive Long articleId,
             @Valid @RequestBody ArticleCommentDTO articleCommentDTO) {
         return ResponseResult.ok(articleCommentService.addArticleComment(articleId, articleCommentDTO));

@@ -5,14 +5,14 @@ import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
-import xyz.xuan.pojo.dto.GuestbookMessageReplyDTO;
+import xyz.xuan.pojo.dto.DiscussionContentDTO;
 
 /**
  * 博客主留言表单
  */
 @Data
 @EqualsAndHashCode(callSuper = true)
-public class GuestbookMessageDTO extends GuestbookMessageReplyDTO {
+public class GuestbookMessageDTO extends DiscussionContentDTO {
 
     // 是否私密，0 公开，1 私密
     @NotNull

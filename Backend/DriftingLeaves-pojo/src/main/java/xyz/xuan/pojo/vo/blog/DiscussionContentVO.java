@@ -5,12 +5,12 @@ import lombok.Data;
 import java.time.LocalDateTime;
 
 /**
- * 公开评论与回复共用的发言信息
+ * 博客评论、留言和回复的发言信息
  */
 @Data
-public class ArticleCommentContentVO {
+public class DiscussionContentVO {
 
-    // 评论或回复 ID
+    // 发言 ID
     private Long id;
 
     // 发言人 ID
