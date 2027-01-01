@@ -18,6 +18,13 @@ import xyz.xuan.pojo.vo.home.SiteVO;
 public interface SiteSettingService extends IService<SiteSetting> {
 
     /**
+     * 读取当前网站设置，不加载站长资料或图片
+     *
+     * @return 站点设置
+     */
+    SiteSetting getCurrentSiteSetting();
+
+    /**
      * 读取各组设置及图片预览地址
      *
      * @return 后台表单详情

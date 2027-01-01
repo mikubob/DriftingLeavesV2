@@ -5,12 +5,8 @@ import cn.hutool.captcha.LineCaptcha;
 import cn.hutool.captcha.generator.RandomGenerator;
 import cn.hutool.core.util.IdUtil;
 import lombok.RequiredArgsConstructor;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.DefaultRedisScript;
-import org.springframework.mail.MailException;
-import org.springframework.mail.SimpleMailMessage;
-import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.stereotype.Service;
 import xyz.xuan.common.constants.RedisConstants;
 import xyz.xuan.common.exception.BusinessException;
@@ -19,6 +15,7 @@ import xyz.xuan.pojo.dto.blog.EmailVerificationDTO;
 import xyz.xuan.pojo.enums.EmailCodePurpose;
 import xyz.xuan.pojo.vo.CaptchaVO;
 import xyz.xuan.server.properties.VerificationProperties;
+import xyz.xuan.server.service.EmailService;
 import xyz.xuan.server.service.VerificationService;
 
 import java.security.SecureRandom;
@@ -50,10 +47,7 @@ public class VerificationServiceImpl implements VerificationService {
 
     private final VerificationProperties verificationProperties;
     private final StringRedisTemplate stringRedisTemplate;
-    private final JavaMailSender mailSender;
-
-    @Value("${spring.mail.username}")
-    private String sender;
+    private final EmailService emailService;
 
     /**
      * 生成四位图形验证码，仅在 Redis 中保存答案
@@ -89,19 +83,9 @@ public class VerificationServiceImpl implements VerificationService {
         }
 
         String code = String.format(Locale.ROOT, "%06d", RANDOM.nextInt(1_000_000));
-        String action = purpose.getAction();
-        SimpleMailMessage message = new SimpleMailMessage();
-        message.setFrom(sender);
-        message.setTo(email);
-        message.setSubject("DriftingLeaves " + action + "验证码");
-        message.setText("您正在" + action + "，验证码为 " + code + "，"
-                + verificationProperties.getEmailCodeTtl().toSeconds() + " 秒内有效。请勿向他人透露验证码。");
-        try {
-            mailSender.send(message);
-        } catch (MailException exception) {
-            throw new BusinessException(500, "验证码邮件发送失败");
-        }
-        stringRedisTemplate.opsForValue().set(emailKey, code + ":5", verificationProperties.getEmailCodeTtl());
+        emailService.sendVerificationCode(email, purpose, code, verificationProperties.getEmailCodeTtl());
+        stringRedisTemplate.opsForValue().set(emailKey, code + ":" + EmailCodePurpose.MAX_ATTEMPTS,
+                verificationProperties.getEmailCodeTtl());
     }
 
     /**

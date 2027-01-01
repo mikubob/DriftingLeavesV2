@@ -283,7 +283,8 @@ public class SiteSettingServiceImpl extends ServiceImpl<SiteSettingMapper, SiteS
      *
      * @return 站点设置
      */
-    private SiteSetting getCurrentSiteSetting() {
+    @Override
+    public SiteSetting getCurrentSiteSetting() {
         SiteSetting siteSetting = getById(SITE_ID);
         if (siteSetting == null) {
             throw new BusinessException(500, "站点设置未初始化");

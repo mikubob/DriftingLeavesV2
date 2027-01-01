@@ -4,7 +4,10 @@
         "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="xyz.xuan.server.mapper.MenuMapper">
 
-    <!-- 合并启用角色授权的菜单，保留隐藏菜单，排除停用菜单。 -->
+    <!--
+        合并启用账号通过各启用角色获得的菜单，同一菜单只返回一次。
+        隐藏菜单仍参与路由构建。停用菜单会被排除，其下级分支由服务层组树时过滤。
+    -->
     <select id="selectAuthorizedMenusByUserId" resultType="xyz.xuan.pojo.entity.Menu">
         SELECT DISTINCT menu.*
         FROM user_role

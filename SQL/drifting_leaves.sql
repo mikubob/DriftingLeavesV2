@@ -1164,6 +1164,9 @@ COMMIT;
 -- DELETE FROM friend_link_group WHERE id = :group_id;
 
 -- 站点设置操作示例
+-- 发信时读取当前站名和页脚版权，换站名后下一封邮件使用新名称。
+-- SELECT site_name, footer_copyright FROM site_setting WHERE id = 1;
+
 -- 1. Blog 和 Home 共用公开资料。图片对象键由后端转换成展示地址。
 -- SELECT site_setting.site_name, site_setting.description, site_setting.logo,
 --        site_setting.favicon, site_setting.record_info, site_setting.start_time,
@@ -1296,9 +1299,27 @@ COMMIT;
 -- WHERE subscription.user_id = :user_id AND subscription.is_subscribed = 0 AND `user`.status = 1
 --   AND `user`.email IS NOT NULL AND `user`.email_verified_time IS NOT NULL;
 
--- 4. 管理员暂停或恢复投递，不能代替用户订阅。
+-- 4. 按用户名或当前邮箱筛选订阅，:keyword 为转义后两侧补 % 的关键字。未选条件时省略对应谓词。
+-- SELECT subscription.user_id, `user`.nickname, `user`.email, `user`.email_verified_time,
+--        subscription.notify_article, subscription.notify_comment_reply, subscription.notify_guestbook_reply,
+--        subscription.is_subscribed, subscription.is_disabled, subscription.subscribe_time, subscription.unsubscribe_time
+-- FROM subscription JOIN `user` ON `user`.id = subscription.user_id
+-- WHERE (`user`.username LIKE :keyword OR `user`.email LIKE :keyword)
+--   AND subscription.is_subscribed = :is_subscribed AND subscription.is_disabled = :is_disabled
+-- ORDER BY subscription.subscribe_time DESC, subscription.user_id DESC LIMIT :offset, :page_size;
+
+-- 管理员暂停或恢复投递，不能代替用户订阅。删除订阅保留账号。
 -- UPDATE subscription SET is_disabled = :is_disabled
 -- WHERE user_id = :target_user_id AND :is_disabled IN (0, 1);
+-- DELETE FROM subscription WHERE user_id = :target_user_id;
+
+-- 发信前按通知类型核对当前收件地址。业务事件还需按下列规则核对可见性和触发条件。
+-- SELECT `user`.email FROM subscription JOIN `user` ON `user`.id = subscription.user_id
+-- WHERE subscription.user_id = :user_id AND subscription.is_subscribed = 1 AND subscription.is_disabled = 0
+--   AND `user`.status = 1 AND `user`.email IS NOT NULL AND `user`.email_verified_time IS NOT NULL
+--   AND CASE :notification WHEN 'ARTICLE' THEN subscription.notify_article
+--                          WHEN 'COMMENT_REPLY' THEN subscription.notify_comment_reply
+--                          WHEN 'GUESTBOOK_REPLY' THEN subscription.notify_guestbook_reply END = 1;
 
 -- 5. 首次公开事件提交后按用户 ID 分批读取收件人，发送前再次排除已下架、回收或非公开的文章。
 -- SELECT subscription.user_id, `user`.email FROM subscription JOIN `user` ON `user`.id = subscription.user_id

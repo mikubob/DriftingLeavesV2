@@ -10,10 +10,16 @@ import lombok.Getter;
 @AllArgsConstructor
 public enum EmailCodePurpose {
 
-    REGISTER("注册账号"),
-    RESET_PASSWORD("找回密码"),
-    BIND_EMAIL("验证邮箱");
+    REGISTER("注册账号", EmailTemplate.REGISTER),
+    RESET_PASSWORD("找回密码", EmailTemplate.RESET_PASSWORD),
+    BIND_EMAIL("绑定邮箱", EmailTemplate.BIND_EMAIL);
 
-    // 邮件标题和正文中的操作名称
+    // 单个验证码允许的错误次数
+    public static final int MAX_ATTEMPTS = 5;
+
+    // 验证码卡片中的操作名称
     private final String action;
+
+    // 该用途对应的邮件主题和正文
+    private final EmailTemplate template;
 }

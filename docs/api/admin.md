@@ -16,7 +16,7 @@
 - 日期时间统一使用北京时间，精确到秒，格式为 `yyyy-MM-dd HH:mm:ss`。纯日期格式为 `yyyy-MM-dd`。查询参数中的空格编码为 `%20`。
 - 分页传正整数 `pageNum`、`pageSize`，默认 1、10。`pageSize` 最大为 100，超出返回 400。`data.total` 为总条数，`data.rows` 为本页数组，空页返回 `[]`。
 - 新增通常返回 ID，修改和删除成功返回 `data: null`。PUT 提交对应表单的完整内容。可空字段传 `null` 清除，允许清空的列表传 `[]`。关键字去除首尾空白，空串按未筛选处理，最多 100 个字符。
-- 用户、角色、动作权限、社交链接和文件列表按关键字原文做包含匹配。百分号、下划线和反斜杠均按普通字符处理。前端只做 URL 编码，例如查找含下划线的用户名传 `keyword=_`，查找含百分号的文件名传 `keyword=%25`。
+- 用户、角色、动作权限、社交链接、订阅和文件列表按关键字原文做包含匹配。百分号、下划线和反斜杠均按普通字符处理。前端只做 URL 编码，例如查找含下划线的用户名传 `keyword=_`，查找含百分号的文件名传 `keyword=%25`。
 - 响应表中的“非必须”允许值为空。嵌套行属于上一级对象或数组元素。
 
 **失败样例**
@@ -5992,7 +5992,7 @@ GET /api/admin/site
 >
 > 请求方式：PUT
 >
-> 接口描述：更新名称、简介、备案、建站时间、公告、版权和网站图片。新选 Logo 和浏览器图标须分别来自 LOGO 和 FAVICON 上传。
+> 接口描述：更新名称、简介、备案、建站时间、公告、版权和网站图片。新发邮件使用最新网站名称和页脚版权。新选 Logo 和浏览器图标须分别来自 LOGO 和 FAVICON 上传。
 >
 > 访问权限：`system:website:update`
 
@@ -6831,7 +6831,7 @@ DELETE /api/admin/social-links
 >
 > 请求方式：GET
 >
-> 接口描述：按账号、邮箱或订阅状态分页查询。
+> 接口描述：在用户名和当前绑定邮箱中按原文搜索，可同时筛选订阅和暂停状态。按最近订阅时间、用户 ID 倒序分页。
 >
 > 访问权限：`system:subscription:list`
 
@@ -6852,7 +6852,7 @@ DELETE /api/admin/social-links
 请求参数样例：
 
 ```http
-GET /api/admin/subscriptions?pageNum=1&pageSize=10&keyword=lin
+GET /api/admin/subscriptions?pageNum=1&pageSize=10&keyword=lin&isSubscribed=1&isDisabled=0
 ```
 
 #### 14.1.3 响应数据
@@ -7058,7 +7058,7 @@ PUT /api/admin/subscriptions/18/status
 >
 > 请求方式：DELETE
 >
-> 接口描述：删除该用户的订阅和偏好，保留账号。用户可重新选择偏好并订阅。
+> 接口描述：删除订阅和偏好，保留账号。无记录时也返回成功。用户可重新选择偏好，调用首次订阅接口再次订阅。
 >
 > 访问权限：`system:subscription:delete`
 

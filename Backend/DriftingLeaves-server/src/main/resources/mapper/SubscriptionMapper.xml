@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="xyz.xuan.server.mapper.SubscriptionMapper">
+
+    <!-- 订阅列表和详情共用的字段。昵称、邮箱及验证时间取自当前账号，换绑后显示新地址。 -->
+    <sql id="subscriptionColumns">
+        subscription.user_id, `user`.nickname, `user`.email, `user`.email_verified_time,
+        subscription.notify_article, subscription.notify_comment_reply, subscription.notify_guestbook_reply,
+        subscription.is_subscribed, subscription.is_disabled, subscription.subscribe_time, subscription.unsubscribe_time
+    </sql>
+
+    <!--
+        按用户名或当前邮箱做字面包含匹配。用户退订和后台暂停投递可独立筛选。
+        按最近订阅时间倒序分页，同一秒订阅的记录按用户 ID 倒序排列。
+    -->
+    <select id="selectSubscriptionPage" resultType="xyz.xuan.pojo.vo.admin.SubscriptionListVO">
+        SELECT <include refid="subscriptionColumns"/>
+        FROM subscription
+        JOIN `user` ON `user`.id = subscription.user_id
+        <where>
+            <if test="query.keyword != null and query.keyword != ''">
+                <bind name="keyword" value="'%' + query.likeKeyword + '%'"/>
+                AND (`user`.username LIKE #{keyword} OR `user`.email LIKE #{keyword})
+            </if>
+            <if test="query.isSubscribed != null">
+                AND subscription.is_subscribed = #{query.isSubscribed}
+            </if>
+            <if test="query.isDisabled != null">
+                AND subscription.is_disabled = #{query.isDisabled}
+            </if>
+        </where>
+        ORDER BY subscription.subscribe_time DESC, subscription.user_id DESC
+    </select>
+
+    <!-- 按用户 ID 查询订阅详情，补充记录的创建和更新时间。退订后仍可查看。 -->
+    <select id="selectSubscriptionDetail" resultType="xyz.xuan.pojo.vo.admin.SubscriptionDetailVO">
+        SELECT <include refid="subscriptionColumns"/>, subscription.create_time, subscription.update_time
+        FROM subscription
+        JOIN `user` ON `user`.id = subscription.user_id
+        WHERE subscription.user_id = #{userId}
+    </select>
+
+    <!--
+        发信前核对账号启用状态和当前邮箱的验证时间。用户须仍在订阅，且后台未暂停投递。
+        只检查本次通知对应的偏好，条件不满足时不返回邮箱。
+    -->
+    <select id="selectNotificationEmail" resultType="string">
+        SELECT `user`.email
+        FROM subscription
+        JOIN `user` ON `user`.id = subscription.user_id
+        WHERE subscription.user_id = #{userId}
+          AND `user`.status = 1 AND `user`.email IS NOT NULL AND `user`.email_verified_time IS NOT NULL
+          AND subscription.is_subscribed = 1 AND subscription.is_disabled = 0
+          AND CASE #{notification}
+                  WHEN 'ARTICLE' THEN subscription.notify_article
+                  WHEN 'COMMENT_REPLY' THEN subscription.notify_comment_reply
+                  WHEN 'GUESTBOOK_REPLY' THEN subscription.notify_guestbook_reply
+              END = 1
+    </select>
+</mapper>

@@ -4,7 +4,10 @@
         "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="xyz.xuan.server.mapper.PermissionMapper">
 
-    <!-- 合并启用角色的有效权限，按权限码去重。 -->
+    <!--
+        仅合并启用账号通过启用角色获得的有效权限，多个角色授予同一权限时按权限码去重。
+        菜单显隐不影响操作权限。
+    -->
     <select id="selectPermissionKeysByUserId" resultType="string">
         SELECT DISTINCT permission.permission_key
         FROM user_role

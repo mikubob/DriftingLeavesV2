@@ -37,7 +37,8 @@
 - 数据库业务 ID 用 `BIGINT`，Java 各层统一用 `Long`，ID 列表用 `List<Long>`，新增返回 ID 用 `ResponseResult<Long>`。默认必填的路径 ID 用 `@Positive`。请求体和查询条件中的必填 ID 用 `@NotNull` 和 `@Positive`，可选 ID 用 `@Positive`。批量 ID 列表逐项校验非空和正数。四端 JSON 和文档示例统一使用数字，前端用 `number`。验证码标识、访客 UUID、第三方账号标识和可记录 IP 的操作日志目标标识仍用字符串。
 - 文章阅读量 `visitCount` 和文件字节数 `sizeBytes` 用 `Long`，数据库用 `BIGINT` 并限制为非负数。接口返回 JSON 整数，允许为 0。
 - 优先用 MyBatis-Plus 的 CRUD、Lambda 条件和分页。新增与修改权限不同时分开处理。批量查询关联数据，不再封装通用 CRUD，不引入 JDBC 查询或 PageHelper。
-- 多表联查、聚合等复杂 SQL 使用原生 MyBatis Mapper XML，Mapper 接口只声明方法，不用注解内联 SQL。XML 与 Mapper 同名，命名空间对应接口全限定名，语句 ID 对应方法名。表名能说明含义时直接用表名，自关联时按业务角色取别名，如 `reply_message` 和 `parent_message`。用 `#{}` 绑定参数，必要时用中文注释解释筛选、去重等业务规则。
+- 多表联查、聚合等复杂 SQL 使用原生 MyBatis Mapper XML，Mapper 接口只声明方法，不用注解内联 SQL。XML 与 Mapper 同名，命名空间对应接口全限定名，语句 ID 对应方法名。表名能说明含义时直接用表名，自关联时按业务角色取别名，如 `reply_message` 和 `parent_message`。用 `#{}` 绑定参数。
+- 原生 Mapper XML 中，每条 SQL 语句和每个公共 `<sql>` 片段的标签上方都必须用中文 XML 注释（`<!-- ... -->`）简述用途，涉及筛选、去重、排序等业务规则时一并说明。
 
 ## 事务与性能
 

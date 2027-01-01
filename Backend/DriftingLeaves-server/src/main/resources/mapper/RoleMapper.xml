@@ -4,7 +4,7 @@
         "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="xyz.xuan.server.mapper.RoleMapper">
 
-    <!-- 账号与角色均启用时返回角色标识。 -->
+    <!-- 查询账号已关联且启用的角色标识。账号停用后，即使保留角色关联也返回空列表。 -->
     <select id="selectRoleKeysByUserId" resultType="string">
         SELECT `role`.role_key
         FROM user_role

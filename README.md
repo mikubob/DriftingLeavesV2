@@ -1,6 +1,6 @@
 # DriftingLeaves
 
-后端使用 Java 21、Spring Boot 4.1.2、UTF-8 和 Maven。当前提供健康检查、博客邮箱注册与找回密码、GitHub 和 Gitee 登录与绑定、两端密码登录、退出、本人信息、博客资料编辑、后台路由菜单、用户管理、角色授权、菜单管理、动作权限管理、IP 封禁、站点与站长资料、社交链接、登录与操作日志、图片上传和文件管理。
+后端使用 Java 21、Spring Boot 4.1.2、UTF-8 和 Maven。当前提供健康检查、博客邮箱注册与找回密码、GitHub 和 Gitee 登录与绑定、两端密码登录、退出、本人信息、博客资料编辑、后台路由菜单、用户管理、角色授权、菜单管理、动作权限管理、IP 封禁、站点与站长资料、社交链接、登录与操作日志、邮件订阅、图片上传和文件管理。
 
 按[接口开发分批清单](docs/api/batches.md)查看每批涉及的四端接口和验收要点。
 
@@ -75,6 +75,7 @@ curl.exe -i http://127.0.0.1:8080/api/health
 | 用户头像 | [更换本人头像](docs/api/blog.md#avatar) | [上传用户头像](docs/api/admin.md#user-image) |
 | 网站与站长 | [与首页共用 GET /api/site](docs/api/home.md#site) | [详情、网站和站长资料、开放与审核开关](docs/api/admin.md#site)、[上传图片](docs/api/admin.md#site-image) |
 | 社交链接 | [三端共用 GET /api/social-links](docs/api/home.md#social) | [查询、新增、编辑、排序、显隐和删除](docs/api/admin.md#social-links)、[上传图标或二维码](docs/api/admin.md#social-image) |
+| 邮件订阅 | [查询、首次订阅、修改偏好、退订和恢复](docs/api/blog.md#subscription) | [分页筛选、详情、暂停或恢复投递和删除](docs/api/admin.md#subscriptions) |
 | 日志管理 | — | [登录日志](docs/api/admin.md#login-logs)、[操作日志](docs/api/admin.md#operation-logs)、[设置保留天数](docs/api/admin.md#log-retention) |
 | 文件管理 | — | [分页筛选、预览和永久删除](docs/api/admin.md#files) |
 
@@ -86,7 +87,7 @@ curl.exe -i http://127.0.0.1:8080/api/health
 
 ## 分页与业务 ID
 
-用户、角色、权限、社交链接和文件列表共用 [KeywordPageQuery](Backend/DriftingLeaves-pojo/src/main/java/xyz/xuan/pojo/dto/KeywordPageQuery.java)。`keyword` 去除首尾空白后最多 100 个字符，空串表示不限。LIKE 查询使用 `getLikeKeyword()` 转义反斜杠、百分号和下划线，按字面匹配。
+用户、角色、权限、社交链接、订阅和文件列表共用 [KeywordPageQuery](Backend/DriftingLeaves-pojo/src/main/java/xyz/xuan/pojo/dto/KeywordPageQuery.java)。`keyword` 去除首尾空白后最多 100 个字符，空串表示不限。LIKE 查询使用 `getLikeKeyword()` 转义反斜杠、百分号和下划线，按字面匹配。
 
 分页查询 DTO 可继承 [PageQuery](Backend/DriftingLeaves-pojo/src/main/java/xyz/xuan/pojo/dto/PageQuery.java)，接口参数使用 `@Valid` 启用校验。页码从 1 开始，默认每页 10 条，最多 100 条。请求校验和 MyBatis-Plus 分页插件共用 `PageQuery.MAX_PAGE_SIZE`。分页列表和菜单树的关键字最长 100 个字符。用 [PageResult.from](Backend/DriftingLeaves-common/src/main/java/xyz/xuan/common/result/PageResult.java) 从已映射为 VO 的分页对象提取 `total` 和 `rows`，空页返回 `[]`。
 
@@ -160,6 +161,23 @@ curl.exe -i http://127.0.0.1:8080/api/health
 2. 使用 `DL_MAIL_HOST`、`DL_MAIL_PORT`、`DL_MAIL_USERNAME` 和 `DL_MAIL_PASSWORD` 配置 SMTP，启用 STARTTLS，登录名同时作为发件邮箱。邮件发送成功后，六位数字验证码默认有效 5 分钟，保留前导零。邮箱验证码按用途、邮箱及换绑账号隔离，重发覆盖旧码，验证成功或连续输错 5 次即失效。验证码使用 Redis 6.2 及以上版本。
 3. `REGISTER` 用于注册，验证时间和启用的 `USER` 角色随账号一同保存。注册后单独登录。`RESET_PASSWORD` 仅能重置当前已验证邮箱对应的启用账号。
 4. 验证或换绑邮箱、设置或清除密码、绑定或解绑平台前，携带原博客令牌使用密码或已绑定平台的 `LOGIN` 重新登录同一账号。后续操作使用返回的新令牌，确认有效期为 5 分钟。`BIND_EMAIL` 验证码仅限申请的博客账号使用。换绑成功后确认失效，订阅偏好保持不变。设置、修改、清除或重置密码后博客和后台的全部会话失效。
+
+## HTML 邮件
+
+[EmailTemplate](Backend/DriftingLeaves-pojo/src/main/java/xyz/xuan/pojo/enums/EmailTemplate.java) 统一定义完整主题和[卡片模板](Backend/DriftingLeaves-server/src/main/resources/templates/monochrome-card.html)中的正文区域。[EmailService](Backend/DriftingLeaves-server/src/main/java/xyz/xuan/server/service/EmailService.java) 每次发信都读取站点设置，主题和页眉使用当前网站名称，页脚使用版权文字。版权留空时显示 © 和站名。修改网站资料后下一封邮件生效。
+
+| 业务 | 主题示例 |
+| --- | --- |
+| 注册账号 | 【DriftingLeaves】注册账号验证码 |
+| 找回密码 | 【DriftingLeaves】找回密码验证码 |
+| 验证或换绑邮箱 | 【DriftingLeaves】绑定邮箱验证码 |
+| 新文章 | 【DriftingLeaves】新文章发布：把零散的思绪放进一个容器 |
+| 评论回复 | 【DriftingLeaves】你的评论收到新回复 |
+| 留言回复 | 【DriftingLeaves】你的留言收到新回复 |
+
+验证码按六格展示，邮件标明有效期和输错次数上限。新文章卡片展示公开分类、首次公开时间、标题、摘要和公开标签，按每分钟 400 字估算阅读时间。评论和公开留言的回复邮件引用直接被回复的内容。私密留言只提示登录查看，邮件中不包含原文、回复正文或回复人资料。
+
+邮件链接使用 `DL_BLOG_URL`，保留基址中的路径。未配置时省略跳转入口。博客前端需提供文章页 `/article/{slug}`、评论区 `#comments`、留言板 `/guestbook` 和订阅管理 `/settings/subscription`。
 
 ## 博客第三方登录
 
@@ -238,6 +256,12 @@ curl.exe -i http://127.0.0.1:8080/api/health
 
 后台保留图标和二维码的对象键，另返回预览地址。公开接口只在对应字段返回图片签名地址。文件删除后地址为 `null`，链接仍按显隐设置展示。删除链接不删除文件。
 
+## 邮件订阅
+
+每个账号一份订阅，首次订阅和从退订状态恢复时需要已验证的邮箱。退订保留三项偏好，后台暂停投递不影响用户修改偏好。恢复订阅和恢复投递各自只改变对应状态。后台删除订阅保留账号，删除账号会同时清理订阅。
+
+[SubscriptionMapper.selectNotificationEmail](Backend/DriftingLeaves-server/src/main/resources/mapper/SubscriptionMapper.xml) 按用户 ID 和通知类型查询当前已验证邮箱。账号停用、邮箱未验证、已退订、投递暂停或对应偏好关闭时返回空。换绑后使用新地址。三类订阅邮件已有发送方法。第 16、18、19 批分别在新文章、评论回复和留言回复的事务提交后核对业务条件和可见性，再触发发送。
+
 ## 图片与文件管理
 
 [UploadEnum](Backend/DriftingLeaves-pojo/src/main/java/xyz/xuan/pojo/enums/UploadEnum.java) 统一定义[文件用途与目录](docs/api/admin.md#files)。业务入口校验权限并选择枚举值，[FileRecordService.uploadImage](Backend/DriftingLeaves-server/src/main/java/xyz/xuan/server/service/FileRecordService.java) 统一校验图片、上传、登记和签名。枚举名写入 `file.purpose`，文件列表按相同的名称筛选。例如上传站长头像时传 `kind=AVATAR`，登记为 `OWNER_AVATAR`，对象键以 `owner/` 开头。
@@ -252,4 +276,4 @@ curl.exe -i http://127.0.0.1:8080/api/health
 
 文件列表按上传时间和 ID 倒序排列。前端只提交已选择的时间，未选择时省略对应参数。起始时间包含边界，结束时间不包含边界。预览时先检查 OSS 对象，再生成一小时有效的签名地址。永久删除会保留原业务字段。批量删除逐项执行，失败时可用原 ID 列表重试。
 
-订阅通知和其他业务图片上传尚未实现，接口约定见[四端文档](docs/api/index.html)。
+其他业务图片上传尚未实现，接口约定见[四端文档](docs/api/index.html)。

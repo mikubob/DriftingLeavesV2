@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="color-scheme" content="light" />
+  <meta name="supported-color-schemes" content="light" />
+  <title>DriftingLeaves Blog · 邮件主题</title>
+  <style>
+    /* 预览壳与移动端响应样式，邮件核心样式均已内联在 table 中 */
+    /* 字号规范（全文件严格仅使用 4 种）：12px / 14px / 20px / 24px */
+    body {
+      margin: 0;
+      padding: 0;
+      background-color: #f5f7fa;
+      color: #303133;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+    table {
+      border-collapse: collapse;
+      border-spacing: 0;
+    }
+    a {
+      color: inherit;
+    }
+    @media only screen and (max-width: 620px) {
+      .preview-wrap {
+        padding: 16px 12px 32px !important;
+      }
+      .email-container {
+        width: 100% !important;
+      }
+      .email-header {
+        padding: 16px 20px !important;
+      }
+      .email-pad {
+        padding: 24px 20px !important;
+      }
+      .article-card-pad {
+        padding: 18px 20px !important;
+      }
+      .otp-digit {
+        width: 38px !important;
+        height: 48px !important;
+        line-height: 48px !important;
+      }
+      .otp-gap {
+        width: 6px !important;
+      }
+    }
+  </style>
+</head>
+<body style="margin:0;padding:0;background-color:#f5f7fa;color:#303133;">
+
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#f5f7fa;">
+    <tr>
+      <td align="center" class="preview-wrap" style="padding:28px 16px 48px;">
+
+        <!-- 预览索引条（接入后端发送时无需包含） -->
+        <table role="presentation" class="email-container" width="600" cellpadding="0" cellspacing="0" border="0" style="width:600px;max-width:600px;margin:0 auto 24px;">
+          <tr>
+            <td style="padding:0 4px 12px;border-bottom:1px solid #e4e7ed;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif;">
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+                <tr>
+                  <td style="font-size:14px;font-weight:700;color:#303133;letter-spacing:0.3px;">
+                    DriftingLeaves 邮件模板
+                  </td>
+                  <td align="right" style="font-size:12px;color:#909399;">
+                    <a href="#tpl-otp" style="text-decoration:none;color:#606266;">验证码</a>
+                    <span style="padding:0 6px;color:#c0c4cc;">·</span>
+                    <a href="#tpl-article" style="text-decoration:none;color:#606266;">新文章</a>
+                    <span style="padding:0 6px;color:#c0c4cc;">·</span>
+                    <a href="#tpl-reply" style="text-decoration:none;color:#606266;">评论回复</a>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+        </table>
+
+        <!-- ===== TEMPLATE 01-A START: 邮箱验证码（REGISTER / RESET_PASSWORD / BIND_EMAIL） ===== -->
+        <a id="tpl-otp" style="display:block;height:0;overflow:hidden;"></a>
+        <table role="presentation" class="email-container" width="600" cellpadding="0" cellspacing="0" border="0" style="width:600px;max-width:600px;margin:0 auto 32px;background-color:#ffffff;border:1px solid #e4e7ed;border-radius:10px;overflow:hidden;box-shadow:0 2px 12px rgba(0,0,0,0.04);">
+          <tr>
+            <td class="email-header" style="padding:18px 32px;border-bottom:1px solid #ebeef5;">
+              <div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent;mso-hide:all;">
+                DriftingLeaves 注册账号验证码：048219，5 分钟内有效。
+              </div>
+              <a href="https://driftingleaves.xyz" target="_blank" rel="noopener" style="font-family:'Noto Serif SC',Georgia,'Times New Roman','Songti SC',serif;font-size:14px;font-weight:700;color:#303133;letter-spacing:0.4px;text-decoration:none;">
+                DriftingLeaves Blog
+              </a>
+            </td>
+          </tr>
+
+          <tr>
+            <td class="email-pad" style="padding:32px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif;">
+              <h1 style="margin:0 0 8px;font-family:'Noto Serif SC',Georgia,'Times New Roman','Songti SC',serif;font-size:20px;font-weight:700;line-height:1.4;color:#303133;">
+                注册账号验证码
+              </h1>
+              <p style="margin:0 0 24px;font-size:14px;line-height:1.6;color:#606266;">
+                reader@example.com
+              </p>
+
+              <!-- 6 格独立验证码 -->
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+                <tr>
+                  <td align="center" style="padding:24px 12px 20px;background-color:#fafafa;border:1px solid #ebeef5;border-radius:8px;">
+                    <table role="presentation" cellpadding="0" cellspacing="0" border="0" align="center">
+                      <tr>
+                        <td class="otp-digit" align="center" style="width:46px;height:54px;line-height:54px;background-color:#ffffff;border:1px solid #dcdfe6;border-radius:6px;font-family:'SFMono-Regular',Consolas,'Liberation Mono',Menlo,monospace;font-size:24px;font-weight:700;color:#000000;">0</td>
+                        <td class="otp-gap" width="10" style="width:10px;font-size:12px;line-height:12px;">&nbsp;</td>
+                        <td class="otp-digit" align="center" style="width:46px;height:54px;line-height:54px;background-color:#ffffff;border:1px solid #dcdfe6;border-radius:6px;font-family:'SFMono-Regular',Consolas,'Liberation Mono',Menlo,monospace;font-size:24px;font-weight:700;color:#000000;">4</td>
+                        <td class="otp-gap" width="10" style="width:10px;font-size:12px;line-height:12px;">&nbsp;</td>
+                        <td class="otp-digit" align="center" style="width:46px;height:54px;line-height:54px;background-color:#ffffff;border:1px solid #dcdfe6;border-radius:6px;font-family:'SFMono-Regular',Consolas,'Liberation Mono',Menlo,monospace;font-size:24px;font-weight:700;color:#000000;">8</td>
+                        <td class="otp-gap" width="10" style="width:10px;font-size:12px;line-height:12px;">&nbsp;</td>
+                        <td class="otp-digit" align="center" style="width:46px;height:54px;line-height:54px;background-color:#ffffff;border:1px solid #dcdfe6;border-radius:6px;font-family:'SFMono-Regular',Consolas,'Liberation Mono',Menlo,monospace;font-size:24px;font-weight:700;color:#000000;">2</td>
+                        <td class="otp-gap" width="10" style="width:10px;font-size:12px;line-height:12px;">&nbsp;</td>
+                        <td class="otp-digit" align="center" style="width:46px;height:54px;line-height:54px;background-color:#ffffff;border:1px solid #dcdfe6;border-radius:6px;font-family:'SFMono-Regular',Consolas,'Liberation Mono',Menlo,monospace;font-size:24px;font-weight:700;color:#000000;">1</td>
+                        <td class="otp-gap" width="10" style="width:10px;font-size:12px;line-height:12px;">&nbsp;</td>
+                        <td class="otp-digit" align="center" style="width:46px;height:54px;line-height:54px;background-color:#ffffff;border:1px solid #dcdfe6;border-radius:6px;font-family:'SFMono-Regular',Consolas,'Liberation Mono',Menlo,monospace;font-size:24px;font-weight:700;color:#000000;">9</td>
+                      </tr>
+                    </table>
+                    <div style="margin-top:14px;font-size:12px;color:#909399;line-height:1.5;">
+                      5 分钟内有效<span style="padding:0 8px;color:#dcdfe6;">·</span>输错 5 次失效
+                    </div>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+
+          <tr>
+            <td align="center" style="padding:16px 24px;background-color:#fafafa;border-top:1px solid #ebeef5;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif;">
+              <div style="font-size:12px;color:#c0c4cc;line-height:1.6;">
+                &copy; 2024-2027 玄〤. All rights reserved.
+              </div>
+              <div style="margin-top:4px;font-size:12px;color:#909399;line-height:1.6;">
+                <a href="https://driftingleaves.xyz/sitemap.xml" target="_blank" rel="noopener" style="color:#909399;text-decoration:none;border-bottom:1px dotted #dcdfe6;">Sitemap</a>
+                <span style="margin:0 8px;color:#dcdfe6;">|</span>
+                <a href="https://driftingleaves.xyz/rss" target="_blank" rel="noopener" style="color:#909399;text-decoration:none;border-bottom:1px dotted #dcdfe6;">RSS</a>
+              </div>
+            </td>
+          </tr>
+        </table>
+        <!-- ===== TEMPLATE 01-A END ===== -->
+
+        <!-- ===== TEMPLATE 01-B START: 新文章发布通知（ARTICLE） ===== -->
+        <a id="tpl-article" style="display:block;height:0;overflow:hidden;"></a>
+        <table role="presentation" class="email-container" width="600" cellpadding="0" cellspacing="0" border="0" style="width:600px;max-width:600px;margin:0 auto 32px;background-color:#ffffff;border:1px solid #e4e7ed;border-radius:10px;overflow:hidden;box-shadow:0 2px 12px rgba(0,0,0,0.04);">
+          <tr>
+            <td class="email-header" style="padding:18px 32px;border-bottom:1px solid #ebeef5;">
+              <div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent;mso-hide:all;">
+                把零散的思绪放进一个容器
+              </div>
+              <a href="https://driftingleaves.xyz" target="_blank" rel="noopener" style="font-family:'Noto Serif SC',Georgia,'Times New Roman','Songti SC',serif;font-size:14px;font-weight:700;color:#303133;letter-spacing:0.4px;text-decoration:none;">
+                DriftingLeaves Blog
+              </a>
+            </td>
+          </tr>
+
+          <tr>
+            <td class="email-pad" style="padding:32px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif;">
+              <!-- 文章卡片 -->
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:#ffffff;border:1px solid #ebeef5;border-radius:8px;overflow:hidden;">
+                <tr>
+                  <td class="article-card-pad" style="padding:22px 24px;">
+                    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-bottom:10px;">
+                      <tr>
+                        <td style="font-size:12px;color:#606266;font-weight:500;">
+                          随笔
+                        </td>
+                        <td align="right" style="font-size:12px;color:#909399;font-family:'SFMono-Regular',Consolas,'Liberation Mono',Menlo,monospace;white-space:nowrap;">
+                          2026-12-28 20:15
+                        </td>
+                      </tr>
+                    </table>
+                    <h2 style="margin:0 0 10px;font-family:'Noto Serif SC',Georgia,'Times New Roman','Songti SC',serif;font-size:20px;font-weight:700;line-height:1.4;color:#303133;">
+                      <a href="https://driftingleaves.xyz/article/thoughts-in-one-place" target="_blank" rel="noopener" style="color:#303133;text-decoration:none;">
+                        把零散的思绪放进一个容器
+                      </a>
+                    </h2>
+                    <p style="margin:0 0 16px;font-size:14px;line-height:1.7;color:#606266;">
+                      搭起这方黑白简约的精神自留地，用 Vue3 和 Springboot3 安放思考、技术与生活里的片段。
+                    </p>
+                    <div style="margin:0 0 14px;font-size:12px;color:#606266;">
+                      <span style="display:inline-block;padding:2px 8px;margin:0 6px 6px 0;background-color:#f5f7fa;border-radius:4px;color:#606266;"># Vue3</span>
+                      <span style="display:inline-block;padding:2px 8px;margin:0 6px 6px 0;background-color:#f5f7fa;border-radius:4px;color:#606266;"># Springboot3</span>
+                      <span style="display:inline-block;padding:2px 8px;margin:0 6px 6px 0;background-color:#f5f7fa;border-radius:4px;color:#606266;"># 随笔</span>
+                    </div>
+                    <div style="padding-top:12px;border-top:1px solid #f2f6fc;font-size:12px;color:#909399;">
+                      2,400 字<span style="padding:0 8px;color:#dcdfe6;">·</span>6 分钟
+                    </div>
+                  </td>
+                </tr>
+              </table>
+
+              <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:24px 0 0;">
+                <tr>
+                  <td align="center" style="background-color:#303133;border-radius:6px;">
+                    <a href="https://driftingleaves.xyz/article/thoughts-in-one-place" target="_blank" rel="noopener" style="display:inline-block;padding:11px 28px;font-size:14px;font-weight:500;color:#ffffff;text-decoration:none;letter-spacing:0.4px;">
+                      阅读全文 &rarr;
+                    </a>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+
+          <tr>
+            <td align="center" style="padding:16px 24px;background-color:#fafafa;border-top:1px solid #ebeef5;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif;">
+              <div style="font-size:12px;color:#c0c4cc;line-height:1.6;">
+                &copy; 2024-2027 玄〤. All rights reserved.
+              </div>
+              <div style="margin-top:4px;font-size:12px;color:#909399;line-height:1.6;">
+                <a href="https://driftingleaves.xyz/settings/subscription" target="_blank" rel="noopener" style="color:#909399;text-decoration:none;border-bottom:1px dotted #dcdfe6;">订阅管理</a>
+                <span style="margin:0 8px;color:#dcdfe6;">|</span>
+                <a href="https://driftingleaves.xyz/sitemap.xml" target="_blank" rel="noopener" style="color:#909399;text-decoration:none;border-bottom:1px dotted #dcdfe6;">Sitemap</a>
+                <span style="margin:0 8px;color:#dcdfe6;">|</span>
+                <a href="https://driftingleaves.xyz/rss" target="_blank" rel="noopener" style="color:#909399;text-decoration:none;border-bottom:1px dotted #dcdfe6;">RSS</a>
+              </div>
+            </td>
+          </tr>
+        </table>
+        <!-- ===== TEMPLATE 01-B END ===== -->
+
+        <!-- ===== TEMPLATE 01-C START: 评论 / 留言回复通知（COMMENT_REPLY / GUESTBOOK_REPLY） ===== -->
+        <!-- 悄悄话回复不输出原引用与回复正文块 -->
+        <a id="tpl-reply" style="display:block;height:0;overflow:hidden;"></a>
+        <table role="presentation" class="email-container" width="600" cellpadding="0" cellspacing="0" border="0" style="width:600px;max-width:600px;margin:0 auto;background-color:#ffffff;border:1px solid #e4e7ed;border-radius:10px;overflow:hidden;box-shadow:0 2px 12px rgba(0,0,0,0.04);">
+          <tr>
+            <td class="email-header" style="padding:18px 32px;border-bottom:1px solid #ebeef5;">
+              <div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent;mso-hide:all;">
+                玄〤 回复了你在《把零散的思绪放进一个容器》中的评论。
+              </div>
+              <a href="https://driftingleaves.xyz" target="_blank" rel="noopener" style="font-family:'Noto Serif SC',Georgia,'Times New Roman','Songti SC',serif;font-size:14px;font-weight:700;color:#303133;letter-spacing:0.4px;text-decoration:none;">
+                DriftingLeaves Blog
+              </a>
+            </td>
+          </tr>
+
+          <tr>
+            <td class="email-pad" style="padding:32px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif;">
+              <h1 style="margin:0 0 8px;font-family:'Noto Serif SC',Georgia,'Times New Roman','Songti SC',serif;font-size:20px;font-weight:700;line-height:1.4;color:#303133;">
+                评论收到新回复
+              </h1>
+              <p style="margin:0 0 22px;font-size:12px;line-height:1.6;color:#909399;">
+                <a href="https://driftingleaves.xyz/article/thoughts-in-one-place" target="_blank" rel="noopener" style="color:#606266;text-decoration:none;border-bottom:1px dotted #dcdfe6;">把零散的思绪放进一个容器</a>
+              </p>
+
+              <!-- 原评论引用 -->
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 12px;">
+                <tr>
+                  <td style="padding:12px 16px;background-color:#f5f7fa;border-left:3px solid #c0c4cc;border-radius:0 6px 6px 0;">
+                    <div style="margin-bottom:4px;font-size:12px;color:#909399;">原评论</div>
+                    <div style="font-size:14px;line-height:1.7;color:#606266;">
+                      黑白简约的排版很干净，读起来很舒服。
+                    </div>
+                  </td>
+                </tr>
+              </table>
+
+              <!-- 新回复 -->
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 24px;">
+                <tr>
+                  <td style="padding:14px 16px;background-color:#fafafa;border:1px solid #ebeef5;border-left:3px solid #303133;border-radius:0 6px 6px 0;">
+                    <div style="margin-bottom:6px;font-size:12px;color:#303133;font-weight:600;line-height:1.5;">
+                      玄〤
+                      <span style="display:inline-block;margin-left:6px;padding:1px 6px;background-color:#303133;color:#ffffff;border-radius:4px;font-size:12px;font-weight:500;">博主</span>
+                      <span style="margin-left:8px;font-size:12px;font-weight:400;color:#909399;font-family:'SFMono-Regular',Consolas,'Liberation Mono',Menlo,monospace;">2026-12-28 21:04</span>
+                    </div>
+                    <div style="font-size:14px;line-height:1.7;color:#303133;">
+                      谢谢来访，欢迎常来坐坐。
+                    </div>
+                  </td>
+                </tr>
+              </table>
+
+              <table role="presentation" cellpadding="0" cellspacing="0" border="0">
+                <tr>
+                  <td align="center" style="background-color:#303133;border-radius:6px;">
+                    <a href="https://driftingleaves.xyz/article/thoughts-in-one-place#comments" target="_blank" rel="noopener" style="display:inline-block;padding:11px 28px;font-size:14px;font-weight:500;color:#ffffff;text-decoration:none;letter-spacing:0.4px;">
+                      查看回复 &rarr;
+                    </a>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+
+          <tr>
+            <td align="center" style="padding:16px 24px;background-color:#fafafa;border-top:1px solid #ebeef5;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif;">
+              <div style="font-size:12px;color:#c0c4cc;line-height:1.6;">
+                &copy; 2024-2027 玄〤. All rights reserved.
+              </div>
+              <div style="margin-top:4px;font-size:12px;color:#909399;line-height:1.6;">
+                <a href="https://driftingleaves.xyz/settings/subscription" target="_blank" rel="noopener" style="color:#909399;text-decoration:none;border-bottom:1px dotted #dcdfe6;">订阅管理</a>
+                <span style="margin:0 8px;color:#dcdfe6;">|</span>
+                <a href="https://driftingleaves.xyz/sitemap.xml" target="_blank" rel="noopener" style="color:#909399;text-decoration:none;border-bottom:1px dotted #dcdfe6;">Sitemap</a>
+                <span style="margin:0 8px;color:#dcdfe6;">|</span>
+                <a href="https://driftingleaves.xyz/rss" target="_blank" rel="noopener" style="color:#909399;text-decoration:none;border-bottom:1px dotted #dcdfe6;">RSS</a>
+              </div>
+            </td>
+          </tr>
+        </table>
+        <!-- ===== TEMPLATE 01-C END ===== -->
+
+      </td>
+    </tr>
+  </table>
+</body>
+</html>
