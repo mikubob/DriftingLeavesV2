@@ -143,7 +143,7 @@ CREATE TABLE tag (
     KEY idx_tag_visible_order (is_visible, order_num, id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_ci COMMENT='文章标签';
 
--- 文章列表、归档和标题搜索只读主表。前台仅展示已发布、未回收且读者有权查看的文章。
+-- 文章列表、归档和标题搜索不读取正文。前台仅展示已发布、未回收且读者有权查看的文章。
 -- 作者修改已发布内容时立即转为草稿或待审核，管理员审核通过才重新展示。
 CREATE TABLE article (
     id              BIGINT          NOT NULL AUTO_INCREMENT COMMENT '文章 ID',
@@ -903,7 +903,16 @@ COMMIT;
 -- 保存前核对分类及去重后的标签 ID。缺失返回 404，新增隐藏关联返回 409，原隐藏项可以保留或移除。
 -- 未回收文章可保存为草稿。本人从草稿、已发布、已驳回或已下架送审，待审稿要修改时先保存草稿。
 
--- 1. 文章列表只读主表。匿名访问仅展示公开文章，登录后可查看 visibility IN (0, 1) 的文章。
+-- 后台普通稿件列表。仅本人权限时固定作者 ID，回收站将 IS NULL 换为 IS NOT NULL。
+-- 标签条件按需添加。分页后按本页文章 ID 批量读取全部标签，包含隐藏项，按关联 ID 升序回显。
+-- SELECT article.id, article.title, article.author_id, `user`.nickname AS author_name, article.update_time
+-- FROM article JOIN `user` ON `user`.id = article.author_id
+-- WHERE article.author_id = :user_id AND article.trash_time IS NULL
+--   AND EXISTS (SELECT 1 FROM article_tag WHERE article_id = article.id AND tag_id = :tag_id)
+-- ORDER BY article.update_time DESC, article.id DESC LIMIT :page_size OFFSET :offset;
+-- SELECT article_id, tag_id FROM article_tag WHERE article_id IN (:article_ids) ORDER BY id;
+
+-- 1. 前台文章列表。匿名访问仅展示公开文章，登录后可查看 visibility IN (0, 1) 的文章。
 -- SELECT id, title, slug, author_id, category_id, summary, cover, is_top, visit_count, publish_time
 -- FROM article
 -- WHERE status = 2 AND trash_time IS NULL AND visibility = 0
@@ -921,13 +930,14 @@ COMMIT;
 --   AND (article.visibility = 0 OR (article.visibility = 1 AND :user_id IS NOT NULL)
 --        OR (article.visibility = 2 AND (article.author_id = :user_id OR :can_read_private_article = 1)));
 
--- 3. 新增草稿。后端先渲染并过滤 Markdown 得到 :content_html，再用同一连接提交事务。
+-- 3. 新建文章。后端按送审权限和 submit 设置 :status，草稿为 0，待审核为 1。
 -- START TRANSACTION;
 -- INSERT INTO article (author_id, category_id, title, slug, summary, cover, article_type,
---                      original_author, source_url, visibility, allow_comment)
+--                      original_author, source_url, visibility, allow_comment, status, update_time)
 -- VALUES (:user_id, :category_id, :title, :slug, :summary, :cover, :article_type,
---         :original_author, :source_url, :visibility, :allow_comment);
+--         :original_author, :source_url, :visibility, :allow_comment, :status, :now);
 -- SET @article_id = LAST_INSERT_ID();
+-- 由后端把 :content_md 渲染并过滤为 :content_html。
 -- INSERT INTO article_content (article_id, content_md, content_html)
 -- VALUES (@article_id, :content_md, :content_html);
 -- 对去重后的标签 ID 批量执行下一句，无标签时跳过。
@@ -935,6 +945,7 @@ COMMIT;
 -- COMMIT;
 
 -- 4. 作者修改本人文章并送审。下列步骤在一个事务内执行，任何一步失败均回滚。
+-- 保存草稿时设 status = 0，保留驳回原因，省略原状态限制。全站编辑可额外指定 is_top。
 -- 先校验本人归属、回收和待审状态，不能重复送审。检查不通过时不更新正文或标签。
 -- START TRANSACTION;
 -- SELECT id, category_id FROM article

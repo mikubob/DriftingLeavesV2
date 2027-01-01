@@ -15,6 +15,14 @@ public final class AuthConstants {
     // 后台登录和访问入口
     public static final String ADMIN_ACCESS = "admin:access";
 
+    // 文章管理范围和图片上传
+    public static final String ARTICLE_LIST = "blog:article:list";
+    public static final String ARTICLE_DETAILS = "blog:article:details";
+    public static final String ARTICLE_ADD = "blog:article:add";
+    public static final String ARTICLE_UPDATE = "blog:article:update";
+    public static final String ARTICLE_UPDATE_OWN = "blog:article:update:own";
+    public static final String ARTICLE_SUBMIT = "blog:article:submit";
+
     // 新增、编辑用户和后台上传头像
     public static final String USER_ADD = "system:user:add";
     public static final String USER_UPDATE = "system:user:update";

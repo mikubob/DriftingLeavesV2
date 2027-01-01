@@ -16,7 +16,7 @@
 - 日期时间统一使用北京时间，精确到秒，格式为 `yyyy-MM-dd HH:mm:ss`。纯日期格式为 `yyyy-MM-dd`。查询参数中的空格编码为 `%20`。
 - 分页传正整数 `pageNum`、`pageSize`，默认 1、10。`pageSize` 最大为 100，超出返回 400。`data.total` 为总条数，`data.rows` 为本页数组，空页返回 `[]`。
 - 新增通常返回 ID，修改和删除成功返回 `data: null`。PUT 提交对应表单的完整内容。可空字段传 `null` 清除，允许清空的列表传 `[]`。关键字去除首尾空白，空串按未筛选处理，最多 100 个字符。
-- 用户、角色、动作权限、分类、标签、社交链接、订阅和文件列表按关键字原文做包含匹配。百分号、下划线和反斜杠均按普通字符处理。前端只做 URL 编码，例如查找含下划线的用户名传 `keyword=_`，查找含百分号的文件名传 `keyword=%25`。
+- 用户、角色、动作权限、分类、标签、文章、社交链接、订阅和文件列表按关键字原文做包含匹配。百分号、下划线和反斜杠均按普通字符处理。前端只做 URL 编码，例如查找含下划线的用户名传 `keyword=_`，查找含百分号的文件名传 `keyword=%25`。
 - 响应表中的“非必须”允许值为空。嵌套行属于上一级对象或数组元素。
 
 **失败样例**
@@ -3416,7 +3416,7 @@ DELETE /api/admin/tags
 >
 > 访问权限：全站用 `blog:article:list`，仅本人用 `blog:article:list:own`
 
-带 `:own` 的权限只返回本人的稿件，回收站同样按归属过滤。
+仅有 `:own` 权限时只返回本人的稿件，指定其他作者返回 403。普通列表和回收站都按最近保存时间、文章 ID 倒序排列。按标签筛选时仍返回该稿件的全部标签 ID，按提交时首次出现的顺序排列。
 
 #### 8.1.2 请求参数
 
@@ -3439,7 +3439,7 @@ DELETE /api/admin/tags
 请求参数样例：
 
 ```http
-GET /api/admin/articles?pageNum=1&pageSize=10&inTrash=0&status=2
+GET /api/admin/articles?pageNum=1&pageSize=10&inTrash=0&status=2&tagId=8
 ```
 
 #### 8.1.3 响应数据
@@ -3728,7 +3728,7 @@ GET /api/admin/articles/101
 >
 > 访问权限：`blog:article:add`。提交本人稿件另需 `blog:article:submit`
 
-封面和插图见[文章图片上传](#article-image)。后端将 Markdown 渲染为过滤后的 HTML，连同原文、主表和标签关联一起保存。转载和翻译需填写原作者和原文链接。审核结果和阅读量由服务端维护。
+封面和插图见[文章图片上传](#article-image)。新选封面须已登记为 `ARTICLE_COVER`，否则返回 400。后端将 Markdown 渲染为过滤后的 HTML，连同原文、主表和标签关联一起保存。转载和翻译需填写原作者和原文链接，原创稿不保留来源。审核结果和阅读量由服务端维护。
 
 #### 8.4.2 请求参数
 
@@ -3817,7 +3817,7 @@ POST /api/admin/articles
 
 示例为作者重新送审，省略 `isTop`，保留已关联但后来隐藏的标签 `8`。只可编辑未回收的文章，保留作者和阅读量。正文和来源沿用[新建文章](#article-add)的规则。管理员编辑他人稿件时先存为草稿，再[直接发布](#article-publish)。
 
-编辑送审时先按作者、回收状态和稿件状态更新文章。仅当主表更新 1 行时才保存正文和标签。若稿件已回收或已进入待审状态，整次修改回滚并返回 409。
+编辑送审时先按作者、回收状态和稿件状态更新文章。仅当主表更新 1 行时才保存正文和标签。若稿件已回收或已进入待审状态，整次修改回滚并返回 409。保存草稿时保留原驳回原因，送审时清空。封面文件已删除时，可保留原键或清空。
 
 #### 8.5.2 请求参数
 
@@ -9815,7 +9815,7 @@ GET /api/admin/operation-logs/901
 >
 > 访问权限：新稿用 `blog:article:add`，已有稿件用 `blog:article:update` 或 `blog:article:update:own`
 
-封面填 `cover`。正文插图在 Markdown 中引用稳定对象键，例如 `![河岸](articles/content/7f3a9c2e.webp)`，展示时再解析为图片地址。
+封面填 `cover`。正文插图在 Markdown 中引用稳定对象键，例如 `![河岸](articles/content/7f3a9c2e.webp)`，展示时再解析为图片地址。上传时的 `articleId` 记为文件的 `businessId`，新稿留空。回收站稿件不能上传图片。
 
 #### 21.1.2 请求参数
 
@@ -9837,6 +9837,17 @@ Content-Type: multipart/form-data
 
 kind=COVER
 file=@image.webp
+```
+
+编辑已有文章时上传正文插图：
+
+```http
+POST /api/admin/articles/images
+Content-Type: multipart/form-data
+
+kind=CONTENT
+articleId=101
+file=@river.webp
 ```
 
 #### 21.1.3 响应数据
@@ -9866,7 +9877,7 @@ file=@image.webp
 }
 ```
 
-**常见错误**　400 图片格式、大小或用途无效，403 无权上传，429 请求过于频繁，500 上传失败。
+**常见错误**　400 图片格式、大小或用途无效，403 无权上传，404 文章不存在，409 文章已回收，429 请求过于频繁，500 上传失败。
 
 <a id="user-image"></a>
 ### 21.2 上传用户头像

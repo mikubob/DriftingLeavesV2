@@ -51,8 +51,11 @@ public class AccessLimitInterceptor implements HandlerInterceptor {
             return true;
         }
 
-        // 同一接口的不同路径参数共用限额
+        // 同一接口的不同路径参数共用限额，按注解指定的用途分组
         String pathPattern = (String) request.getAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE);
+        if (!accessLimit.group().isEmpty()) {
+            pathPattern += ":" + accessLimit.group();
+        }
         String ip = IpUtils.getClientIp(request);
         String rateLimitKey = RedisConstants.RATE_LIMIT + request.getMethod() + ":" + pathPattern + ":" + ip;
         Long requestCount = stringRedisTemplate.execute(COUNT_REQUESTS, List.of(rateLimitKey),

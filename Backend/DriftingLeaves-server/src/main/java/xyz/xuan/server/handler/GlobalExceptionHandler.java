@@ -10,6 +10,7 @@ import jakarta.validation.ConstraintViolationException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -118,6 +119,9 @@ public class GlobalExceptionHandler {
      * @return 错误响应
      */
     private ResponseEntity<ResponseResult<Void>> buildErrorResponse(int statusCode, String message) {
-        return ResponseEntity.status(statusCode).body(new ResponseResult<>(statusCode, message, null));
+        // 请求映射阶段的参数错误不会经过缓存拦截器
+        return ResponseEntity.status(statusCode)
+                .cacheControl(CacheControl.noStore())
+                .body(new ResponseResult<>(statusCode, message, null));
     }
 }

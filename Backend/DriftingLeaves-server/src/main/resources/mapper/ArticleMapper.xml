@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="xyz.xuan.server.mapper.ArticleMapper">
+
+    <!-- 后台列表和详情共用的稿件字段，作者昵称取自当前账号资料。 -->
+    <sql id="articleColumns">
+        article.id, article.author_id, `user`.nickname AS author_name, article.title, article.slug,
+        article.summary, article.cover, article.category_id, article.article_type, article.visibility,
+        article.is_top, article.allow_comment, article.status, article.visit_count, article.publish_time,
+        article.trash_time, article.purge_time, article.create_time, article.update_time
+    </sql>
+
+    <!-- 普通稿件与回收站分开查询，按作者范围、标题原文、状态、阅读范围、分类和标签筛选，最近保存的排在前面。 -->
+    <select id="selectArticlePage" resultType="xyz.xuan.pojo.vo.admin.ArticleListVO">
+        SELECT <include refid="articleColumns"/>
+        FROM article
+        JOIN `user` ON `user`.id = article.author_id
+        <where>
+            <choose>
+                <when test="query.inTrash == 1">article.trash_time IS NOT NULL</when>
+                <otherwise>article.trash_time IS NULL</otherwise>
+            </choose>
+            <if test="query.authorId != null">
+                AND article.author_id = #{query.authorId}
+            </if>
+            <if test="query.keyword != null and query.keyword != ''">
+                <bind name="keyword" value="'%' + query.likeKeyword + '%'"/>
+                AND article.title LIKE #{keyword}
+            </if>
+            <if test="query.status != null">
+                AND article.status = #{query.status}
+            </if>
+            <if test="query.visibility != null">
+                AND article.visibility = #{query.visibility}
+            </if>
+            <if test="query.categoryId != null">
+                AND article.category_id = #{query.categoryId}
+            </if>
+            <if test="query.tagId != null">
+                AND EXISTS (SELECT 1 FROM article_tag
+                            WHERE article_tag.article_id = article.id AND article_tag.tag_id = #{query.tagId})
+            </if>
+        </where>
+        ORDER BY article.update_time DESC, article.id DESC
+    </select>
+
+    <!-- 按 ID 回显 Markdown 原文、审核进度和分类显隐状态，包含回收站文章。 -->
+    <select id="selectArticleDetail" resultType="xyz.xuan.pojo.vo.admin.ArticleDetailVO">
+        SELECT <include refid="articleColumns"/>, article.original_author, article.source_url,
+               article.reject_reason, article.first_public_time, article_content.content_md,
+               category.category_name, category.is_visible AS category_visible
+        FROM article
+        JOIN `user` ON `user`.id = article.author_id
+        JOIN article_content ON article_content.article_id = article.id
+        LEFT JOIN category ON category.id = article.category_id
+        WHERE article.id = #{articleId}
+    </select>
+
+    <!-- 回显稿件已关联的所有标签，按保存时的关联顺序排列。 -->
+    <select id="selectArticleTags" resultType="xyz.xuan.pojo.vo.admin.ArticleTagVO">
+        SELECT tag.id, tag.tag_name AS name, tag.is_visible
+        FROM article_tag JOIN tag ON tag.id = article_tag.tag_id
+        WHERE article_tag.article_id = #{articleId}
+        ORDER BY article_tag.id
+    </select>
+
+    <!-- 只提供可见分类，按显示顺序和 ID 升序排列。 -->
+    <select id="selectCategoryOptions" resultType="xyz.xuan.pojo.vo.admin.ArticleOptionVO">
+        SELECT id, category_name AS name, slug FROM category WHERE is_visible = 1 ORDER BY order_num, id
+    </select>
+
+    <!-- 只提供可见标签，按显示顺序和 ID 升序排列。 -->
+    <select id="selectTagOptions" resultType="xyz.xuan.pojo.vo.admin.ArticleOptionVO">
+        SELECT id, tag_name AS name, slug FROM tag WHERE is_visible = 1 ORDER BY order_num, id
+    </select>
+
+    <!-- 仅更新原作者的未回收稿件。送审时排除待审稿并清空驳回原因，未指定置顶时保留原值。 -->
+    <update id="updateArticleDraft">
+        UPDATE article
+        SET title = #{title}, slug = #{slug}, summary = #{summary}, cover = #{cover}, category_id = #{categoryId},
+            article_type = #{articleType}, original_author = #{originalAuthor}, source_url = #{sourceUrl},
+            visibility = #{visibility}, allow_comment = #{allowComment},
+            <if test="isTop != null">is_top = #{isTop},</if>
+            <if test="status == 1">reject_reason = NULL,</if>
+            status = #{status}, update_time = #{updateTime}
+        WHERE id = #{id} AND author_id = #{authorId} AND trash_time IS NULL
+        <if test="status == 1">
+            AND status IN (0, 2, 3, 4)
+        </if>
+    </update>
+</mapper>

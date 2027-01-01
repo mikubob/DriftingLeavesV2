@@ -25,4 +25,11 @@ public @interface AccessLimit {
      * @return 同一 IP 允许的最大请求次数
      */
     int maxCount();
+
+    /**
+     * 区分同一路径下独立计数的业务用途
+     *
+     * @return 固定分组名，默认按接口计数
+     */
+    String group() default "";
 }
