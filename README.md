@@ -1,6 +1,6 @@
 # DriftingLeaves
 
-后端使用 Java 21、Spring Boot 4.1.2、UTF-8 和 Maven。当前提供健康检查、博客邮箱注册与找回密码、GitHub 和 Gitee 登录与绑定、两端密码登录、退出、本人信息、博客资料编辑、后台路由菜单、用户管理、角色授权、菜单管理、动作权限管理、IP 封禁、站点与站长资料、社交链接、登录与操作日志、邮件订阅、访问记录、访客管理、在线人数、分类与标签管理、写稿与送审、文章审核与发布、回收站、博客阅读与点赞、评论与回复、留言板、图片上传和文件管理。
+后端使用 Java 21、Spring Boot 4.1.2、UTF-8 和 Maven。当前提供健康检查、博客邮箱注册与找回密码、GitHub 和 Gitee 登录与绑定、两端密码登录、退出、本人信息、博客资料编辑、后台路由菜单、用户管理、角色授权、菜单管理、动作权限管理、IP 封禁、站点与站长资料、社交链接、登录与操作日志、邮件订阅、访问记录、访客管理、在线人数、分类与标签管理、写稿与送审、文章审核与发布、回收站、博客阅读与点赞、评论与回复、留言板、友链管理与申请、简历经历、图片上传和文件管理。
 
 按[接口开发分批清单](docs/api/batches.md)查看每批涉及的四端接口和验收要点。
 
@@ -52,7 +52,7 @@ curl.exe -i http://127.0.0.1:8080/api/health
 
 博客和后台各自提供 `AuthController` 和 `UserProfileController`。两端共用账号，分别登录和退出。账号业务使用 MySQL 和 Redis，发送验证码还需配置 SMTP。初始化脚本预置站点、站长资料卡、角色、菜单和权限，不预置账号或密码。
 
-| 功能 | 博客 | 后台 |
+| 功能 | 前台 | 后台 |
 | --- | --- | --- |
 | 图形验证码 | [GET /api/auth/captcha](docs/api/blog.md#captcha) | — |
 | 邮箱验证码 | [POST /api/auth/email-codes](docs/api/blog.md#email-codes) | — |
@@ -79,6 +79,7 @@ curl.exe -i http://127.0.0.1:8080/api/health
 | 留言板 | [分页查看、发表主留言](docs/api/blog.md#guestbook) | [列表、详情、批量通过、回复与删除](docs/api/admin.md#messages) |
 | 友链 | [分组浏览和申请](docs/api/blog.md#links) | [列表、详情、增删改、排序、显隐和审核](docs/api/admin.md#links-list)、[上传 Logo](docs/api/admin.md#link-image) |
 | 友链分组 | — | [查询全部分组、新增、改名、排序和批量删除](docs/api/admin.md#link-groups-list) |
+| 简历经历 | [按类型展示可见经历](docs/api/cv.md#experiences) | [类型与经历管理](docs/api/admin.md#experiences)、[上传 Logo](docs/api/admin.md#experience-image) |
 | 访问统计 | [三端共用页面访问上报和在线登记](docs/api/home.md#traffic) | [访客分页与详情](docs/api/admin.md#visitors)、[分站在线人数](docs/api/admin.md#online) |
 | IP 封禁 | — | [生效规则分页、封禁或更新、解封](docs/api/admin.md#blocks) |
 | 用户头像 | [更换本人头像](docs/api/blog.md#avatar) | [上传用户头像](docs/api/admin.md#user-image) |
@@ -106,7 +107,7 @@ curl.exe -i http://127.0.0.1:8080/api/health
 
 ## 分页与业务 ID
 
-用户、角色、权限、分类、标签、文章、评论、留言、社交链接、订阅和文件列表共用 [KeywordPageQuery](Backend/DriftingLeaves-pojo/src/main/java/xyz/xuan/pojo/dto/KeywordPageQuery.java)。`keyword` 去除首尾空白后最多 100 个字符，空串表示不限。LIKE 查询使用 `getLikeKeyword()` 转义反斜杠、百分号和下划线，按字面匹配。
+用户、角色、权限、分类、标签、文章、评论、留言、友链、经历、社交链接、订阅和文件列表共用 [KeywordPageQuery](Backend/DriftingLeaves-pojo/src/main/java/xyz/xuan/pojo/dto/KeywordPageQuery.java)。`keyword` 去除首尾空白后最多 100 个字符，空串表示不限。LIKE 查询使用 `getLikeKeyword()` 转义反斜杠、百分号和下划线，按字面匹配。
 
 分页查询 DTO 可继承 [PageQuery](Backend/DriftingLeaves-pojo/src/main/java/xyz/xuan/pojo/dto/PageQuery.java)，接口参数使用 `@Valid` 启用校验。页码从 1 开始，默认每页 10 条，最多 100 条。请求校验和 MyBatis-Plus 分页插件共用 `PageQuery.MAX_PAGE_SIZE`。分页列表和菜单树的关键字最长 100 个字符。用 [PageResult.from](Backend/DriftingLeaves-common/src/main/java/xyz/xuan/common/result/PageResult.java) 从已映射为 VO 的分页对象提取 `total` 和 `rows`，空页返回 `[]`。
 
@@ -335,20 +336,26 @@ Logo 可为 HTTP(S) 地址或已登记的友链图片对象键。外链直接展
 
 批量删除在同一事务内先将组内友链的 `group_id` 置空，再删除分组。待审、隐藏和可见的友链均保留，审核状态、显隐和组内顺序不变。
 
+## 简历经历
+
+[后台](docs/api/admin.md#experiences)先创建经历类型，再录入经历。新增经历默认显示，顺序为 0。编辑可更换类型，保留顺序和显隐状态。批量删除类型前须移走其中的全部经历，包括隐藏项。
+
+保存时将 Markdown 原文写入 `experience.content_md`，渲染并过滤后的 HTML 写入 `experience.content_html`。后台详情返回原文，[简历](docs/api/cv.md#experiences)只返回过滤后的 HTML。结束日期为空表示至今。类型和组内经历分别按显示顺序、ID 升序排列，隐藏经历及空类型不展示。
+
 ## 图片与文件管理
 
 [UploadEnum](Backend/DriftingLeaves-pojo/src/main/java/xyz/xuan/pojo/enums/UploadEnum.java) 统一定义[文件用途与目录](docs/api/admin.md#files)。业务入口校验权限并选择枚举值，[FileRecordService.uploadImage](Backend/DriftingLeaves-server/src/main/java/xyz/xuan/server/service/FileRecordService.java) 统一校验图片、上传、登记和签名。枚举名写入 `file.purpose`，文件列表按相同的名称筛选。例如上传站长头像时传 `kind=AVATAR`，登记为 `OWNER_AVATAR`，对象键以 `owner/` 开头。
 
 [OssProperties](Backend/DriftingLeaves-server/src/main/java/xyz/xuan/server/properties/OssProperties.java) 绑定 `app.oss` 下的参数。[OssConfig](Backend/DriftingLeaves-server/src/main/java/xyz/xuan/server/config/OssConfig.java) 在首次使用客户端时检查必填配置并创建客户端，应用关闭时释放资源。访问节点与地域需匹配。
 
-上传、预览和删除使用同一个私有桶。两端都以 `multipart/form-data` 提交一张图片，后端只处理 `file` 字段中的第一张图片。每个 IP 每 60 秒最多请求博客头像接口 3 次、后台用户头像接口 5 次、站点图片接口 5 次、社交图片接口 5 次、友链 Logo 接口 5 次。各入口独立计数，站点图片的四种用途共用一个限额，社交图标和二维码共用另一个限额，超限返回 429。
+上传、预览和删除使用同一个私有桶。两端都以 `multipart/form-data` 提交一张图片，后端只处理 `file` 字段中的第一张图片。每个 IP 每 60 秒最多请求博客头像接口 3 次、后台用户头像接口 5 次、站点图片接口 5 次、社交图片接口 5 次、友链 Logo 接口 5 次、经历 Logo 接口 5 次。各入口独立计数，站点图片的四种用途共用一个限额，社交图标和二维码共用另一个限额，超限返回 429。
 
 文章图片按 `kind` 分组限流，每个 IP 每 60 秒最多上传 5 次封面（`COVER`）和 30 次正文插图（`CONTENT`）。新稿省略 `articleId`，已有稿件上传时须有对应编辑权限。正文使用稳定对象键引用插图。
 
-用户、站点、社交链接和文章封面表单通过 `FileRecordService.hasImages` 核对新选对象键和上传用途。已删除文件的原键可保留，可选图片也可清空。新引用无效时，用户头像返回 404，网站、站长、社交图片和文章封面返回 400。
+用户、站点、社交链接、友链、经历和文章封面表单通过 `FileRecordService.hasImages` 核对新选对象键和上传用途。已删除文件的原键可保留，可选图片也可清空。新引用无效时，用户头像返回 404，网站、站长、社交图片、友链 Logo、经历 Logo 和文章封面返回 400。
 
 后台上传只返回对象键和预览地址。博客更换本人头像前先确认账号有效，已停用或已删除的账号返回 401，不访问 OSS。文件登记和头像更新在同一事务内完成。上传期间账号失效时，回滚文件登记并清理本次上传的对象。旧头像保留在文件管理中。
 
 文件列表按上传时间和 ID 倒序排列。前端只提交已选择的时间，未选择时省略对应参数。起始时间包含边界，结束时间不包含边界。预览时先检查 OSS 对象，再生成一小时有效的签名地址。永久删除会保留原业务字段。批量删除逐项执行，失败时可用原 ID 列表重试。
 
-其他业务图片上传尚未实现，接口约定见[四端文档](docs/api/index.html)。
+[技能图标上传](docs/api/admin.md#skill-image)将在第 23 批实现。

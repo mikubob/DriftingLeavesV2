@@ -352,6 +352,7 @@ CREATE TABLE experience (
     subtitle     VARCHAR(200)  DEFAULT NULL COMMENT '副标题，如专业、职位或项目角色',
     logo         VARCHAR(512)  DEFAULT NULL COMMENT 'Logo 的 OSS 对象键',
     content_md   TEXT          DEFAULT NULL COMMENT 'Markdown 详情',
+    content_html MEDIUMTEXT    DEFAULT NULL COMMENT '后端渲染并过滤后的 HTML 详情',
     external_url VARCHAR(2048) DEFAULT NULL COMMENT '可选外部链接',
     start_date   DATE          NOT NULL COMMENT '开始日期',
     end_date     DATE          DEFAULT NULL COMMENT '结束日期，空表示至今',
@@ -1306,26 +1307,27 @@ COMMIT;
 -- 1. 公开页面只展示可见经历，按类型分组。日期显示为 2025.09.01，结束日期为空显示“至今”。
 -- SELECT experience_type.id AS type_id, experience_type.name AS type_name,
 --        experience.id, experience.title, experience.subtitle, experience.logo,
---        experience.content_md, experience.external_url, experience.start_date, experience.end_date
+--        experience.content_html, experience.external_url, experience.start_date, experience.end_date
 -- FROM experience_type JOIN experience ON experience.type_id = experience_type.id
 -- WHERE experience.is_visible = 1
 -- ORDER BY experience_type.order_num, experience_type.id, experience.order_num, experience.id;
 
 -- 2. 管理员维护类型。删除仍有经历的类型前，先将这些经历改到其他类型。
 -- SELECT id, name, order_num FROM experience_type ORDER BY order_num, id;
--- INSERT INTO experience_type (name, order_num) VALUES (:name, :order_num);
+-- INSERT INTO experience_type (name) VALUES (:name);
 -- UPDATE experience_type SET name = :name WHERE id = :type_id;
 -- UPDATE experience_type SET order_num = :order_num WHERE id = :type_id;
--- DELETE FROM experience_type WHERE id = :type_id
---   AND NOT EXISTS (SELECT 1 FROM experience WHERE type_id = :type_id);
+-- 同一事务中先检查全部目标类型，含隐藏经历时整批返回 409。
+-- SELECT COUNT(*) FROM experience WHERE type_id IN (:type_ids);
+-- DELETE FROM experience_type WHERE id IN (:type_ids);
 
 -- 3. 管理员维护经历。渲染 Markdown 后过滤 HTML，外部链接仅允许 HTTP/HTTPS。
--- INSERT INTO experience (type_id, title, subtitle, logo, content_md, external_url,
---                         start_date, end_date, order_num, is_visible)
--- VALUES (:type_id, :title, :subtitle, :logo, :content_md, :external_url,
---         :start_date, :end_date, :order_num, :is_visible);
+-- 新选 Logo 须登记为 EXPERIENCE_LOGO。新增默认显示，组内顺序为 0。
+-- INSERT INTO experience (type_id, title, subtitle, logo, content_md, content_html, external_url, start_date, end_date)
+-- VALUES (:type_id, :title, :subtitle, :logo, :content_md, :content_html, :external_url, :start_date, :end_date);
 -- UPDATE experience SET type_id = :type_id, title = :title, subtitle = :subtitle, logo = :logo,
---     content_md = :content_md, external_url = :external_url, start_date = :start_date, end_date = :end_date
+--     content_md = :content_md, content_html = :content_html, external_url = :external_url,
+--     start_date = :start_date, end_date = :end_date
 -- WHERE id = :id;
 -- UPDATE experience SET order_num = :order_num WHERE id = :id;
 -- UPDATE experience SET is_visible = :is_visible WHERE id = :id AND :is_visible IN (0, 1);

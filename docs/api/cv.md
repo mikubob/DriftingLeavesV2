@@ -84,9 +84,11 @@ wss://cv.example.com/api/ws/visitor?site=CV&visitorKey=4a79c217-462a-43b4-85ef-7
 >
 > 请求方式：GET
 >
-> 接口描述：一次取回经历类型和各类型下的可见经历。详情可直接展示。
+> 接口描述：按类型及组内顺序返回可见经历，隐藏空类型。详情只返回由 Markdown 渲染并过滤的 HTML。
 >
 > 访问权限：公开
+
+没有可见经历时返回 `[]`。未填写详情时 `contentHtml` 为 `null`。Logo 示例省略签名参数，过期后重新请求列表。
 
 接口日期精确到日。前端将 `2025-09-01` 显示为 `2025.09.01`，结束日期为空时显示“2025.09.01 至今”。
 
@@ -117,7 +119,7 @@ GET /api/cv/experiences
 | \|- \|- id | number | 必须 | 经历 ID |
 | \|- \|- title | string | 必须 | 标题 |
 | \|- \|- subtitle | string | 非必须 | 副标题 |
-| \|- \|- logo | string | 非必须 | 经历 Logo 地址 |
+| \|- \|- logo | string | 非必须 | 经历 Logo 签名地址，有效期 1 小时，文件删除后为空 |
 | \|- \|- externalUrl | string | 非必须 | HTTP(S) 外链 |
 | \|- \|- startDate | string | 必须 | 开始日期 |
 | \|- \|- endDate | string | 非必须 | 结束日期，空表示至今 |
@@ -143,6 +145,16 @@ GET /api/cv/experiences
           "startDate": "2025-09-01",
           "endDate": null,
           "contentHtml": "<p>开发了<strong>路线检索</strong>功能。</p>"
+        },
+        {
+          "id": 102,
+          "title": "城市地图",
+          "subtitle": null,
+          "logo": null,
+          "externalUrl": null,
+          "startDate": "2024-03-01",
+          "endDate": "2025-08-31",
+          "contentHtml": null
         }
       ]
     }

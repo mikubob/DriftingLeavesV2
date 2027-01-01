@@ -6,6 +6,7 @@ import jakarta.validation.constraints.Size;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 import xyz.xuan.pojo.dto.FriendLinkSiteDTO;
+import xyz.xuan.pojo.utils.UrlUtils;
 
 /**
  * 博客友链申请表单
@@ -25,6 +26,6 @@ public class FriendLinkApplyDTO extends FriendLinkSiteDTO {
      */
     @AssertTrue
     public boolean isLogoValid() {
-        return StrUtil.isBlank(logo) || isHttpUrl(logo.strip());
+        return StrUtil.isBlank(logo) || UrlUtils.isHttpUrl(logo.strip());
     }
 }

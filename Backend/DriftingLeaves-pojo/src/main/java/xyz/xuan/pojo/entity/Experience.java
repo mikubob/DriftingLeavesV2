@@ -36,6 +36,9 @@ public class Experience extends BaseEntity {
     // Markdown 详情
     private String contentMd;
 
+    // 渲染并过滤后的详情
+    private String contentHtml;
+
     // 可选外部链接
     private String externalUrl;
 

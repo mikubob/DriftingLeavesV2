@@ -8,6 +8,7 @@ import lombok.Data;
 import lombok.EqualsAndHashCode;
 import xyz.xuan.pojo.dto.FriendLinkSiteDTO;
 import xyz.xuan.pojo.enums.UploadEnum;
+import xyz.xuan.pojo.utils.UrlUtils;
 
 /**
  * 后台新增和编辑友链表单
@@ -35,6 +36,6 @@ public class FriendLinkDTO extends FriendLinkSiteDTO {
             return true;
         }
         String value = logo.strip();
-        return value.startsWith(UploadEnum.LINK_LOGO.getDirectory() + "/") || isHttpUrl(value);
+        return value.startsWith(UploadEnum.LINK_LOGO.getDirectory() + "/") || UrlUtils.isHttpUrl(value);
     }
 }

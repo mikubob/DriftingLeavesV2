@@ -16,7 +16,7 @@
 - 日期时间统一使用北京时间，精确到秒，格式为 `yyyy-MM-dd HH:mm:ss`。纯日期格式为 `yyyy-MM-dd`。查询参数中的空格编码为 `%20`。
 - 分页传正整数 `pageNum`、`pageSize`，默认 1、10。`pageSize` 最大为 100，超出返回 400。`data.total` 为总条数，`data.rows` 为本页数组，空页返回 `[]`。
 - 新增通常返回 ID，修改和删除成功返回 `data: null`。PUT 提交对应表单的完整内容。可空字段传 `null` 清除，允许清空的列表传 `[]`。关键字去除首尾空白，空串按未筛选处理，最多 100 个字符。
-- 用户、角色、动作权限、分类、标签、文章、评论、留言、友链、社交链接、订阅和文件列表按关键字原文做包含匹配。百分号、下划线和反斜杠均按普通字符处理。前端只做 URL 编码，例如查找含下划线的用户名传 `keyword=_`，查找含百分号的文件名传 `keyword=%25`。
+- 用户、角色、动作权限、分类、标签、文章、评论、留言、友链、经历、社交链接、订阅和文件列表按关键字原文做包含匹配。百分号、下划线和反斜杠均按普通字符处理。前端只做 URL 编码，例如查找含下划线的用户名传 `keyword=_`，查找含百分号的文件名传 `keyword=%25`。
 - 响应表中的“非必须”允许值为空。嵌套行属于上一级对象或数组元素。
 
 **失败样例**
@@ -7120,7 +7120,11 @@ DELETE /api/admin/subscriptions/18
 <a id="experiences"></a>
 ## 15. CV 经历类型与经历
 
-先维护经历类型，再录入经历。类型和组内经历分别排序，前台见 [CV 经历](./cv.md#experiences)。
+先维护经历类型，再录入经历。类型和组内经历分别排序，前台见 [CV 经历](./cv.md#experiences)。两级排序都只修改提交项，顺序相同按 ID 升序。类型和经历的排序、经历的显隐操作中，任一目标不存在时返回 404，整批回滚。
+
+日期使用 `yyyy-MM-dd`，年份范围为 1000～9999，允许同日开始和结束。`endDate` 为 `null` 表示至今。保存时保留非空 Markdown 的排版并生成过滤后的 HTML，清空详情时两者同时清空。
+
+通过[上传经历 Logo](#experience-image)取得对象键。保存时校验新选图片的登记用途，文件删除后可保留原键或清空，预览地址和简历图片地址均为 `null`。删除经历保留上传文件。
 
 [15.1 查询经历类型](#experience-types-list) · [15.2 新增经历类型](#experience-types-add) · [15.3 修改经历类型](#experience-types-edit) · [15.4 调整经历类型顺序](#experience-types-order) · [15.5 删除经历类型](#experience-types-delete) · [15.6 查询与搜索经历](#experiences-list) · [15.7 查询经历详情](#experiences-detail) · [15.8 新增经历](#experiences-add) · [15.9 编辑经历](#experiences-edit) · [15.10 调整经历顺序](#experiences-order) · [15.11 显示或隐藏经历](#experiences-visible) · [15.12 删除经历](#experiences-delete)
 
@@ -7133,7 +7137,7 @@ DELETE /api/admin/subscriptions/18
 >
 > 请求方式：GET
 >
-> 接口描述：列出全部经历类型，供后台选择。
+> 接口描述：按显示顺序、ID 升序列出全部类型，包括空类型。
 >
 > 访问权限：`cv:experience:type:list`
 
@@ -7374,7 +7378,7 @@ PUT /api/admin/experience-types/order
 >
 > 请求方式：DELETE
 >
-> 接口描述：移走类型下的全部经历后删除该类型。
+> 接口描述：批量删除类型。任一类型仍有关联经历（包括隐藏项）时整批拒绝。
 >
 > 访问权限：`cv:experience:type:delete`
 
@@ -7435,7 +7439,7 @@ DELETE /api/admin/experience-types
 >
 > 请求方式：GET
 >
-> 接口描述：分页查询经历。可按下列条件筛选。
+> 接口描述：按显示顺序、ID 升序分页。标题或副标题按关键字原文做包含匹配，可同时筛选类型和显示状态。
 >
 > 访问权限：`cv:experience:list`
 
@@ -7456,7 +7460,7 @@ DELETE /api/admin/experience-types
 请求参数样例：
 
 ```http
-GET /api/admin/experiences?pageNum=1&pageSize=10&typeId=11
+GET /api/admin/experiences?pageNum=1&pageSize=10&typeId=11&isVisible=1&keyword=%E5%BC%80%E5%8F%91
 ```
 
 #### 15.6.3 响应数据
@@ -7477,7 +7481,7 @@ GET /api/admin/experiences?pageNum=1&pageSize=10&typeId=11
 | \|- \|- title | string | 必须 | 标题 |
 | \|- \|- subtitle | string | 非必须 | 副标题 |
 | \|- \|- logo | string | 非必须 | 经历 Logo 对象键 |
-| \|- \|- logoUrl | string | 非必须 | Logo 预览地址 |
+| \|- \|- logoUrl | string | 非必须 | Logo 签名地址，有效期 1 小时，文件删除后为空 |
 | \|- \|- externalUrl | string | 非必须 | HTTP(S) 外链 |
 | \|- \|- startDate | string | 必须 | 开始日期 |
 | \|- \|- endDate | string | 非必须 | 结束日期，空表示至今 |
@@ -7526,7 +7530,7 @@ GET /api/admin/experiences?pageNum=1&pageSize=10&typeId=11
 >
 > 请求方式：GET
 >
-> 接口描述：按 ID 读取经历详情。
+> 接口描述：读取编辑用的 Markdown 原文、Logo 对象键和预览地址。
 >
 > 访问权限：`cv:experience:details`
 
@@ -7562,7 +7566,7 @@ GET /api/admin/experiences/101
 | \|- title | string | 必须 | 标题 |
 | \|- subtitle | string | 非必须 | 副标题 |
 | \|- logo | string | 非必须 | 经历 Logo 对象键 |
-| \|- logoUrl | string | 非必须 | Logo 预览地址 |
+| \|- logoUrl | string | 非必须 | Logo 签名地址，有效期 1 小时，文件删除后为空 |
 | \|- externalUrl | string | 非必须 | HTTP(S) 外链 |
 | \|- startDate | string | 必须 | 开始日期 |
 | \|- endDate | string | 非必须 | 结束日期，空表示至今 |
@@ -7608,7 +7612,7 @@ GET /api/admin/experiences/101
 >
 > 请求方式：POST
 >
-> 接口描述：选择类型和开始日期。结束日期留空表示至今。默认显示，排序为 0。
+> 接口描述：选择类型和开始日期。结束日期留空表示至今。默认显示，排序为 0。保存时渲染 Markdown 并过滤 HTML。
 >
 > 访问权限：`cv:experience:add`
 
@@ -7623,7 +7627,7 @@ GET /api/admin/experiences/101
 | typeId | number | 必须 | 经历类型 ID |
 | title | string | 必须 | 标题，最多 200 个字符 |
 | subtitle | string | 非必须 | 副标题，最多 200 个字符 |
-| logo | string | 非必须 | 经历 Logo 对象键，最多 512 个字符 |
+| logo | string | 非必须 | 经历 Logo 对象键，最多 512 个字符，新选图片须登记为 EXPERIENCE_LOGO |
 | contentMd | string | 非必须 | Markdown 详情，UTF-8 最多 65535 字节 |
 | externalUrl | string | 非必须 | HTTP(S) 外链，最多 2048 个字符 |
 | startDate | string | 必须 | 开始日期 |
@@ -7670,7 +7674,7 @@ POST /api/admin/experiences
 }
 ```
 
-**常见错误**　400 结束日期早于开始日期或外链无效，404 类型不存在。
+**常见错误**　400 日期、外链或图片引用无效，或 Markdown 超过 65535 字节，404 类型不存在。
 
 <a id="experiences-edit"></a>
 ### 15.9 编辑经历
@@ -7681,7 +7685,7 @@ POST /api/admin/experiences
 >
 > 请求方式：PUT
 >
-> 接口描述：保存经历，可更换类型。前台读取由 Markdown 生成并过滤的 HTML。
+> 接口描述：提交完整表单，可更换类型，保留顺序和显示状态。可选字段传 null 清空。
 >
 > 访问权限：`cv:experience:update`
 
@@ -7697,13 +7701,13 @@ POST /api/admin/experiences
 | typeId | number | 必须 | 请求体，经历类型 ID |
 | title | string | 必须 | 请求体，标题，最多 200 个字符 |
 | subtitle | string | 非必须 | 请求体，副标题，最多 200 个字符 |
-| logo | string | 非必须 | 请求体，经历 Logo 对象键，最多 512 个字符 |
+| logo | string | 非必须 | 请求体，经历 Logo 对象键，最多 512 个字符，新选图片须登记为 EXPERIENCE_LOGO |
 | contentMd | string | 非必须 | 请求体，Markdown 详情，UTF-8 最多 65535 字节 |
 | externalUrl | string | 非必须 | 请求体，HTTP(S) 外链，最多 2048 个字符 |
 | startDate | string | 必须 | 请求体，开始日期 |
 | endDate | string | 非必须 | 请求体，结束日期，空表示至今 |
 
-请求参数样例：
+请求参数样例（移到类型 12，清空 Logo 并设置结束日期）：
 
 ```http
 PUT /api/admin/experiences/101
@@ -7711,10 +7715,10 @@ PUT /api/admin/experiences/101
 
 ```json
 {
-  "typeId": 11,
+  "typeId": 12,
   "title": "山野手记",
   "subtitle": "独立开发",
-  "logo": "cv/field.webp",
+  "logo": null,
   "contentMd": "开发了**路线检索**功能。",
   "externalUrl": "https://example.com/field",
   "startDate": "2025-09-01",
@@ -7744,7 +7748,7 @@ PUT /api/admin/experiences/101
 }
 ```
 
-**常见错误**　404 经历不存在。400 结束日期早于开始日期或外链无效，404 类型不存在。
+**常见错误**　400 日期、外链或图片引用无效，或 Markdown 超过 65535 字节，404 经历或类型不存在。
 
 <a id="experiences-order"></a>
 ### 15.10 调整经历顺序
@@ -7755,7 +7759,7 @@ PUT /api/admin/experiences/101
 >
 > 请求方式：PUT
 >
-> 接口描述：只更新本次提交的排序项，同序按 ID 升序。只调整类型内顺序。
+> 接口描述：只调整提交项在所属类型内的顺序，同序按 ID 升序。排序不改变类型。
 >
 > 访问权限：`cv:experience:sort`
 
@@ -7821,7 +7825,7 @@ PUT /api/admin/experiences/order
 >
 > 请求方式：PUT
 >
-> 接口描述：批量切换经历的展示状态，保留原排序。
+> 接口描述：批量显示或隐藏经历，保留原排序。ID 去重，任一经历不存在时整批回滚。
 >
 > 访问权限：`cv:experience:visible`
 
@@ -10157,7 +10161,7 @@ file=@image.webp
 >
 > 请求方式：POST
 >
-> 接口描述：在经历表单中使用，返回的对象键填入 logo。同一 IP 每 60 秒最多请求 5 次。
+> 接口描述：按 EXPERIENCE_LOGO 登记，返回的对象键填入 logo。同一 IP 每 60 秒最多请求 5 次。
 >
 > 访问权限：`cv:experience:add` 或 `cv:experience:update`
 
@@ -10192,7 +10196,7 @@ file=@image.webp
 | msg | string | 必须 | 提示信息 |
 | data | object | 必须 | 返回数据 |
 | \|- key | string | 必须 | 保存到表单的 OSS 对象键 |
-| \|- url | string | 必须 | 图片预览地址 |
+| \|- url | string | 必须 | Logo 签名地址，有效期 1 小时，示例省略签名参数 |
 
 响应数据样例：
 
@@ -10279,7 +10283,7 @@ file=@image.webp
 
 **上传时记录什么**
 
-[业务图片上传](#images)和[本人头像上传](./blog.md#avatar)成功后，每个 OSS 对象在 [文件表](../../SQL/drifting_leaves.sql#L489) 中登记一次。外部图片链接不登记。用途由服务端根据上传入口和 `kind` 确定。
+[业务图片上传](#images)和[本人头像上传](./blog.md#avatar)成功后，每个 OSS 对象在 [文件表](../../SQL/drifting_leaves.sql#L499) 中登记一次。外部图片链接不登记。用途由服务端根据上传入口和 `kind` 确定。
 
 | 上传入口 | kind | purpose | 对象键前缀 | 列表显示 |
 | --- | --- | --- | --- | --- |
