@@ -1,7 +1,6 @@
 package xyz.xuan.server.service;
 
 import xyz.xuan.common.exception.BusinessException;
-import xyz.xuan.pojo.entity.GuestbookMessage;
 import xyz.xuan.pojo.enums.EmailCodePurpose;
 
 import java.time.Duration;
@@ -38,14 +37,9 @@ public interface EmailService {
     void sendArticleCommentReplies(List<Long> replyIds);
 
     /**
-     * 向有权查看讨论的直接被回复人发送留言回复通知
+     * 事务提交后异步复核留言可见范围和直接被回复人的订阅资格
      *
-     * @param rootMessage   讨论所属的主留言
-     * @param parentMessage 直接被回复的留言
-     * @param replyMessage  已保存的管理员回复
-     * @param nickname      回复人昵称
-     * @throws BusinessException 邮件发送失败
+     * @param replyId 已保存的管理员回复 ID
      */
-    void sendGuestbookReply(GuestbookMessage rootMessage, GuestbookMessage parentMessage,
-                            GuestbookMessage replyMessage, String nickname);
+    void sendGuestbookReply(Long replyId);
 }

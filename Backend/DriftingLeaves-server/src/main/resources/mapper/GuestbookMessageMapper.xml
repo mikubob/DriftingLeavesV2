@@ -1,0 +1,125 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="xyz.xuan.server.mapper.GuestbookMessageMapper">
+
+    <!-- 整段讨论继承主留言的范围，私密讨论仅主留言人和有查看权限的管理员可见。 -->
+    <sql id="visibleThread">
+        root_message.root_id IS NULL
+        <if test="!reader.privateAccess">
+            AND (root_message.is_private = 0 OR root_message.user_id = #{reader.userId})
+        </if>
+    </sql>
+
+    <!-- 按发表时间和 ID 倒序分页，计数仅包含当前读者可见的已通过主留言。 -->
+    <select id="selectRootPage" resultType="xyz.xuan.pojo.vo.blog.GuestbookMessageVO">
+        SELECT root_message.id, root_message.user_id, `user`.nickname, `user`.avatar,
+               root_message.content, root_message.is_private, root_message.create_time
+        FROM guestbook_message AS root_message JOIN `user` ON `user`.id = root_message.user_id
+        WHERE <include refid="visibleThread"/> AND root_message.status = 1
+        ORDER BY root_message.create_time DESC, root_message.id DESC
+    </select>
+
+    <!-- 回复、主留言和同一讨论内的直接目标都须已通过。 -->
+    <sql id="approvedReply">
+        FROM guestbook_message AS reply_message
+        JOIN `user` ON `user`.id = reply_message.user_id
+        JOIN guestbook_message AS root_message ON root_message.id = reply_message.root_id
+        JOIN guestbook_message AS parent_message ON parent_message.id = reply_message.reply_id
+          AND COALESCE(parent_message.root_id, parent_message.id) = reply_message.root_id
+        WHERE reply_message.status = 1 AND root_message.status = 1 AND parent_message.status = 1
+    </sql>
+
+    <!-- 再次按主留言限定可见范围，组内按时间和 ID 升序平铺回复。 -->
+    <select id="selectReplies" resultType="xyz.xuan.pojo.vo.blog.GuestbookMessageReplyVO">
+        SELECT reply_message.id, reply_message.user_id, `user`.nickname, `user`.avatar, reply_message.root_id,
+               reply_message.reply_id, reply_message.content, reply_message.create_time
+        <include refid="approvedReply"/>
+          AND <include refid="visibleThread"/> AND reply_message.root_id IN
+          <foreach collection="rootIds" item="rootId" open="(" separator="," close=")">#{rootId}</foreach>
+        ORDER BY reply_message.root_id, reply_message.create_time, reply_message.id
+    </select>
+
+    <!-- 按当前记录定位所属主留言，排除主留言已删除的记录。 -->
+    <sql id="messageThread">
+        FROM guestbook_message
+        JOIN guestbook_message AS root_message
+          ON root_message.id = COALESCE(guestbook_message.root_id, guestbook_message.id)
+    </sql>
+
+    <!-- 后台列表和详情保留当前记录的私密标记，回复自身标记为空。 -->
+    <sql id="adminColumns">
+        guestbook_message.id, guestbook_message.user_id, `user`.nickname, guestbook_message.root_id,
+        guestbook_message.reply_id, guestbook_message.status, guestbook_message.create_time,
+        guestbook_message.content, guestbook_message.is_private
+    </sql>
+
+    <!-- 按正文原文、当前状态和主留言私密标记筛选可见记录，最新发言在前。 -->
+    <select id="selectMessagePage" resultType="xyz.xuan.pojo.vo.admin.GuestbookMessageListVO">
+        SELECT <include refid="adminColumns"/>
+        <include refid="messageThread"/>
+        JOIN `user` ON `user`.id = guestbook_message.user_id
+        WHERE <include refid="visibleThread"/>
+        <if test="query.status != null">
+            AND guestbook_message.status = #{query.status}
+        </if>
+        <if test="query.isPrivate != null">
+            AND root_message.is_private = #{query.isPrivate}
+        </if>
+        <if test="query.keyword != null and query.keyword != ''">
+            <bind name="keyword" value="'%' + query.likeKeyword + '%'"/>
+            AND guestbook_message.content LIKE #{keyword}
+        </if>
+        ORDER BY guestbook_message.create_time DESC, guestbook_message.id DESC
+    </select>
+
+    <!-- 详情权限允许查看私密讨论，只关联同一讨论的直接目标。 -->
+    <select id="selectMessageDetail" resultType="xyz.xuan.pojo.vo.admin.GuestbookMessageDetailVO">
+        SELECT <include refid="adminColumns"/>, root_message.is_private AS private_thread,
+               CASE WHEN guestbook_message.root_id IS NOT NULL THEN root_message.content END AS root_content,
+               parent_message.content AS reply_content
+        <include refid="messageThread"/>
+        JOIN `user` ON `user`.id = guestbook_message.user_id
+        LEFT JOIN guestbook_message AS parent_message ON parent_message.id = guestbook_message.reply_id
+          AND COALESCE(parent_message.root_id, parent_message.id) = guestbook_message.root_id
+        WHERE guestbook_message.id = #{id} AND root_message.root_id IS NULL
+    </select>
+
+    <!-- 按目标推导主留言，写入时复核开放开关、讨论可见范围和双方审核状态。 -->
+    <insert id="insertReply" useGeneratedKeys="true" keyProperty="reply.id">
+        INSERT INTO guestbook_message (user_id, root_id, reply_id, content, status)
+        SELECT #{reader.userId}, root_message.id, guestbook_message.id, #{reply.content}, 1
+        <include refid="messageThread"/>
+        JOIN site_setting ON site_setting.id = 1 AND site_setting.guestbook_enabled = 1
+        WHERE guestbook_message.id = #{reply.replyId} AND guestbook_message.status = 1
+          AND root_message.status = 1 AND <include refid="visibleThread"/>
+    </insert>
+
+    <!-- 选中主留言时包含整段讨论，选中回复时只沿同一讨论的直接回复关系递归，重叠分支去重。 -->
+    <select id="selectBranchIds" resultType="long">
+        WITH RECURSIVE branch (id, root_id) AS (
+            SELECT guestbook_message.id, root_message.id AS root_id
+            <include refid="messageThread"/>
+            WHERE <include refid="visibleThread"/> AND guestbook_message.id IN
+            <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+            UNION
+            SELECT guestbook_message.id, guestbook_message.root_id FROM guestbook_message
+            JOIN branch ON branch.root_id = guestbook_message.root_id
+              AND (branch.id = branch.root_id OR branch.id = guestbook_message.reply_id)
+        )
+        SELECT id FROM branch
+    </select>
+
+    <!-- 提交后复核讨论和目标，排除自回复，私密讨论不读取正文和回复人昵称。 -->
+    <select id="selectReplyNotification" resultType="xyz.xuan.pojo.dto.GuestbookMessageNotification">
+        SELECT root_message.user_id AS root_user_id, root_message.is_private, parent_message.user_id AS recipient_id,
+               CASE WHEN root_message.is_private = 0 THEN parent_message.content END AS parent_content,
+               CASE WHEN root_message.is_private = 0 THEN `user`.nickname END AS nickname,
+               CASE WHEN root_message.is_private = 0 THEN reply_message.content END AS content,
+               reply_message.create_time
+        <include refid="approvedReply"/>
+          AND root_message.root_id IS NULL AND reply_message.id = #{id}
+          AND reply_message.user_id &lt;&gt; parent_message.user_id
+    </select>
+</mapper>

@@ -24,6 +24,14 @@ public interface PermissionService extends IService<Permission> {
     List<String> getPermissionKeysByUserId(Long userId);
 
     /**
+     * 校验查看他人私密留言所需的后台入口和详情权限
+     *
+     * @param userId 读者或通知收件人 ID，游客为空
+     * @return 是否可查看其他人的私密讨论
+     */
+    boolean canReadPrivateGuestbookMessages(Long userId);
+
+    /**
      * 分页查询动作权限
      *
      * @param permissionQueryDTO 分页和权限筛选条件

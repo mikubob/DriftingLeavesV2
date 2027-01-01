@@ -9,6 +9,7 @@ import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import xyz.xuan.common.constants.AuthConstants;
 import xyz.xuan.common.constants.MessageConstants;
 import xyz.xuan.common.exception.BusinessException;
 import xyz.xuan.common.result.PageResult;
@@ -47,6 +48,21 @@ public class PermissionServiceImpl extends ServiceImpl<PermissionMapper, Permiss
     @Override
     public List<String> getPermissionKeysByUserId(Long userId) {
         return permissionMapper.selectPermissionKeysByUserId(userId);
+    }
+
+    /**
+     * 校验查看他人私密留言所需的后台入口和详情权限
+     *
+     * @param userId 读者或通知收件人 ID，游客为空
+     * @return 是否可查看其他人的私密讨论
+     */
+    @Override
+    public boolean canReadPrivateGuestbookMessages(Long userId) {
+        if (userId == null) {
+            return false;
+        }
+        List<String> permissions = getPermissionKeysByUserId(userId);
+        return permissions.contains(AuthConstants.ADMIN_ACCESS) && permissions.contains(AuthConstants.GUESTBOOK_DETAILS);
     }
 
     /**

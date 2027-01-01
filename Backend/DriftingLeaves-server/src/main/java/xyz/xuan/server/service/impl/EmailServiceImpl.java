@@ -19,10 +19,10 @@ import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 import xyz.xuan.common.exception.BusinessException;
 import xyz.xuan.pojo.dto.ArticleCommentNotification;
+import xyz.xuan.pojo.dto.GuestbookMessageNotification;
 import xyz.xuan.pojo.entity.Article;
 import xyz.xuan.pojo.entity.ArticleContent;
 import xyz.xuan.pojo.entity.Category;
-import xyz.xuan.pojo.entity.GuestbookMessage;
 import xyz.xuan.pojo.entity.SiteSetting;
 import xyz.xuan.pojo.enums.ArticleStatusEnum;
 import xyz.xuan.pojo.enums.ArticleVisibilityEnum;
@@ -36,10 +36,12 @@ import xyz.xuan.server.mapper.ArticleCommentMapper;
 import xyz.xuan.server.mapper.ArticleContentMapper;
 import xyz.xuan.server.mapper.ArticleMapper;
 import xyz.xuan.server.mapper.CategoryMapper;
+import xyz.xuan.server.mapper.GuestbookMessageMapper;
 import xyz.xuan.server.mapper.SubscriptionMapper;
 import xyz.xuan.server.properties.WebsiteProperties;
 import xyz.xuan.server.service.ArticleReadService;
 import xyz.xuan.server.service.EmailService;
+import xyz.xuan.server.service.PermissionService;
 import xyz.xuan.server.service.SiteSettingService;
 
 import java.io.IOException;
@@ -66,6 +68,8 @@ public class EmailServiceImpl implements EmailService {
     private final SubscriptionMapper subscriptionMapper;
     private final ArticleMapper articleMapper;
     private final ArticleCommentMapper articleCommentMapper;
+    private final GuestbookMessageMapper guestbookMessageMapper;
+    private final PermissionService permissionService;
     private final ArticleReadService articleReadService;
     private final ArticleContentMapper articleContentMapper;
     private final CategoryMapper categoryMapper;
@@ -271,22 +275,26 @@ public class EmailServiceImpl implements EmailService {
     }
 
     /**
-     * 按主留言的可见性决定是否展示原留言和回复正文
+     * 重新读取已通过的讨论，私密回复的收件人须仍是主留言人或有查看权限的管理员
      *
-     * @param rootMessage   讨论所属的主留言
-     * @param parentMessage 直接被回复的留言
-     * @param replyMessage  已保存的管理员回复
-     * @param nickname      回复人昵称
-     * @throws BusinessException 邮件发送失败
+     * @param replyId 已提交的回复 ID
      */
+    @Async
     @Override
-    public void sendGuestbookReply(GuestbookMessage rootMessage, GuestbookMessage parentMessage,
-                                   GuestbookMessage replyMessage, String nickname) {
-        if (parentMessage.getUserId().equals(replyMessage.getUserId())) {
+    public void sendGuestbookReply(Long replyId) {
+        GuestbookMessageNotification reply = guestbookMessageMapper.selectReplyNotification(replyId);
+        if (reply == null) {
             return;
         }
+        boolean publicThread = reply.getIsPrivate() == YesNoEnum.NO.getCode();
+        if (!publicThread && !reply.getRootUserId().equals(reply.getRecipientId())) {
+            boolean canReadPrivate = permissionService.canReadPrivateGuestbookMessages(reply.getRecipientId());
+            if (!canReadPrivate) {
+                return;
+            }
+        }
         SubscriptionNotification notification = SubscriptionNotification.GUESTBOOK_REPLY;
-        String email = subscriptionMapper.selectNotificationEmail(parentMessage.getUserId(), notification);
+        String email = subscriptionMapper.selectNotificationEmail(reply.getRecipientId(), notification);
         if (email == null) {
             return;
         }
@@ -295,17 +303,19 @@ public class EmailServiceImpl implements EmailService {
         card.expectFirst("#preview").text("你的留言收到新回复，请登录博客查看。");
         card.expectFirst("#reply-title").text("留言收到新回复");
         card.expectFirst("#discussion").text("留言板");
-        // 回复自身没有私密标记，仅主留言明确公开时才填入正文。
-        Integer isPrivate = rootMessage.getIsPrivate();
-        if (isPrivate != null && isPrivate == YesNoEnum.NO.getCode()) {
+        if (publicThread) {
             card.expectFirst("#quote-label").text("原留言");
             card.expectFirst("#badge").text("管理员");
-            fillConversation(card, nickname, parentMessage.getContent(), replyMessage.getContent(),
-                    replyMessage.getCreateTime());
+            fillConversation(card, reply.getNickname(), reply.getParentContent(), reply.getContent(),
+                    reply.getCreateTime());
         } else {
             card.expectFirst("#conversation").remove();
         }
-        sendEmail(email, card, "/guestbook");
+        try {
+            sendEmail(email, card, "/guestbook");
+        } catch (BusinessException exception) {
+            log.warn("留言回复通知发送失败，回复 ID {}", replyId);
+        }
     }
 
     /**

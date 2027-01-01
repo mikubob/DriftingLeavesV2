@@ -27,6 +27,9 @@ public final class AuthConstants {
     public static final String COMMENT_LIST = "blog:comment:list";
     public static final String COMMENT_REPLY = "blog:comment:reply";
 
+    // 查看他人的私密留言
+    public static final String GUESTBOOK_DETAILS = "blog:leave-word:details";
+
     // 新增、编辑用户和后台上传头像
     public static final String USER_ADD = "system:user:add";
     public static final String USER_UPDATE = "system:user:update";

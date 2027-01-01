@@ -1,5 +1,5 @@
 -- DriftingLeaves 初始化脚本（MySQL 8.0.13+），执行前请选择目标空库。
--- MySQL 8.0.16 起执行 CHECK 约束，涵盖阅读量、文件字节数、经历日期和技能熟练度。
+-- MySQL 8.0.16 起执行 CHECK 约束，涵盖阅读量、文件字节数、留言与回复、经历日期和技能熟练度。
 -- 表名使用小写单数和下划线。菜单控制导航，动作权限控制接口访问。
 -- 只有文章可以移入回收站。其他删除直接执行 DELETE，显隐、启停和审核状态只控制业务行为。
 -- 表间通过 ID 关联，不建外键。后端在同一事务中检查引用、处理关联数据并删除目标记录。
@@ -234,7 +234,7 @@ CREATE TABLE guestbook_message (
     user_id     BIGINT   NOT NULL COMMENT '留言人或回复管理员的用户 ID',
     root_id     BIGINT   DEFAULT NULL COMMENT '所属主留言 ID，主留言为空',
     reply_id    BIGINT   DEFAULT NULL COMMENT '直接回复的留言或回复 ID，主留言为空',
-    content     TEXT     NOT NULL COMMENT '留言或回复内容',
+    content     VARCHAR(2000) NOT NULL COMMENT '留言或回复内容',
     is_private  TINYINT  DEFAULT NULL COMMENT '主留言 0 公开，1 私密，回复留空并继承主留言',
     status      TINYINT  NOT NULL DEFAULT 0 COMMENT '0 待审核，1 已通过',
     create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '发表时间',
@@ -243,7 +243,9 @@ CREATE TABLE guestbook_message (
     KEY idx_guestbook_message_thread (root_id, status, create_time, id),
     KEY idx_guestbook_message_reply (reply_id),
     KEY idx_guestbook_message_user (user_id, create_time, id),
-    CHECK (status IN (0, 1))
+    CHECK (status IN (0, 1)),
+    CHECK ((root_id IS NULL AND reply_id IS NULL AND is_private IS NOT NULL AND is_private IN (0, 1))
+        OR (root_id IS NOT NULL AND reply_id IS NOT NULL AND is_private IS NULL AND status = 1))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_ci COMMENT='留言板与管理员回复';
 
 -- 友链分组可为空。删除分组或申请账号后保留友链，联系邮箱仅从申请账号读取。
@@ -655,7 +657,7 @@ INSERT INTO permission (menu_id, permission_key, permission_desc) VALUES
 
     (35, 'blog:leave-word:list', '留言列表'),
     (35, 'blog:leave-word:details', '查看留言和回复详情'),
-    (35, 'blog:leave-word:review', '审核留言'),
+    (35, 'blog:leave-word:review', '批量通过待审主留言'),
     (35, 'blog:leave-word:reply', '管理员免审回复留言'),
     (35, 'blog:leave-word:delete', '删除留言或回复及其全部下级回复'),
 
@@ -1124,11 +1126,23 @@ COMMIT;
 --        reply_message.user_id, reply_message.content, reply_message.create_time
 -- FROM guestbook_message AS reply_message
 -- JOIN guestbook_message AS root_message ON root_message.id = reply_message.root_id
+-- JOIN guestbook_message AS parent_message ON parent_message.id = reply_message.reply_id
+--   AND COALESCE(parent_message.root_id, parent_message.id) = reply_message.root_id AND parent_message.status = 1
 -- WHERE root_message.id IN (:root_ids) AND root_message.root_id IS NULL AND root_message.status = 1
 --   AND (root_message.is_private = 0 OR root_message.user_id = :user_id OR :can_read_private_message = 1)
 --   AND reply_message.status = 1 ORDER BY reply_message.root_id, reply_message.create_time, reply_message.id;
 
--- 4. 管理员审核主留言。通过私密留言不会将它变为公开留言。
+-- 后台列表与计数均按主留言限定范围。按当前记录的状态和正文筛选，关键字转义后做字面包含匹配。
+-- SELECT guestbook_message.*, `user`.nickname FROM guestbook_message
+-- JOIN `user` ON `user`.id = guestbook_message.user_id
+-- JOIN guestbook_message AS root_message ON root_message.id = COALESCE(guestbook_message.root_id, guestbook_message.id)
+-- WHERE root_message.root_id IS NULL AND (:is_private IS NULL OR root_message.is_private = :is_private)
+--   AND (root_message.is_private = 0 OR root_message.user_id = :user_id OR :can_read_private_message = 1)
+--   AND (:status IS NULL OR guestbook_message.status = :status)
+--   AND (:keyword IS NULL OR guestbook_message.content LIKE :keyword)
+-- ORDER BY guestbook_message.create_time DESC, guestbook_message.id DESC LIMIT :page_size OFFSET :offset;
+
+-- 4. 仅批量通过待审主留言，不改变私密标记。更新数与去重后的 ID 数不符时整批回滚并返回 409。
 -- UPDATE guestbook_message SET status = 1
 -- WHERE id IN (:ids) AND root_id IS NULL AND status = 0
 --   AND :can_review = 1 AND (is_private = 0 OR user_id = :user_id OR :can_read_private_message = 1);
@@ -1142,26 +1156,27 @@ COMMIT;
 -- JOIN site_setting ON site_setting.id = 1 AND site_setting.guestbook_enabled = 1
 -- WHERE :can_reply = 1 AND (root_message.is_private = 0 OR root_message.user_id = :user_id
 --   OR :can_read_private_message = 1)
---   AND :user_id IS NOT NULL AND target_message.id = :reply_id AND root_message.id = :root_id
+--   AND :user_id IS NOT NULL AND target_message.id = :reply_id
 --   AND root_message.root_id IS NULL AND root_message.status = 1 AND target_message.status = 1;
--- 插入 0 行时回滚，不返回回复 ID 或发送通知。留言关闭或无权回复返回 403，目标未通过或已删除返回 404。
+-- 留言关闭、缺少回复权限或无权查看私密讨论返回 403。目标未通过或已删除时插入 0 行，回滚并返回 404。
+-- 仅插入 1 行并提交成功后，按回复 ID 异步复核收件资格，不通知回复人本人。
 -- COMMIT;
 
 -- 6. 删除主留言时删除整段讨论，删除回复时仅删除该分支。
 -- START TRANSACTION;
--- SELECT id FROM guestbook_message WHERE id = :root_id AND root_id IS NULL
---   AND (is_private = 0 OR user_id = :user_id OR :can_read_private_message = 1);
--- 若主留言不存在或不可见，终止删除并回滚。
--- WITH RECURSIVE branch AS (
---     SELECT id FROM guestbook_message WHERE id = :id AND COALESCE(root_id, id) = :root_id AND :can_delete = 1
---     UNION ALL
---     SELECT guestbook_message.id FROM guestbook_message
--- JOIN branch ON guestbook_message.reply_id = branch.id
--- WHERE guestbook_message.root_id = :root_id
+-- WITH RECURSIVE branch (id, root_id) AS (
+--     SELECT guestbook_message.id, root_message.id AS root_id FROM guestbook_message
+--     JOIN guestbook_message AS root_message ON root_message.id = COALESCE(guestbook_message.root_id, guestbook_message.id)
+--     WHERE guestbook_message.id IN (:ids) AND root_message.root_id IS NULL AND :can_delete = 1
+--       AND (root_message.is_private = 0 OR root_message.user_id = :user_id OR :can_read_private_message = 1)
+--     UNION
+--     SELECT guestbook_message.id, guestbook_message.root_id FROM guestbook_message
+--     JOIN branch ON branch.root_id = guestbook_message.root_id
+--       AND (branch.id = branch.root_id OR branch.id = guestbook_message.reply_id)
 -- )
 -- SELECT id FROM branch;
--- 后端将查询结果绑定为 :branch_ids，结果为空则跳过删除。
--- DELETE FROM guestbook_message WHERE id IN (:branch_ids) AND COALESCE(root_id, id) = :root_id;
+-- 跳过不存在的记录。其余选中记录不可见时整批回滚并返回 403，否则绑定查询结果为 :branch_ids，空列表不删除。
+-- DELETE FROM guestbook_message WHERE id IN (:branch_ids);
 -- COMMIT;
 
 -- 友链操作示例
@@ -1398,7 +1413,7 @@ COMMIT;
 -- JOIN subscription ON subscription.user_id = parent_message.user_id
 -- JOIN `user` ON `user`.id = subscription.user_id
 -- WHERE reply_message.id = :id AND reply_message.status = 1 AND reply_message.user_id <> parent_message.user_id
---   AND parent_message.status = 1 AND root_message.status = 1
+--   AND parent_message.status = 1 AND root_message.root_id IS NULL AND root_message.status = 1
 --   AND (root_message.is_private = 0 OR root_message.user_id = parent_message.user_id OR EXISTS (
 --       SELECT 1 FROM user_role JOIN `role` ON `role`.id = user_role.role_id AND `role`.status = 1
 --       JOIN role_permission ON role_permission.role_id = `role`.id
