@@ -17,6 +17,9 @@ public class PageViewDTO extends VisitorDTO {
     // 每段主机名最多 63 个字符，首尾不能是短横线
     private static final String HOST_LABEL = "[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?";
 
+    // 访问上报和文章详情共用的来源主机名格式
+    public static final String REFERRER_HOST_PATTERN = "(?i)" + HOST_LABEL + "(?:\\." + HOST_LABEL + "){0,126}";
+
     // 站内路径，排除域名、查询串和片段
     @NotNull
     @Size(max = 1024)
@@ -25,7 +28,7 @@ public class PageViewDTO extends VisitorDTO {
 
     // 来源主机名，直接访问时为空
     @Size(max = 253)
-    @Pattern(regexp = "(?i)" + HOST_LABEL + "(?:\\." + HOST_LABEL + "){0,126}")
+    @Pattern(regexp = REFERRER_HOST_PATTERN)
     private String referrerHost;
 
     /**

@@ -1,6 +1,6 @@
 # DriftingLeaves
 
-后端使用 Java 21、Spring Boot 4.1.2、UTF-8 和 Maven。当前提供健康检查、博客邮箱注册与找回密码、GitHub 和 Gitee 登录与绑定、两端密码登录、退出、本人信息、博客资料编辑、后台路由菜单、用户管理、角色授权、菜单管理、动作权限管理、IP 封禁、站点与站长资料、社交链接、登录与操作日志、邮件订阅、访问记录、访客管理、在线人数、分类与标签管理、写稿与送审、文章审核与发布、回收站、图片上传和文件管理。
+后端使用 Java 21、Spring Boot 4.1.2、UTF-8 和 Maven。当前提供健康检查、博客邮箱注册与找回密码、GitHub 和 Gitee 登录与绑定、两端密码登录、退出、本人信息、博客资料编辑、后台路由菜单、用户管理、角色授权、菜单管理、动作权限管理、IP 封禁、站点与站长资料、社交链接、登录与操作日志、邮件订阅、访问记录、访客管理、在线人数、分类与标签管理、写稿与送审、文章审核与发布、回收站、博客阅读与点赞、图片上传和文件管理。
 
 按[接口开发分批清单](docs/api/batches.md)查看每批涉及的四端接口和验收要点。
 
@@ -74,6 +74,7 @@ curl.exe -i http://127.0.0.1:8080/api/health
 | 分类与标签 | — | [分类管理](docs/api/admin.md#categories)、[标签管理](docs/api/admin.md#tags)，均可分页搜索、查看详情、新增、编辑、排序、显隐和删除 |
 | 写稿与送审 | — | [文章与回收站列表、编辑选项、详情、新建和编辑送审](docs/api/admin.md#articles)、[上传封面和正文插图](docs/api/admin.md#article-image) |
 | 审核、发布与回收站 | — | [审核、发布与下架、回收与恢复、保留天数、永久删除](docs/api/admin.md#article-review) |
+| 阅读与点赞 | [文章列表、详情、分类与标签导航、归档](docs/api/blog.md#articles)、[点赞和取消点赞](docs/api/blog.md#like) | — |
 | 访问统计 | [三端共用页面访问上报和在线登记](docs/api/home.md#traffic) | [访客分页与详情](docs/api/admin.md#visitors)、[分站在线人数](docs/api/admin.md#online) |
 | IP 封禁 | — | [生效规则分页、封禁或更新、解封](docs/api/admin.md#blocks) |
 | 用户头像 | [更换本人头像](docs/api/blog.md#avatar) | [上传用户头像](docs/api/admin.md#user-image) |
@@ -92,6 +93,8 @@ curl.exe -i http://127.0.0.1:8080/api/health
 ## 在线人数与访问记录
 
 普通页面通过 `POST /api/page-views` 上报，校验前台来源和 IP 后，在同一事务内按 UUID 更新访客并新增访问记录，仅关联本次请求的博客登录用户。
+
+[文章详情](docs/api/blog.md#read) 每次成功请求在同一事务内累加一次阅读量、更新访客并写入一条 `BLOG` 访问记录。文章页只发送心跳，跳过普通页面上报。详情 GET 使用 `X-Visitor-Key` 传浏览器 UUID，可用 `X-Referrer-Host` 传来源主机名。同源 GET 可以省略 `Origin`，携带时须与 `DL_BLOG_URL` 同源。
 
 - 三个前台共用 [WS /api/ws/visitor](docs/api/home.md#heartbeat)。每个标签页在握手查询参数中携带 `site` 和 `visitorKey`，连接成功即登记。握手和访问上报按站点核对 `Origin`，握手和心跳检查 IP 封禁。
 - 后台通过 [WS /api/admin/ws/statistics](docs/api/admin.md#online) 订阅，来源须匹配 `DL_ADMIN_URL`。连接后 10 秒内用 `AUTH` 消息提交后台令牌，令牌不写入 URL。认证成功后立即收到包含 `blog`、`home`、`cv` 的 JSON 快照，推送和心跳时复核会话、`admin:access` 与 `traffic:statistics:online`。
@@ -291,6 +294,14 @@ curl.exe -i http://127.0.0.1:8080/api/health
 回收与恢复按操作分别检查全站或本人权限。默认保留 7 天，改为 0 后新回收的文章不自动清理。重复回收保留原期限。恢复后为草稿，清空驳回原因和回收期限。
 
 [回收站清理任务](Backend/DriftingLeaves-server/src/main/java/xyz/xuan/server/task/ArticleTrashCleanupTask.java) 每天北京时间 03:20 执行，每批最多 100 篇，最终删除时按本批查询时刻复核到期时间。手动永久删除无需等待到期。两种方式都清理正文、评论、点赞、标签关联，并将历史访问记录的文章 ID 置空。实际删除篇数不符时整批回滚，定时任务当次结束，次日重新查询。
+
+## 博客阅读与点赞
+
+[阅读查询](Backend/DriftingLeaves-server/src/main/resources/mapper/ArticleReadMapper.xml) 共用同一阅读范围。游客只读公开文章，博客登录后可读登录可见文章和本人私密文章。阅读他人私密文章须同时具备 `admin:access` 和 `blog:article:details`。后台令牌不能代替博客令牌。
+
+列表按置顶、首次发布时间、ID 倒序，归档和上下篇只按首次发布时间、ID 定位。分类和标签隐藏后不参与筛选、导航和关联推荐。列表按页批量查询标签和点赞信息。阅读详情只返回过滤后的 HTML，正文插图在读取时签名。
+
+点赞和取消均须登录，关闭评论仍可点赞。唯一索引保证每人每篇只有一条记录，重复点赞保留首次点赞时间。取消只删除本人的点赞，重复取消仍成功。两项操作均不记录阅读或页面访问。
 
 ## 图片与文件管理
 

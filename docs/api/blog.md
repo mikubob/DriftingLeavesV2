@@ -1138,7 +1138,7 @@ Authorization: Bearer <确认身份后的新博客令牌>
 >
 > 访问权限：按文章阅读范围
 
-例如搜索“春日”可调用 `GET /api/blog/articles?keyword=%E6%98%A5%E6%97%A5`。列表只含卡片信息，点赞状态按本页批量返回。
+例如搜索“春日”可调用 `GET /api/blog/articles?keyword=%E6%98%A5%E6%97%A5`。标题按关键字原文匹配，百分号、下划线和反斜杠均作为普通字符。列表只含卡片信息，点赞状态按本页批量返回。按单个标签筛选时仍按关联顺序返回全部可见标签。
 
 #### 4.1.2 请求参数
 
@@ -1253,6 +1253,8 @@ GET /api/blog/articles?pageNum=1&pageSize=10&categorySlug=notes&tagSlug=walk
 >
 > 访问权限：按文章阅读范围
 
+同源详情 GET 可以省略 `Origin`，携带时须与 `DL_BLOG_URL` 同源。正文中已登记的文章插图在读取时生成一小时有效的地址。上下篇按首次发布时间和 ID 定位，置顶不改变顺序。相关文章只通过可见分类或可见标签关联，按首次发布时间、ID 倒序。
+
 服务端在同一事务内更新访客、写入一条 `BLOG` 访问记录并累加阅读量。页面路径为 `/articles/{slug}`。每次打开只请求一次详情，跳过 `POST /api/page-views`，心跳照常发送。刷新或重新打开另计一次。客户端避免预取详情和自动重试，同一页面复用首次响应。服务端按成功请求计数，不按 IP 去重。阅读不改变文章修改时间。
 
 #### 4.2.2 请求参数
@@ -1271,6 +1273,7 @@ GET /api/blog/articles?pageNum=1&pageSize=10&categorySlug=notes&tagSlug=walk
 
 ```http
 GET /api/blog/articles/spring-walk
+Origin: https://blog.example.com
 X-Visitor-Key: 4a79c217-462a-43b4-85ef-7eb97e059938
 X-Referrer-Host: search.example.com
 ```
@@ -1385,7 +1388,7 @@ X-Referrer-Host: search.example.com
 }
 ```
 
-**常见错误**　400 访客标识错误，404 文章不存在、不可读、已下架或已回收。失败不计数。
+**常见错误**　400 访客标识、来源主机名或别名错误，403 来源不匹配或 IP 已被封禁，404 文章不存在、不可读、已下架或已回收。失败不计数。
 
 <a id="categories"></a>
 ### 4.3 查询分类导航
@@ -1577,7 +1580,7 @@ GET /api/blog/archives?pageNum=1&pageSize=10&month=2026-05
 <a id="discussion"></a>
 ## 5. 评论、回复与点赞
 
-评论和点赞都要求文章可读。关闭评论仅停止新评论和新回复，已通过的内容仍可读，点赞不受影响。
+点赞与取消点赞均不增加访问量或阅读量。评论和点赞都要求文章可读。关闭评论仅停止新评论和新回复，已通过的内容仍可读，点赞不受影响。
 
 [5.1 分页查询文章评论](#comments) · [5.2 发表评论或回复](#comment-add) · [5.3 点赞文章](#like) · [5.4 取消点赞](#unlike)
 

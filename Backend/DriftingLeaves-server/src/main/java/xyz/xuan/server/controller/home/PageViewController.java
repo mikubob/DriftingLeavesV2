@@ -28,7 +28,7 @@ public class PageViewController {
      */
     @PostMapping
     public ResponseResult<Void> recordPageView(@Valid @RequestBody PageViewDTO pageViewDTO) {
-        pageViewService.recordPageView(pageViewDTO);
+        pageViewService.recordPageView(pageViewDTO, null);
         return ResponseResult.ok();
     }
 }

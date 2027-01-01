@@ -1,9 +1,9 @@
-package xyz.xuan.pojo.vo.admin;
+package xyz.xuan.pojo.vo;
 
 import lombok.Data;
 
 /**
- * 文章编辑页的分类或标签选项
+ * 文章关联的分类或标签
  */
 @Data
 public class ArticleOptionVO {

@@ -67,12 +67,12 @@
     </select>
 
     <!-- 只提供可见分类，按显示顺序和 ID 升序排列。 -->
-    <select id="selectCategoryOptions" resultType="xyz.xuan.pojo.vo.admin.ArticleOptionVO">
+    <select id="selectCategoryOptions" resultType="xyz.xuan.pojo.vo.ArticleOptionVO">
         SELECT id, category_name AS name, slug FROM category WHERE is_visible = 1 ORDER BY order_num, id
     </select>
 
     <!-- 只提供可见标签，按显示顺序和 ID 升序排列。 -->
-    <select id="selectTagOptions" resultType="xyz.xuan.pojo.vo.admin.ArticleOptionVO">
+    <select id="selectTagOptions" resultType="xyz.xuan.pojo.vo.ArticleOptionVO">
         SELECT id, tag_name AS name, slug FROM tag WHERE is_visible = 1 ORDER BY order_num, id
     </select>
 

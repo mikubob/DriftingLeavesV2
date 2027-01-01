@@ -1,0 +1,180 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="xyz.xuan.server.mapper.ArticleReadMapper">
+
+    <resultMap id="articleCard" type="xyz.xuan.pojo.vo.blog.ArticleCardVO" autoMapping="true">
+        <id property="id" column="id"/>
+        <association property="category" javaType="xyz.xuan.pojo.vo.ArticleOptionVO" notNullColumn="category_id">
+            <id property="id" column="category_id"/>
+            <result property="name" column="category_name"/>
+            <result property="slug" column="category_slug"/>
+        </association>
+    </resultMap>
+
+    <resultMap id="articleDetail" type="xyz.xuan.pojo.vo.blog.ArticleDetailVO" extends="articleCard" autoMapping="true"/>
+
+    <resultMap id="articleAssociations" type="xyz.xuan.pojo.vo.blog.ArticleCardVO">
+        <id property="id" column="id"/>
+        <result property="likeCount" column="like_count"/>
+        <result property="liked" column="liked"/>
+        <collection property="tags" ofType="xyz.xuan.pojo.vo.ArticleOptionVO" notNullColumn="tag_id">
+            <id property="id" column="tag_id"/>
+            <result property="name" column="tag_name"/>
+            <result property="slug" column="tag_slug"/>
+        </collection>
+    </resultMap>
+
+    <!-- 只读已发布且未回收的文章。私密稿仅作者本人或同时具备后台入口和全站详情权限的读者可读。 -->
+    <sql id="readableArticle">
+        article.status = 2 AND article.trash_time IS NULL
+        <choose>
+            <when test="reader.userId == null">AND article.visibility = 0</when>
+            <when test="reader.canReadPrivate">AND article.visibility IN (0, 1, 2)</when>
+            <otherwise>
+                AND (article.visibility IN (0, 1) OR (article.visibility = 2 AND article.author_id = #{reader.userId}))
+            </otherwise>
+        </choose>
+    </sql>
+
+    <!-- 列表和详情共用文章、作者及可见分类字段。 -->
+    <sql id="cardColumns">
+        article.id, article.title, article.slug, article.summary, article.cover, article.author_id,
+        `user`.nickname AS author_name, `user`.avatar AS author_avatar, article.visibility, article.is_top,
+        article.visit_count, article.publish_time, category.id AS category_id, category.category_name,
+        category.slug AS category_slug
+    </sql>
+
+    <!-- 隐藏分类按未分类展示，保留文章。 -->
+    <sql id="cardTables">
+        FROM article
+        JOIN `user` ON `user`.id = article.author_id
+        LEFT JOIN category ON category.id = article.category_id AND category.is_visible = 1
+    </sql>
+
+    <!-- 按标题原文和可见分类、标签组合筛选，按置顶、首次发布时间和 ID 倒序。 -->
+    <select id="selectArticlePage" resultMap="articleCard">
+        SELECT <include refid="cardColumns"/>
+        <include refid="cardTables"/>
+        WHERE <include refid="readableArticle"/>
+        <if test="query.keyword != null and query.keyword != ''">
+            <bind name="keyword" value="'%' + query.likeKeyword + '%'"/>
+            AND article.title LIKE #{keyword}
+        </if>
+        <if test="query.categorySlug != null">
+            AND category.slug = #{query.categorySlug}
+        </if>
+        <if test="query.tagSlug != null">
+            AND EXISTS (SELECT 1 FROM article_tag JOIN tag ON tag.id = article_tag.tag_id
+                        WHERE article_tag.article_id = article.id AND tag.is_visible = 1 AND tag.slug = #{query.tagSlug})
+        </if>
+        ORDER BY article.is_top DESC, article.publish_time DESC, article.id DESC
+    </select>
+
+    <!-- 本页已通过阅读校验的文章 ID。 -->
+    <sql id="articleIds">
+        <foreach collection="articleIds" item="articleId" open="(" separator="," close=")">#{articleId}</foreach>
+    </sql>
+
+    <!-- 先按本页文章汇总点赞，避免标签重复计数。可见标签按关联顺序返回，无点赞时两项均为 0。 -->
+    <select id="selectArticleAssociations" resultMap="articleAssociations">
+        SELECT article.id, tag.id AS tag_id, tag.tag_name, tag.slug AS tag_slug,
+               COALESCE(likes.like_count, 0) AS like_count, COALESCE(likes.liked, 0) AS liked
+        FROM article
+        LEFT JOIN article_tag ON article_tag.article_id = article.id
+        LEFT JOIN tag ON tag.id = article_tag.tag_id AND tag.is_visible = 1
+        LEFT JOIN (
+            SELECT article_id, COUNT(*) AS like_count, COUNT(CASE WHEN user_id = #{userId} THEN 1 END) AS liked
+            FROM article_like WHERE article_id IN <include refid="articleIds"/>
+            GROUP BY article_id
+        ) AS likes ON likes.article_id = article.id
+        WHERE article.id IN <include refid="articleIds"/>
+        ORDER BY article.id, article_tag.id
+    </select>
+
+    <!-- 按别名和当前阅读权限原子累加阅读量，保留稿件修改时间。 -->
+    <update id="incrementVisitCount">
+        UPDATE article SET visit_count = visit_count + 1
+        WHERE article.slug = #{slug} AND <include refid="readableArticle"/>
+    </update>
+
+    <!-- 只读取过滤后的正文，全站和本文均允许评论时才开放评论。 -->
+    <select id="selectArticleDetail" resultMap="articleDetail">
+        SELECT <include refid="cardColumns"/>, article.article_type, article.original_author, article.source_url,
+               article_content.content_html,
+               CASE WHEN article.allow_comment = 1 AND site_setting.comment_enabled = 1 THEN 1 ELSE 0 END AS allow_comment
+        <include refid="cardTables"/>
+        JOIN article_content ON article_content.article_id = article.id
+        LEFT JOIN site_setting ON site_setting.id = 1
+        WHERE article.slug = #{slug} AND <include refid="readableArticle"/>
+    </select>
+
+    <!-- 以上一篇较早、下一篇较晚为准，同秒按 ID 定位，置顶不参与排序。 -->
+    <select id="selectAdjacentArticle" resultType="xyz.xuan.pojo.vo.blog.ArticleLinkVO">
+        SELECT article.id, article.title, article.slug FROM article
+        WHERE <include refid="readableArticle"/>
+        <choose>
+            <when test="previous">
+                AND (article.publish_time, article.id) &lt; (#{article.publishTime}, #{article.id})
+                ORDER BY article.publish_time DESC, article.id DESC
+            </when>
+            <otherwise>
+                AND (article.publish_time, article.id) &gt; (#{article.publishTime}, #{article.id})
+                ORDER BY article.publish_time, article.id
+            </otherwise>
+        </choose>
+        LIMIT 1
+    </select>
+
+    <!-- 共享可见分类或任一可见标签，排除本文。每篇只返回一次，按发布时间和 ID 倒序。 -->
+    <select id="selectRelatedArticles" resultType="xyz.xuan.pojo.vo.blog.ArticleLinkVO">
+        SELECT article.id, article.title, article.slug FROM article
+        WHERE <include refid="readableArticle"/>
+          AND article.id &lt;&gt; #{article.id}
+          AND (
+            <if test="article.category != null">
+                article.category_id = #{article.category.id} OR
+            </if>
+            EXISTS (SELECT 1 FROM article_tag
+                    JOIN tag ON tag.id = article_tag.tag_id AND tag.is_visible = 1
+                    JOIN article_tag AS current_tag ON current_tag.tag_id = tag.id
+                    WHERE article_tag.article_id = article.id AND current_tag.article_id = #{article.id})
+          )
+        ORDER BY article.publish_time DESC, article.id DESC
+    </select>
+
+    <!-- 可见分类按显示顺序和 ID 升序，无可读文章的分类计为 0。 -->
+    <select id="selectCategoryNavigation" resultType="xyz.xuan.pojo.vo.blog.ArticleNavigationVO">
+        SELECT category.id, category.category_name AS name, category.slug, COUNT(article.id) AS article_count
+        FROM category LEFT JOIN article ON article.category_id = category.id AND <include refid="readableArticle"/>
+        WHERE category.is_visible = 1
+        GROUP BY category.id, category.category_name, category.slug, category.order_num
+        ORDER BY category.order_num, category.id
+    </select>
+
+    <!-- 可见标签按显示顺序和 ID 升序，只计可读的关联文章。 -->
+    <select id="selectTagNavigation" resultType="xyz.xuan.pojo.vo.blog.ArticleNavigationVO">
+        SELECT tag.id, tag.tag_name AS name, tag.slug, COUNT(article.id) AS article_count
+        FROM tag LEFT JOIN article_tag ON article_tag.tag_id = tag.id
+        LEFT JOIN article ON article.id = article_tag.article_id AND <include refid="readableArticle"/>
+        WHERE tag.is_visible = 1
+        GROUP BY tag.id, tag.tag_name, tag.slug, tag.order_num
+        ORDER BY tag.order_num, tag.id
+    </select>
+
+    <!-- 按首次发布时间筛选月份，发布时间和 ID 倒序，不受置顶影响。 -->
+    <select id="selectArchivePage" resultType="xyz.xuan.pojo.vo.blog.ArticleArchiveVO">
+        SELECT article.id, article.title, article.slug, article.publish_time FROM article
+        WHERE <include refid="readableArticle"/>
+        <if test="start != null">
+            AND article.publish_time BETWEEN #{start} AND #{end}
+        </if>
+        ORDER BY article.publish_time DESC, article.id DESC
+    </select>
+
+    <!-- 互动前按文章 ID 核对阅读资格，不增加阅读量。 -->
+    <select id="existsReadableArticle" resultType="boolean">
+        SELECT EXISTS (SELECT 1 FROM article WHERE article.id = #{articleId} AND <include refid="readableArticle"/>)
+    </select>
+</mapper>

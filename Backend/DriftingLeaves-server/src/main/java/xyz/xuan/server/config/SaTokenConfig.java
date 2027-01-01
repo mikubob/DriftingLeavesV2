@@ -61,7 +61,7 @@ public class SaTokenConfig implements WebMvcConfigurer, StpInterface {
     public void addInterceptors(InterceptorRegistry registry) {
         StpLogic adminStpLogic = adminStpLogic();
         registry.addInterceptor(createAccessInterceptor(blogStpLogic()::checkLogin))
-                .addPathPatterns("/me", "/me/**", "/auth/logout");
+                .addPathPatterns("/me", "/me/**", "/auth/logout", "/blog/articles/*/like");
         registry.addInterceptor(createAccessInterceptor(adminStpLogic::checkLogin))
                 .addPathPatterns("/admin/auth/logout");
         registry.addInterceptor(createAccessInterceptor(

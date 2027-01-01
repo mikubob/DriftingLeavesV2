@@ -912,12 +912,24 @@ COMMIT;
 -- ORDER BY article.update_time DESC, article.id DESC LIMIT :page_size OFFSET :offset;
 -- SELECT article_id, tag_id FROM article_tag WHERE article_id IN (:article_ids) ORDER BY id;
 
--- 1. 前台文章列表。匿名访问仅展示公开文章，登录后可查看 visibility IN (0, 1) 的文章。
--- SELECT id, title, slug, author_id, category_id, summary, cover, is_top, visit_count, publish_time
--- FROM article
--- WHERE status = 2 AND trash_time IS NULL AND visibility = 0
--- ORDER BY is_top DESC, publish_time DESC, id DESC
--- LIMIT :page_size OFFSET :offset;
+-- 1. 博客列表、归档、导航、上下篇、推荐和互动共用阅读条件。匿名时 :user_id 为 NULL。
+-- 仅博客登录用户同时拥有 admin:access 和 blog:article:details 时 :can_read_private_article 为 1。
+-- 标题特殊字符按原文转义。未指定关键字、分类或标签时省略相应条件。
+-- SELECT article.id, article.title, article.slug, article.author_id, `user`.nickname AS author_name,
+--        `user`.avatar AS author_avatar, category.id AS category_id, category.category_name,
+--        category.slug AS category_slug, article.summary, article.cover, article.visibility,
+--        article.is_top, article.visit_count, article.publish_time
+-- FROM article JOIN `user` ON `user`.id = article.author_id
+-- LEFT JOIN category ON category.id = article.category_id AND category.is_visible = 1
+-- WHERE article.status = 2 AND article.trash_time IS NULL
+--   AND (article.visibility = 0 OR (article.visibility = 1 AND :user_id IS NOT NULL)
+--        OR (article.visibility = 2 AND (article.author_id = :user_id OR :can_read_private_article = 1)))
+--   AND article.title LIKE :keyword AND category.slug = :category_slug
+--   AND EXISTS (SELECT 1 FROM article_tag JOIN tag ON tag.id = article_tag.tag_id
+--               WHERE article_tag.article_id = article.id AND tag.is_visible = 1 AND tag.slug = :tag_slug)
+-- ORDER BY article.is_top DESC, article.publish_time DESC, article.id DESC LIMIT :page_size OFFSET :offset;
+-- 归档按月份起止秒筛选 publish_time，忽略置顶。上下篇比较 (publish_time, id)，较早为上一篇。
+-- 导航保留可见分类和标签，按可读文章统计。推荐只使用共享的可见分类或标签，排除本文、去重。
 
 -- 2. 阅读详情才关联正文。匿名时 :user_id 为 NULL，:can_read_private_article 要求 admin:access 和 blog:article:details。
 -- SELECT article.id, article.title, article.author_id, article.category_id,
@@ -1070,15 +1082,14 @@ COMMIT;
 -- 文章点赞操作示例
 -- 1. 点赞和取消前由后端确认登录。:user_id 和 :can_read_private_article 均从登录会话及权限获取。
 -- 仅允许给当前可读的已发布文章点赞，重复请求保留原点赞时间。
--- INSERT INTO article_like (article_id, user_id)
--- SELECT article.id, :user_id FROM article
--- WHERE article.id = :article_id AND article.status = 2 AND article.trash_time IS NULL
---   AND :user_id IS NOT NULL
+-- SELECT EXISTS (SELECT 1 FROM article WHERE article.id = :article_id
+--   AND article.status = 2 AND article.trash_time IS NULL
 --   AND (article.visibility IN (0, 1)
---   OR (article.visibility = 2 AND (article.author_id = :user_id OR :can_read_private_article = 1)))
--- ON DUPLICATE KEY UPDATE create_time = article_like.create_time;
+--        OR (article.visibility = 2 AND (article.author_id = :user_id OR :can_read_private_article = 1))));
+-- 不可读时返回 404。插入时由唯一索引防重，重复键视为已点赞。
+-- INSERT INTO article_like (article_id, user_id, create_time) VALUES (:article_id, :user_id, :now);
 
--- 2. 只取消本人的点赞，重复取消不会影响其他记录。
+-- 2. 取消前执行同一阅读检查，只取消本人的点赞，重复取消仍成功。
 -- DELETE FROM article_like WHERE article_id = :article_id AND user_id = :user_id;
 
 -- 3. 只传入当前页已获准阅读的文章 ID，批量获取点赞数和本人点赞状态。
@@ -1392,10 +1403,15 @@ COMMIT;
 
 -- 访问统计操作示例
 -- 1. 普通页面上报和访客连接均核对 Origin 与站点基址，并检查 IP 封禁。在线状态保存在单实例内存，登记和心跳不写访问数据。
--- 文章详情另需核验阅读权限。只保留路径与来源域名，不保存完整 URL、查询串或原始 UA。
+-- 文章详情 GET 携带 Origin 时校验博客来源。站点固定 BLOG，路径为 /articles/{slug}，只记录来源主机名。
 -- 每次成功打开页面只上报一次，文章详情由详情入口记录，前端不再重复上报。刷新或再次打开另计一次。
 -- 在同一连接和事务内执行。:user_id 取自当前会话，未登录传 NULL，非文章页面的 :article_id 传 NULL。
 -- START TRANSACTION;
+-- 仅文章详情执行以下更新，再查询包含本次计数的详情。更新未命中或详情缺失时返回 404 并回滚。
+-- UPDATE article SET visit_count = visit_count + 1
+-- WHERE slug = :slug AND status = 2 AND trash_time IS NULL
+--   AND (visibility = 0 OR (visibility = 1 AND :user_id IS NOT NULL)
+--        OR (visibility = 2 AND (author_id = :user_id OR :can_read_private_article = 1)));
 -- INSERT INTO visitor (visitor_key, last_ip, first_visit_time, last_visit_time)
 -- VALUES (:visitor_key, :ip, :now, :now)
 -- ON DUPLICATE KEY UPDATE id = LAST_INSERT_ID(id),
@@ -1405,9 +1421,7 @@ COMMIT;
 --                        country, province, city, browser, device_type, view_time)
 -- VALUES (:site, @visitor_id, :user_id, :article_id, :page_path, :referrer_host,
 --         :country, :province, :city, :browser, :device_type, :now);
--- 仅文章详情增加阅读量。文章已下架或移入回收站时，更新行数为 0，访问计数随事务回滚。
--- UPDATE article SET visit_count = visit_count + 1
--- WHERE id = :article_id AND status = 2 AND trash_time IS NULL;
+-- 访客或访问明细保存失败时回滚本次阅读量。
 -- COMMIT;
 
 -- 后台访客列表只返回 ID 和访问时间，按需添加 ID、UUID 精确筛选条件。详情另需查看详情权限。

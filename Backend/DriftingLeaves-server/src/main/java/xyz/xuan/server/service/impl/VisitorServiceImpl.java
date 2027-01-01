@@ -3,22 +3,18 @@ package xyz.xuan.server.service.impl;
 import cn.hutool.core.bean.BeanUtil;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
-import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import xyz.xuan.common.exception.BusinessException;
 import xyz.xuan.common.result.PageResult;
-import xyz.xuan.common.utils.OriginUtils;
 import xyz.xuan.pojo.dto.VisitorDTO;
 import xyz.xuan.pojo.dto.admin.VisitorQueryDTO;
 import xyz.xuan.pojo.entity.Visitor;
 import xyz.xuan.pojo.vo.admin.VisitorDetailVO;
 import xyz.xuan.pojo.vo.admin.VisitorVO;
 import xyz.xuan.server.mapper.VisitorMapper;
-import xyz.xuan.server.properties.WebsiteProperties;
 import xyz.xuan.server.service.VisitorService;
 
-import java.net.URI;
 import java.time.LocalDateTime;
 
 /**
@@ -29,8 +25,6 @@ import java.time.LocalDateTime;
 public class VisitorServiceImpl extends ServiceImpl<VisitorMapper, Visitor> implements VisitorService {
 
     private final VisitorMapper visitorMapper;
-    private final WebsiteProperties websiteProperties;
-    private final HttpServletRequest request;
 
     /**
      * 按浏览器标识合并各站访问，保留首次访问时间
@@ -42,11 +36,6 @@ public class VisitorServiceImpl extends ServiceImpl<VisitorMapper, Visitor> impl
      */
     @Override
     public Long recordVisit(VisitorDTO visitorDTO, String clientIp, LocalDateTime visitTime) {
-        URI siteUrl = websiteProperties.getSiteUrl(visitorDTO.getSite());
-        boolean originMatched = OriginUtils.matches(siteUrl, request.getHeader("Origin"));
-        if (!originMatched) {
-            throw new BusinessException(403, "访问来源与站点不符");
-        }
         Visitor visitor = Visitor.builder()
                 .visitorKey(visitorDTO.getVisitorKey())
                 .lastIp(clientIp)
