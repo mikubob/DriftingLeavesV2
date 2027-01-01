@@ -1,5 +1,6 @@
 package xyz.xuan.server.config;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import org.springframework.boot.jackson.autoconfigure.JsonMapperBuilderCustomizer;
 import org.springframework.context.annotation.Configuration;
 import tools.jackson.databind.DeserializationFeature;
@@ -11,6 +12,7 @@ import tools.jackson.databind.ext.javatime.ser.LocalDateTimeSerializer;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.module.SimpleModule;
 import tools.jackson.databind.type.LogicalType;
+import xyz.xuan.pojo.vo.admin.PendingReviewVO;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -30,6 +32,9 @@ public class JacksonConfig implements JsonMapperBuilderCustomizer {
     @Override
     public void customize(JsonMapper.Builder builder) {
         configureJsonTime(builder);
+        // 待审数只展示已授权项目，保留已授权的零值。
+        builder.withConfigOverride(PendingReviewVO.class, config -> config
+                .setInclude(JsonInclude.Value.construct(JsonInclude.Include.NON_NULL, JsonInclude.Include.USE_DEFAULTS)));
         builder.enable(EnumFeature.FAIL_ON_NUMBERS_FOR_ENUMS);
         builder.disable(DeserializationFeature.ACCEPT_FLOAT_AS_INT);
         builder.withCoercionConfig(LogicalType.Textual, config -> config

@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="xyz.xuan.server.mapper.PageViewMapper">
+
+    <!-- 统计和明细查询限定单个站点，时间含起始、不含结束。 -->
+    <sql id="viewRange">
+        page_view.site = #{query.site}
+        AND page_view.view_time >= #{query.startTime} AND page_view.view_time &lt; #{query.endTime}
+    </sql>
+
+    <!-- 每次打开计一次访问，独立访客在当前统计范围内按访客 ID 去重。 -->
+    <sql id="viewCounts">
+        COUNT(*) AS pv, COUNT(DISTINCT visitor_id) AS uv
+    </sql>
+
+    <!-- 只关联仍存在的文章，私密文章仅作者或具有全站详情权限的后台账号可见。 -->
+    <sql id="visibleArticle">
+        article.id = page_view.article_id
+        <if test="!reader.canReadPrivate">
+            AND (article.visibility &lt;> 2 OR article.author_id = #{reader.userId})
+        </if>
+    </sql>
+
+    <!-- 跨天访问的同一访客在整个区间只计一次。 -->
+    <select id="selectTotals" resultType="xyz.xuan.pojo.vo.admin.StatisticsVO">
+        SELECT <include refid="viewCounts"/>
+        FROM page_view WHERE <include refid="viewRange"/>
+    </select>
+
+    <!-- 逐日去重，按访问日期升序返回有记录的日期。 -->
+    <select id="selectTrend" resultType="xyz.xuan.pojo.vo.admin.StatisticsVO$Daily">
+        SELECT DATE(view_time) AS `date`, <include refid="viewCounts"/>
+        FROM page_view WHERE <include refid="viewRange"/>
+        GROUP BY DATE(view_time) ORDER BY DATE(view_time)
+    </select>
+
+    <!-- 按访问时的国家、省、市分组去重，访问次数降序，同次数按地区排列。 -->
+    <select id="selectRegions" resultType="xyz.xuan.pojo.vo.admin.StatisticsVO$Region">
+        SELECT country, province, city, <include refid="viewCounts"/>
+        FROM page_view WHERE <include refid="viewRange"/>
+        GROUP BY country, province, city ORDER BY pv DESC, country, province, city
+    </select>
+
+    <!-- 按来源域名分组去重，保留直接访问，按访问次数降序、域名升序排列。 -->
+    <select id="selectReferrers" resultType="xyz.xuan.pojo.vo.admin.StatisticsVO$Referrer">
+        SELECT referrer_host, <include refid="viewCounts"/>
+        FROM page_view WHERE <include refid="viewRange"/>
+        GROUP BY referrer_host ORDER BY pv DESC, referrer_host
+    </select>
+
+    <!-- 博客文章按实际打开次数降序，同次数按文章 ID 升序。 -->
+    <select id="selectArticleRanking" resultType="xyz.xuan.pojo.vo.admin.StatisticsVO$ArticleRank">
+        SELECT article.id AS article_id, article.title, COUNT(*) AS views
+        FROM page_view JOIN article ON <include refid="visibleArticle"/>
+        WHERE <include refid="viewRange"/>
+        GROUP BY article.id, article.title ORDER BY views DESC, article.id
+    </select>
+
+    <!-- 保留匿名和普通访问，隐藏不可见文章的路径，文章筛选仅匹配可见关联，按时间和 ID 倒序。 -->
+    <select id="selectPageViewPage" resultType="xyz.xuan.pojo.vo.admin.PageViewVO">
+        SELECT page_view.id, page_view.site, page_view.visitor_id, page_view.user_id, article.id AS article_id,
+               CASE WHEN page_view.article_id IS NULL OR article.id IS NOT NULL THEN page_view.page_path END AS page_path,
+               page_view.referrer_host, page_view.country, page_view.province, page_view.city,
+               page_view.browser, page_view.device_type, page_view.view_time
+        FROM page_view LEFT JOIN article ON <include refid="visibleArticle"/>
+        WHERE <include refid="viewRange"/>
+        <if test="query.visitorId != null">
+            AND page_view.visitor_id = #{query.visitorId}
+        </if>
+        <if test="query.articleId != null">
+            AND article.id = #{query.articleId}
+        </if>
+        ORDER BY page_view.view_time DESC, page_view.id DESC
+    </select>
+</mapper>

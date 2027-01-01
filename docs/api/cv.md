@@ -1,6 +1,6 @@
 # DriftingLeaves CV 简历接口设计
 
-简历页读取[经历](#experiences)、[技能](#skills)和[社交链接](./home.md#social)。页面展示成功后记录一次访问，切换页内标签无需重复上报。访问和在线登记始终使用 `CV` 及同一浏览器 UUID。
+简历页读取[经历](#experiences)、[技能](#skills)和[社交链接](./home.md#social)。页面展示成功后记录一次访问，切换页内标签无需重复上报。访问和在线登记始终使用 `CV` 及同一浏览器 UUID。[后台分站统计](./admin.md#stats)单独计算简历的 PV 和 UV，文章排行固定返回 `[]`。
 
 [1. 简历展示](#resume)　[共用接口](#shared)
 

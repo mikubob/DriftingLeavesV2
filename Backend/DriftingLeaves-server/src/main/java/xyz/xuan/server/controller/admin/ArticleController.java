@@ -126,7 +126,7 @@ public class ArticleController {
      * @return 审核结果响应
      */
     @PutMapping("/{id}/review")
-    @SaCheckPermission(type = AuthConstants.ADMIN_LOGIN_TYPE, value = "blog:article:review")
+    @SaCheckPermission(type = AuthConstants.ADMIN_LOGIN_TYPE, value = AuthConstants.ARTICLE_REVIEW)
     @LogOperation(action = OperationType.REVIEW, targetType = "文章")
     public ResponseResult<Void> reviewArticle(@PathVariable @Positive Long id,
                                               @Valid @RequestBody ArticleReviewDTO articleReviewDTO) {

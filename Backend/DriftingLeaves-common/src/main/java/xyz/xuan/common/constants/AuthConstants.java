@@ -23,6 +23,12 @@ public final class AuthConstants {
     public static final String ARTICLE_UPDATE_OWN = "blog:article:update:own";
     public static final String ARTICLE_SUBMIT = "blog:article:submit";
 
+    // 后台审核和首页待审数
+    public static final String ARTICLE_REVIEW = "blog:article:review";
+    public static final String COMMENT_REVIEW = "blog:comment:review";
+    public static final String GUESTBOOK_REVIEW = "blog:leave-word:review";
+    public static final String FRIEND_LINK_REVIEW = "blog:link:review";
+
     // 新增、编辑友链和上传 Logo
     public static final String FRIEND_LINK_ADD = "blog:link:add";
     public static final String FRIEND_LINK_UPDATE = "blog:link:update";

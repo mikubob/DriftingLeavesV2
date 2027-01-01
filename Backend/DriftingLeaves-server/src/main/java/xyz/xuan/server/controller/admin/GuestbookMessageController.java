@@ -82,7 +82,7 @@ public class GuestbookMessageController {
      * @return 审核结果
      */
     @PutMapping("/review")
-    @SaCheckPermission(type = AuthConstants.ADMIN_LOGIN_TYPE, value = "blog:leave-word:review")
+    @SaCheckPermission(type = AuthConstants.ADMIN_LOGIN_TYPE, value = AuthConstants.GUESTBOOK_REVIEW)
     @LogOperation(action = OperationType.REVIEW, targetType = "留言")
     public ResponseResult<Void> approveGuestbookMessages(@Valid @RequestBody BatchIdDTO batchIdDTO) {
         guestbookMessageService.approveGuestbookMessages(batchIdDTO.getIds());

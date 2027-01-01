@@ -1,8 +1,8 @@
 # DriftingLeaves
 
-后端使用 Java 21、Spring Boot 4.1.2、UTF-8 和 Maven。当前提供健康检查、博客邮箱注册与找回密码、GitHub 和 Gitee 登录与绑定、两端密码登录、退出、本人信息、博客资料编辑、后台路由菜单、用户管理、角色授权、菜单管理、动作权限管理、IP 封禁、站点与站长资料、社交链接、登录与操作日志、邮件订阅、访问记录、访客管理、在线人数、分类与标签管理、写稿与送审、文章审核与发布、回收站、博客阅读与点赞、评论与回复、留言板、友链管理与申请、简历经历与技能、图片上传和文件管理。
+后端使用 Java 21、Spring Boot 4.1.2、UTF-8 和 Maven。当前提供健康检查、博客邮箱注册与找回密码、GitHub 和 Gitee 登录与绑定、两端密码登录、退出、本人信息、博客资料编辑、后台路由菜单、用户管理、角色授权、菜单管理、动作权限管理、IP 封禁、站点与站长资料、社交链接、登录与操作日志、邮件订阅、分站统计、待审数、访问记录、访客管理、在线人数、分类与标签管理、写稿与送审、文章审核与发布、回收站、博客阅读与点赞、评论与回复、留言板、友链管理与申请、简历经历与技能、图片上传和文件管理。
 
-按[接口开发分批清单](docs/api/batches.md)查看每批涉及的四端接口和验收要点。
+四端共开放 183 个业务接口（181 个 HTTP、2 个 WebSocket），健康检查单独计算。按[接口开发分批清单](docs/api/batches.md)查看每批涉及的四端接口和验收要点。
 
 容器部署见 [Docker 部署说明](DockerForDriftingLeaves/README.md)。四端 HTTP 业务接口统一返回 `Cache-Control: no-store`，私有图片的 OSS 签名也指定禁止缓存。静态文件由 Nginx 按文件名区分缓存策略。
 
@@ -81,7 +81,7 @@ curl.exe -i http://127.0.0.1:8080/api/health
 | 友链分组 | — | [查询全部分组、新增、改名、排序和批量删除](docs/api/admin.md#link-groups-list) |
 | 简历经历 | [按类型展示可见经历](docs/api/cv.md#experiences) | [类型与经历管理](docs/api/admin.md#experiences)、[上传 Logo](docs/api/admin.md#experience-image) |
 | 简历技能 | [按分组展示可见技能](docs/api/cv.md#skills) | [分组与技能管理](docs/api/admin.md#skills)、[上传图标](docs/api/admin.md#skill-image) |
-| 访问统计 | [三端共用页面访问上报和在线登记](docs/api/home.md#traffic) | [访客分页与详情](docs/api/admin.md#visitors)、[分站在线人数](docs/api/admin.md#online) |
+| 访问统计 | [三端共用页面访问上报和在线登记](docs/api/home.md#traffic) | [分站统计与在线人数](docs/api/admin.md#stats)、[待审数](docs/api/admin.md#pending)、[明细查询与清理](docs/api/admin.md#page-views)、[访客分页与详情](docs/api/admin.md#visitors) |
 | IP 封禁 | — | [生效规则分页、封禁或更新、解封](docs/api/admin.md#blocks) |
 | 用户头像 | [更换本人头像](docs/api/blog.md#avatar) | [上传用户头像](docs/api/admin.md#user-image) |
 | 网站与站长 | [与首页共用 GET /api/site](docs/api/home.md#site) | [详情、网站和站长资料、开放与审核开关](docs/api/admin.md#site)、[上传图片](docs/api/admin.md#site-image) |
@@ -105,6 +105,12 @@ curl.exe -i http://127.0.0.1:8080/api/health
 - 三个前台共用 [WS /api/ws/visitor](docs/api/home.md#heartbeat)。每个标签页在握手查询参数中携带 `site` 和 `visitorKey`，连接成功即登记。握手和访问上报按站点核对 `Origin`，握手和心跳检查 IP 封禁。
 - 后台通过 [WS /api/admin/ws/statistics](docs/api/admin.md#online) 订阅，来源须匹配 `DL_ADMIN_URL`。连接后 10 秒内用 `AUTH` 消息提交后台令牌，令牌不写入 URL。认证成功后立即收到包含 `blog`、`home`、`cv` 的 JSON 快照，推送和心跳时复核会话、`admin:access` 与 `traffic:statistics:online`。
 - 两端每 30 秒发送纯文本 `ping`，收到 `pong`。单实例内存按站点和 UUID 去重，首个标签页上线或最后一个连接关闭时立即推送。每秒清理认证超时或 90 秒未发心跳的连接。重连沿用原 UUID，后台重新认证，不补报访问记录。在线状态不写 MySQL 和 Redis。
+
+[分站统计](docs/api/admin.md#stats)和[访问明细](docs/api/admin.md#page-views)按北京时间查询，含起始、不含结束。PV 按成功访问次数累计，UV 在整个区间内按访客去重。每日趋势、地区和来源分别在组内去重。同一访客跨两天各读同一篇文章一次，区间 PV 为 2、UV 为 1，两天的 UV 各为 1。
+
+只有博客返回文章排行。私密文章仅对作者本人或有 `blog:article:details` 的后台账号展示关联。一次[清理请求](docs/api/admin.md#page-views-clear)按站点每批删除最多 500 条早于截止时间的明细，直至清完。历史统计随之变化，访客档案和文章累计阅读量保留。
+
+[后台首页待审数](docs/api/admin.md#pending)按文章、评论、留言和友链审核权限分别查询。未授权的字段省略，已授权且没有待审记录时返回 0。只计入本人可审核的主留言。没有任何审核权限时返回 403。
 
 ## 分页与业务 ID
 
@@ -142,7 +148,7 @@ curl.exe -i http://127.0.0.1:8080/api/health
 
 ## JSON 与时间约定
 
-[JacksonConfig](Backend/DriftingLeaves-server/src/main/java/xyz/xuan/server/config/JacksonConfig.java) 统一配置接口 JSON。业务 ID、状态和数量传整数。请求体中的数字、布尔值不能代替文本，字符串和小数不能代替整数。请求体中的枚举按名称匹配，忽略首尾空格，区分大小写，禁止使用数字或数字字符串表示枚举序号。类型错误返回 400。响应保留空值字段，包括 `data: null`。
+[JacksonConfig](Backend/DriftingLeaves-server/src/main/java/xyz/xuan/server/config/JacksonConfig.java) 统一配置接口 JSON。业务 ID、状态和数量传整数。请求体中的数字、布尔值不能代替文本，字符串和小数不能代替整数。请求体中的枚举按名称匹配，忽略首尾空格，区分大小写，禁止使用数字或数字字符串表示枚举序号。类型错误返回 400。响应保留空值字段，包括 `data: null`。待审数单独省略未授权的项目。
 
 [TimeConfig](Backend/DriftingLeaves-server/src/main/java/xyz/xuan/server/config/TimeConfig.java) 统一设置 JVM 和 MySQL 会话的北京时间，提供时钟及查询参数、表单的时间转换。查询参数和表单中的 `LocalDateTime` 空白值按 `null` 处理。Jackson 复用相同时区和格式。日期时间使用 `yyyy-MM-dd HH:mm:ss`，纯日期使用 `yyyy-MM-dd`。JSON 中两者都使用字符串，允许为空时传 `null`。数据库使用秒级 `DATETIME` 和纯日期 `DATE`。业务代码通过注入的 `Clock` 获取精确到秒的北京时间。
 

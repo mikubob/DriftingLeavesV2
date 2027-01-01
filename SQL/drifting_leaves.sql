@@ -1484,24 +1484,50 @@ COMMIT;
 -- ORDER BY last_visit_time DESC, id DESC LIMIT :offset, :page_size;
 -- SELECT id, first_visit_time, last_visit_time, visitor_key, last_ip FROM visitor WHERE id = :visitor_id;
 
--- 2. 分站统计时间段内的浏览次数和独立访客数。同一访客在每个访问过的站点各计一次。
--- SELECT site, COUNT(*) AS pv, COUNT(DISTINCT visitor_id) AS uv
--- FROM page_view WHERE view_time >= :start_time AND view_time < :end_time GROUP BY site;
+-- 2. 单站区间总量。时间含起始、不含结束，跨天访问的同一访客只计一次。
+-- SELECT COUNT(*) AS pv, COUNT(DISTINCT visitor_id) AS uv FROM page_view
+-- WHERE site = :site AND view_time >= :start_time AND view_time < :end_time;
 
--- 3. 单站每日趋势。统计区间左闭右开，起止时间与写入时间使用相同时区。
--- SELECT DATE(view_time) AS visit_date, COUNT(*) AS pv, COUNT(DISTINCT visitor_id) AS uv
+-- 3. 每日趋势、地区和来源各自在组内去重。直接访问保留在空域名组。
+-- SELECT DATE(view_time) AS `date`, COUNT(*) AS pv, COUNT(DISTINCT visitor_id) AS uv
 -- FROM page_view WHERE site = :site AND view_time >= :start_time AND view_time < :end_time
--- GROUP BY DATE(view_time) ORDER BY visit_date;
+-- GROUP BY DATE(view_time) ORDER BY DATE(view_time);
+-- SELECT country, province, city, COUNT(*) AS pv, COUNT(DISTINCT visitor_id) AS uv
+-- FROM page_view WHERE site = :site AND view_time >= :start_time AND view_time < :end_time
+-- GROUP BY country, province, city ORDER BY pv DESC, country, province, city;
+-- SELECT referrer_host, COUNT(*) AS pv, COUNT(DISTINCT visitor_id) AS uv
+-- FROM page_view WHERE site = :site AND view_time >= :start_time AND view_time < :end_time
+-- GROUP BY referrer_host ORDER BY pv DESC, referrer_host;
 
--- 4. 单站文章排行按实际打开次数统计，重复访问不去重。
--- SELECT page_view.article_id, article.title, COUNT(*) AS views
+-- 4. 仅 BLOG 查询仍存在的文章，按区间内实际打开次数排行。私密文章仅作者或有全站详情权限的后台账号可见。
+-- SELECT article.id AS article_id, article.title, COUNT(*) AS views
 -- FROM page_view JOIN article ON article.id = page_view.article_id
--- WHERE page_view.site = :site AND page_view.view_time >= :start_time AND page_view.view_time < :end_time
+-- WHERE page_view.site = 'BLOG' AND page_view.view_time >= :start_time AND page_view.view_time < :end_time
 --   AND (article.visibility <> 2 OR article.author_id = :user_id OR :can_read_private_article = 1)
--- GROUP BY page_view.article_id, article.title ORDER BY views DESC, page_view.article_id LIMIT :page_size;
+-- GROUP BY article.id, article.title ORDER BY views DESC, article.id;
 
--- 5. 按站点分批清理指定时间前的访问明细。清理会影响历史统计，不扣减文章累计阅读量。
--- DELETE FROM page_view WHERE site = :site AND view_time < :cutoff ORDER BY view_time, id LIMIT 500;
+-- 5. 明细保留访问时的身份、地区和设备。按文章筛选时只匹配可见关联。
+-- SELECT page_view.id, page_view.site, page_view.visitor_id, page_view.user_id, article.id AS article_id,
+--        CASE WHEN page_view.article_id IS NULL OR article.id IS NOT NULL THEN page_view.page_path END AS page_path,
+--        page_view.referrer_host, page_view.country, page_view.province, page_view.city,
+--        page_view.browser, page_view.device_type, page_view.view_time
+-- FROM page_view LEFT JOIN article ON article.id = page_view.article_id
+--   AND (article.visibility <> 2 OR article.author_id = :user_id OR :can_read_private_article = 1)
+-- WHERE page_view.site = :site AND page_view.view_time >= :start_time AND page_view.view_time < :end_time
+--   AND (:visitor_id IS NULL OR page_view.visitor_id = :visitor_id)
+--   AND (:article_id IS NULL OR article.id = :article_id)
+-- ORDER BY page_view.view_time DESC, page_view.id DESC LIMIT :offset, :page_size;
+
+-- 6. 按站点分批清理指定时间前的访问明细。清理会影响历史统计，不扣减文章累计阅读量。
+-- DELETE FROM page_view WHERE site = :site AND view_time < :cutoff LIMIT 500;
+-- 一次请求循环执行到删除不足 500 行。后台操作日志记为“清理”，对象为“页面访问记录”，目标 ID 为空。
+
+-- 7. 首页待审数。按文章、评论、留言和友链审核权限分别执行，无权项不查询、不返回。
+-- SELECT COUNT(*) AS articles FROM article WHERE status = 1 AND trash_time IS NULL;
+-- SELECT COUNT(*) AS comments FROM article_comment WHERE status = 0;
+-- SELECT COUNT(*) AS messages FROM guestbook_message WHERE status = 0 AND root_id IS NULL
+--   AND (is_private = 0 OR user_id = :user_id OR :can_read_private_message = 1);
+-- SELECT COUNT(*) AS links FROM friend_link WHERE status = 0;
 
 -- IP 封禁操作示例
 -- 1. 在 Blog、Home、CV 请求入口检查，命中时拒绝请求且不计入访问统计。

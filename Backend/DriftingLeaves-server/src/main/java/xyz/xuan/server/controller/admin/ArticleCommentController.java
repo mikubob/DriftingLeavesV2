@@ -105,7 +105,7 @@ public class ArticleCommentController {
      * @return 审核结果
      */
     @PutMapping("/review")
-    @SaCheckPermission(type = AuthConstants.ADMIN_LOGIN_TYPE, value = "blog:comment:review")
+    @SaCheckPermission(type = AuthConstants.ADMIN_LOGIN_TYPE, value = AuthConstants.COMMENT_REVIEW)
     @LogOperation(action = OperationType.REVIEW, targetType = "文章评论")
     public ResponseResult<Void> approveArticleComments(@Valid @RequestBody BatchIdDTO batchIdDTO) {
         articleCommentService.approveArticleComments(batchIdDTO.getIds());

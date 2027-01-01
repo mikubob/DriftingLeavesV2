@@ -149,7 +149,7 @@ public class FriendLinkController {
      * @return 审核结果
      */
     @PutMapping("/review")
-    @SaCheckPermission(type = AuthConstants.ADMIN_LOGIN_TYPE, value = "blog:link:review")
+    @SaCheckPermission(type = AuthConstants.ADMIN_LOGIN_TYPE, value = AuthConstants.FRIEND_LINK_REVIEW)
     @LogOperation(action = OperationType.REVIEW, targetType = "友链")
     public ResponseResult<Void> approveFriendLinks(@Valid @RequestBody FriendLinkReviewDTO friendLinkReviewDTO) {
         friendLinkService.approveFriendLinks(friendLinkReviewDTO.getIds(), friendLinkReviewDTO.getGroupId());

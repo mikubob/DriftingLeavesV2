@@ -1257,6 +1257,8 @@ GET /api/blog/articles?pageNum=1&pageSize=10&categorySlug=notes&tagSlug=walk
 
 服务端在同一事务内更新访客、写入一条 `BLOG` 访问记录并累加阅读量。页面路径为 `/articles/{slug}`。每次打开只请求一次详情，跳过 `POST /api/page-views`，心跳照常发送。刷新或重新打开另计一次。客户端避免预取详情和自动重试，同一页面复用首次响应。服务端按成功请求计数，不按 IP 去重。阅读不改变文章修改时间。
 
+同一 UUID 在查询区间内成功读取同一篇文章两次，[博客统计](./admin.md#stats)增加 2 次 PV，该访客只算 1 个 UV。文章累计阅读量增加 2，[清理访问明细](./admin.md#page-views-clear)后仍保留这两次阅读。
+
 #### 4.2.2 请求参数
 
 参数格式：路径参数 + 请求头
