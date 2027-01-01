@@ -7,7 +7,6 @@ import xyz.xuan.pojo.entity.GuestbookMessage;
 import xyz.xuan.pojo.enums.EmailCodePurpose;
 
 import java.time.Duration;
-import java.util.List;
 
 /**
  * 验证码和订阅邮件服务。订阅通知由业务在事务提交并核对内容可见性后调用。
@@ -26,17 +25,11 @@ public interface EmailService {
     void sendVerificationCode(String email, EmailCodePurpose purpose, String code, Duration validity);
 
     /**
-     * 向首次公开时已订阅的用户发送新文章通知
+     * 文章首次公开提交后，异步分批向符合条件的订阅者发信
      *
-     * @param userId       已核对首次公开时间的订阅用户 ID
-     * @param article      当前仍公开可读的文章
-     * @param categoryName 公开分类名，无分类时为空
-     * @param tagNames     公开标签名列表
-     * @param wordCount    文章正文字数
-     * @throws BusinessException 邮件发送失败
+     * @param articleId 首次公开的文章 ID
      */
-    void sendArticleNotification(Long userId, Article article, String categoryName, List<String> tagNames,
-                                 int wordCount);
+    void sendArticleNotifications(Long articleId);
 
     /**
      * 向仍有阅读权限的直接被回复人发送评论回复通知

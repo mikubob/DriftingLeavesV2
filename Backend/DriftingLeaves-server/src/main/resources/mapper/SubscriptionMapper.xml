@@ -42,21 +42,49 @@
         WHERE subscription.user_id = #{userId}
     </select>
 
-    <!--
-        发信前核对账号启用状态和当前邮箱的验证时间。用户须仍在订阅，且后台未暂停投递。
-        只检查本次通知对应的偏好，条件不满足时不返回邮箱。
-    -->
+    <!-- 账号启用、邮箱已验证、用户仍订阅且后台未暂停投递。 -->
+    <sql id="deliveryConditions">
+        `user`.status = 1 AND `user`.email IS NOT NULL AND `user`.email_verified_time IS NOT NULL
+        AND subscription.is_subscribed = 1 AND subscription.is_disabled = 0
+    </sql>
+
+    <!-- 按通知类型核对当前邮箱和对应偏好。 -->
     <select id="selectNotificationEmail" resultType="string">
         SELECT `user`.email
         FROM subscription
         JOIN `user` ON `user`.id = subscription.user_id
         WHERE subscription.user_id = #{userId}
-          AND `user`.status = 1 AND `user`.email IS NOT NULL AND `user`.email_verified_time IS NOT NULL
-          AND subscription.is_subscribed = 1 AND subscription.is_disabled = 0
+          AND <include refid="deliveryConditions"/>
           AND CASE #{notification}
                   WHEN 'ARTICLE' THEN subscription.notify_article
                   WHEN 'COMMENT_REPLY' THEN subscription.notify_comment_reply
                   WHEN 'GUESTBOOK_REPLY' THEN subscription.notify_guestbook_reply
               END = 1
+    </select>
+
+    <!-- 文章仍公开可读，订阅时间不晚于首次公开时间，且当前接收新文章通知。 -->
+    <sql id="articleRecipients">
+        FROM subscription
+        JOIN `user` ON `user`.id = subscription.user_id
+        JOIN article ON article.id = #{articleId}
+        WHERE <include refid="deliveryConditions"/>
+          AND subscription.notify_article = 1
+          AND article.status = 2 AND article.visibility = 0 AND article.trash_time IS NULL
+          AND subscription.subscribe_time &lt;= article.first_public_time
+    </sql>
+
+    <!-- 按用户 ID 升序分批读取收件人，避免投递期间退订导致翻页遗漏。 -->
+    <select id="selectArticleSubscriberIds" resultType="long">
+        SELECT subscription.user_id
+        <include refid="articleRecipients"/>
+          AND subscription.user_id &gt; #{lastUserId}
+        ORDER BY subscription.user_id LIMIT 100
+    </select>
+
+    <!-- 发送每封邮件前重新核对文章和订阅状态，取最新验证邮箱。 -->
+    <select id="selectArticleNotificationEmail" resultType="string">
+        SELECT `user`.email
+        <include refid="articleRecipients"/>
+          AND subscription.user_id = #{userId}
     </select>
 </mapper>

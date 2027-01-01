@@ -5,6 +5,7 @@ import org.springframework.web.multipart.MultipartFile;
 import xyz.xuan.common.result.PageResult;
 import xyz.xuan.pojo.dto.admin.ArticleDTO;
 import xyz.xuan.pojo.dto.admin.ArticleQueryDTO;
+import xyz.xuan.pojo.dto.admin.ArticleReviewDTO;
 import xyz.xuan.pojo.dto.admin.ArticleUpdateDTO;
 import xyz.xuan.pojo.entity.Article;
 import xyz.xuan.pojo.enums.UploadEnum;
@@ -14,7 +15,7 @@ import xyz.xuan.pojo.vo.admin.ArticleListVO;
 import xyz.xuan.pojo.vo.admin.ArticleOptionsVO;
 
 /**
- * 文章管理与稿件送审服务
+ * 文章管理、审核与发布服务
  */
 public interface ArticleService extends IService<Article> {
 
@@ -66,4 +67,20 @@ public interface ArticleService extends IService<Article> {
      * @return 对象键和预览地址
      */
     ImageUploadVO uploadArticleImage(Long articleId, UploadEnum uploadEnum, MultipartFile file);
+
+    /**
+     * 通过并发布待审稿，或记录驳回原因
+     *
+     * @param articleId        文章 ID
+     * @param articleReviewDTO 审核结果
+     */
+    void reviewArticle(Long articleId, ArticleReviewDTO articleReviewDTO);
+
+    /**
+     * 直接发布或下架文章
+     *
+     * @param articleId 文章 ID
+     * @param published 1 发布，0 下架
+     */
+    void updateArticlePublication(Long articleId, Integer published);
 }

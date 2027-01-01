@@ -9,6 +9,8 @@ import xyz.xuan.pojo.enums.SubscriptionNotification;
 import xyz.xuan.pojo.vo.admin.SubscriptionDetailVO;
 import xyz.xuan.pojo.vo.admin.SubscriptionListVO;
 
+import java.util.List;
+
 /**
  * 邮件订阅映射
  */
@@ -41,4 +43,22 @@ public interface SubscriptionMapper extends BaseMapper<Subscription> {
      */
     String selectNotificationEmail(@Param("userId") Long userId,
                                    @Param("notification") SubscriptionNotification notification);
+
+    /**
+     * 按用户 ID 升序读取文章首次公开时已订阅且当前可投递的用户
+     *
+     * @param articleId  文章 ID
+     * @param lastUserId 上批最后一个用户 ID
+     * @return 本批收件用户 ID
+     */
+    List<Long> selectArticleSubscriberIds(@Param("articleId") Long articleId, @Param("lastUserId") Long lastUserId);
+
+    /**
+     * 逐封复核文章公开状态和收件资格
+     *
+     * @param articleId 文章 ID
+     * @param userId    收件用户 ID
+     * @return 当前已验证邮箱，不符合条件时为空
+     */
+    String selectArticleNotificationEmail(@Param("articleId") Long articleId, @Param("userId") Long userId);
 }

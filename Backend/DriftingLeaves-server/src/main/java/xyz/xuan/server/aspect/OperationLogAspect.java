@@ -14,7 +14,10 @@ import org.springframework.expression.spel.support.SimpleEvaluationContext;
 import org.springframework.stereotype.Component;
 import xyz.xuan.common.constants.AuthConstants;
 import xyz.xuan.common.exception.BusinessException;
+import xyz.xuan.pojo.dto.admin.ArticlePublicationDTO;
+import xyz.xuan.pojo.dto.admin.ArticleTrashDTO;
 import xyz.xuan.pojo.entity.OperationLog;
+import xyz.xuan.pojo.enums.OperationType;
 import xyz.xuan.pojo.enums.ResultEnum;
 import xyz.xuan.server.annotation.LogOperation;
 import xyz.xuan.server.service.OperationLogService;
@@ -54,7 +57,7 @@ public class OperationLogAspect {
 
         OperationLog operationLog = OperationLog.builder()
                 .userId(SaManager.getStpLogic(AuthConstants.ADMIN_LOGIN_TYPE).getLoginIdAsLong())
-                .action(operation.action().getDescription())
+                .action(resolveAction(joinPoint.getArgs(), operation.action()).getDescription())
                 .targetType(operation.targetType())
                 .targetId(resolveTargetId(joinPoint, operation.targetId()))
                 .ipAddress(IpUtils.getClientIp(request))
@@ -106,5 +109,24 @@ public class OperationLogAspect {
             log.warn("操作日志目标解析失败 {} {}", expression, exception.getClass().getSimpleName());
         }
         return null;
+    }
+
+    /**
+     * 同一接口支持相反操作时按本次请求记录动作
+     *
+     * @param arguments 控制器参数
+     * @param action    注解声明的动作
+     * @return 本次操作类型
+     */
+    private OperationType resolveAction(Object[] arguments, OperationType action) {
+        for (Object argument : arguments) {
+            if (argument instanceof ArticlePublicationDTO publication && publication.getPublished() == 0) {
+                return OperationType.OFFLINE;
+            }
+            if (argument instanceof ArticleTrashDTO trash && trash.getInTrash() == 0) {
+                return OperationType.RESTORE;
+            }
+        }
+        return action;
     }
 }

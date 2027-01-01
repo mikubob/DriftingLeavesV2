@@ -304,4 +304,20 @@ public class SiteSettingServiceImpl extends ServiceImpl<SiteSettingMapper, SiteS
         }
         return owner;
     }
+
+    /**
+     * 只更新站点设置，保留已回收文章的到期时间
+     *
+     * @param articleTrashDays 保留天数，0 不自动清理
+     */
+    @Override
+    public void updateArticleTrashDays(Integer articleTrashDays) {
+        boolean updated = lambdaUpdate()
+                .eq(SiteSetting::getId, SITE_ID)
+                .set(SiteSetting::getArticleTrashDays, articleTrashDays)
+                .update();
+        if (!updated) {
+            throw new BusinessException(500, "回收站保留天数保存失败");
+        }
+    }
 }

@@ -10,6 +10,7 @@ import xyz.xuan.pojo.vo.admin.ArticleListVO;
 import xyz.xuan.pojo.vo.admin.ArticleOptionVO;
 import xyz.xuan.pojo.vo.admin.ArticleTagVO;
 
+import java.time.LocalDateTime;
 import java.util.List;
 
 /**
@@ -64,4 +65,15 @@ public interface ArticleMapper extends BaseMapper<Article> {
      * @return 更新行数
      */
     int updateArticleDraft(Article article);
+
+    /**
+     * 按审核或直接发布的来源状态发布未回收文章
+     *
+     * @param articleId 文章 ID
+     * @param reviewed  是否审核通过
+     * @param now       本次发布时间
+     * @return 发布的文章数
+     */
+    int publishArticle(@Param("articleId") Long articleId, @Param("reviewed") boolean reviewed,
+                       @Param("now") LocalDateTime now);
 }

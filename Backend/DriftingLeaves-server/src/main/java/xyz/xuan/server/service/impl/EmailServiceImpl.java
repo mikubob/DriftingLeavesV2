@@ -1,10 +1,12 @@
 package xyz.xuan.server.service.impl;
 
 import cn.hutool.core.util.StrUtil;
+import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import jakarta.annotation.PostConstruct;
 import jakarta.mail.MessagingException;
 import jakarta.mail.internet.MimeMessage;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
@@ -13,16 +15,26 @@ import org.springframework.core.io.ClassPathResource;
 import org.springframework.mail.MailException;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.mail.javamail.MimeMessageHelper;
+import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 import xyz.xuan.common.exception.BusinessException;
 import xyz.xuan.pojo.entity.Article;
 import xyz.xuan.pojo.entity.ArticleComment;
+import xyz.xuan.pojo.entity.ArticleContent;
+import xyz.xuan.pojo.entity.Category;
 import xyz.xuan.pojo.entity.GuestbookMessage;
 import xyz.xuan.pojo.entity.SiteSetting;
+import xyz.xuan.pojo.enums.ArticleStatusEnum;
+import xyz.xuan.pojo.enums.ArticleVisibilityEnum;
 import xyz.xuan.pojo.enums.EmailCodePurpose;
 import xyz.xuan.pojo.enums.EmailTemplate;
 import xyz.xuan.pojo.enums.SubscriptionNotification;
+import xyz.xuan.pojo.enums.VisibleEnum;
 import xyz.xuan.pojo.enums.YesNoEnum;
+import xyz.xuan.pojo.vo.admin.ArticleTagVO;
+import xyz.xuan.server.mapper.ArticleContentMapper;
+import xyz.xuan.server.mapper.ArticleMapper;
+import xyz.xuan.server.mapper.CategoryMapper;
 import xyz.xuan.server.mapper.SubscriptionMapper;
 import xyz.xuan.server.properties.WebsiteProperties;
 import xyz.xuan.server.service.EmailService;
@@ -39,6 +51,7 @@ import java.util.Locale;
 /**
  * 使用站点当前资料生成并发送 HTML 邮件
  */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class EmailServiceImpl implements EmailService {
@@ -49,6 +62,9 @@ public class EmailServiceImpl implements EmailService {
     private final WebsiteProperties websiteProperties;
     private final SiteSettingService siteSettingService;
     private final SubscriptionMapper subscriptionMapper;
+    private final ArticleMapper articleMapper;
+    private final ArticleContentMapper articleContentMapper;
+    private final CategoryMapper categoryMapper;
 
     @Value("${spring.mail.username}")
     private String sender;
@@ -103,6 +119,62 @@ public class EmailServiceImpl implements EmailService {
     }
 
     /**
+     * 提交后读取仍公开的正文和可见分类、标签，按用户 ID 分批通知
+     *
+     * @param articleId 首次公开的文章 ID
+     */
+    @Async
+    @Override
+    public void sendArticleNotifications(Long articleId) {
+        Article article = articleMapper.selectOne(Wrappers.<Article>lambdaQuery()
+                .eq(Article::getId, articleId)
+                .eq(Article::getStatus, ArticleStatusEnum.PUBLISHED.getCode())
+                .eq(Article::getVisibility, ArticleVisibilityEnum.PUBLIC.getCode())
+                .isNull(Article::getTrashTime)
+                .isNotNull(Article::getFirstPublicTime));
+        if (article == null) {
+            return;
+        }
+
+        String categoryName = null;
+        if (article.getCategoryId() != null) {
+            Category category = categoryMapper.selectById(article.getCategoryId());
+            if (category != null && category.getIsVisible() == VisibleEnum.VISIBLE.getCode()) {
+                categoryName = category.getCategoryName();
+            }
+        }
+        List<ArticleTagVO> tags = articleMapper.selectArticleTags(articleId);
+        List<String> tagNames = tags.stream()
+                .filter(tag -> tag.getIsVisible() == VisibleEnum.VISIBLE.getCode())
+                .map(ArticleTagVO::getName)
+                .toList();
+        ArticleContent content = articleContentMapper.selectOne(Wrappers.<ArticleContent>lambdaQuery()
+                .select(ArticleContent::getContentHtml)
+                .eq(ArticleContent::getArticleId, articleId));
+        if (content == null) {
+            return;
+        }
+        String text = StrUtil.cleanBlank(Jsoup.parseBodyFragment(content.getContentHtml()).text());
+        int wordCount = text.codePointCount(0, text.length());
+
+        Long lastUserId = 0L;
+        while (true) {
+            List<Long> userIds = subscriptionMapper.selectArticleSubscriberIds(articleId, lastUserId);
+            if (userIds.isEmpty()) {
+                return;
+            }
+            for (Long userId : userIds) {
+                try {
+                    sendArticleNotification(userId, article, categoryName, tagNames, wordCount);
+                } catch (BusinessException exception) {
+                    log.warn("新文章通知发送失败，文章 ID {}，用户 ID {}", articleId, userId);
+                }
+            }
+            lastUserId = userIds.getLast();
+        }
+    }
+
+    /**
      * 复核新文章投递资格，按公开资料生成文章卡片
      *
      * @param userId       已核对首次公开时间的订阅用户 ID
@@ -112,11 +184,10 @@ public class EmailServiceImpl implements EmailService {
      * @param wordCount    文章正文字数
      * @throws BusinessException 邮件发送失败
      */
-    @Override
-    public void sendArticleNotification(Long userId, Article article, String categoryName, List<String> tagNames,
-                                        int wordCount) {
+    private void sendArticleNotification(Long userId, Article article, String categoryName, List<String> tagNames,
+                                         int wordCount) {
         SubscriptionNotification notification = SubscriptionNotification.ARTICLE;
-        String email = subscriptionMapper.selectNotificationEmail(userId, notification);
+        String email = subscriptionMapper.selectArticleNotificationEmail(article.getId(), userId);
         if (email == null) {
             return;
         }

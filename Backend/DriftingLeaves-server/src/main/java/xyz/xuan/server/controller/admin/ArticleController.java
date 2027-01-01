@@ -5,6 +5,7 @@ import cn.dev33.satoken.annotation.SaMode;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Positive;
 import lombok.RequiredArgsConstructor;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -18,8 +19,13 @@ import xyz.xuan.common.constants.AuthConstants;
 import xyz.xuan.common.result.PageResult;
 import xyz.xuan.common.result.ResponseResult;
 import xyz.xuan.pojo.dto.admin.ArticleDTO;
+import xyz.xuan.pojo.dto.admin.ArticlePublicationDTO;
 import xyz.xuan.pojo.dto.admin.ArticleQueryDTO;
+import xyz.xuan.pojo.dto.admin.ArticleReviewDTO;
+import xyz.xuan.pojo.dto.admin.ArticleTrashDTO;
+import xyz.xuan.pojo.dto.admin.ArticleTrashDaysDTO;
 import xyz.xuan.pojo.dto.admin.ArticleUpdateDTO;
+import xyz.xuan.pojo.dto.admin.BatchIdDTO;
 import xyz.xuan.pojo.enums.OperationType;
 import xyz.xuan.pojo.enums.UploadEnum;
 import xyz.xuan.pojo.vo.ImageUploadVO;
@@ -29,6 +35,8 @@ import xyz.xuan.pojo.vo.admin.ArticleOptionsVO;
 import xyz.xuan.server.annotation.AccessLimit;
 import xyz.xuan.server.annotation.LogOperation;
 import xyz.xuan.server.service.ArticleService;
+import xyz.xuan.server.service.ArticleTrashService;
+import xyz.xuan.server.service.SiteSettingService;
 
 /**
  * 后台文章管理接口
@@ -39,6 +47,8 @@ import xyz.xuan.server.service.ArticleService;
 public class ArticleController {
 
     private final ArticleService articleService;
+    private final ArticleTrashService articleTrashService;
+    private final SiteSettingService siteSettingService;
 
     /**
      * 分页查询文章或回收站
@@ -105,6 +115,78 @@ public class ArticleController {
     public ResponseResult<Void> updateArticle(@PathVariable @Positive Long id,
                                               @Valid @RequestBody ArticleUpdateDTO articleUpdateDTO) {
         articleService.updateArticle(id, articleUpdateDTO);
+        return ResponseResult.ok();
+    }
+
+    /**
+     * 审核待审稿，通过时立即发布
+     *
+     * @param id               文章 ID
+     * @param articleReviewDTO 审核结果
+     * @return 审核结果响应
+     */
+    @PutMapping("/{id}/review")
+    @SaCheckPermission(type = AuthConstants.ADMIN_LOGIN_TYPE, value = "blog:article:review")
+    @LogOperation(action = OperationType.REVIEW, targetType = "文章")
+    public ResponseResult<Void> reviewArticle(@PathVariable @Positive Long id,
+                                              @Valid @RequestBody ArticleReviewDTO articleReviewDTO) {
+        articleService.reviewArticle(id, articleReviewDTO);
+        return ResponseResult.ok();
+    }
+
+    /**
+     * 直接发布或下架文章
+     *
+     * @param id                    文章 ID
+     * @param articlePublicationDTO 发布设置
+     * @return 操作结果
+     */
+    @PutMapping("/{id}/publication")
+    @LogOperation(action = OperationType.PUBLISH, targetType = "文章")
+    public ResponseResult<Void> updateArticlePublication(
+            @PathVariable @Positive Long id, @Valid @RequestBody ArticlePublicationDTO articlePublicationDTO) {
+        articleService.updateArticlePublication(id, articlePublicationDTO.getPublished());
+        return ResponseResult.ok();
+    }
+
+    /**
+     * 批量移入回收站或恢复为草稿
+     *
+     * @param articleTrashDTO 文章 ID 和目标回收状态
+     * @return 操作结果
+     */
+    @PutMapping("/trash")
+    @LogOperation(action = OperationType.TRASH, targetType = "文章")
+    public ResponseResult<Void> updateArticleTrash(@Valid @RequestBody ArticleTrashDTO articleTrashDTO) {
+        articleTrashService.updateArticleTrash(articleTrashDTO.getIds(), articleTrashDTO.getInTrash());
+        return ResponseResult.ok();
+    }
+
+    /**
+     * 设置新回收文章的保留天数
+     *
+     * @param articleTrashDaysDTO 回收站设置
+     * @return 设置结果
+     */
+    @PutMapping("/trash-days")
+    @SaCheckPermission(type = AuthConstants.ADMIN_LOGIN_TYPE, value = "blog:article:trash:config")
+    @LogOperation(action = OperationType.SET, targetType = "回收站保留天数")
+    public ResponseResult<Void> updateArticleTrashDays(@Valid @RequestBody ArticleTrashDaysDTO articleTrashDaysDTO) {
+        siteSettingService.updateArticleTrashDays(articleTrashDaysDTO.getArticleTrashDays());
+        return ResponseResult.ok();
+    }
+
+    /**
+     * 永久删除选中的回收站文章
+     *
+     * @param batchIdDTO 文章 ID 列表
+     * @return 删除结果
+     */
+    @DeleteMapping
+    @SaCheckPermission(type = AuthConstants.ADMIN_LOGIN_TYPE, value = "blog:article:delete")
+    @LogOperation(action = OperationType.PURGE, targetType = "文章")
+    public ResponseResult<Void> purgeArticles(@Valid @RequestBody BatchIdDTO batchIdDTO) {
+        articleTrashService.purgeArticles(batchIdDTO.getIds());
         return ResponseResult.ok();
     }
 

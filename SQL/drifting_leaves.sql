@@ -144,7 +144,7 @@ CREATE TABLE tag (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_ci COMMENT='文章标签';
 
 -- 文章列表、归档和标题搜索不读取正文。前台仅展示已发布、未回收且读者有权查看的文章。
--- 作者修改已发布内容时立即转为草稿或待审核，管理员审核通过才重新展示。
+-- 作者修改已发布内容时立即转为草稿或待审核，审核通过或直接发布后才重新展示。
 CREATE TABLE article (
     id              BIGINT          NOT NULL AUTO_INCREMENT COMMENT '文章 ID',
     author_id       BIGINT          NOT NULL COMMENT '作者用户 ID',
@@ -973,7 +973,7 @@ COMMIT;
 -- WHERE id = :id AND status IN (0, 4) AND trash_time IS NULL;
 -- UPDATE article SET status = 4 WHERE id = :id AND status = 2 AND trash_time IS NULL;
 
--- 审核通过、直接发布或变更阅读范围时，在同一事务中记录首次公开时间。
+-- 审核通过或直接发布须先更新 1 行。同一事务内用相同的 :now 记录首次公开时间。
 -- 仅此语句更新了 1 行时才产生新文章通知，事务成功提交后再投递。
 -- UPDATE article SET first_public_time = :now
 -- WHERE id = :id AND status = 2 AND visibility = 0 AND trash_time IS NULL AND first_public_time IS NULL;
@@ -982,19 +982,20 @@ COMMIT;
 -- UPDATE site_setting SET article_trash_days = :days WHERE id = 1;
 
 -- 7. 作者将本人文章移入回收站。到期时间 :purge_time 为 :now 加上保留天数，
--- 天数为 0 时传 NULL。重复回收不延长已有期限。管理员回收他人文章时另行校验管理权限。
+-- 天数为 0 时传 NULL。先按去重 ID 核对整批归属，重复回收跳过已回收项，全站权限不限定作者。
+-- SELECT id, author_id, trash_time FROM article WHERE id IN (:ids);
 -- SELECT article_trash_days FROM site_setting WHERE id = 1;
 -- UPDATE article SET trash_time = :now, purge_time = :purge_time
--- WHERE id = :id AND author_id = :user_id AND trash_time IS NULL;
+-- WHERE id IN (:new_trash_ids) AND author_id = :user_id AND trash_time IS NULL;
 
 -- 8. 恢复为草稿，取消清理，保留正文、标签和首次发布时间。
 -- UPDATE article SET status = 0, reject_reason = NULL, trash_time = NULL, purge_time = NULL
--- WHERE id = :id AND author_id = :user_id AND trash_time IS NOT NULL;
+-- WHERE id IN (:ids) AND author_id = :user_id AND trash_time IS NOT NULL;
 
 -- 9. 永久删除回收站文章。按删除方式选择对应的查询和主表删除语句，在同一事务内完成。
 -- 管理员手动删除时校验所选文章均在回收站，否则回滚。
--- SELECT id FROM article WHERE id IN (:ids) AND trash_time IS NOT NULL;
--- 回收站每天自动清理一次，每批最多处理 100 篇已到期且仍在回收站的文章。
+-- SELECT COUNT(*) FROM article WHERE id IN (:ids) AND trash_time IS NOT NULL;
+-- 每天北京时间 03:20 清理回收站，每批最多处理 100 篇已到期且仍在回收站的文章。
 -- SELECT id FROM article WHERE trash_time IS NOT NULL AND purge_time IS NOT NULL AND purge_time <= :now
 -- ORDER BY purge_time, id LIMIT 100;
 
@@ -1338,7 +1339,7 @@ COMMIT;
 --                          WHEN 'COMMENT_REPLY' THEN subscription.notify_comment_reply
 --                          WHEN 'GUESTBOOK_REPLY' THEN subscription.notify_guestbook_reply END = 1;
 
--- 5. 首次公开事件提交后按用户 ID 分批读取收件人，发送前再次排除已下架、回收或非公开的文章。
+-- 5. 首次公开事务提交后按用户 ID 升序分批读取收件人。每封发送前按相同条件和单个用户 ID 复核邮箱与资格。
 -- SELECT subscription.user_id, `user`.email FROM subscription JOIN `user` ON `user`.id = subscription.user_id
 -- JOIN article ON article.id = :article_id
 -- WHERE subscription.is_subscribed = 1 AND subscription.is_disabled = 0 AND subscription.notify_article = 1
@@ -1346,7 +1347,7 @@ COMMIT;
 --   AND article.status = 2 AND article.visibility = 0 AND article.trash_time IS NULL
 --   AND article.first_public_time IS NOT NULL
 --   AND subscription.subscribe_time <= article.first_public_time AND subscription.user_id > :last_user_id
--- ORDER BY subscription.user_id LIMIT :batch_size;
+-- ORDER BY subscription.user_id LIMIT 100;
 
 -- 6. 回复首次通过审核或免审写入成功后，仅通知被直接回复的人，排除自己回复自己。
 -- 文章评论回复发送前还须确认收件人仍有文章阅读权限。:id 为新回复 ID。

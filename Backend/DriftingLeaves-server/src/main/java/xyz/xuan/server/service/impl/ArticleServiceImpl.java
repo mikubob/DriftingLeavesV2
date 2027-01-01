@@ -10,6 +10,8 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.multipart.MultipartFile;
 import xyz.xuan.common.constants.AuthConstants;
 import xyz.xuan.common.constants.MessageConstants;
@@ -18,6 +20,7 @@ import xyz.xuan.common.result.PageResult;
 import xyz.xuan.common.utils.MarkdownUtils;
 import xyz.xuan.pojo.dto.admin.ArticleDTO;
 import xyz.xuan.pojo.dto.admin.ArticleQueryDTO;
+import xyz.xuan.pojo.dto.admin.ArticleReviewDTO;
 import xyz.xuan.pojo.dto.admin.ArticleUpdateDTO;
 import xyz.xuan.pojo.entity.Article;
 import xyz.xuan.pojo.entity.ArticleContent;
@@ -26,6 +29,7 @@ import xyz.xuan.pojo.entity.Category;
 import xyz.xuan.pojo.entity.Tag;
 import xyz.xuan.pojo.enums.ArticleStatusEnum;
 import xyz.xuan.pojo.enums.ArticleTypeEnum;
+import xyz.xuan.pojo.enums.ArticleVisibilityEnum;
 import xyz.xuan.pojo.enums.UploadEnum;
 import xyz.xuan.pojo.enums.VisibleEnum;
 import xyz.xuan.pojo.vo.ImageUploadVO;
@@ -39,6 +43,7 @@ import xyz.xuan.server.mapper.CategoryMapper;
 import xyz.xuan.server.mapper.TagMapper;
 import xyz.xuan.server.service.ArticleService;
 import xyz.xuan.server.service.ArticleTagService;
+import xyz.xuan.server.service.EmailService;
 import xyz.xuan.server.service.FileRecordService;
 
 import java.time.Clock;
@@ -49,7 +54,7 @@ import java.util.Objects;
 import java.util.stream.Collectors;
 
 /**
- * 后台稿件查询、编辑与送审
+ * 后台稿件查询、编辑、审核与发布
  */
 @Service("articleService")
 @RequiredArgsConstructor
@@ -61,6 +66,7 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, Article> impl
     private final CategoryMapper categoryMapper;
     private final TagMapper tagMapper;
     private final FileRecordService fileRecordService;
+    private final EmailService emailService;
     private final Clock clock;
 
     /**
@@ -233,6 +239,111 @@ public class ArticleServiceImpl extends ServiceImpl<ArticleMapper, Article> impl
                 .eq(ArticleTag::getArticleId, articleId)
                 .remove();
         saveArticleTags(articleId, tagIds);
+    }
+
+    /**
+     * 只审核未回收的待审稿，审核通过无需另授直接发布权限
+     *
+     * @param articleId        文章 ID
+     * @param articleReviewDTO 审核结果
+     */
+    @Override
+    @Transactional
+    public void reviewArticle(Long articleId, ArticleReviewDTO articleReviewDTO) {
+        if (articleReviewDTO.getDecision() == ArticleStatusEnum.PUBLISHED.getCode()) {
+            publishArticle(articleId, true);
+            return;
+        }
+
+        boolean rejected = lambdaUpdate()
+                .eq(Article::getId, articleId)
+                .isNull(Article::getTrashTime)
+                .eq(Article::getStatus, ArticleStatusEnum.PENDING.getCode())
+                .set(Article::getStatus, ArticleStatusEnum.REJECTED.getCode())
+                .set(Article::getRejectReason, articleReviewDTO.getRejectReason().strip())
+                .update();
+        if (!rejected) {
+            throw getArticleStateError(articleId);
+        }
+    }
+
+    /**
+     * 依目标状态分别检查发布和下架权限
+     *
+     * @param articleId 文章 ID
+     * @param published 1 发布，0 下架
+     */
+    @Override
+    @Transactional
+    public void updateArticlePublication(Long articleId, Integer published) {
+        StpLogic admin = SaManager.getStpLogic(AuthConstants.ADMIN_LOGIN_TYPE);
+        if (published == 1) {
+            admin.checkPermission("blog:article:publish");
+            publishArticle(articleId, false);
+            return;
+        }
+
+        admin.checkPermission("blog:article:offline");
+        boolean offline = lambdaUpdate()
+                .eq(Article::getId, articleId)
+                .isNull(Article::getTrashTime)
+                .eq(Article::getStatus, ArticleStatusEnum.PUBLISHED.getCode())
+                .set(Article::getStatus, ArticleStatusEnum.OFFLINE.getCode())
+                .update();
+        if (!offline) {
+            throw getArticleStateError(articleId);
+        }
+    }
+
+    /**
+     * 发布文章，只有首次写入公开时间的事务提交后才通知订阅者
+     *
+     * @param articleId 文章 ID
+     * @param reviewed  是否审核通过
+     */
+    private void publishArticle(Long articleId, boolean reviewed) {
+        LocalDateTime now = LocalDateTime.now(clock);
+        int published = articleMapper.publishArticle(articleId, reviewed, now);
+        if (published != 1) {
+            throw getArticleStateError(articleId);
+        }
+
+        boolean firstPublic = lambdaUpdate()
+                .eq(Article::getId, articleId)
+                .eq(Article::getStatus, ArticleStatusEnum.PUBLISHED.getCode())
+                .isNull(Article::getTrashTime)
+                .eq(Article::getVisibility, ArticleVisibilityEnum.PUBLIC.getCode())
+                .isNull(Article::getFirstPublicTime)
+                .set(Article::getFirstPublicTime, now)
+                .update();
+        if (!firstPublic) {
+            return;
+        }
+
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            /**
+             * 提交后异步投递，回滚时不发送
+             */
+            @Override
+            public void afterCommit() {
+                emailService.sendArticleNotifications(articleId);
+            }
+        });
+    }
+
+    /**
+     * 状态更新未命中时区分文章缺失和状态冲突
+     *
+     * @param articleId 文章 ID
+     * @return 对应的业务异常
+     */
+    private BusinessException getArticleStateError(Long articleId) {
+        boolean articleExists = articleMapper.exists(Wrappers.<Article>lambdaQuery()
+                .eq(Article::getId, articleId));
+        if (!articleExists) {
+            return new BusinessException(404, MessageConstants.ARTICLE_NOT_FOUND);
+        }
+        return new BusinessException(409, "文章已回收或当前状态不可操作");
     }
 
     /**

@@ -95,4 +95,11 @@ public interface SiteSettingService extends IService<SiteSetting> {
      * @return 对象键和预览地址
      */
     ImageUploadVO uploadSiteImage(String kind, MultipartFile file);
+
+    /**
+     * 设置新移入回收站的文章保留天数
+     *
+     * @param articleTrashDays 保留天数，0 不自动清理
+     */
+    void updateArticleTrashDays(Integer articleTrashDays);
 }

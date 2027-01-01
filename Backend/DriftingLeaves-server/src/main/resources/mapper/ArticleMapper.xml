@@ -90,4 +90,15 @@
             AND status IN (0, 2, 3, 4)
         </if>
     </update>
+
+    <!-- 审核通过限待审稿，直接发布限草稿和已下架稿。首次发布时间只写一次。 -->
+    <update id="publishArticle">
+        UPDATE article
+        SET status = 2, reject_reason = NULL, publish_time = COALESCE(publish_time, #{now})
+        WHERE id = #{articleId} AND trash_time IS NULL
+        <choose>
+            <when test="reviewed">AND status = 1</when>
+            <otherwise>AND status IN (0, 4)</otherwise>
+        </choose>
+    </update>
 </mapper>
