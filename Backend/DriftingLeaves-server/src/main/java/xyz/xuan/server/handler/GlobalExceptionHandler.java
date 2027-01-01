@@ -3,6 +3,7 @@ package xyz.xuan.server.handler;
 import cn.dev33.satoken.exception.NotLoginException;
 import cn.dev33.satoken.exception.NotPermissionException;
 import cn.dev33.satoken.exception.NotRoleException;
+import xyz.xuan.common.constants.MessageConstants;
 import xyz.xuan.common.exception.BusinessException;
 import xyz.xuan.common.result.ResponseResult;
 import jakarta.validation.ConstraintViolationException;
@@ -63,7 +64,7 @@ public class GlobalExceptionHandler {
      */
     @ExceptionHandler(DataIntegrityViolationException.class)
     public ResponseEntity<ResponseResult<Void>> handleDataConflict() {
-        return buildErrorResponse(409, "数据约束冲突");
+        return buildErrorResponse(409, MessageConstants.DATA_CONFLICT);
     }
 
     /**

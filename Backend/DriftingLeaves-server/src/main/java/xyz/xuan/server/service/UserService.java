@@ -15,6 +15,8 @@ import xyz.xuan.pojo.dto.blog.UserProfileDTO;
 import xyz.xuan.pojo.dto.blog.UserRegisterDTO;
 import xyz.xuan.pojo.entity.User;
 import xyz.xuan.pojo.entity.UserOauth;
+import xyz.xuan.pojo.enums.LoginEntryEnum;
+import xyz.xuan.pojo.enums.OauthSource;
 import xyz.xuan.pojo.vo.LoginTokenVO;
 import xyz.xuan.pojo.vo.UserAvatarVO;
 import xyz.xuan.pojo.vo.UserProfileVO;
@@ -32,11 +34,11 @@ public interface UserService extends IService<User> {
      * 使用本站密码登录博客或后台
      *
      * @param passwordLoginDTO 登录账号和密码
-     * @param stpLogic         当前端的会话管理对象
+     * @param loginEntry       登录入口
      * @return 登录令牌及剩余有效时间
      * @throws BusinessException 账号或密码错误、账号停用或无后台访问权限
      */
-    LoginTokenVO loginWithPassword(PasswordLoginDTO passwordLoginDTO, StpLogic stpLogic);
+    LoginTokenVO loginWithPassword(PasswordLoginDTO passwordLoginDTO, LoginEntryEnum loginEntry);
 
     /**
      * 查询当前登录用户的信息
@@ -126,7 +128,7 @@ public interface UserService extends IService<User> {
      *
      * @param source 平台标识
      */
-    void unbindUserOauth(String source);
+    void unbindUserOauth(OauthSource source);
 
     /**
      * 清除本站密码并注销全部会话

@@ -24,8 +24,10 @@ import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 import org.springframework.web.util.UriComponentsBuilder;
+import xyz.xuan.common.constants.MessageConstants;
 import xyz.xuan.common.exception.BusinessException;
 import xyz.xuan.pojo.dto.blog.UserOauthCallbackDTO;
+import xyz.xuan.pojo.enums.OauthSource;
 import xyz.xuan.server.oauth.JustAuthStateCache.Authorization;
 import xyz.xuan.server.properties.UserOauthProperties.Provider;
 
@@ -82,9 +84,9 @@ public class JustAuthClient {
         AuthResponse<AuthUser> response = request.login(callback);
         if (!response.ok()) {
             if (response.getCode() == 500) {
-                throw new BusinessException(500, "第三方授权服务不可用");
+                throw new BusinessException(500, MessageConstants.OAUTH_SERVICE_UNAVAILABLE);
             }
-            throw new BusinessException(400, "授权码无效或已过期");
+            throw new BusinessException(400, MessageConstants.OAUTH_CODE_INVALID);
         }
         AuthUser user = response.getData();
         String uuid = user.getUuid();
@@ -108,7 +110,7 @@ public class JustAuthClient {
                 .clientSecret(provider.getClientSecret())
                 .redirectUri(provider.getRedirectUri())
                 .build();
-        if ("GITHUB".equals(authorization.getSource())) {
+        if (authorization.getSource() == OauthSource.GITHUB) {
             config.setHttpConfig(HttpConfig.builder().timeout(5000).build());
             return new AuthGithubRequest(config, stateCache) {
                 /**
@@ -134,7 +136,7 @@ public class JustAuthClient {
                     try {
                         return super.getUserInfo(token);
                     } catch (AuthException exception) {
-                        throw new AuthException(500, "第三方授权服务不可用");
+                        throw new AuthException(500, MessageConstants.OAUTH_SERVICE_UNAVAILABLE);
                     }
                 }
             };
@@ -202,7 +204,7 @@ public class JustAuthClient {
      */
     private void checkAccessToken(AuthToken token) {
         if (StrUtil.isBlank(token.getAccessToken())) {
-            throw new AuthException(400, "授权码无效或已过期");
+            throw new AuthException(400, MessageConstants.OAUTH_CODE_INVALID);
         }
     }
 
@@ -217,13 +219,13 @@ public class JustAuthClient {
             return request.retrieve()
                     .onStatus(status -> !status.is2xxSuccessful(), (sent, response) -> {
                         if (response.getStatusCode().is4xxClientError()) {
-                            throw new AuthException(400, "授权码无效或已过期");
+                            throw new AuthException(400, MessageConstants.OAUTH_CODE_INVALID);
                         }
-                        throw new AuthException(500, "第三方授权服务不可用");
+                        throw new AuthException(500, MessageConstants.OAUTH_SERVICE_UNAVAILABLE);
                     })
                     .requiredBody(String.class);
         } catch (RestClientException exception) {
-            throw new AuthException(500, "第三方授权服务不可用");
+            throw new AuthException(500, MessageConstants.OAUTH_SERVICE_UNAVAILABLE);
         }
     }
 

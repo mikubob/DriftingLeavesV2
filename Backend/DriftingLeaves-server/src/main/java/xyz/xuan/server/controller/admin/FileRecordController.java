@@ -10,10 +10,12 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import xyz.xuan.common.constants.AuthConstants;
 import xyz.xuan.common.result.PageResult;
 import xyz.xuan.common.result.ResponseResult;
-import xyz.xuan.pojo.dto.admin.BatchDeleteDTO;
+import xyz.xuan.pojo.dto.admin.BatchIdDTO;
 import xyz.xuan.pojo.dto.admin.FileRecordQueryDTO;
+import xyz.xuan.pojo.enums.OperationType;
 import xyz.xuan.pojo.vo.admin.FilePreviewVO;
 import xyz.xuan.pojo.vo.admin.FileRecordVO;
 import xyz.xuan.server.annotation.LogOperation;
@@ -36,7 +38,7 @@ public class FileRecordController {
      * @return 文件分页结果
      */
     @GetMapping
-    @SaCheckPermission(type = "admin", value = "system:file:list")
+    @SaCheckPermission(type = AuthConstants.ADMIN_LOGIN_TYPE, value = "system:file:list")
     public ResponseResult<PageResult<FileRecordVO>> getFileRecordPage(@Valid FileRecordQueryDTO fileRecordQueryDTO) {
         return ResponseResult.ok(fileRecordService.getFileRecordPage(fileRecordQueryDTO));
     }
@@ -48,7 +50,7 @@ public class FileRecordController {
      * @return 临时预览地址
      */
     @GetMapping("/{id}/preview")
-    @SaCheckPermission(type = "admin", value = "system:file:preview")
+    @SaCheckPermission(type = AuthConstants.ADMIN_LOGIN_TYPE, value = "system:file:preview")
     public ResponseResult<FilePreviewVO> getFilePreview(@PathVariable @Positive Long id) {
         return ResponseResult.ok(fileRecordService.getFilePreview(id));
     }
@@ -56,14 +58,14 @@ public class FileRecordController {
     /**
      * 逐个永久删除文件
      *
-     * @param batchDeleteDTO 待删除的文件 ID 列表
+     * @param batchIdDTO 待删除的文件 ID 列表
      * @return 删除结果
      */
     @DeleteMapping
-    @SaCheckPermission(type = "admin", value = "system:file:delete")
-    @LogOperation(action = "删除", targetType = "文件")
-    public ResponseResult<Void> deleteFiles(@Valid @RequestBody BatchDeleteDTO batchDeleteDTO) {
-        fileRecordService.deleteFiles(batchDeleteDTO.getIds());
+    @SaCheckPermission(type = AuthConstants.ADMIN_LOGIN_TYPE, value = "system:file:delete")
+    @LogOperation(action = OperationType.DELETE, targetType = "文件")
+    public ResponseResult<Void> deleteFiles(@Valid @RequestBody BatchIdDTO batchIdDTO) {
+        fileRecordService.deleteFiles(batchIdDTO.getIds());
         return ResponseResult.ok();
     }
 }

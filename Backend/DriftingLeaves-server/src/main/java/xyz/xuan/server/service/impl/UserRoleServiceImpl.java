@@ -8,6 +8,8 @@ import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import xyz.xuan.common.constants.AuthConstants;
+import xyz.xuan.common.constants.MessageConstants;
 import xyz.xuan.common.exception.BusinessException;
 import xyz.xuan.pojo.entity.Role;
 import xyz.xuan.pojo.entity.User;
@@ -61,7 +63,7 @@ public class UserRoleServiceImpl extends ServiceImpl<UserRoleMapper, UserRole> i
     public void setUserRoles(Long userId, List<Long> roleIds) {
         boolean userExists = userMapper.exists(Wrappers.<User>lambdaQuery().eq(User::getId, userId));
         if (!userExists) {
-            throw new BusinessException(404, "用户不存在");
+            throw new BusinessException(404, MessageConstants.USER_NOT_FOUND);
         }
 
         Set<Long> currentIds = new LinkedHashSet<>(getRoleIdsByUserId(userId));
@@ -69,12 +71,12 @@ public class UserRoleServiceImpl extends ServiceImpl<UserRoleMapper, UserRole> i
         List<Long> addedIds = CollUtil.subtractToList(selectedIds, currentIds);
         List<Long> removedIds = CollUtil.subtractToList(currentIds, selectedIds);
 
-        StpLogic admin = SaManager.getStpLogic("admin");
+        StpLogic admin = SaManager.getStpLogic(AuthConstants.ADMIN_LOGIN_TYPE);
         if (!addedIds.isEmpty()) {
-            admin.checkPermission("system:user:role:add");
+            admin.checkPermission(AuthConstants.USER_ROLE_ADD);
         }
         if (!removedIds.isEmpty()) {
-            admin.checkPermission("system:user:role:delete");
+            admin.checkPermission(AuthConstants.USER_ROLE_DELETE);
         }
 
         if (!addedIds.isEmpty()) {
@@ -82,7 +84,7 @@ public class UserRoleServiceImpl extends ServiceImpl<UserRoleMapper, UserRole> i
                     .select(Role::getId)
                     .in(Role::getId, addedIds));
             if (roles.size() != addedIds.size()) {
-                throw new BusinessException(404, "角色不存在");
+                throw new BusinessException(404, MessageConstants.ROLE_NOT_FOUND);
             }
             List<UserRole> grants = addedIds.stream()
                     .map(roleId -> UserRole.builder()

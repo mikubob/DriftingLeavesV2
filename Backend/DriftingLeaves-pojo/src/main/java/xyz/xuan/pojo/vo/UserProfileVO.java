@@ -1,6 +1,7 @@
 package xyz.xuan.pojo.vo;
 
 import lombok.Data;
+import xyz.xuan.pojo.enums.OauthSource;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -36,7 +37,7 @@ public class UserProfileVO {
     private int hasPassword;
 
     // 已绑定的第三方登录平台
-    private List<String> sources;
+    private List<OauthSource> sources;
 
     // 已启用的角色标识
     private List<String> roles;

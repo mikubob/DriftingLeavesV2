@@ -1,10 +1,12 @@
 package xyz.xuan.server.controller.admin;
 
 import cn.dev33.satoken.SaManager;
+import cn.dev33.satoken.stp.StpLogic;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import xyz.xuan.common.constants.AuthConstants;
 import xyz.xuan.common.result.ResponseResult;
 import xyz.xuan.pojo.vo.UserProfileVO;
 import xyz.xuan.server.service.UserService;
@@ -26,7 +28,8 @@ public class UserProfileController {
      */
     @GetMapping
     public ResponseResult<UserProfileVO> getCurrentUserProfile() {
-        UserProfileVO userProfile = userService.getCurrentUserProfile(SaManager.getStpLogic("admin"));
+        StpLogic admin = SaManager.getStpLogic(AuthConstants.ADMIN_LOGIN_TYPE);
+        UserProfileVO userProfile = userService.getCurrentUserProfile(admin);
         return ResponseResult.ok(userProfile);
     }
 }

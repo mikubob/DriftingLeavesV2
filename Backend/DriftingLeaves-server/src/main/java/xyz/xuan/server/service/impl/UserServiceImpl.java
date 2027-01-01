@@ -20,6 +20,8 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.multipart.MultipartFile;
+import xyz.xuan.common.constants.AuthConstants;
+import xyz.xuan.common.constants.MessageConstants;
 import xyz.xuan.common.exception.BusinessException;
 import xyz.xuan.common.result.PageResult;
 import xyz.xuan.pojo.dto.PasswordLoginDTO;
@@ -31,7 +33,6 @@ import xyz.xuan.pojo.dto.blog.ResetPasswordDTO;
 import xyz.xuan.pojo.dto.blog.UserProfileDTO;
 import xyz.xuan.pojo.dto.blog.UserRegisterDTO;
 import xyz.xuan.pojo.entity.ArticleLike;
-import xyz.xuan.pojo.entity.FileRecord;
 import xyz.xuan.pojo.entity.FriendLink;
 import xyz.xuan.pojo.entity.LoginLog;
 import xyz.xuan.pojo.entity.PageView;
@@ -39,6 +40,14 @@ import xyz.xuan.pojo.entity.Role;
 import xyz.xuan.pojo.entity.User;
 import xyz.xuan.pojo.entity.UserOauth;
 import xyz.xuan.pojo.entity.UserRole;
+import xyz.xuan.pojo.enums.EmailCodePurpose;
+import xyz.xuan.pojo.enums.LoginEntryEnum;
+import xyz.xuan.pojo.enums.LoginMethodEnum;
+import xyz.xuan.pojo.enums.OauthSource;
+import xyz.xuan.pojo.enums.ResultEnum;
+import xyz.xuan.pojo.enums.StatusEnum;
+import xyz.xuan.pojo.enums.UploadEnum;
+import xyz.xuan.pojo.enums.YesNoEnum;
 import xyz.xuan.pojo.vo.ImageUploadVO;
 import xyz.xuan.pojo.vo.LoginTokenVO;
 import xyz.xuan.pojo.vo.UserAvatarVO;
@@ -94,19 +103,20 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
      * 认证失败仍保留日志，最近登录信息仅在成功时更新。
      *
      * @param passwordLoginDTO 登录账号和密码
-     * @param stpLogic         当前端的会话管理对象
+     * @param loginEntry       登录入口
      * @return 登录令牌及剩余有效时间
      * @throws BusinessException 账号或密码错误、账号停用或无后台访问权限
      */
     @Override
     @Transactional(noRollbackFor = BusinessException.class)
-    public LoginTokenVO loginWithPassword(PasswordLoginDTO passwordLoginDTO, StpLogic stpLogic) {
+    public LoginTokenVO loginWithPassword(PasswordLoginDTO passwordLoginDTO, LoginEntryEnum loginEntry) {
+        StpLogic stpLogic = SaManager.getStpLogic(loginEntry.getLoginType());
         String account = passwordLoginDTO.getAccount();
-        String loginMethod = "USERNAME";
+        LoginMethodEnum loginMethod = LoginMethodEnum.USERNAME;
         LambdaQueryChainWrapper<User> userQuery = lambdaQuery()
                 .select(User::getId, User::getPasswordHash, User::getStatus);
         if (account.contains("@")) {
-            loginMethod = "EMAIL";
+            loginMethod = LoginMethodEnum.EMAIL;
             userQuery.eq(User::getEmail, account)
                     .isNotNull(User::getEmailVerifiedTime);
         } else {
@@ -114,25 +124,25 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
         }
         User user = userQuery.one();
 
-        LoginLog loginLog = loginLogService.createLoginLog(stpLogic, loginMethod);
+        LoginLog loginLog = loginLogService.createLoginLog(loginEntry, loginMethod);
         if (user == null) {
-            throw recordLoginFailure(loginLog, 401, "账号或密码错误");
+            throw recordLoginFailure(loginLog, 401, MessageConstants.INVALID_CREDENTIALS);
         }
         loginLog.setUserId(user.getId());
         String passwordHash = user.getPasswordHash();
         if (passwordHash == null) {
-            throw recordLoginFailure(loginLog, 401, "账号或密码错误");
+            throw recordLoginFailure(loginLog, 401, MessageConstants.INVALID_CREDENTIALS);
         }
         boolean passwordMatches = passwordEncoder.matches(passwordLoginDTO.getPassword(), passwordHash);
         if (!passwordMatches) {
-            throw recordLoginFailure(loginLog, 401, "账号或密码错误");
+            throw recordLoginFailure(loginLog, 401, MessageConstants.INVALID_CREDENTIALS);
         }
-        if (user.getStatus() != 1) {
-            throw recordLoginFailure(loginLog, 403, "账号已停用");
+        if (user.getStatus() != StatusEnum.ENABLED.getCode()) {
+            throw recordLoginFailure(loginLog, 403, MessageConstants.ACCOUNT_DISABLED);
         }
         boolean confirmIdentity = false;
-        if ("admin".equals(stpLogic.getLoginType())) {
-            boolean hasAdminAccess = stpLogic.hasPermission(user.getId(), "admin:access");
+        if (loginEntry == LoginEntryEnum.ADMIN) {
+            boolean hasAdminAccess = stpLogic.hasPermission(user.getId(), AuthConstants.ADMIN_ACCESS);
             if (!hasAdminAccess) {
                 throw recordLoginFailure(loginLog, 403, "无后台访问权限");
             }
@@ -164,7 +174,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
         // 密码核验期间账号可能被停用或重置密码
         boolean updated = lambdaUpdate()
                 .eq(User::getId, user.getId())
-                .eq(User::getStatus, 1)
+                .eq(User::getStatus, StatusEnum.ENABLED.getCode())
                 .eq(passwordHash != null, User::getPasswordHash, passwordHash)
                 .set(User::getLastLoginTime, loginLog.getLoginTime())
                 .set(User::getLastLoginIp, loginLog.getIpAddress())
@@ -173,7 +183,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
         if (!updated) {
             throw recordLoginFailure(loginLog, 401, "登录凭据已失效");
         }
-        loginLog.setSuccess(1);
+        loginLog.setSuccess(ResultEnum.SUCCESS.getCode());
         loginLogService.save(loginLog);
 
         stpLogic.login(user.getId());
@@ -192,7 +202,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
      * @return 登录失败的业务异常
      */
     private BusinessException recordLoginFailure(LoginLog loginLog, int statusCode, String failureReason) {
-        loginLog.setSuccess(0);
+        loginLog.setSuccess(ResultEnum.FAILURE.getCode());
         loginLog.setFailureReason(failureReason);
         loginLogService.save(loginLog);
         return new BusinessException(statusCode, failureReason);
@@ -209,16 +219,16 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
     public UserProfileVO getCurrentUserProfile(StpLogic stpLogic) {
         Long userId = stpLogic.getLoginIdAsLong();
         User user = getById(userId);
-        if (user == null || user.getStatus() != 1) {
-            throw new BusinessException(401, "登录已失效");
+        if (user == null || user.getStatus() != StatusEnum.ENABLED.getCode()) {
+            throw new BusinessException(401, MessageConstants.LOGIN_EXPIRED);
         }
 
         UserProfileVO userProfile = BeanUtil.copyProperties(user, UserProfileVO.class, "avatar");
         if (user.getPasswordHash() != null) {
-            userProfile.setHasPassword(1);
+            userProfile.setHasPassword(YesNoEnum.YES.getCode());
         }
         userProfile.setAvatar(fileRecordService.getImageUrl(user.getAvatar()));
-        List<String> sources = userOauthMapper.selectList(Wrappers.<UserOauth>lambdaQuery()
+        List<OauthSource> sources = userOauthMapper.selectList(Wrappers.<UserOauth>lambdaQuery()
                         .select(UserOauth::getSource)
                         .eq(UserOauth::getUserId, userId))
                 .stream()
@@ -243,21 +253,21 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
         Long userId = StpUtil.getLoginIdAsLong();
         boolean accountEnabled = lambdaQuery()
                 .eq(User::getId, userId)
-                .eq(User::getStatus, 1)
+                .eq(User::getStatus, StatusEnum.ENABLED.getCode())
                 .exists();
         if (!accountEnabled) {
-            throw new BusinessException(401, "登录已失效");
+            throw new BusinessException(401, MessageConstants.LOGIN_EXPIRED);
         }
 
-        ImageUploadVO image = fileRecordService.uploadUserAvatar(file, userId, userId);
+        ImageUploadVO image = fileRecordService.uploadImage(file, UploadEnum.USER_AVATAR, userId, userId);
         // 上传期间账号可能被停用或删除
         boolean updated = lambdaUpdate()
                 .eq(User::getId, userId)
-                .eq(User::getStatus, 1)
+                .eq(User::getStatus, StatusEnum.ENABLED.getCode())
                 .set(User::getAvatar, image.getKey())
                 .update();
         if (!updated) {
-            throw new BusinessException(401, "登录已失效");
+            throw new BusinessException(401, MessageConstants.LOGIN_EXPIRED);
         }
         return new UserAvatarVO(image.getUrl());
     }
@@ -272,11 +282,11 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
     @Override
     @Transactional
     public Long registerUser(UserRegisterDTO userRegisterDTO) {
-        verificationService.verifyEmailCode(userRegisterDTO, "REGISTER");
+        verificationService.verifyEmailCode(userRegisterDTO, EmailCodePurpose.REGISTER);
         User user = BeanUtil.copyProperties(userRegisterDTO, User.class);
         user.setNickname(user.getNickname().strip());
         user.setPasswordHash(passwordEncoder.encode(userRegisterDTO.getPassword()));
-        user.setStatus(1);
+        user.setStatus(StatusEnum.ENABLED.getCode());
         user.setEmailVerifiedTime(LocalDateTime.now(clock));
         return registerRegularUser(user, false);
     }
@@ -292,7 +302,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
         Role role = roleService.lambdaQuery()
                 .select(Role::getId)
                 .eq(Role::getRoleKey, "USER")
-                .eq(Role::getStatus, 1)
+                .eq(Role::getStatus, StatusEnum.ENABLED.getCode())
                 .one();
         if (role == null) {
             throw new BusinessException(409, "普通用户角色不可用");
@@ -322,13 +332,13 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
      */
     @Override
     public void resetPassword(ResetPasswordDTO resetPasswordDTO) {
-        verificationService.verifyEmailCode(resetPasswordDTO, "RESET_PASSWORD");
+        verificationService.verifyEmailCode(resetPasswordDTO, EmailCodePurpose.RESET_PASSWORD);
         String email = resetPasswordDTO.getEmail();
         User user = lambdaQuery()
                 .select(User::getId)
                 .eq(User::getEmail, email)
                 .isNotNull(User::getEmailVerifiedTime)
-                .eq(User::getStatus, 1)
+                .eq(User::getStatus, StatusEnum.ENABLED.getCode())
                 .one();
         if (user == null) {
             throw new BusinessException(400, "邮箱未验证或账号不可用");
@@ -339,7 +349,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
                 .eq(User::getId, user.getId())
                 .eq(User::getEmail, email)
                 .isNotNull(User::getEmailVerifiedTime)
-                .eq(User::getStatus, 1)
+                .eq(User::getStatus, StatusEnum.ENABLED.getCode())
                 .set(User::getPasswordHash, passwordHash)
                 .update();
         if (!updated) {
@@ -359,12 +369,12 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
         Long userId = StpUtil.getLoginIdAsLong();
         boolean updated = lambdaUpdate()
                 .eq(User::getId, userId)
-                .eq(User::getStatus, 1)
+                .eq(User::getStatus, StatusEnum.ENABLED.getCode())
                 .set(User::getNickname, userProfileDTO.getNickname().strip())
                 .set(User::getIntro, userProfileDTO.getIntro())
                 .update();
         if (!updated) {
-            throw new BusinessException(401, "登录已失效");
+            throw new BusinessException(401, MessageConstants.LOGIN_EXPIRED);
         }
     }
 
@@ -377,15 +387,15 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
     @Override
     public void updateCurrentUserEmail(EmailVerificationDTO emailVerificationDTO) {
         Long userId = getConfirmedUserId();
-        verificationService.verifyEmailCode(emailVerificationDTO, "BIND_EMAIL");
+        verificationService.verifyEmailCode(emailVerificationDTO, EmailCodePurpose.BIND_EMAIL);
         boolean updated = lambdaUpdate()
                 .eq(User::getId, userId)
-                .eq(User::getStatus, 1)
+                .eq(User::getStatus, StatusEnum.ENABLED.getCode())
                 .set(User::getEmail, emailVerificationDTO.getEmail())
                 .set(User::getEmailVerifiedTime, LocalDateTime.now(clock))
                 .update();
         if (!updated) {
-            throw new BusinessException(401, "登录已失效");
+            throw new BusinessException(401, MessageConstants.LOGIN_EXPIRED);
         }
         StpUtil.closeSafe();
     }
@@ -402,11 +412,11 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
         String passwordHash = passwordEncoder.encode(newPassword);
         boolean updated = lambdaUpdate()
                 .eq(User::getId, userId)
-                .eq(User::getStatus, 1)
+                .eq(User::getStatus, StatusEnum.ENABLED.getCode())
                 .set(User::getPasswordHash, passwordHash)
                 .update();
         if (!updated) {
-            throw new BusinessException(401, "登录已失效");
+            throw new BusinessException(401, MessageConstants.LOGIN_EXPIRED);
         }
         logoutUser(userId);
     }
@@ -447,21 +457,21 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
 
         User user;
         if (userOauth.getId() == null) {
-            boolean validUsername = ReUtil.isMatch("[\\p{IsHan}a-zA-Z0-9_-]{1,64}", username);
+            boolean validUsername = ReUtil.isMatch(User.USERNAME_PATTERN, username);
             if (!validUsername) {
                 username = "user_" + IdUtil.randomUUID();
             }
             user = new User()
                     .setUsername(username)
                     .setNickname(username)
-                    .setStatus(1);
+                    .setStatus(StatusEnum.ENABLED.getCode());
             Long userId = registerRegularUser(user, true);
             userOauth.setUserId(userId);
             userOauthMapper.insert(userOauth);
         } else {
             user = getOauthUser(userOauth.getUserId());
-            if (user.getStatus() != 1) {
-                throw new BusinessException(403, "账号已停用");
+            if (user.getStatus() != StatusEnum.ENABLED.getCode()) {
+                throw new BusinessException(403, MessageConstants.ACCOUNT_DISABLED);
             }
             UserOauth binding = userOauthMapper.selectById(userOauth.getId());
             if (binding == null) {
@@ -472,11 +482,12 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
         if (confirmIdentity) {
             Long sessionUserId = StpUtil.getLoginIdAsLong();
             if (!currentUserId.equals(sessionUserId)) {
-                throw new BusinessException(401, "登录已失效");
+                throw new BusinessException(401, MessageConstants.LOGIN_EXPIRED);
             }
         }
         StpLogic blog = StpUtil.getStpLogic();
-        LoginLog loginLog = loginLogService.createLoginLog(blog, userOauth.getSource());
+        LoginLog loginLog = loginLogService.createLoginLog(LoginEntryEnum.BLOG,
+                userOauth.getSource().getLoginMethod());
         loginLog.setUserId(user.getId());
         return completeLogin(user, loginLog, blog, confirmIdentity, null);
     }
@@ -517,11 +528,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
      */
     @Override
     @Transactional
-    public void unbindUserOauth(String source) {
-        boolean supported = UserOauthProperties.SOURCES.contains(source);
-        if (!supported) {
-            throw new BusinessException(400, "平台标识无效");
-        }
+    public void unbindUserOauth(OauthSource source) {
         User user = getConfirmedUser();
         if (user.getPasswordHash() == null) {
             requireRemainingPlatform(user.getId(), source);
@@ -545,7 +552,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
                 .eq(User::getId, userId)
                 .one();
         if (user == null) {
-            throw new BusinessException(401, "登录已失效");
+            throw new BusinessException(401, MessageConstants.LOGIN_EXPIRED);
         }
         return user;
     }
@@ -558,8 +565,8 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
     private User getConfirmedUser() {
         Long userId = getConfirmedUserId();
         User user = getOauthUser(userId);
-        if (user.getStatus() != 1) {
-            throw new BusinessException(401, "登录已失效");
+        if (user.getStatus() != StatusEnum.ENABLED.getCode()) {
+            throw new BusinessException(401, MessageConstants.LOGIN_EXPIRED);
         }
         return user;
     }
@@ -570,8 +577,8 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
      * @param userId 用户 ID
      * @param source 待解绑的平台，清除密码时为空
      */
-    private void requireRemainingPlatform(Long userId, String source) {
-        List<String> enabledSources = userOauthProperties.getEnabledSources(websiteProperties.getBlog());
+    private void requireRemainingPlatform(Long userId, OauthSource source) {
+        List<OauthSource> enabledSources = userOauthProperties.getEnabledSources(websiteProperties.getBlog());
         if (!enabledSources.isEmpty()) {
             boolean available = userOauthMapper.exists(Wrappers.<UserOauth>lambdaQuery()
                     .eq(UserOauth::getUserId, userId)
@@ -616,7 +623,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
     public UserDetailVO getUserDetail(Long userId) {
         User user = getById(userId);
         if (user == null) {
-            throw new BusinessException(404, "用户不存在");
+            throw new BusinessException(404, MessageConstants.USER_NOT_FOUND);
         }
         UserDetailVO detail = BeanUtil.copyProperties(user, UserDetailVO.class);
         String avatarUrl = fileRecordService.getImageUrl(user.getAvatar());
@@ -639,7 +646,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
         User user = BeanUtil.copyProperties(userCreateDTO, User.class);
         user.setNickname(user.getNickname().strip());
         user.setPasswordHash(passwordEncoder.encode(userCreateDTO.getPassword()));
-        user.setStatus(1);
+        user.setStatus(StatusEnum.ENABLED.getCode());
         save(user);
         return user.getId();
     }
@@ -658,7 +665,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
                 .eq(User::getId, userId)
                 .one();
         if (user == null) {
-            throw new BusinessException(404, "用户不存在");
+            throw new BusinessException(404, MessageConstants.USER_NOT_FOUND);
         }
         // 已删除的头像允许原样保留
         boolean avatarChanged = !Objects.equals(user.getAvatar(), userDTO.getAvatar());
@@ -676,7 +683,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
                 .set(User::getIntro, userDTO.getIntro())
                 .update();
         if (!updated) {
-            throw new BusinessException(404, "用户不存在");
+            throw new BusinessException(404, MessageConstants.USER_NOT_FOUND);
         }
     }
 
@@ -690,10 +697,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
         if (avatar == null) {
             return;
         }
-        boolean avatarExists = fileRecordService.lambdaQuery()
-                .eq(FileRecord::getObjectKey, avatar)
-                .eq(FileRecord::getPurpose, "USER_AVATAR")
-                .exists();
+        boolean avatarExists = fileRecordService.hasImages(Map.of(UploadEnum.USER_AVATAR, avatar));
         if (!avatarExists) {
             throw new BusinessException(404, "头像不存在");
         }
@@ -713,9 +717,9 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
                 .set(User::getStatus, status)
                 .update();
         if (!updated) {
-            throw new BusinessException(404, "用户不存在");
+            throw new BusinessException(404, MessageConstants.USER_NOT_FOUND);
         }
-        if (status == 0) {
+        if (status == StatusEnum.DISABLED.getCode()) {
             logoutUser(userId);
         }
     }
@@ -781,6 +785,6 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
      */
     private void logoutUser(Long userId) {
         StpUtil.logout(userId);
-        SaManager.getStpLogic("admin").logout(userId);
+        SaManager.getStpLogic(AuthConstants.ADMIN_LOGIN_TYPE).logout(userId);
     }
 }

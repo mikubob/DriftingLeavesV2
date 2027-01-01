@@ -6,6 +6,7 @@ import xyz.xuan.common.exception.BusinessException;
 import xyz.xuan.common.result.PageResult;
 import xyz.xuan.pojo.dto.admin.FileRecordQueryDTO;
 import xyz.xuan.pojo.entity.FileRecord;
+import xyz.xuan.pojo.enums.UploadEnum;
 import xyz.xuan.pojo.vo.ImageUploadVO;
 import xyz.xuan.pojo.vo.admin.FilePreviewVO;
 import xyz.xuan.pojo.vo.admin.FileRecordVO;
@@ -19,15 +20,24 @@ import java.util.Map;
 public interface FileRecordService extends IService<FileRecord> {
 
     /**
-     * 上传并登记用户头像
+     * 按业务入口指定的用途上传并登记图片
      *
-     * @param file       头像图片
+     * @param file       上传图片
+     * @param uploadEnum 上传用途
      * @param uploaderId 当前登录用户 ID
-     * @param userId     头像所属用户 ID，后台表单上传时为空
+     * @param businessId 业务记录 ID，未知时为空
      * @return 对象键和预览地址
-     * @throws BusinessException 图片无效或上传失败
+     * @throws BusinessException 图片无效、上传或登记失败
      */
-    ImageUploadVO uploadUserAvatar(MultipartFile file, Long uploaderId, Long userId);
+    ImageUploadVO uploadImage(MultipartFile file, UploadEnum uploadEnum, Long uploaderId, Long businessId);
+
+    /**
+     * 核对表单新选图片的登记用途
+     *
+     * @param images 按上传用途指定的对象键
+     * @return 全部图片均已登记且用途相符时返回 true
+     */
+    boolean hasImages(Map<UploadEnum, String> images);
 
     /**
      * 获取业务图片的临时访问地址

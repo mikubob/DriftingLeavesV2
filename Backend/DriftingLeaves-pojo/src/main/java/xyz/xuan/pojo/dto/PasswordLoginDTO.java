@@ -5,6 +5,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import lombok.Data;
+import xyz.xuan.pojo.entity.User;
 
 /**
  * 博客和后台共用的密码登录参数
@@ -15,7 +16,7 @@ public class PasswordLoginDTO {
     // 用户名或已验证的邮箱
     @NotBlank
     @Size(max = 254)
-    @Pattern(regexp = "[\\p{IsHan}a-zA-Z0-9_-]{1,64}|[^@\\s]+@[^@\\s]+")
+    @Pattern(regexp = User.USERNAME_PATTERN + "|[^@\\s]+@[^@\\s]+")
     private String account;
 
     // 本站密码，保留首尾空白

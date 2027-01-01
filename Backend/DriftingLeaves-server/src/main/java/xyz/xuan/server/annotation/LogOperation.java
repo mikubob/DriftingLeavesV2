@@ -1,5 +1,7 @@
 package xyz.xuan.server.annotation;
 
+import xyz.xuan.pojo.enums.OperationType;
+
 import java.lang.annotation.ElementType;
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
@@ -17,7 +19,7 @@ public @interface LogOperation {
      *
      * @return 操作名称，如新增、编辑或删除
      */
-    String action();
+    OperationType action();
 
     /**
      * 操作对象类型

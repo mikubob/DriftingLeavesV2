@@ -13,14 +13,16 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import xyz.xuan.common.constants.AuthConstants;
 import xyz.xuan.common.result.PageResult;
 import xyz.xuan.common.result.ResponseResult;
-import xyz.xuan.pojo.dto.admin.BatchDeleteDTO;
+import xyz.xuan.pojo.dto.admin.BatchIdDTO;
 import xyz.xuan.pojo.dto.admin.RoleDTO;
 import xyz.xuan.pojo.dto.admin.RoleMenuDTO;
 import xyz.xuan.pojo.dto.admin.RolePermissionDTO;
 import xyz.xuan.pojo.dto.admin.RoleQueryDTO;
 import xyz.xuan.pojo.dto.admin.StatusDTO;
+import xyz.xuan.pojo.enums.OperationType;
 import xyz.xuan.pojo.vo.admin.RoleDetailVO;
 import xyz.xuan.pojo.vo.admin.RoleVO;
 import xyz.xuan.server.annotation.LogOperation;
@@ -43,7 +45,7 @@ public class RoleController {
      * @return 角色分页结果
      */
     @GetMapping
-    @SaCheckPermission(type = "admin", value = "system:role:list")
+    @SaCheckPermission(type = AuthConstants.ADMIN_LOGIN_TYPE, value = "system:role:list")
     public ResponseResult<PageResult<RoleVO>> getRolePage(@Valid RoleQueryDTO roleQueryDTO) {
         return ResponseResult.ok(roleService.getRolePage(roleQueryDTO));
     }
@@ -55,7 +57,7 @@ public class RoleController {
      * @return 角色详情
      */
     @GetMapping("/{id}")
-    @SaCheckPermission(type = "admin", value = "system:role:details")
+    @SaCheckPermission(type = AuthConstants.ADMIN_LOGIN_TYPE, value = "system:role:details")
     public ResponseResult<RoleDetailVO> getRoleDetail(@PathVariable @Positive Long id) {
         return ResponseResult.ok(roleService.getRoleDetail(id));
     }
@@ -67,8 +69,8 @@ public class RoleController {
      * @return 新增角色的 ID
      */
     @PostMapping
-    @SaCheckPermission(type = "admin", value = "system:role:add")
-    @LogOperation(action = "新增", targetType = "角色")
+    @SaCheckPermission(type = AuthConstants.ADMIN_LOGIN_TYPE, value = "system:role:add")
+    @LogOperation(action = OperationType.ADD, targetType = "角色")
     public ResponseResult<Long> addRole(@Valid @RequestBody RoleDTO roleDTO) {
         Long roleId = roleService.addRole(roleDTO);
         return ResponseResult.ok(roleId);
@@ -82,8 +84,8 @@ public class RoleController {
      * @return 编辑结果
      */
     @PutMapping("/{id}")
-    @SaCheckPermission(type = "admin", value = "system:role:update")
-    @LogOperation(action = "编辑", targetType = "角色")
+    @SaCheckPermission(type = AuthConstants.ADMIN_LOGIN_TYPE, value = "system:role:update")
+    @LogOperation(action = OperationType.UPDATE, targetType = "角色")
     public ResponseResult<Void> updateRole(@PathVariable @Positive Long id, @Valid @RequestBody RoleDTO roleDTO) {
         roleService.updateRole(id, roleDTO);
         return ResponseResult.ok();
@@ -97,8 +99,8 @@ public class RoleController {
      * @return 启停结果
      */
     @PutMapping("/{id}/status")
-    @SaCheckPermission(type = "admin", value = "system:role:status:update")
-    @LogOperation(action = "启停", targetType = "角色")
+    @SaCheckPermission(type = AuthConstants.ADMIN_LOGIN_TYPE, value = "system:role:status:update")
+    @LogOperation(action = OperationType.STATUS, targetType = "角色")
     public ResponseResult<Void> updateRoleStatus(@PathVariable @Positive Long id,
                                                  @Valid @RequestBody StatusDTO statusDTO) {
         roleService.updateRoleStatus(id, statusDTO.getStatus());
@@ -108,14 +110,14 @@ public class RoleController {
     /**
      * 批量删除角色及其关联授权
      *
-     * @param batchDeleteDTO 待删除的角色 ID 列表
+     * @param batchIdDTO 待删除的角色 ID 列表
      * @return 删除结果
      */
     @DeleteMapping
-    @SaCheckPermission(type = "admin", value = "system:role:delete")
-    @LogOperation(action = "删除", targetType = "角色")
-    public ResponseResult<Void> deleteRoles(@Valid @RequestBody BatchDeleteDTO batchDeleteDTO) {
-        roleService.deleteRoles(batchDeleteDTO.getIds());
+    @SaCheckPermission(type = AuthConstants.ADMIN_LOGIN_TYPE, value = "system:role:delete")
+    @LogOperation(action = OperationType.DELETE, targetType = "角色")
+    public ResponseResult<Void> deleteRoles(@Valid @RequestBody BatchIdDTO batchIdDTO) {
+        roleService.deleteRoles(batchIdDTO.getIds());
         return ResponseResult.ok();
     }
 
@@ -127,8 +129,8 @@ public class RoleController {
      * @return 设置结果
      */
     @PutMapping("/{id}/menus")
-    @SaCheckPermission(type = "admin", value = "system:role:menu:assign")
-    @LogOperation(action = "设置菜单", targetType = "角色")
+    @SaCheckPermission(type = AuthConstants.ADMIN_LOGIN_TYPE, value = "system:role:menu:assign")
+    @LogOperation(action = OperationType.SET_MENUS, targetType = "角色")
     public ResponseResult<Void> setRoleMenus(@PathVariable @Positive Long id,
                                              @Valid @RequestBody RoleMenuDTO roleMenuDTO) {
         roleService.setRoleMenus(id, roleMenuDTO.getMenuIds());
@@ -143,9 +145,9 @@ public class RoleController {
      * @return 设置结果
      */
     @PutMapping("/{id}/permissions")
-    @SaCheckPermission(type = "admin", mode = SaMode.OR,
-            value = {"system:permission:role:add", "system:permission:role:delete"})
-    @LogOperation(action = "设置权限", targetType = "角色")
+    @SaCheckPermission(type = AuthConstants.ADMIN_LOGIN_TYPE, mode = SaMode.OR,
+            value = {AuthConstants.ROLE_PERMISSION_ADD, AuthConstants.ROLE_PERMISSION_DELETE})
+    @LogOperation(action = OperationType.SET_PERMISSIONS, targetType = "角色")
     public ResponseResult<Void> setRolePermissions(@PathVariable @Positive Long id,
                                                    @Valid @RequestBody RolePermissionDTO rolePermissionDTO) {
         roleService.setRolePermissions(id, rolePermissionDTO.getPermissionIds());

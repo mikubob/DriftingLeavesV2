@@ -205,14 +205,15 @@ CREATE TABLE article_comment (
     root_id     BIGINT   DEFAULT NULL COMMENT '所属主评论 ID',
     reply_id    BIGINT   DEFAULT NULL COMMENT '直接回复的评论 ID，可指向主评论或另一条回复',
     content     TEXT     NOT NULL COMMENT '评论内容',
-    status      TINYINT  NOT NULL DEFAULT 0 COMMENT '0 待审核，1 已通过，2 已驳回',
+    status      TINYINT  NOT NULL DEFAULT 0 COMMENT '0 待审核，1 已通过',
     create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '发表时间',
     update_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
     PRIMARY KEY (id),
     KEY idx_comment_thread (article_id, root_id, status, create_time, id),
     KEY idx_comment_reply (article_id, reply_id),
     KEY idx_comment_review (status, create_time, id),
-    KEY idx_comment_user (user_id, create_time, id)
+    KEY idx_comment_user (user_id, create_time, id),
+    CHECK (status IN (0, 1))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_ci COMMENT='文章评论与回复';
 
 -- 仅保留当前有效的文章点赞。取消时删除对应行，再次点赞时记录新的点赞时间。
@@ -234,13 +235,14 @@ CREATE TABLE guestbook_message (
     reply_id    BIGINT   DEFAULT NULL COMMENT '直接回复的留言或回复 ID，主留言为空',
     content     TEXT     NOT NULL COMMENT '留言或回复内容',
     is_private  TINYINT  DEFAULT NULL COMMENT '主留言 0 公开，1 私密，回复留空并继承主留言',
-    status      TINYINT  NOT NULL DEFAULT 0 COMMENT '0 待审核，1 已通过，2 已驳回',
+    status      TINYINT  NOT NULL DEFAULT 0 COMMENT '0 待审核，1 已通过',
     create_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '发表时间',
     update_time DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
     PRIMARY KEY (id),
     KEY idx_guestbook_message_thread (root_id, status, create_time, id),
     KEY idx_guestbook_message_reply (reply_id),
-    KEY idx_guestbook_message_user (user_id, create_time, id)
+    KEY idx_guestbook_message_user (user_id, create_time, id),
+    CHECK (status IN (0, 1))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_ci COMMENT='留言板与管理员回复';
 
 -- 友链分组可为空。删除分组或申请账号后保留友链，联系邮箱仅从申请账号读取。
@@ -262,7 +264,7 @@ CREATE TABLE friend_link (
     url         VARCHAR(2048) NOT NULL COMMENT '网站地址',
     description VARCHAR(500)  DEFAULT NULL COMMENT '网站简介',
     logo        VARCHAR(2048) DEFAULT NULL COMMENT '网站头像或 Logo 地址',
-    status      TINYINT       NOT NULL DEFAULT 0 COMMENT '0 待审核，1 已通过，2 已驳回',
+    status      TINYINT       NOT NULL DEFAULT 0 COMMENT '0 待审核，1 已通过',
     is_visible  TINYINT       NOT NULL DEFAULT 1 COMMENT '是否展示已通过的友链，1 显示，0 隐藏',
     order_num   INT           NOT NULL DEFAULT 0 COMMENT '组内顺序，数值越小越靠前',
     create_time DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
@@ -270,7 +272,8 @@ CREATE TABLE friend_link (
     PRIMARY KEY (id),
     KEY idx_friend_link_user (user_id),
     KEY idx_friend_link_group (group_id, order_num, id),
-    KEY idx_friend_link_status (status, is_visible)
+    KEY idx_friend_link_status (status, is_visible),
+    CHECK (status IN (0, 1))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_ci COMMENT='友情链接';
 
 -- Blog 和 Home 共用 ID 为 1 的站点。开放开关只影响新增，审核开关决定新内容的初始状态。
@@ -473,7 +476,7 @@ CREATE TABLE login_log (
 CREATE TABLE operation_log (
     id             BIGINT       NOT NULL AUTO_INCREMENT COMMENT '操作日志 ID',
     user_id        BIGINT       NOT NULL COMMENT '后台操作人 ID',
-    action         VARCHAR(64)  NOT NULL COMMENT '写操作，如新增、编辑、删除、审核、授权、封禁',
+    action         VARCHAR(64)  NOT NULL COMMENT '操作类型的中文名称，如新增、编辑、设置角色、设置菜单、设置权限',
     target_type    VARCHAR(64)  NOT NULL COMMENT '操作对象类型，如文章、角色、IP 封禁规则',
     target_id      VARCHAR(128) DEFAULT NULL COMMENT '目标标识，支持数字 ID 或 IP，批量操作可为空',
     success        TINYINT      NOT NULL COMMENT '操作结果，1 成功，0 失败',
@@ -495,7 +498,7 @@ CREATE TABLE `file` (
     stored_name   VARCHAR(255) NOT NULL COMMENT '上传后的存储文件名，取对象键最后一段，含扩展名、不含目录',
     mime_type     VARCHAR(100) NOT NULL COMMENT '文件媒体类型，如 image/webp',
     size_bytes    BIGINT       NOT NULL COMMENT '文件大小，单位为字节',
-    purpose       VARCHAR(32)  NOT NULL COMMENT '上传用途，由上传入口确定，如 ARTICLE_COVER、ARTICLE_CONTENT、USER_AVATAR',
+    purpose       VARCHAR(32)  NOT NULL COMMENT '上传用途，保存服务端 UploadEnum 枚举名，如 USER_AVATAR、SITE_LOGO',
     business_id   BIGINT       DEFAULT NULL COMMENT '上传时对应的记录 ID，如文章 ID 或头像所属用户 ID，未知时为空',
     uploader_id   BIGINT       NOT NULL COMMENT '实际上传人 ID，取自登录会话，账号删除后保留原值',
     create_time   DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '上传时间',
@@ -509,6 +512,7 @@ CREATE TABLE `file` (
 -- 初始设置、角色、菜单和权限
 START TRANSACTION;
 
+-- 站点与独立的站长资料卡共用固定 ID，站长资料不关联登录账号。
 INSERT INTO site_setting (id, site_name) VALUES (1, 'DriftingLeaves');
 INSERT INTO owner_profile (site_id) VALUES (1);
 
@@ -761,7 +765,7 @@ COMMIT;
 -- 业务图片字段保留对象键，友链 logo 也可为外链。列表和详情的预览地址在返回时生成，不写入表中。
 
 -- 博客注册、找回密码和个人中心
--- 图形码与邮箱码仅保存在 Redis。按用途核验，换绑时额外校验当前博客用户 ID。
+-- 图形码与邮箱码仅保存在 Redis。邮箱码按 REGISTER、RESET_PASSWORD、BIND_EMAIL 区分用途，换绑时额外校验当前博客用户 ID。
 -- 1. REGISTER 验证成功后，在同一事务内创建启用账号并分配唯一的初始角色。
 -- SELECT id FROM `role` WHERE role_key = 'USER' AND status = 1;
 -- 普通用户角色不可用时终止注册。密码按原值计算 BCrypt 哈希，邮箱、用户名分别判重。
@@ -799,7 +803,7 @@ COMMIT;
 -- UPDATE `user` SET password_hash = NULL WHERE id = :user_id;
 
 -- 后台用户管理示例
--- 1. 列表按 ID 倒序。仅拼接已指定的条件，关键字在绑定前加上两端的 %，角色筛选包含停用角色。
+-- 1. 列表按 ID 倒序。仅拼接已指定的条件，关键字先转义反斜杠、百分号和下划线，再在两端加 %，角色筛选包含停用角色。
 -- SELECT id, username, nickname, email, email_verified_time, avatar, intro, status,
 --        last_login_time, last_login_ip, last_login_location, create_time, update_time
 -- FROM `user`
@@ -810,7 +814,7 @@ COMMIT;
 
 -- 2. 新建账号启用，邮箱未验证，无初始角色。用户名和非空邮箱分别由唯一索引判重。
 -- 新选头像须已登记为 USER_AVATAR。密码为 8～20 个字符，保留首尾空白，按原值计算 BCrypt 哈希，编辑资料时不写密码和状态。
--- SELECT id FROM `file` WHERE object_key = :avatar AND purpose = 'USER_AVATAR';
+-- SELECT object_key, purpose FROM `file` WHERE object_key = :avatar;
 -- INSERT INTO `user` (username, nickname, email, avatar, intro, password_hash, status)
 -- VALUES (:username, :nickname, :email, :avatar, :intro, :password_hash, 1);
 -- 邮箱变更或清空时同步清除验证时间，未变更时不更新这两列。
@@ -1026,9 +1030,10 @@ COMMIT;
 -- WHERE article.author_id = :user_id AND article_comment.user_id = :user_id
 --   AND article_comment.article_id = :article_id
 --   AND article_comment.reply_id IS NOT NULL ORDER BY article_comment.create_time DESC, article_comment.id DESC;
--- 管理员只能对待审核记录作出通过或驳回决定。
--- UPDATE article_comment SET status = :decision
--- WHERE id = :id AND status = 0 AND :decision IN (1, 2);
+-- 仅通过待审记录。评论、主留言和友链按去重后的 ID 批量更新，影响行数不符则整批回滚。
+-- 不通过的内容由有删除权限的管理员另行删除。
+-- UPDATE article_comment SET status = 1
+-- WHERE id IN (:ids) AND status = 0;
 
 -- 4. 管理员按直接回复关系删除目标及全部下级，包含待审核回复，保留其他分支。
 -- START TRANSACTION;
@@ -1067,9 +1072,7 @@ COMMIT;
 -- 私密留言的详情、列表和回复都按主留言检查身份。后台入口还要校验 admin:access。
 -- :can_review、:can_reply、:can_delete 分别对应 blog:leave-word:review、blog:leave-word:reply、blog:leave-word:delete。
 
--- 1. 管理员分别设置两个审核开关。只影响新内容，不改变已有审核结果和文章投稿流程。
--- UPDATE site_setting SET comment_review = :comment_review, guestbook_review = :guestbook_review
--- WHERE id = 1 AND :comment_review IN (0, 1) AND :guestbook_review IN (0, 1);
+-- 1. 两个审核开关见站点设置操作示例。只影响新内容，不改变已有审核结果和文章投稿流程。
 
 -- 2. 登录用户发主留言，不能指定回复对象或审核结果。
 -- INSERT INTO guestbook_message (user_id, content, is_private, status)
@@ -1090,9 +1093,9 @@ COMMIT;
 --   AND reply_message.status = 1 ORDER BY reply_message.root_id, reply_message.create_time, reply_message.id;
 
 -- 4. 管理员审核主留言。通过私密留言不会将它变为公开留言。
--- UPDATE guestbook_message SET status = :decision
--- WHERE id = :id AND root_id IS NULL AND status = 0
---   AND :can_review = 1 AND (is_private = 0 OR user_id = :user_id OR :can_read_private_message = 1) AND :decision IN (1, 2);
+-- UPDATE guestbook_message SET status = 1
+-- WHERE id IN (:ids) AND root_id IS NULL AND status = 0
+--   AND :can_review = 1 AND (is_private = 0 OR user_id = :user_id OR :can_read_private_message = 1);
 
 -- 5. 仅管理员可以回复。先检查留言开关和回复权限，目标必须属于该讨论且可见。
 -- START TRANSACTION;
@@ -1140,8 +1143,8 @@ COMMIT;
 -- FROM friend_link
 -- LEFT JOIN `user` ON `user`.id = friend_link.user_id AND `user`.email_verified_time IS NOT NULL
 -- WHERE friend_link.id = :id;
--- UPDATE friend_link SET status = :decision, group_id = :group_id
--- WHERE id = :id AND status = 0 AND :decision IN (1, 2);
+-- UPDATE friend_link SET status = 1, group_id = :group_id
+-- WHERE id IN (:ids) AND status = 0;
 
 -- 3. 管理员直接添加友链，跳过申请审核。
 -- INSERT INTO friend_link (name, url, description, logo, group_id, order_num, is_visible, status)
@@ -1170,7 +1173,14 @@ COMMIT;
 -- LEFT JOIN owner_profile ON owner_profile.site_id = site_setting.id
 -- WHERE site_setting.id = 1;
 
--- 2. 管理员分别维护网站资料、站长资料和功能开关。修改公开资料不会改变审核或回收站设置。
+-- 2. 后台详情另含审核开关、回收站和日志保留天数。两端只对仍有登记的图片签名。
+-- SELECT comment_review, guestbook_review, article_trash_days, log_retention_days FROM site_setting WHERE id = 1;
+-- SELECT object_key FROM `file` WHERE object_key IN (:logo, :favicon, :avatar, :card_background);
+
+-- 3. 保存时批量核对新选对象键与上传用途。原键可保留，传 NULL 清除。
+-- SELECT object_key, purpose FROM `file` WHERE object_key IN (:logo, :favicon);
+-- SELECT object_key, purpose FROM `file` WHERE object_key IN (:avatar, :card_background);
+-- 网站资料、站长资料、开放开关和审核开关分开保存，保留天数不变。
 -- UPDATE site_setting
 -- SET site_name = :site_name, description = :description, logo = :logo, favicon = :favicon,
 --     record_info = :record_info, start_time = :start_time, header_notification = :header_notification,
@@ -1184,6 +1194,8 @@ COMMIT;
 --     link_apply_enabled = :link_apply_enabled
 -- WHERE id = 1 AND :comment_enabled IN (0, 1) AND :guestbook_enabled IN (0, 1)
 --   AND :link_apply_enabled IN (0, 1);
+-- UPDATE site_setting SET comment_review = :comment_review, guestbook_review = :guestbook_review
+-- WHERE id = 1 AND :comment_review IN (0, 1) AND :guestbook_review IN (0, 1);
 
 -- 社交链接操作示例
 -- 1. 三端共用此查询。后端将图标和二维码的 OSS 对象键转成展示地址。
@@ -1426,7 +1438,11 @@ COMMIT;
 -- SELECT COUNT(*) FROM `user` WHERE id = :user_id AND status = 1;
 
 -- 1. 上传文件使用唯一对象键，外链不登记。事务回滚时清理本次上传的对象。
+-- 业务入口按用途选择 UploadEnum，目录用于生成 object_key，枚举名用于登记和筛选。
+-- 例如上传站长头像时传 kind=AVATAR，object_key 为 owner/ 加存储文件名，purpose 为 OWNER_AVATAR。
 -- 用户头像用途为 USER_AVATAR。后台上传的 business_id 为空，博客上传时与 uploader_id 均为当前用户 ID。
+-- 站点图片的 business_id 为 1，uploader_id 为后台登录用户 ID。
+-- 网站图片用途为 SITE_LOGO、SITE_FAVICON，站长图片用途为 OWNER_AVATAR、OWNER_BACKGROUND。
 -- INSERT INTO `file` (object_key, original_name, stored_name, mime_type, size_bytes, purpose, business_id, uploader_id)
 -- VALUES (:object_key, :original_name, :stored_name, :mime_type, :size_bytes, :purpose, :business_id, :user_id);
 

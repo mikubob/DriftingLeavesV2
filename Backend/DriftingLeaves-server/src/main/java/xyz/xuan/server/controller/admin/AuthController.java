@@ -7,8 +7,10 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import xyz.xuan.common.constants.AuthConstants;
 import xyz.xuan.common.result.ResponseResult;
 import xyz.xuan.pojo.dto.PasswordLoginDTO;
+import xyz.xuan.pojo.enums.LoginEntryEnum;
 import xyz.xuan.pojo.vo.LoginTokenVO;
 import xyz.xuan.server.annotation.AccessLimit;
 import xyz.xuan.server.service.UserService;
@@ -32,7 +34,7 @@ public class AuthController {
     @PostMapping("/login")
     @AccessLimit(seconds = 60, maxCount = 10)
     public ResponseResult<LoginTokenVO> loginWithPassword(@Valid @RequestBody PasswordLoginDTO passwordLoginDTO) {
-        LoginTokenVO loginToken = userService.loginWithPassword(passwordLoginDTO, SaManager.getStpLogic("admin"));
+        LoginTokenVO loginToken = userService.loginWithPassword(passwordLoginDTO, LoginEntryEnum.ADMIN);
         return ResponseResult.ok(loginToken);
     }
 
@@ -43,7 +45,7 @@ public class AuthController {
      */
     @PostMapping("/logout")
     public ResponseResult<Void> logout() {
-        SaManager.getStpLogic("admin").logout();
+        SaManager.getStpLogic(AuthConstants.ADMIN_LOGIN_TYPE).logout();
         return ResponseResult.ok();
     }
 }

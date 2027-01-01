@@ -35,7 +35,7 @@ spring:
       port: ${DL_REDIS_PORT:1}
       connect-timeout: 2s
       timeout: 3s
-      database: ${DL_REDIS_DATABASE:0}
+      database: ${DL_REDIS_DATABASE:1}
       username: ${DL_REDIS_USERNAME:}
       password: ${DL_REDIS_PASSWORD:}
 
@@ -118,7 +118,6 @@ logging:
       total-size-cap: 1GB
 
 app:
-  environment: ${DL_ENV:dev}
   # 跨域来源用逗号分隔，留空仅允许同源
   origins: ${DL_ORIGINS:}
 

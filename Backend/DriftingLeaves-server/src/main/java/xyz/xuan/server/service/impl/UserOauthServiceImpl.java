@@ -9,10 +9,15 @@ import org.apache.commons.codec.digest.DigestUtils;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
+import xyz.xuan.common.constants.MessageConstants;
 import xyz.xuan.common.exception.BusinessException;
 import xyz.xuan.pojo.dto.blog.UserOauthCallbackDTO;
 import xyz.xuan.pojo.entity.LoginLog;
 import xyz.xuan.pojo.entity.UserOauth;
+import xyz.xuan.pojo.enums.LoginEntryEnum;
+import xyz.xuan.pojo.enums.OauthAction;
+import xyz.xuan.pojo.enums.OauthSource;
+import xyz.xuan.pojo.enums.ResultEnum;
 import xyz.xuan.pojo.vo.LoginTokenVO;
 import xyz.xuan.pojo.vo.UserOauthAuthorizeVO;
 import xyz.xuan.pojo.vo.UserOauthCallbackVO;
@@ -52,7 +57,7 @@ public class UserOauthServiceImpl extends ServiceImpl<UserOauthMapper, UserOauth
      * @return 可用平台标识
      */
     @Override
-    public List<String> getEnabledSources() {
+    public List<OauthSource> getEnabledSources() {
         return userOauthProperties.getEnabledSources(websiteProperties.getBlog());
     }
 
@@ -62,7 +67,7 @@ public class UserOauthServiceImpl extends ServiceImpl<UserOauthMapper, UserOauth
      * @param source 平台标识
      * @return 已启用的应用配置
      */
-    private Provider getEnabledProvider(String source) {
+    private Provider getEnabledProvider(OauthSource source) {
         Provider provider = userOauthProperties.getProvider(source);
         boolean enabled = getEnabledSources().contains(source);
         if (!enabled) {
@@ -87,14 +92,14 @@ public class UserOauthServiceImpl extends ServiceImpl<UserOauthMapper, UserOauth
      * @return 带一次性状态值的授权地址
      */
     @Override
-    public UserOauthAuthorizeVO authorize(String source, String action) {
+    public UserOauthAuthorizeVO authorize(OauthSource source, OauthAction action) {
         Provider provider = getEnabledProvider(source);
         Authorization authorization = stateCache.getAuthorization();
         authorization.setSource(source);
         authorization.setAction(action);
         authorization.setRedirectUri(provider.getRedirectUri());
         String token = StpUtil.getTokenValue();
-        if ("BIND".equals(action)) {
+        if (action == OauthAction.BIND) {
             Long userId = userService.getConfirmedUserId();
             authorization.setUserId(userId);
         } else if (StrUtil.isNotBlank(token)) {
@@ -116,10 +121,10 @@ public class UserOauthServiceImpl extends ServiceImpl<UserOauthMapper, UserOauth
      * @return 登录令牌或绑定结果
      */
     @Override
-    public UserOauthCallbackVO completeAuthorization(String source, UserOauthCallbackDTO userOauthCallbackDTO) {
+    public UserOauthCallbackVO completeAuthorization(OauthSource source, UserOauthCallbackDTO userOauthCallbackDTO) {
         Provider provider = getEnabledProvider(source);
         Authorization authorization = stateCache.consume(userOauthCallbackDTO.getState());
-        if (!source.equals(authorization.getSource())) {
+        if (source != authorization.getSource()) {
             throw new BusinessException(400, "授权平台不匹配");
         }
         String redirectUri = provider.getRedirectUri();
@@ -135,9 +140,9 @@ public class UserOauthServiceImpl extends ServiceImpl<UserOauthMapper, UserOauth
                     .source(source)
                     .uuid(identity.getUuid())
                     .build();
-            if ("BIND".equals(authorization.getAction())) {
+            if (authorization.getAction() == OauthAction.BIND) {
                 userService.bindUserOauth(userOauth);
-                return new UserOauthCallbackVO("BIND", null, null);
+                return new UserOauthCallbackVO(OauthAction.BIND, null, null);
             }
 
             UserOauth binding = lambdaQuery()
@@ -148,13 +153,14 @@ public class UserOauthServiceImpl extends ServiceImpl<UserOauthMapper, UserOauth
                 userOauth = binding;
                 loginUserId = binding.getUserId();
             }
-            LoginTokenVO login = userService.loginWithOauth(userOauth, identity.getUsername(), authorization.getUserId());
-            return new UserOauthCallbackVO("LOGIN", login.getToken(), login.getExpiresIn());
+            LoginTokenVO login = userService.loginWithOauth(userOauth, identity.getUsername(),
+                    authorization.getUserId());
+            return new UserOauthCallbackVO(OauthAction.LOGIN, login.getToken(), login.getExpiresIn());
         } catch (BusinessException exception) {
             recordLoginFailure(authorization, loginUserId, exception.getMessage());
             throw exception;
         } catch (DataIntegrityViolationException exception) {
-            String reason = "数据约束冲突";
+            String reason = MessageConstants.DATA_CONFLICT;
             if (exception instanceof DuplicateKeyException) {
                 reason = "平台身份已被使用或本账号已绑定该平台";
             }
@@ -172,25 +178,25 @@ public class UserOauthServiceImpl extends ServiceImpl<UserOauthMapper, UserOauth
         String token = StpUtil.getTokenValue();
         if (authorization.getUserId() == null) {
             if (StrUtil.isNotBlank(token)) {
-                throw new BusinessException(401, "请使用原会话完成授权");
+                throw new BusinessException(401, MessageConstants.OAUTH_SESSION_MISMATCH);
             }
             return;
         }
         if (StrUtil.isBlank(token)) {
-            throw new BusinessException(401, "请使用原会话完成授权");
+            throw new BusinessException(401, MessageConstants.OAUTH_SESSION_MISMATCH);
         }
         String sessionHash = DigestUtils.sha256Hex(token);
         if (!sessionHash.equals(authorization.getSessionHash())) {
-            throw new BusinessException(401, "请使用原会话完成授权");
+            throw new BusinessException(401, MessageConstants.OAUTH_SESSION_MISMATCH);
         }
         Long userId;
-        if ("BIND".equals(authorization.getAction())) {
+        if (authorization.getAction() == OauthAction.BIND) {
             userId = userService.getConfirmedUserId();
         } else {
             userId = StpUtil.getLoginIdAsLong();
         }
         if (!userId.equals(authorization.getUserId())) {
-            throw new BusinessException(401, "请使用原会话完成授权");
+            throw new BusinessException(401, MessageConstants.OAUTH_SESSION_MISMATCH);
         }
     }
 
@@ -202,12 +208,13 @@ public class UserOauthServiceImpl extends ServiceImpl<UserOauthMapper, UserOauth
      * @param reason        业务失败原因
      */
     private void recordLoginFailure(Authorization authorization, Long userId, String reason) {
-        if (!"LOGIN".equals(authorization.getAction())) {
+        if (authorization.getAction() != OauthAction.LOGIN) {
             return;
         }
-        LoginLog loginLog = loginLogService.createLoginLog(StpUtil.getStpLogic(), authorization.getSource());
+        LoginLog loginLog = loginLogService.createLoginLog(LoginEntryEnum.BLOG,
+                authorization.getSource().getLoginMethod());
         loginLog.setUserId(userId);
-        loginLog.setSuccess(0);
+        loginLog.setSuccess(ResultEnum.FAILURE.getCode());
         loginLog.setFailureReason(reason);
         loginLogService.save(loginLog);
     }

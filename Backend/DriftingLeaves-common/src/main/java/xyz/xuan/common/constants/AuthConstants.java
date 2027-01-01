@@ -1,0 +1,33 @@
+package xyz.xuan.common.constants;
+
+import lombok.AccessLevel;
+import lombok.NoArgsConstructor;
+
+/**
+ * 两端登录类型与多处鉴权共用的权限码
+ */
+@NoArgsConstructor(access = AccessLevel.PRIVATE)
+public final class AuthConstants {
+
+    // 后台权限注解要求编译期常量
+    public static final String ADMIN_LOGIN_TYPE = "admin";
+
+    // 后台登录和访问入口
+    public static final String ADMIN_ACCESS = "admin:access";
+
+    // 新增、编辑用户和后台上传头像
+    public static final String USER_ADD = "system:user:add";
+    public static final String USER_UPDATE = "system:user:update";
+
+    // 分配和移除用户角色
+    public static final String USER_ROLE_ADD = "system:user:role:add";
+    public static final String USER_ROLE_DELETE = "system:user:role:delete";
+
+    // 授予和收回角色权限
+    public static final String ROLE_PERMISSION_ADD = "system:permission:role:add";
+    public static final String ROLE_PERMISSION_DELETE = "system:permission:role:delete";
+
+    // 资料编辑和对应图片上传
+    public static final String SITE_PROFILE_UPDATE = "system:website:update";
+    public static final String OWNER_PROFILE_UPDATE = "system:website:owner:update";
+}

@@ -1,13 +1,15 @@
 package xyz.xuan.server.controller.home;
 
-import xyz.xuan.server.service.OwnerProfileService;
-import xyz.xuan.server.service.SiteSettingService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import xyz.xuan.common.result.ResponseResult;
+import xyz.xuan.pojo.vo.home.SiteVO;
+import xyz.xuan.server.service.SiteSettingService;
 
 /**
- * 网站与站长资料接口
+ * 首页和博客共用的站点资料接口
  */
 @RestController("homeSiteController")
 @RequestMapping("/site")
@@ -15,5 +17,14 @@ import org.springframework.web.bind.annotation.RestController;
 public class SiteController {
 
     private final SiteSettingService siteSettingService;
-    private final OwnerProfileService ownerProfileService;
+
+    /**
+     * 查询网站、站长公开资料和互动入口状态
+     *
+     * @return 公开站点资料
+     */
+    @GetMapping
+    public ResponseResult<SiteVO> getPublicSite() {
+        return ResponseResult.ok(siteSettingService.getPublicSite());
+    }
 }

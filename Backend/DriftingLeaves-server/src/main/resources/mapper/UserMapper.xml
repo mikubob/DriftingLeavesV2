@@ -10,7 +10,7 @@
         FROM `user`
         <where>
             <if test="query.keyword != null and query.keyword != ''">
-                <bind name="keyword" value="'%' + query.keyword + '%'"/>
+                <bind name="keyword" value="'%' + query.likeKeyword + '%'"/>
                 AND (username LIKE #{keyword} OR nickname LIKE #{keyword} OR email LIKE #{keyword})
             </if>
             <if test="query.status != null">

@@ -2,9 +2,10 @@ package xyz.xuan.pojo.dto.blog;
 
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import lombok.Data;
+import xyz.xuan.pojo.enums.EmailCodePurpose;
 
 /**
  * 发送邮箱验证码的参数
@@ -19,9 +20,8 @@ public class EmailCodeDTO {
     private String email;
 
     // 注册、找回密码或验证邮箱
-    @NotBlank
-    @Pattern(regexp = "REGISTER|RESET_PASSWORD|BIND_EMAIL")
-    private String purpose;
+    @NotNull
+    private EmailCodePurpose purpose;
 
     // 图形验证码标识
     @NotBlank

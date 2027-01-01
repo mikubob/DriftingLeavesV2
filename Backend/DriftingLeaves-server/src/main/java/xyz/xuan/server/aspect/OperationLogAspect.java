@@ -12,8 +12,10 @@ import org.springframework.core.annotation.Order;
 import org.springframework.expression.spel.standard.SpelExpressionParser;
 import org.springframework.expression.spel.support.SimpleEvaluationContext;
 import org.springframework.stereotype.Component;
+import xyz.xuan.common.constants.AuthConstants;
 import xyz.xuan.common.exception.BusinessException;
 import xyz.xuan.pojo.entity.OperationLog;
+import xyz.xuan.pojo.enums.ResultEnum;
 import xyz.xuan.server.annotation.LogOperation;
 import xyz.xuan.server.service.OperationLogService;
 import xyz.xuan.server.utils.IpUtils;
@@ -51,17 +53,17 @@ public class OperationLogAspect {
         }
 
         OperationLog operationLog = OperationLog.builder()
-                .userId(SaManager.getStpLogic("admin").getLoginIdAsLong())
-                .action(operation.action())
+                .userId(SaManager.getStpLogic(AuthConstants.ADMIN_LOGIN_TYPE).getLoginIdAsLong())
+                .action(operation.action().getDescription())
                 .targetType(operation.targetType())
                 .targetId(resolveTargetId(joinPoint, operation.targetId()))
                 .ipAddress(IpUtils.getClientIp(request))
-                .success(0)
+                .success(ResultEnum.FAILURE.getCode())
                 .build();
 
         try {
             Object result = joinPoint.proceed();
-            operationLog.setSuccess(1);
+            operationLog.setSuccess(ResultEnum.SUCCESS.getCode());
             return result;
         } catch (BusinessException exception) {
             operationLog.setFailureReason(exception.getMessage());

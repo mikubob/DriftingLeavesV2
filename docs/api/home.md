@@ -42,9 +42,11 @@ Home 和 [Blog](./blog.md#shared) 共用站点资料。[CV](./cv.md#shared) 也�
 >
 > 请求方式：GET
 >
-> 接口描述：读取同一份站点资料、站长资料和三个开放开关。站长资料独立于登录账号。
+> 接口描述：首页和博客共用网站资料、站长资料和三个开放开关。图片返回一小时有效的签名地址，未设置或文件已删除时返回 null。
 >
 > 访问权限：公开
+
+站长资料独立于登录账号。后台保存后，下次请求返回最新资料。图片地址过期时重新请求本接口。响应不含审核开关、保留天数、对象键或后台预览字段。
 
 #### 1.1.2 请求参数
 
@@ -94,8 +96,8 @@ GET /api/site
   "data": {
     "siteName": "DriftingLeaves",
     "description": "记录沿途风景和开发笔记。",
-    "logo": "https://img.example.com/site/logo.webp",
-    "favicon": "https://img.example.com/site/favicon.png",
+    "logo": "https://img.example.com/site/02b43f5fbbd54b9eb735270fb2130ad2.webp?signature=example",
+    "favicon": "https://img.example.com/site/01bbd764568a4aedbd9c5080a13a64d5.png?signature=example",
     "recordInfo": null,
     "startTime": "2025-09-01 00:00:00",
     "headerNotification": "欢迎来访",
@@ -106,9 +108,9 @@ GET /api/site
     "linkApplyEnabled": 1,
     "owner": {
       "nickname": "青叶",
-      "avatar": "https://img.example.com/owner/avatar.webp",
+      "avatar": "https://img.example.com/owner/f5f6d42a2b2f46128ad64b703f7beaea.webp?signature=example",
       "intro": "喜欢散步和写代码。",
-      "cardBackground": "https://img.example.com/owner/river.webp"
+      "cardBackground": "https://img.example.com/owner/2bdaeefa49934a438748efa65a36546d.webp?signature=example"
     }
   }
 }

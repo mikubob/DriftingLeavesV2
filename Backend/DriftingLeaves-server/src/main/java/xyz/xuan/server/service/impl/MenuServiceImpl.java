@@ -8,12 +8,14 @@ import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import xyz.xuan.common.constants.MessageConstants;
 import xyz.xuan.common.exception.BusinessException;
 import xyz.xuan.pojo.dto.admin.MenuDTO;
 import xyz.xuan.pojo.dto.admin.MenuQueryDTO;
 import xyz.xuan.pojo.entity.Menu;
 import xyz.xuan.pojo.entity.Permission;
 import xyz.xuan.pojo.entity.RoleMenu;
+import xyz.xuan.pojo.enums.YesNoEnum;
 import xyz.xuan.pojo.vo.admin.MenuRouteVO;
 import xyz.xuan.pojo.vo.admin.MenuVO;
 import xyz.xuan.server.mapper.MenuMapper;
@@ -133,7 +135,7 @@ public class MenuServiceImpl extends ServiceImpl<MenuMapper, Menu> implements Me
     public MenuVO getMenuDetail(Long menuId) {
         Menu menu = getById(menuId);
         if (menu == null) {
-            throw new BusinessException(404, "菜单不存在");
+            throw new BusinessException(404, MessageConstants.MENU_NOT_FOUND);
         }
         return BeanUtil.copyProperties(menu, MenuVO.class);
     }
@@ -148,7 +150,7 @@ public class MenuServiceImpl extends ServiceImpl<MenuMapper, Menu> implements Me
     @Override
     public Long addMenu(MenuDTO menuDTO) {
         Menu menu = buildMenu(menuDTO);
-        menu.setIsDisable(0);
+        menu.setIsDisable(YesNoEnum.NO.getCode());
         save(menu);
         return menu.getId();
     }
@@ -164,7 +166,7 @@ public class MenuServiceImpl extends ServiceImpl<MenuMapper, Menu> implements Me
     public void updateMenu(Long menuId, MenuDTO menuDTO) {
         Menu currentMenu = getById(menuId);
         if (currentMenu == null) {
-            throw new BusinessException(404, "菜单不存在");
+            throw new BusinessException(404, MessageConstants.MENU_NOT_FOUND);
         }
         Menu menu = buildMenu(menuDTO);
         Long parentId = menu.getParentId();
@@ -186,7 +188,7 @@ public class MenuServiceImpl extends ServiceImpl<MenuMapper, Menu> implements Me
         menu.setId(menuId);
         boolean updated = updateById(menu);
         if (!updated) {
-            throw new BusinessException(404, "菜单不存在");
+            throw new BusinessException(404, MessageConstants.MENU_NOT_FOUND);
         }
     }
 
@@ -226,7 +228,7 @@ public class MenuServiceImpl extends ServiceImpl<MenuMapper, Menu> implements Me
                 .set(Menu::getIsDisable, isDisable)
                 .update();
         if (!updated) {
-            throw new BusinessException(404, "菜单不存在");
+            throw new BusinessException(404, MessageConstants.MENU_NOT_FOUND);
         }
     }
 

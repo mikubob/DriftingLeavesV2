@@ -4,9 +4,10 @@ import cn.hutool.core.util.StrUtil;
 import lombok.Getter;
 import lombok.Setter;
 import org.springframework.boot.context.properties.ConfigurationProperties;
-import xyz.xuan.common.exception.BusinessException;
+import xyz.xuan.pojo.enums.OauthSource;
 
 import java.net.URI;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 
@@ -17,9 +18,6 @@ import java.util.Locale;
 @Setter
 @ConfigurationProperties(prefix = "app.justauth")
 public class UserOauthProperties {
-
-    // 支持的平台及展示顺序
-    public static final List<String> SOURCES = List.of("GITHUB", "GITEE");
 
     // GitHub 应用
     private Provider github = new Provider();
@@ -33,11 +31,10 @@ public class UserOauthProperties {
      * @param source 平台标识
      * @return 平台应用配置
      */
-    public Provider getProvider(String source) {
+    public Provider getProvider(OauthSource source) {
         return switch (source) {
-            case "GITHUB" -> github;
-            case "GITEE" -> gitee;
-            default -> throw new BusinessException(400, "平台标识无效");
+            case GITHUB -> github;
+            case GITEE -> gitee;
         };
     }
 
@@ -47,14 +44,14 @@ public class UserOauthProperties {
      * @param blog 博客基址
      * @return 可登录的平台
      */
-    public List<String> getEnabledSources(URI blog) {
+    public List<OauthSource> getEnabledSources(URI blog) {
         if (blog == null) {
             return List.of();
         }
         String prefix = StrUtil.removeSuffix(blog.toString(), "/") + "/oauth/callback/";
-        return SOURCES.stream()
+        return Arrays.stream(OauthSource.values())
                 .filter(source -> {
-                    String callback = prefix + source.toLowerCase(Locale.ROOT);
+                    String callback = prefix + source.name().toLowerCase(Locale.ROOT);
                     Provider provider = getProvider(source);
                     return provider.isEnabled(callback);
                 })

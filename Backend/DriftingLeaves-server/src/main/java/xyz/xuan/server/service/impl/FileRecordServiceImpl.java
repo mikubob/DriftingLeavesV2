@@ -23,6 +23,7 @@ import xyz.xuan.common.result.PageResult;
 import xyz.xuan.common.utils.FileUtils;
 import xyz.xuan.pojo.dto.admin.FileRecordQueryDTO;
 import xyz.xuan.pojo.entity.FileRecord;
+import xyz.xuan.pojo.enums.UploadEnum;
 import xyz.xuan.pojo.vo.ImageUploadVO;
 import xyz.xuan.pojo.vo.admin.FilePreviewVO;
 import xyz.xuan.pojo.vo.admin.FileRecordVO;
@@ -56,42 +57,28 @@ public class FileRecordServiceImpl extends ServiceImpl<FileRecordMapper, FileRec
     private final Clock clock;
 
     /**
-     * 由头像入口指定目录和用途，后台上传时不关联用户
-     *
-     * @param file       头像图片
-     * @param uploaderId 当前登录用户 ID
-     * @param userId     头像所属用户 ID，后台表单上传时为空
-     * @return 对象键和预览地址
-     */
-    @Override
-    @Transactional
-    public ImageUploadVO uploadUserAvatar(MultipartFile file, Long uploaderId, Long userId) {
-        return uploadImage(file, "avatar", "USER_AVATAR", uploaderId, userId);
-    }
-
-    /**
      * 校验图片并登记上传来源，业务事务回滚时清理新对象
      *
      * @param file       上传图片
-     * @param directory  对象目录
-     * @param purpose    上传用途
+     * @param uploadEnum 上传用途及对应目录
      * @param uploaderId 实际上传人 ID
      * @param businessId 业务记录 ID，未知时为空
      * @return 对象键和预览地址
      * @throws BusinessException 图片无效、上传或登记失败
      */
-    private ImageUploadVO uploadImage(MultipartFile file, String directory, String purpose,
-                                      Long uploaderId, Long businessId) {
+    @Override
+    @Transactional
+    public ImageUploadVO uploadImage(MultipartFile file, UploadEnum uploadEnum, Long uploaderId, Long businessId) {
         ImageUtils.ImageInfo image = imageUtils.validateUploadedImage(file);
         String storedName = FileUtils.generateStoredName(image.getExtension());
-        String objectKey = directory + "/" + storedName;
+        String objectKey = uploadEnum.getDirectory() + "/" + storedName;
         FileRecord fileRecord = FileRecord.builder()
                 .objectKey(objectKey)
                 .originalName(image.getOriginalName())
                 .storedName(storedName)
                 .mimeType(image.getMimeType())
                 .sizeBytes(file.getSize())
-                .purpose(purpose)
+                .purpose(uploadEnum.name())
                 .businessId(businessId)
                 .uploaderId(uploaderId)
                 .build();
@@ -136,6 +123,32 @@ public class FileRecordServiceImpl extends ServiceImpl<FileRecordMapper, FileRec
             throw new BusinessException(500, "文件登记失败");
         }
         return new ImageUploadVO(objectKey, signImageUrl(objectKey));
+    }
+
+    /**
+     * 批量查询文件登记记录，逐项核对对象键和用途
+     *
+     * @param images 按上传用途指定的对象键
+     * @return 无新图片或所有引用均有效时返回 true
+     */
+    @Override
+    public boolean hasImages(Map<UploadEnum, String> images) {
+        if (images.isEmpty()) {
+            return true;
+        }
+        List<FileRecord> records = lambdaQuery()
+                .select(FileRecord::getObjectKey, FileRecord::getPurpose)
+                .in(FileRecord::getObjectKey, images.values())
+                .list();
+        Map<String, String> purposeByKey = records.stream()
+                .collect(Collectors.toMap(FileRecord::getObjectKey, FileRecord::getPurpose));
+        for (Map.Entry<UploadEnum, String> image : images.entrySet()) {
+            String purpose = purposeByKey.get(image.getValue());
+            if (!image.getKey().name().equals(purpose)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /**
@@ -196,10 +209,7 @@ public class FileRecordServiceImpl extends ServiceImpl<FileRecordMapper, FileRec
      */
     @Override
     public PageResult<FileRecordVO> getFileRecordPage(FileRecordQueryDTO fileRecordQueryDTO) {
-        String keyword = StrUtil.nullToEmpty(fileRecordQueryDTO.getKeyword())
-                .replace("\\", "\\\\")
-                .replace("%", "\\%")
-                .replace("_", "\\_");
+        String keyword = fileRecordQueryDTO.getLikeKeyword();
         String purpose = fileRecordQueryDTO.getPurpose();
         LocalDateTime startTime = fileRecordQueryDTO.getStartTime();
         LocalDateTime endTime = fileRecordQueryDTO.getEndTime();

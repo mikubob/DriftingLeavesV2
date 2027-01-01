@@ -12,10 +12,12 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import xyz.xuan.common.constants.AuthConstants;
 import xyz.xuan.common.result.ResponseResult;
 import xyz.xuan.pojo.dto.admin.MenuDTO;
 import xyz.xuan.pojo.dto.admin.MenuQueryDTO;
 import xyz.xuan.pojo.dto.admin.MenuStatusDTO;
+import xyz.xuan.pojo.enums.OperationType;
 import xyz.xuan.pojo.vo.admin.MenuRouteVO;
 import xyz.xuan.pojo.vo.admin.MenuVO;
 import xyz.xuan.server.annotation.LogOperation;
@@ -40,7 +42,7 @@ public class MenuController {
      * @return 包含上级目录的菜单树
      */
     @GetMapping
-    @SaCheckPermission(type = "admin", value = "system:menu:list")
+    @SaCheckPermission(type = AuthConstants.ADMIN_LOGIN_TYPE, value = "system:menu:list")
     public ResponseResult<List<MenuRouteVO>> getMenuTree(@Valid MenuQueryDTO menuQueryDTO) {
         return ResponseResult.ok(menuService.getMenuTree(menuQueryDTO));
     }
@@ -52,7 +54,7 @@ public class MenuController {
      * @return 菜单详情
      */
     @GetMapping("/{id}")
-    @SaCheckPermission(type = "admin", value = "system:menu:details")
+    @SaCheckPermission(type = AuthConstants.ADMIN_LOGIN_TYPE, value = "system:menu:details")
     public ResponseResult<MenuVO> getMenuDetail(@PathVariable @Positive Long id) {
         MenuVO menu = menuService.getMenuDetail(id);
         return ResponseResult.ok(menu);
@@ -65,8 +67,8 @@ public class MenuController {
      * @return 新增菜单的 ID
      */
     @PostMapping
-    @SaCheckPermission(type = "admin", value = "system:menu:add")
-    @LogOperation(action = "新增", targetType = "菜单")
+    @SaCheckPermission(type = AuthConstants.ADMIN_LOGIN_TYPE, value = "system:menu:add")
+    @LogOperation(action = OperationType.ADD, targetType = "菜单")
     public ResponseResult<Long> addMenu(@Valid @RequestBody MenuDTO menuDTO) {
         Long menuId = menuService.addMenu(menuDTO);
         return ResponseResult.ok(menuId);
@@ -80,8 +82,8 @@ public class MenuController {
      * @return 编辑结果
      */
     @PutMapping("/{id}")
-    @SaCheckPermission(type = "admin", value = "system:menu:update")
-    @LogOperation(action = "编辑", targetType = "菜单")
+    @SaCheckPermission(type = AuthConstants.ADMIN_LOGIN_TYPE, value = "system:menu:update")
+    @LogOperation(action = OperationType.UPDATE, targetType = "菜单")
     public ResponseResult<Void> updateMenu(@PathVariable @Positive Long id,
                                            @Valid @RequestBody MenuDTO menuDTO) {
         menuService.updateMenu(id, menuDTO);
@@ -96,8 +98,8 @@ public class MenuController {
      * @return 启停结果
      */
     @PutMapping("/{id}/status")
-    @SaCheckPermission(type = "admin", value = "system:menu:status:update")
-    @LogOperation(action = "启停", targetType = "菜单")
+    @SaCheckPermission(type = AuthConstants.ADMIN_LOGIN_TYPE, value = "system:menu:status:update")
+    @LogOperation(action = OperationType.STATUS, targetType = "菜单")
     public ResponseResult<Void> updateMenuStatus(@PathVariable @Positive Long id,
                                                  @Valid @RequestBody MenuStatusDTO menuStatusDTO) {
         menuService.updateMenuStatus(id, menuStatusDTO.getIsDisable());
@@ -111,8 +113,8 @@ public class MenuController {
      * @return 删除结果
      */
     @DeleteMapping("/{id}")
-    @SaCheckPermission(type = "admin", value = "system:menu:delete")
-    @LogOperation(action = "删除", targetType = "菜单")
+    @SaCheckPermission(type = AuthConstants.ADMIN_LOGIN_TYPE, value = "system:menu:delete")
+    @LogOperation(action = OperationType.DELETE, targetType = "菜单")
     public ResponseResult<Void> deleteMenu(@PathVariable @Positive Long id) {
         menuService.deleteMenu(id);
         return ResponseResult.ok();

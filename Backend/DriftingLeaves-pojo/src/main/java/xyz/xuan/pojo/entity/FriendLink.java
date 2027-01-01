@@ -37,7 +37,7 @@ public class FriendLink extends BaseEntity {
     // 网站头像或 Logo 地址
     private String logo;
 
-    // 审核状态，0 待审核，1 已通过，2 已驳回
+    // 审核状态，0 待审核，1 已通过
     private Integer status;
 
     // 是否展示已通过的友链，1 显示，0 隐藏

@@ -6,7 +6,6 @@ import cn.dev33.satoken.stp.StpInterface;
 import cn.dev33.satoken.stp.StpLogic;
 import cn.hutool.core.convert.Convert;
 import lombok.RequiredArgsConstructor;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Primary;
@@ -14,6 +13,9 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
+import xyz.xuan.common.constants.AuthConstants;
+import xyz.xuan.common.constants.RedisConstants;
+import xyz.xuan.pojo.enums.LoginEntryEnum;
 import xyz.xuan.server.service.PermissionService;
 import xyz.xuan.server.service.RoleService;
 
@@ -37,7 +39,7 @@ public class SaTokenConfig implements WebMvcConfigurer, StpInterface {
     @Bean
     @Primary
     public StpLogic blogStpLogic() {
-        return new StpLogic("blog");
+        return new StpLogic(LoginEntryEnum.BLOG.getLoginType());
     }
 
     /**
@@ -47,7 +49,7 @@ public class SaTokenConfig implements WebMvcConfigurer, StpInterface {
      */
     @Bean
     public StpLogic adminStpLogic() {
-        return new StpLogic("admin");
+        return new StpLogic(LoginEntryEnum.ADMIN.getLoginType());
     }
 
     /**
@@ -62,7 +64,8 @@ public class SaTokenConfig implements WebMvcConfigurer, StpInterface {
                 .addPathPatterns("/me", "/me/**", "/auth/logout");
         registry.addInterceptor(createAccessInterceptor(adminStpLogic::checkLogin))
                 .addPathPatterns("/admin/auth/logout");
-        registry.addInterceptor(createAccessInterceptor(() -> adminStpLogic.checkPermission("admin:access")))
+        registry.addInterceptor(createAccessInterceptor(
+                        () -> adminStpLogic.checkPermission(AuthConstants.ADMIN_ACCESS)))
                 .addPathPatterns("/admin/**")
                 .excludePathPatterns("/admin/auth/login", "/admin/auth/logout");
 
@@ -155,22 +158,21 @@ public class SaTokenConfig implements WebMvcConfigurer, StpInterface {
     /**
      * 配置 Redis 会话存储
      *
-     * @param environment 运行环境
      * @return Sa-Token 会话存储
      */
     @Bean
     @Primary
-    public SaTokenDaoForRedisTemplate sessionStore(@Value("${app.environment}") String environment) {
+    public SaTokenDaoForRedisTemplate sessionStore() {
         return new SaTokenDaoForRedisTemplate() {
             /**
              * 添加会话键前缀
              *
              * @param key 原始键名
-             * @return 带环境前缀的键名
+             * @return 带会话前缀的键名
              */
             @Override
             public String wrapKey(String key) {
-                return "dl:" + environment + ":session:" + key;
+                return RedisConstants.SESSION + key;
             }
         };
     }

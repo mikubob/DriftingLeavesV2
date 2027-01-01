@@ -16,14 +16,17 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
+import xyz.xuan.common.constants.AuthConstants;
 import xyz.xuan.common.result.PageResult;
 import xyz.xuan.common.result.ResponseResult;
-import xyz.xuan.pojo.dto.admin.BatchDeleteDTO;
+import xyz.xuan.pojo.dto.admin.BatchIdDTO;
 import xyz.xuan.pojo.dto.admin.StatusDTO;
 import xyz.xuan.pojo.dto.admin.UserCreateDTO;
 import xyz.xuan.pojo.dto.admin.UserDTO;
 import xyz.xuan.pojo.dto.admin.UserQueryDTO;
 import xyz.xuan.pojo.dto.admin.UserRoleDTO;
+import xyz.xuan.pojo.enums.OperationType;
+import xyz.xuan.pojo.enums.UploadEnum;
 import xyz.xuan.pojo.vo.ImageUploadVO;
 import xyz.xuan.pojo.vo.admin.UserDetailVO;
 import xyz.xuan.pojo.vo.admin.UserVO;
@@ -52,7 +55,7 @@ public class UserController {
      * @return 用户分页结果
      */
     @GetMapping
-    @SaCheckPermission(type = "admin", value = "system:user:list")
+    @SaCheckPermission(type = AuthConstants.ADMIN_LOGIN_TYPE, value = "system:user:list")
     public ResponseResult<PageResult<UserVO>> getUserPage(@Valid UserQueryDTO userQueryDTO) {
         return ResponseResult.ok(userService.getUserPage(userQueryDTO));
     }
@@ -64,7 +67,7 @@ public class UserController {
      * @return 用户详情
      */
     @GetMapping("/{id}")
-    @SaCheckPermission(type = "admin", value = "system:user:details")
+    @SaCheckPermission(type = AuthConstants.ADMIN_LOGIN_TYPE, value = "system:user:details")
     public ResponseResult<UserDetailVO> getUserDetail(@PathVariable @Positive Long id) {
         return ResponseResult.ok(userService.getUserDetail(id));
     }
@@ -76,8 +79,8 @@ public class UserController {
      * @return 新增用户的 ID
      */
     @PostMapping
-    @SaCheckPermission(type = "admin", value = "system:user:add")
-    @LogOperation(action = "新增", targetType = "用户")
+    @SaCheckPermission(type = AuthConstants.ADMIN_LOGIN_TYPE, value = AuthConstants.USER_ADD)
+    @LogOperation(action = OperationType.ADD, targetType = "用户")
     public ResponseResult<Long> addUser(@Valid @RequestBody UserCreateDTO userCreateDTO) {
         Long userId = userService.addUser(userCreateDTO);
         return ResponseResult.ok(userId);
@@ -91,8 +94,8 @@ public class UserController {
      * @return 编辑结果
      */
     @PutMapping("/{id}")
-    @SaCheckPermission(type = "admin", value = "system:user:update")
-    @LogOperation(action = "编辑", targetType = "用户")
+    @SaCheckPermission(type = AuthConstants.ADMIN_LOGIN_TYPE, value = AuthConstants.USER_UPDATE)
+    @LogOperation(action = OperationType.UPDATE, targetType = "用户")
     public ResponseResult<Void> updateUser(@PathVariable @Positive Long id, @Valid @RequestBody UserDTO userDTO) {
         userService.updateUser(id, userDTO);
         return ResponseResult.ok();
@@ -106,8 +109,8 @@ public class UserController {
      * @return 启停结果
      */
     @PutMapping("/{id}/status")
-    @SaCheckPermission(type = "admin", value = "system:user:status:update")
-    @LogOperation(action = "启停", targetType = "用户")
+    @SaCheckPermission(type = AuthConstants.ADMIN_LOGIN_TYPE, value = "system:user:status:update")
+    @LogOperation(action = OperationType.STATUS, targetType = "用户")
     public ResponseResult<Void> updateUserStatus(@PathVariable @Positive Long id,
                                                  @Valid @RequestBody StatusDTO statusDTO) {
         userService.updateUserStatus(id, statusDTO.getStatus());
@@ -117,14 +120,14 @@ public class UserController {
     /**
      * 批量删除用户及其关联数据
      *
-     * @param batchDeleteDTO 待删除的用户 ID 列表
+     * @param batchIdDTO 待删除的用户 ID 列表
      * @return 删除结果
      */
     @DeleteMapping
-    @SaCheckPermission(type = "admin", value = "system:user:delete")
-    @LogOperation(action = "删除", targetType = "用户")
-    public ResponseResult<Void> deleteUsers(@Valid @RequestBody BatchDeleteDTO batchDeleteDTO) {
-        userService.deleteUsers(batchDeleteDTO.getIds());
+    @SaCheckPermission(type = AuthConstants.ADMIN_LOGIN_TYPE, value = "system:user:delete")
+    @LogOperation(action = OperationType.DELETE, targetType = "用户")
+    public ResponseResult<Void> deleteUsers(@Valid @RequestBody BatchIdDTO batchIdDTO) {
+        userService.deleteUsers(batchIdDTO.getIds());
         return ResponseResult.ok();
     }
 
@@ -136,9 +139,9 @@ public class UserController {
      * @return 设置结果
      */
     @PutMapping("/{id}/roles")
-    @SaCheckPermission(type = "admin", mode = SaMode.OR,
-            value = {"system:user:role:add", "system:user:role:delete"})
-    @LogOperation(action = "设置角色", targetType = "用户")
+    @SaCheckPermission(type = AuthConstants.ADMIN_LOGIN_TYPE, mode = SaMode.OR,
+            value = {AuthConstants.USER_ROLE_ADD, AuthConstants.USER_ROLE_DELETE})
+    @LogOperation(action = OperationType.SET_ROLES, targetType = "用户")
     public ResponseResult<Void> setUserRoles(@PathVariable @Positive Long id,
                                              @Valid @RequestBody UserRoleDTO userRoleDTO) {
         userRoleService.setUserRoles(id, userRoleDTO.getRoleIds());
@@ -153,10 +156,11 @@ public class UserController {
      */
     @PostMapping("/images")
     @AccessLimit(seconds = 60, maxCount = 5)
-    @SaCheckPermission(type = "admin", value = {"system:user:add", "system:user:update"}, mode = SaMode.OR)
-    @LogOperation(action = "上传", targetType = "用户头像")
+    @SaCheckPermission(type = AuthConstants.ADMIN_LOGIN_TYPE, mode = SaMode.OR,
+            value = {AuthConstants.USER_ADD, AuthConstants.USER_UPDATE})
+    @LogOperation(action = OperationType.UPLOAD, targetType = "用户头像")
     public ResponseResult<ImageUploadVO> uploadUserAvatar(@RequestParam("file") MultipartFile file) {
-        Long uploaderId = SaManager.getStpLogic("admin").getLoginIdAsLong();
-        return ResponseResult.ok(fileRecordService.uploadUserAvatar(file, uploaderId, null));
+        Long uploaderId = SaManager.getStpLogic(AuthConstants.ADMIN_LOGIN_TYPE).getLoginIdAsLong();
+        return ResponseResult.ok(fileRecordService.uploadImage(file, UploadEnum.USER_AVATAR, uploaderId, null));
     }
 }

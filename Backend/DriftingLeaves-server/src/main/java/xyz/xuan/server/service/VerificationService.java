@@ -3,6 +3,7 @@ package xyz.xuan.server.service;
 import xyz.xuan.common.exception.BusinessException;
 import xyz.xuan.pojo.dto.blog.EmailCodeDTO;
 import xyz.xuan.pojo.dto.blog.EmailVerificationDTO;
+import xyz.xuan.pojo.enums.EmailCodePurpose;
 import xyz.xuan.pojo.vo.CaptchaVO;
 
 /**
@@ -32,5 +33,5 @@ public interface VerificationService {
      * @param purpose      当前操作要求的用途
      * @throws BusinessException 验证码错误、过期或已使用
      */
-    void verifyEmailCode(EmailVerificationDTO verification, String purpose);
+    void verifyEmailCode(EmailVerificationDTO verification, EmailCodePurpose purpose);
 }

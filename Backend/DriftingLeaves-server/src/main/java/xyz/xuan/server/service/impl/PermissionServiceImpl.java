@@ -9,6 +9,7 @@ import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import xyz.xuan.common.constants.MessageConstants;
 import xyz.xuan.common.exception.BusinessException;
 import xyz.xuan.common.result.PageResult;
 import xyz.xuan.pojo.dto.admin.PermissionDTO;
@@ -16,6 +17,8 @@ import xyz.xuan.pojo.dto.admin.PermissionQueryDTO;
 import xyz.xuan.pojo.entity.Menu;
 import xyz.xuan.pojo.entity.Permission;
 import xyz.xuan.pojo.entity.RolePermission;
+import xyz.xuan.pojo.enums.StatusEnum;
+import xyz.xuan.pojo.enums.YesNoEnum;
 import xyz.xuan.pojo.vo.admin.PermissionVO;
 import xyz.xuan.server.mapper.MenuMapper;
 import xyz.xuan.server.mapper.PermissionMapper;
@@ -54,7 +57,7 @@ public class PermissionServiceImpl extends ServiceImpl<PermissionMapper, Permiss
      */
     @Override
     public PageResult<PermissionVO> getPermissionPage(PermissionQueryDTO permissionQueryDTO) {
-        String keyword = permissionQueryDTO.getKeyword();
+        String keyword = permissionQueryDTO.getLikeKeyword();
         Long menuId = permissionQueryDTO.getMenuId();
         Integer status = permissionQueryDTO.getStatus();
         Page<Permission> page = new Page<>(permissionQueryDTO.getPageNum(), permissionQueryDTO.getPageSize());
@@ -82,7 +85,7 @@ public class PermissionServiceImpl extends ServiceImpl<PermissionMapper, Permiss
     public PermissionVO getPermissionDetail(Long permissionId) {
         Permission permission = getById(permissionId);
         if (permission == null) {
-            throw new BusinessException(404, "权限不存在");
+            throw new BusinessException(404, MessageConstants.PERMISSION_NOT_FOUND);
         }
         return BeanUtil.copyProperties(permission, PermissionVO.class);
     }
@@ -97,7 +100,7 @@ public class PermissionServiceImpl extends ServiceImpl<PermissionMapper, Permiss
     @Override
     public Long addPermission(PermissionDTO permissionDTO) {
         Permission permission = buildPermission(permissionDTO);
-        permission.setStatus(1);
+        permission.setStatus(StatusEnum.ENABLED.getCode());
         save(permission);
         return permission.getId();
     }
@@ -115,7 +118,7 @@ public class PermissionServiceImpl extends ServiceImpl<PermissionMapper, Permiss
         permission.setId(permissionId);
         boolean updated = updateById(permission);
         if (!updated) {
-            throw new BusinessException(404, "权限不存在");
+            throw new BusinessException(404, MessageConstants.PERMISSION_NOT_FOUND);
         }
     }
 
@@ -129,7 +132,7 @@ public class PermissionServiceImpl extends ServiceImpl<PermissionMapper, Permiss
     private Permission buildPermission(PermissionDTO permissionDTO) {
         Permission permission = BeanUtil.copyProperties(permissionDTO, Permission.class);
         Menu menu = menuMapper.selectById(permission.getMenuId());
-        if (menu == null || menu.getIsDisable() == 1) {
+        if (menu == null || menu.getIsDisable() == YesNoEnum.YES.getCode()) {
             throw new BusinessException(409, "所属菜单无效");
         }
         permission.setPermissionKey(permission.getPermissionKey().strip());
@@ -152,7 +155,7 @@ public class PermissionServiceImpl extends ServiceImpl<PermissionMapper, Permiss
                 .build();
         boolean updated = updateById(permission);
         if (!updated) {
-            throw new BusinessException(404, "权限不存在");
+            throw new BusinessException(404, MessageConstants.PERMISSION_NOT_FOUND);
         }
     }
 

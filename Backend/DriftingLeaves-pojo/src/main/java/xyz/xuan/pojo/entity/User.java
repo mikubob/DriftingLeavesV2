@@ -22,6 +22,9 @@ import java.time.LocalDateTime;
 @TableName("`user`")
 public class User extends BaseEntity {
 
+    // 用户名允许汉字、英文字母、数字、下划线和连字符
+    public static final String USERNAME_PATTERN = "[\\p{IsHan}a-zA-Z0-9_-]{1,64}";
+
     // 用户 ID
     private Long id;
 

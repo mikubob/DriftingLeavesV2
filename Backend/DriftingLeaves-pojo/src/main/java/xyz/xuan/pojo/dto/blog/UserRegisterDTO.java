@@ -6,6 +6,7 @@ import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
+import xyz.xuan.pojo.entity.User;
 
 /**
  * 博客邮箱注册参数
@@ -16,7 +17,7 @@ public class UserRegisterDTO extends EmailVerificationDTO {
 
     // 登录用户名
     @NotBlank
-    @Pattern(regexp = "[\\p{IsHan}a-zA-Z0-9_-]{1,64}")
+    @Pattern(regexp = User.USERNAME_PATTERN)
     private String username;
 
     // 显示昵称

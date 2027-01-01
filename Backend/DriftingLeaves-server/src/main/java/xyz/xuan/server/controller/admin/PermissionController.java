@@ -12,12 +12,14 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import xyz.xuan.common.constants.AuthConstants;
 import xyz.xuan.common.result.PageResult;
 import xyz.xuan.common.result.ResponseResult;
-import xyz.xuan.pojo.dto.admin.BatchDeleteDTO;
+import xyz.xuan.pojo.dto.admin.BatchIdDTO;
 import xyz.xuan.pojo.dto.admin.PermissionDTO;
 import xyz.xuan.pojo.dto.admin.PermissionQueryDTO;
 import xyz.xuan.pojo.dto.admin.StatusDTO;
+import xyz.xuan.pojo.enums.OperationType;
 import xyz.xuan.pojo.vo.admin.PermissionVO;
 import xyz.xuan.server.annotation.LogOperation;
 import xyz.xuan.server.service.PermissionService;
@@ -39,7 +41,7 @@ public class PermissionController {
      * @return 权限分页结果
      */
     @GetMapping
-    @SaCheckPermission(type = "admin", value = "system:permission:list")
+    @SaCheckPermission(type = AuthConstants.ADMIN_LOGIN_TYPE, value = "system:permission:list")
     public ResponseResult<PageResult<PermissionVO>> getPermissionPage(@Valid PermissionQueryDTO permissionQueryDTO) {
         return ResponseResult.ok(permissionService.getPermissionPage(permissionQueryDTO));
     }
@@ -51,7 +53,7 @@ public class PermissionController {
      * @return 权限详情
      */
     @GetMapping("/{id}")
-    @SaCheckPermission(type = "admin", value = "system:permission:details")
+    @SaCheckPermission(type = AuthConstants.ADMIN_LOGIN_TYPE, value = "system:permission:details")
     public ResponseResult<PermissionVO> getPermissionDetail(@PathVariable @Positive Long id) {
         PermissionVO permission = permissionService.getPermissionDetail(id);
         return ResponseResult.ok(permission);
@@ -64,8 +66,8 @@ public class PermissionController {
      * @return 新增权限的 ID
      */
     @PostMapping
-    @SaCheckPermission(type = "admin", value = "system:permission:add")
-    @LogOperation(action = "新增", targetType = "权限")
+    @SaCheckPermission(type = AuthConstants.ADMIN_LOGIN_TYPE, value = "system:permission:add")
+    @LogOperation(action = OperationType.ADD, targetType = "权限")
     public ResponseResult<Long> addPermission(@Valid @RequestBody PermissionDTO permissionDTO) {
         Long permissionId = permissionService.addPermission(permissionDTO);
         return ResponseResult.ok(permissionId);
@@ -79,8 +81,8 @@ public class PermissionController {
      * @return 编辑结果
      */
     @PutMapping("/{id}")
-    @SaCheckPermission(type = "admin", value = "system:permission:update")
-    @LogOperation(action = "编辑", targetType = "权限")
+    @SaCheckPermission(type = AuthConstants.ADMIN_LOGIN_TYPE, value = "system:permission:update")
+    @LogOperation(action = OperationType.UPDATE, targetType = "权限")
     public ResponseResult<Void> updatePermission(@PathVariable @Positive Long id,
                                                  @Valid @RequestBody PermissionDTO permissionDTO) {
         permissionService.updatePermission(id, permissionDTO);
@@ -95,8 +97,8 @@ public class PermissionController {
      * @return 启停结果
      */
     @PutMapping("/{id}/status")
-    @SaCheckPermission(type = "admin", value = "system:permission:status:update")
-    @LogOperation(action = "启停", targetType = "权限")
+    @SaCheckPermission(type = AuthConstants.ADMIN_LOGIN_TYPE, value = "system:permission:status:update")
+    @LogOperation(action = OperationType.STATUS, targetType = "权限")
     public ResponseResult<Void> updatePermissionStatus(@PathVariable @Positive Long id,
                                                        @Valid @RequestBody StatusDTO statusDTO) {
         permissionService.updatePermissionStatus(id, statusDTO.getStatus());
@@ -106,14 +108,14 @@ public class PermissionController {
     /**
      * 批量删除权限
      *
-     * @param batchDeleteDTO 待删除的权限 ID 列表
+     * @param batchIdDTO 待删除的权限 ID 列表
      * @return 删除结果
      */
     @DeleteMapping
-    @SaCheckPermission(type = "admin", value = "system:permission:delete")
-    @LogOperation(action = "删除", targetType = "权限")
-    public ResponseResult<Void> deletePermissions(@Valid @RequestBody BatchDeleteDTO batchDeleteDTO) {
-        permissionService.deletePermissions(batchDeleteDTO.getIds());
+    @SaCheckPermission(type = AuthConstants.ADMIN_LOGIN_TYPE, value = "system:permission:delete")
+    @LogOperation(action = OperationType.DELETE, targetType = "权限")
+    public ResponseResult<Void> deletePermissions(@Valid @RequestBody BatchIdDTO batchIdDTO) {
+        permissionService.deletePermissions(batchIdDTO.getIds());
         return ResponseResult.ok();
     }
 }

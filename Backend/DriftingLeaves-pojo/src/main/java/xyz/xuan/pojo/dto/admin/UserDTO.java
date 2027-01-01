@@ -6,6 +6,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import lombok.Data;
+import xyz.xuan.pojo.entity.User;
 
 /**
  * 后台新增和编辑用户的基本资料
@@ -15,7 +16,7 @@ public class UserDTO {
 
     // 登录用户名
     @NotBlank
-    @Pattern(regexp = "[\\p{IsHan}a-zA-Z0-9_-]{1,64}")
+    @Pattern(regexp = User.USERNAME_PATTERN)
     private String username;
 
     // 显示昵称

@@ -1,0 +1,28 @@
+package xyz.xuan.common.constants;
+
+import lombok.AccessLevel;
+import lombok.NoArgsConstructor;
+
+/**
+ * 账号、授权与后台管理共用的错误提示
+ */
+@NoArgsConstructor(access = AccessLevel.PRIVATE)
+public final class MessageConstants {
+
+    // 账号与会话
+    public static final String INVALID_CREDENTIALS = "账号或密码错误";
+    public static final String ACCOUNT_DISABLED = "账号已停用";
+    public static final String LOGIN_EXPIRED = "登录已失效";
+
+    // 第三方授权
+    public static final String OAUTH_SESSION_MISMATCH = "请使用原会话完成授权";
+    public static final String OAUTH_CODE_INVALID = "授权码无效或已过期";
+    public static final String OAUTH_SERVICE_UNAVAILABLE = "第三方授权服务不可用";
+
+    // 后台管理与数据约束
+    public static final String USER_NOT_FOUND = "用户不存在";
+    public static final String ROLE_NOT_FOUND = "角色不存在";
+    public static final String MENU_NOT_FOUND = "菜单不存在";
+    public static final String PERMISSION_NOT_FOUND = "权限不存在";
+    public static final String DATA_CONFLICT = "数据约束冲突";
+}

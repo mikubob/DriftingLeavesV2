@@ -1,10 +1,10 @@
 # DriftingLeaves
 
-后端使用 Java 21、Spring Boot 4.1.2、UTF-8 和 Maven。当前提供健康检查、博客邮箱注册与找回密码、GitHub 和 Gitee 登录与绑定、两端密码登录、退出、本人信息、博客资料编辑、后台路由菜单、用户管理、角色授权、菜单管理、动作权限管理、IP 封禁、头像上传和文件管理。
+后端使用 Java 21、Spring Boot 4.1.2、UTF-8 和 Maven。当前提供健康检查、博客邮箱注册与找回密码、GitHub 和 Gitee 登录与绑定、两端密码登录、退出、本人信息、博客资料编辑、后台路由菜单、用户管理、角色授权、菜单管理、动作权限管理、IP 封禁、站点与站长资料、图片上传和文件管理。
 
 按[接口开发分批清单](docs/api/batches.md)查看每批涉及的四端接口和验收要点。
 
-容器部署见 [Docker 部署说明](DockerForDriftingLeaves/README.md)。四端业务接口统一返回 `Cache-Control: no-store`，私有头像的 OSS 签名也指定禁止缓存。静态文件由 Nginx 按文件名区分缓存策略。
+容器部署见 [Docker 部署说明](DockerForDriftingLeaves/README.md)。四端业务接口统一返回 `Cache-Control: no-store`，私有图片的 OSS 签名也指定禁止缓存。静态文件由 Nginx 按文件名区分缓存策略。
 
 ## 构建与启动
 
@@ -29,17 +29,28 @@ curl.exe -i http://127.0.0.1:8080/api/health
 
 | 模块 | 基础包 | 职责 | 项目内依赖 |
 |---|---|---|---|
-| `DriftingLeaves-common` | `xyz.xuan.common` | 公共响应、业务异常与通用工具 | 无 |
-| `DriftingLeaves-pojo` | `xyz.xuan.pojo` | 实体、DTO、VO，使用 MyBatis-Plus 映射和 Jakarta 校验注解 | 无 |
+| `DriftingLeaves-common` | `xyz.xuan.common` | 公共常量、响应、业务异常与通用工具 | 无 |
+| `DriftingLeaves-pojo` | `xyz.xuan.pojo` | 实体、DTO、VO 和业务枚举，使用 MyBatis-Plus 映射和 Jakarta 校验注解 | 无 |
 | `DriftingLeaves-server` | `xyz.xuan.server` | 唯一可执行模块，负责 MVC、数据访问、限流与日志注解、应用配置和第三方集成 | common、pojo |
 
-执行 `mvn -f Backend/pom.xml clean verify` 可运行启动和组件装配测试。执行 `mvn -f Backend/pom.xml dependency:tree` 可核对各模块依赖。
+[公共常量](Backend/DriftingLeaves-common/src/main/java/xyz/xuan/common/constants) 包含后台注解登录类型及共用权限码、错误提示、Redis 键前缀。`common` 与 `pojo` 互不依赖，由 `server` 组合使用。
+
+[业务枚举](Backend/DriftingLeaves-pojo/src/main/java/xyz/xuan/pojo/enums) 按字段含义复用。数字字段取显式的 `code`，接口和数据库沿用数字，不按枚举声明顺序编码。
+
+| 用途 | 枚举与取值 |
+|---|---|
+| 启停、标记、显隐 | `StatusEnum` 0 禁用、1 启用。`YesNoEnum` 0 否、1 是，菜单 `isDisable` 和订阅 `isDisabled` 为 1 时分别表示禁用菜单、暂停投递。`VisibleEnum` 0 隐藏、1 显示。 |
+| 审核 | `ReviewStatusEnum` 0 待审核、1 已通过，用于评论、主留言与友链申请。未通过的内容按独立删除权限处理。`ArticleStatusEnum` 单独保留文章的驳回状态和原因。 |
+| 内容与展示 | `ArticleTypeEnum` 区分原创、转载和翻译，`ArticleVisibilityEnum` 控制阅读范围。`IconTypeEnum` 供社交链接和技能共用，`SocialActionTypeEnum` 区分四种社交动作。 |
+| 日志和统计 | `LoginEntryEnum` 定义两端登录类型，`LoginMethodEnum` 区分用户名、邮箱和第三方平台。`ResultEnum` 0 失败、1 成功。`SiteEnum` 仅包含 BLOG、HOME 和 CV。 |
+
+执行 `mvn -f Backend/pom.xml clean verify` 可重新构建并验证各模块。执行 `mvn -f Backend/pom.xml dependency:tree` 可核对各模块依赖。
 
 ## MVC 分层
 
 [Controller](Backend/DriftingLeaves-server/src/main/java/xyz/xuan/server/controller) 按 `admin`、`blog`、`cv`、`home` 分包，类名省略端名前缀。跨包重名时，通过 `@RestController("adminArticleController")` 等显式指定 Bean 名。统一使用 `@RequiredArgsConstructor` 注入 Service。类级路径沿用[四端接口文档](docs/api/index.html)，公共前缀 `/api` 由应用配置统一添加。
 
-博客和后台各自提供 `AuthController` 和 `UserProfileController`。两端共用账号，分别登录和退出。账号业务使用 MySQL 和 Redis，发送验证码还需配置 SMTP。初始化脚本只预置角色、菜单和权限，不预置账号或密码。
+博客和后台各自提供 `AuthController` 和 `UserProfileController`。两端共用账号，分别登录和退出。账号业务使用 MySQL 和 Redis，发送验证码还需配置 SMTP。初始化脚本预置站点、站长资料卡、角色、菜单和权限，不预置账号或密码。
 
 | 功能 | 博客 | 后台 |
 | --- | --- | --- |
@@ -62,9 +73,10 @@ curl.exe -i http://127.0.0.1:8080/api/health
 | 动作权限管理 | — | [分页、详情、新增、编辑、启停和批量删除](docs/api/admin.md#permissions) |
 | IP 封禁 | — | [生效规则分页、封禁或更新、解封](docs/api/admin.md#blocks) |
 | 用户头像 | [更换本人头像](docs/api/blog.md#avatar) | [上传用户头像](docs/api/admin.md#user-image) |
+| 网站与站长 | [与首页共用 GET /api/site](docs/api/home.md#site) | [详情、网站和站长资料、开放与审核开关](docs/api/admin.md#site)、[上传图片](docs/api/admin.md#site-image) |
 | 文件管理 | — | [分页筛选、预览和永久删除](docs/api/admin.md#files) |
 
-使用用户名或已验证邮箱登录，密码为 8～20 个字符，保留首尾空白，按原值进行 BCrypt 校验。每个 IP 在每个登录入口 60 秒内最多请求 10 次。本人信息中的头像根据 OSS 对象键即时生成 1 小时有效的签名地址，未设置头像或文件记录已删除时返回 `null`，无需配置 OSS。
+后台用户管理、博客注册、登录和第三方账号创建共用 [User.USERNAME_PATTERN](Backend/DriftingLeaves-pojo/src/main/java/xyz/xuan/pojo/entity/User.java)。长度限制由各 DTO 声明。使用用户名或已验证邮箱登录，密码为 8～20 个字符，保留首尾空白，按原值进行 BCrypt 校验。每个 IP 在每个登录入口 60 秒内最多请求 10 次。本人信息中的头像根据 OSS 对象键即时生成 1 小时有效的签名地址，未设置头像或文件记录已删除时返回 `null`，无需配置 OSS。
 
 `/site`、`/social-links`、`/page-views` 和 `/heartbeat` 归入 `home` 包，其他端直接复用这些路径。
 
@@ -72,7 +84,11 @@ curl.exe -i http://127.0.0.1:8080/api/health
 
 ## 分页与业务 ID
 
-分页查询 DTO 可继承 [PageQuery](Backend/DriftingLeaves-pojo/src/main/java/xyz/xuan/pojo/dto/PageQuery.java)，接口参数使用 `@Valid` 启用校验。页码从 1 开始，默认每页 10 条，最多 100 条。请求校验和 MyBatis-Plus 分页插件共用 `MAX_PAGE_SIZE`。用 [PageResult.from](Backend/DriftingLeaves-common/src/main/java/xyz/xuan/common/result/PageResult.java) 从已映射为 VO 的分页对象提取 `total` 和 `rows`，空页返回 `[]`。
+用户、角色、权限和文件列表共用 [KeywordPageQuery](Backend/DriftingLeaves-pojo/src/main/java/xyz/xuan/pojo/dto/KeywordPageQuery.java)。`keyword` 去除首尾空白后最多 100 个字符，空串表示不限。LIKE 查询使用 `getLikeKeyword()` 转义反斜杠、百分号和下划线，按字面匹配。
+
+分页查询 DTO 可继承 [PageQuery](Backend/DriftingLeaves-pojo/src/main/java/xyz/xuan/pojo/dto/PageQuery.java)，接口参数使用 `@Valid` 启用校验。页码从 1 开始，默认每页 10 条，最多 100 条。请求校验和 MyBatis-Plus 分页插件共用 `PageQuery.MAX_PAGE_SIZE`。分页列表和菜单树的关键字最长 100 个字符。用 [PageResult.from](Backend/DriftingLeaves-common/src/main/java/xyz/xuan/common/result/PageResult.java) 从已映射为 VO 的分页对象提取 `total` 和 `rows`，空页返回 `[]`。
+
+[后台批量参数](Backend/DriftingLeaves-pojo/src/main/java/xyz/xuan/pojo/dto/admin) 中，`BatchIdDTO` 接收 1～100 个正数 ID，按提交数量校验后去重。`VisibleDTO` 增加 `isVisible`，`FriendLinkReviewDTO` 增加可选的 `groupId`。`BatchOrderDTO` 接收 1～100 个 `OrderItemDTO`，每项包含 `id` 与 `orderNum`，允许同序，禁止重复 ID。允许清空的全量授权列表独立校验。
 
 业务 ID 使用 MySQL `BIGINT`，Java 各层统一用 `Long`，ID 列表用 `List<Long>`，返回新建记录 ID 用 `ResponseResult<Long>`。路径和查询参数由 Spring MVC 绑定为 `Long`，用 `@Positive` 校验正数。四端 JSON 使用数字，例如 `{"id":101,"tagIds":[8,9]}`，可空 ID 保留 `null`。可参考 [后台文章列表项](Backend/DriftingLeaves-pojo/src/main/java/xyz/xuan/pojo/vo/admin/ArticleListVO.java)。
 
@@ -90,7 +106,7 @@ curl.exe -i http://127.0.0.1:8080/api/health
 | Redis 与 Sa-Token 会话 | `DL_REDIS_HOST`、`DL_REDIS_PORT`、`DL_REDIS_DATABASE`、`DL_REDIS_USERNAME`、`DL_REDIS_PASSWORD` |
 | 阿里云 OSS | `DL_OSS_ENDPOINT`、`DL_OSS_REGION`、`DL_OSS_BUCKET`、`DL_OSS_ACCESS_KEY_ID`、`DL_OSS_ACCESS_KEY_SECRET` |
 | JustAuth | 分别以 `DL_GITHUB_` 和 `DL_GITEE_` 为前缀，后接 `CLIENT_ID`、`CLIENT_SECRET`、`REDIRECT_URI` |
-| 会话与限流 | `DL_ENV` 隔离会话和限流计数，`DL_SESSION_SECONDS` 默认 7200 秒 |
+| 会话有效期 | `DL_SESSION_SECONDS` 默认 7200 秒 |
 | 验证有效期 | 图形验证码 `DL_CAPTCHA_TTL` 默认 `2m`，邮箱验证码 `DL_EMAIL_CODE_TTL` 默认 `5m`，第三方授权状态 `DL_OAUTH_STATE_TTL` 默认 `5m`。均须至少 1 秒 |
 | 跨域 | `DL_ORIGINS` 填写完整来源，多个来源用逗号分隔，留空时只允许同源访问 |
 | 四端地址 | `DL_ADMIN_URL`、`DL_BLOG_URL`、`DL_HOME_URL`、`DL_CV_URL` 分别填写对应站点的 HTTP(S) 基址，允许留空，独立于跨域白名单 |
@@ -102,7 +118,7 @@ curl.exe -i http://127.0.0.1:8080/api/health
 
 ## JSON 与时间约定
 
-[JacksonConfig](Backend/DriftingLeaves-server/src/main/java/xyz/xuan/server/config/JacksonConfig.java) 统一配置接口 JSON。业务 ID、状态和数量传整数。请求体中的数字、布尔值不能代替文本，字符串和小数不能代替整数。类型错误返回 400。响应保留空值字段，包括 `data: null`。
+[JacksonConfig](Backend/DriftingLeaves-server/src/main/java/xyz/xuan/server/config/JacksonConfig.java) 统一配置接口 JSON。业务 ID、状态和数量传整数。请求体中的数字、布尔值不能代替文本，字符串和小数不能代替整数。请求体中的枚举按名称匹配，忽略首尾空格，区分大小写，禁止使用数字或数字字符串表示枚举序号。类型错误返回 400。响应保留空值字段，包括 `data: null`。
 
 [TimeConfig](Backend/DriftingLeaves-server/src/main/java/xyz/xuan/server/config/TimeConfig.java) 统一设置 JVM 和 MySQL 会话的北京时间，提供时钟及查询参数、表单的时间转换。查询参数和表单中的 `LocalDateTime` 空白值按 `null` 处理。Jackson 复用相同时区和格式。日期时间使用 `yyyy-MM-dd HH:mm:ss`，纯日期使用 `yyyy-MM-dd`。JSON 中两者都使用字符串，允许为空时传 `null`。数据库使用秒级 `DATETIME` 和纯日期 `DATE`。业务代码通过注入的 `Clock` 获取精确到秒的北京时间。
 
@@ -128,11 +144,15 @@ curl.exe -i http://127.0.0.1:8080/api/health
 
 当前两份数据来自 [ip2region 上游快照](https://github.com/lionsoul2014/ip2region/tree/e31db9f94e883f7c3e6bfa1da5215a7e002d0704/data)，[许可文件](Backend/DriftingLeaves-common/src/main/resources/ip2region/LICENSE.md) 随库保留。更新时将同一版本的 `ip2region_v4.xdb` 和 `ip2region_v6.xdb` 替换到原目录，执行 `mvn -f Backend/pom.xml clean verify` 后重新部署。
 
-## Redis 序列化
+## Redis 键与序列化
 
-[RedisConfig](Backend/DriftingLeaves-server/src/main/java/xyz/xuan/server/config/RedisConfig.java) 为业务缓存提供 `RedisTemplate<String, Object>`。键和 Hash 字段名使用 UTF-8 字符串，值和 Hash 字段值使用 Jackson 3 JSON。限流计数沿用 `StringRedisTemplate`，Sa-Token 会话沿用插件的序列化方式和 `dl:<环境>:session:` 前缀。
+[RedisConstants](Backend/DriftingLeaves-common/src/main/java/xyz/xuan/common/constants/RedisConstants.java) 统一定义以 `dl:` 开头的会话、限流、图形码、邮箱验证码、第三方授权状态和授权码去重键前缀。各业务拼接具体键名并设置过期时间。不同环境共用 Redis 实例时，须通过 `DL_REDIS_DATABASE` 选择不同的逻辑库。应用默认使用 DB 1，Docker 生产示例使用 DB 0。
+
+[RedisConfig](Backend/DriftingLeaves-server/src/main/java/xyz/xuan/server/config/RedisConfig.java) 为业务缓存提供 `RedisTemplate<String, Object>`。键和 Hash 字段名使用 UTF-8 字符串，值和 Hash 字段值使用 Jackson 3 JSON。限流计数沿用 `StringRedisTemplate`，Sa-Token 会话沿用插件的序列化方式和 `dl:session:` 前缀。
 
 ## 博客注册和身份确认
+
+[EmailCodePurpose](Backend/DriftingLeaves-pojo/src/main/java/xyz/xuan/pojo/enums/EmailCodePurpose.java) 定义验证码用途和邮件中的操作名称。服务端按各接口指定的用途核验验证码，换绑时另按博客用户 ID 隔离。
 
 1. 获取图形验证码，前端显示 `image` 并保存对应的 `captchaId`。发送邮箱验证码时同时提交图中字符。图形码默认有效 2 分钟，校验一次即作废。
 2. 使用 `DL_MAIL_HOST`、`DL_MAIL_PORT`、`DL_MAIL_USERNAME` 和 `DL_MAIL_PASSWORD` 配置 SMTP，启用 STARTTLS，登录名同时作为发件邮箱。邮件发送成功后，六位数字验证码默认有效 5 分钟，保留前导零。邮箱验证码按用途、邮箱及换绑账号隔离，重发覆盖旧码，验证成功或连续输错 5 次即失效。验证码使用 Redis 6.2 及以上版本。
@@ -140,6 +160,8 @@ curl.exe -i http://127.0.0.1:8080/api/health
 4. 验证或换绑邮箱、设置或清除密码、绑定或解绑平台前，携带原博客令牌使用密码或已绑定平台的 `LOGIN` 重新登录同一账号。后续操作使用返回的新令牌，确认有效期为 5 分钟。`BIND_EMAIL` 验证码仅限申请的博客账号使用。换绑成功后确认失效，订阅偏好保持不变。设置、修改、清除或重置密码后博客和后台的全部会话失效。
 
 ## 博客第三方登录
+
+[OauthSource](Backend/DriftingLeaves-pojo/src/main/java/xyz/xuan/pojo/enums/OauthSource.java) 定义支持的平台及展示顺序，[OauthAction](Backend/DriftingLeaves-pojo/src/main/java/xyz/xuan/pojo/enums/OauthAction.java) 区分登录与绑定。接口和 Redis 状态使用大写枚举名，回调只使用发起授权时保存的用途。
 
 1. 配置 `DL_BLOG_URL` 和对应平台的应用凭据，将 GitHub、Gitee 的回跳地址分别设置为博客基址下的 `/oauth/callback/github`、`/oauth/callback/gitee`。平台登记地址与 `REDIRECT_URI` 须一致。配置不完整或地址不匹配时该平台停用。示例见 [Docker 环境变量](DockerForDriftingLeaves/.env.example)。
 2. 按[授权接口](docs/api/blog.md#oauth)获取地址并跳转。前端在当前标签页保存并核对平台和 `state`，回跳后清理地址栏中的票据。服务端用 Redis 一次性消费状态，并按平台记录授权码摘要。
@@ -179,14 +201,16 @@ curl.exe -i http://127.0.0.1:8080/api/health
 
 ## 操作日志
 
+[OperationType](Backend/DriftingLeaves-pojo/src/main/java/xyz/xuan/pojo/enums/OperationType.java) 定义后台动作，日志的 `action` 保存中文名称。例如 `SET_MENUS` 对应“设置菜单”。
+
 [日志切面](Backend/DriftingLeaves-server/src/main/java/xyz/xuan/server/aspect/OperationLogAspect.java) 只处理 `controller.admin` 包及子包中标注 `@LogOperation` 的 POST、PUT、PATCH 和 DELETE 请求。方法正常返回记为成功，抛出异常记为失败。业务失败统一抛出 `BusinessException`，由全局异常处理器生成响应，日志保留业务失败原因原文。
 
 | 目标来源 | 注解配置 |
 | --- | --- |
-| 方法参数 `Long id` | `@LogOperation(action = "编辑", targetType = "角色")`，默认取 `#id` |
-| 方法参数 `Long roleId` | `@LogOperation(action = "编辑", targetType = "角色", targetId = "#roleId")` |
-| 请求体字段 | `@LogOperation(action = "封禁", targetType = "IP 封禁规则", targetId = "#ipBlockDTO.ip")` |
-| 查询参数 | `@LogOperation(action = "解封", targetType = "IP 封禁规则", targetId = "#ip")` |
+| 方法参数 `Long id` | `@LogOperation(action = OperationType.UPDATE, targetType = "角色")`，默认取 `#id` |
+| 方法参数 `Long roleId` | `@LogOperation(action = OperationType.UPDATE, targetType = "角色", targetId = "#roleId")` |
+| 请求体字段 | `@LogOperation(action = OperationType.BLOCK, targetType = "IP 封禁规则", targetId = "#ipBlockDTO.ip")` |
+| 查询参数 | `@LogOperation(action = OperationType.UNBLOCK, targetType = "IP 封禁规则", targetId = "#ip")` |
 
 `targetId` 使用固定的只读 SpEL 表达式，按 Java 方法参数名提取单个 `Long` 业务 ID 或 IP 字符串。新增、批量操作等没有对应参数时，或表达式解析失败时，目标留空。重命名参数或 DTO 字段时须同步检查注解。
 
@@ -194,11 +218,21 @@ curl.exe -i http://127.0.0.1:8080/api/health
 
 封禁和解封时，`targetId` 记录规范化后的目标 IP，`ipAddress` 记录操作人 IP。两端密码认证和博客第三方登录成功或失败时写入 `login_log`，成功时同步更新账号最近登录时间、IP 和所在地。认证前因 IP 封禁、参数错误或限流被拒绝的请求不产生登录记录。
 
-## 头像与文件管理
+## 站点和站长资料
+
+`SiteSettingServiceImpl` 使用初始化脚本中的站点 ID `1` 读取和维护网站与站长资料卡。后台分别保存网站资料、站长资料、三个开放开关和两项审核开关。站长资料独立于登录账号。后台详情同时回显回收站和日志保留天数，本批不提供这两项设置的写入接口。
+
+首页和博客匿名读取 [GET /api/site](docs/api/home.md#site)，保存后下次请求即可看到新资料和开放开关。图片字段返回一小时有效的签名地址，未设置或文件已删除时返回 `null`。审核开关、保留天数和后台表单字段仅供后台使用。
+
+## 图片与文件管理
+
+[UploadEnum](Backend/DriftingLeaves-pojo/src/main/java/xyz/xuan/pojo/enums/UploadEnum.java) 统一定义[文件用途与目录](docs/api/admin.md#files)。业务入口校验权限并选择枚举值，[FileRecordService.uploadImage](Backend/DriftingLeaves-server/src/main/java/xyz/xuan/server/service/FileRecordService.java) 统一校验图片、上传、登记和签名。枚举名写入 `file.purpose`，文件列表按相同的名称筛选。例如上传站长头像时传 `kind=AVATAR`，登记为 `OWNER_AVATAR`，对象键以 `owner/` 开头。
 
 [OssProperties](Backend/DriftingLeaves-server/src/main/java/xyz/xuan/server/properties/OssProperties.java) 绑定 `app.oss` 下的参数。[OssConfig](Backend/DriftingLeaves-server/src/main/java/xyz/xuan/server/config/OssConfig.java) 在首次使用客户端时调用属性校验并创建客户端，应用关闭时释放资源。访问节点与地域需匹配。
 
-上传、预览和删除使用同一个私有桶。两端都以 `multipart/form-data` 提交一张图片，后端只处理 `file` 字段中的第一张图片。每个 IP 每 60 秒最多请求博客头像接口 3 次、后台头像接口 5 次，两个入口独立计数，超限返回 429。
+上传、预览和删除使用同一个私有桶。两端都以 `multipart/form-data` 提交一张图片，后端只处理 `file` 字段中的第一张图片。每个 IP 每 60 秒最多请求博客头像接口 3 次、后台用户头像接口 5 次、站点图片接口 5 次。三个入口独立计数，站点图片的四种用途共用限额，超限返回 429。
+
+用户和站点表单通过 `FileRecordService.hasImages` 一次核对新选对象键和上传用途。已删除文件的原键可保留或清空。新引用无效时，用户头像返回 404，网站和站长图片返回 400。
 
 后台上传只返回对象键和预览地址。博客更换本人头像前先确认账号有效，已停用或已删除的账号返回 401，不访问 OSS。文件登记和头像更新在同一事务内完成。上传期间账号失效时，回滚文件登记并清理本次上传的对象。旧头像保留在文件管理中。
 

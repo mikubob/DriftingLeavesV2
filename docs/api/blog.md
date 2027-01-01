@@ -39,6 +39,8 @@
 | 页面成功打开后上报一次 | `POST /api/page-views` | [Home 2.1](./home.md#views) |
 | 打开时及每 30 秒刷新在线状态 | `POST /api/heartbeat` | [Home 2.2](./home.md#heartbeat) |
 
+`GET /api/site` 无需登录，直接使用返回的图片地址。未设置或已删除的图片跳过展示，地址过期后重新获取。三个开放开关分别控制评论、留言和友链申请入口。
+
 站点传 `BLOG`，普通访问、文章详情和心跳使用同一浏览器 UUID。[文章阅读页](#read)由详情接口记一次访问，只发心跳。首页、归档等普通页面按下例上报。
 
 `POST /api/page-views` 请求样例
@@ -143,7 +145,7 @@ GET /api/auth/captcha
 >
 > 访问权限：注册和找回密码公开，验证或换绑邮箱需登录
 
-图形码为 4 位字母或数字，字母不区分大小写。邮箱验证码按邮箱和用途区分，保留前导零。发送 `BIND_EMAIL` 时携带博客令牌，验证码仅限该账号使用。同一邮箱、用途和账号重发后覆盖旧码，核验成功或连续输错 5 次后失效。过期后重新获取。
+图形码为 4 位字母或数字，字母不区分大小写。邮箱验证码按邮箱和用途区分，保留前导零。服务端去除 `purpose` 的首尾空格后按枚举名匹配。例如 `" REGISTER "` 表示注册。数字 `0`、字符串 `"0"`、小写或未知用途均返回 400，不消耗图形码。发送 `BIND_EMAIL` 时携带博客令牌，验证码仅限该账号使用。同一邮箱、用途和账号重发后覆盖旧码，核验成功或连续输错 5 次后失效。过期后重新获取。
 
 #### 1.2.2 请求参数
 
@@ -154,7 +156,7 @@ GET /api/auth/captcha
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
 | email | string | 必须 | 邮箱地址，最多 254 个字符 |
-| purpose | string | 必须 | REGISTER 注册，RESET_PASSWORD 找回密码，BIND_EMAIL 验证或换绑邮箱 |
+| purpose | string | 必须 | REGISTER 注册，RESET_PASSWORD 找回密码，BIND_EMAIL 验证或换绑邮箱，忽略首尾空格，区分大小写，不接受序号 |
 | captchaId | string | 必须 | 图形验证码标识 |
 | captcha | string | 必须 | 图中字符 |
 
@@ -212,7 +214,7 @@ POST /api/auth/email-codes
 
 用户名为 1～64 个汉字、英文字母、数字、下划线或短横线，禁止 `@`。注册、后台维护和第三方首次登录共用此规则，用户名与邮箱分别按不区分大小写的方式判重。邮箱须格式有效，最多 254 个字符。
 
-设置或重置密码时使用 8～20 个字符。注册后调用[密码登录](#login)。角色和权限由服务端分配。
+博客注册与后台创建账号共用用户名规则。用户名去除首尾空白后校验。注册、登录、设置和重置密码时均按原值校验 8～20 个字符，密码不能全为空白。注册后调用[密码登录](#login)。角色和权限由服务端分配。
 
 #### 1.3.2 请求参数
 
@@ -226,7 +228,7 @@ POST /api/auth/email-codes
 | nickname | string | 必须 | 显示昵称，最多 64 个字符 |
 | email | string | 必须 | 邮箱地址，最多 254 个字符 |
 | emailCode | string | 必须 | 对应邮箱和用途的一次性验证码，6 位数字字符串，保留前导零 |
-| password | string | 必须 | 本站密码，8～20 个字符 |
+| password | string | 必须 | 本站密码，保留首尾空白，8～20 个字符 |
 
 请求参数样例：
 
@@ -361,7 +363,7 @@ POST /api/auth/login
 | --- | --- | --- | --- |
 | email | string | 必须 | 邮箱地址，最多 254 个字符 |
 | emailCode | string | 必须 | 对应邮箱和用途的一次性验证码，6 位数字字符串，保留前导零 |
-| newPassword | string | 必须 | 新密码，8～20 个字符 |
+| newPassword | string | 必须 | 新密码，保留首尾空白，8～20 个字符 |
 
 请求参数样例：
 
@@ -611,13 +613,13 @@ PUT /api/me
 >
 > 请求方式：POST
 >
-> 接口描述：选择一张图片上传，成功后直接更新本人头像。同一 IP 每 60 秒最多请求 3 次。
+> 接口描述：只提交 file，服务端按 USER_AVATAR 登记并直接更新本人头像。同一 IP 每 60 秒最多请求 3 次。
 >
 > 访问权限：登录用户
 
 本站头像与[站长公开头像](./admin.md#owner)分别维护。与[后台图片上传](./admin.md#images)共用格式、大小和像素限制。每次只处理 `file` 字段中的第一张图片，忽略多余文件。本人头像和后台头像上传分别计数。
 
-文件用途为 `USER_AVATAR`，`businessId` 和 `uploaderId` 均取当前博客账号 ID。更换后旧头像文件保留。新头像文件被管理员删除后，本人信息中的 `avatar` 返回 `null`。
+服务端将图片保存到 `avatar/` 目录，`businessId` 和 `uploaderId` 均取当前博客账号 ID。前端无需传 `kind`、`purpose`、目录或用户 ID。更换后旧头像文件保留。新头像文件被管理员删除后，本人信息中的 `avatar` 返回 `null`。
 
 #### 2.3.2 请求参数
 
@@ -658,7 +660,7 @@ file=@image.webp
   "code": 200,
   "msg": "success",
   "data": {
-    "avatar": "https://img.example.com/avatar/7d1b614375bf43b6954ab210e50eed2a.webp"
+    "avatar": "https://img.example.com/avatar/7d1b614375bf43b6954ab210e50eed2a.webp?signature=example"
   }
 }
 ```
@@ -750,7 +752,7 @@ Authorization: Bearer <确认身份后的新博客令牌>
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| newPassword | string | 必须 | 新密码，8～20 个字符 |
+| newPassword | string | 必须 | 新密码，保留首尾空白，8～20 个字符 |
 
 请求参数样例：
 
@@ -840,7 +842,7 @@ Authorization: Bearer <确认身份后的新博客令牌>
 <a id="oauth"></a>
 ## 3. GitHub 与 Gitee
 
-同一账号可同时绑定 GitHub 和 Gitee，每个平台最多绑定一个身份。以下路径中的 `source` 使用 `GITHUB` 或 `GITEE`。其他值返回 400。已绑定但停用的平台仍显示在本人信息中，可以解绑，不能用于登录或确认身份。
+同一账号可同时绑定 GitHub 和 Gitee，每个平台最多绑定一个身份。路径中的 `source` 使用 `GITHUB` 或 `GITEE`，获取授权地址时的 `action` 使用 `LOGIN` 或 `BIND`。服务端去除这两个参数的首尾空格后区分大小写匹配，无效值返回 400。已绑定但停用的平台仍显示在本人信息中，可以解绑，不能用于登录或确认身份。
 
 平台须配齐应用 ID、密钥和回跳地址。回跳地址固定为博客基址下的 `/oauth/callback/github` 和 `/oauth/callback/gitee`。浏览器发送 `Origin` 时须与博客来源一致。
 
@@ -879,7 +881,7 @@ GET /api/auth/oauth/providers
 | --- | --- | --- | --- |
 | code | number | 必须 | 响应码，200 表示成功 |
 | msg | string | 必须 | 提示信息 |
-| data | string[] | 必须 | 已启用平台，未配置时为 [] |
+| data | string[] | 必须 | 按 GITHUB、GITEE 顺序返回已启用平台，未配置时为 [] |
 
 响应数据样例：
 
@@ -921,8 +923,8 @@ GET /api/auth/oauth/providers
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| source | string | 必须 | 路径，平台标识，GITHUB 或 GITEE |
-| action | string | 必须 | 查询，LOGIN 登录，BIND 绑定本人账号 |
+| source | string | 必须 | 路径，平台标识，GITHUB 或 GITEE，忽略首尾空格，区分大小写 |
+| action | string | 必须 | 查询，LOGIN 登录或确认身份，BIND 绑定本人账号，忽略首尾空格，区分大小写 |
 
 请求参数样例：
 
@@ -987,7 +989,7 @@ Authorization: Bearer <确认身份后的新博客令牌>
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| source | string | 必须 | 路径，平台标识，GITHUB 或 GITEE |
+| source | string | 必须 | 路径，平台标识，GITHUB 或 GITEE，忽略首尾空格，区分大小写 |
 | code | string | 必须 | 请求体，平台授权码，1～512 个可见 ASCII 字符，不含空格 |
 | state | string | 必须 | 请求体，原样传回的 32 位小写十六进制授权状态 |
 
@@ -1082,7 +1084,7 @@ Content-Type: application/json
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| source | string | 必须 | 平台标识，GITHUB 或 GITEE |
+| source | string | 必须 | 平台标识，GITHUB 或 GITEE，忽略首尾空格，区分大小写 |
 
 请求参数样例：
 
@@ -2177,7 +2179,7 @@ POST /api/blog/links
 | 评论回复 | 回复首次审核通过或免审通过，回复和目标仍可见 | 直接被回复且仍可读文章的人 |
 | 留言回复 | 管理员回复成功，讨论仍可见 | 直接被回复且有权查看主留言的人。邮件不附私密正文 |
 
-不通知回复者本人。待审、驳回或保存失败时不发送。发送失败不影响已经保存的内容。
+不通知回复者本人。回复待审、在通过前被删除或保存失败时不发送。发送失败不影响已经保存的内容。
 
 [8.1 查询本人订阅](#subscription-view) · [8.2 首次订阅](#subscribe) · [8.3 修改通知偏好](#preferences) · [8.4 退订或恢复订阅](#unsubscribe)
 

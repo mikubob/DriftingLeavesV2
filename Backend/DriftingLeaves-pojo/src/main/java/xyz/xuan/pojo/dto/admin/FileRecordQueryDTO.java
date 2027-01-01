@@ -1,12 +1,12 @@
 package xyz.xuan.pojo.dto.admin;
 
+import cn.hutool.core.util.EnumUtil;
 import cn.hutool.core.util.StrUtil;
 import jakarta.validation.constraints.AssertTrue;
-import jakarta.validation.constraints.Pattern;
-import jakarta.validation.constraints.Size;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
-import xyz.xuan.pojo.dto.PageQuery;
+import xyz.xuan.pojo.dto.KeywordPageQuery;
+import xyz.xuan.pojo.enums.UploadEnum;
 
 import java.time.LocalDateTime;
 
@@ -15,15 +15,9 @@ import java.time.LocalDateTime;
  */
 @Data
 @EqualsAndHashCode(callSuper = true)
-public class FileRecordQueryDTO extends PageQuery {
-
-    // 原文件名或存储文件名关键字
-    @Size(max = 100)
-    private String keyword;
+public class FileRecordQueryDTO extends KeywordPageQuery {
 
     // 上传用途，空白表示不限
-    @Pattern(regexp = "(ARTICLE_COVER|ARTICLE_CONTENT|USER_AVATAR|LINK_LOGO|SITE_LOGO|SITE_FAVICON|"
-            + "OWNER_AVATAR|OWNER_BACKGROUND|SOCIAL_ICON|SOCIAL_QR|EXPERIENCE_LOGO|SKILL_ICON)?")
     private String purpose;
 
     // 上传起始时间，包含，未选择时省略
@@ -33,21 +27,22 @@ public class FileRecordQueryDTO extends PageQuery {
     private LocalDateTime endTime;
 
     /**
-     * 去除文件名关键字首尾空白
-     *
-     * @param keyword 文件名关键字
-     */
-    public void setKeyword(String keyword) {
-        this.keyword = StrUtil.trim(keyword, 0, Character::isWhitespace);
-    }
-
-    /**
      * 去除上传用途首尾空白
      *
      * @param purpose 上传用途
      */
     public void setPurpose(String purpose) {
         this.purpose = StrUtil.trim(purpose, 0, Character::isWhitespace);
+    }
+
+    /**
+     * 校验文件筛选用途
+     *
+     * @return 未指定或与上传用途名称一致时通过
+     */
+    @AssertTrue
+    public boolean isPurposeValid() {
+        return StrUtil.isEmpty(purpose) || EnumUtil.contains(UploadEnum.class, purpose);
     }
 
     /**

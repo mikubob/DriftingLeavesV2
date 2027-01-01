@@ -5,12 +5,14 @@ import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import me.zhyd.oauth.cache.AuthStateCache;
 import org.apache.commons.codec.digest.DigestUtils;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.web.context.annotation.RequestScope;
 import tools.jackson.databind.json.JsonMapper;
+import xyz.xuan.common.constants.RedisConstants;
 import xyz.xuan.common.exception.BusinessException;
+import xyz.xuan.pojo.enums.OauthAction;
+import xyz.xuan.pojo.enums.OauthSource;
 import xyz.xuan.server.properties.VerificationProperties;
 
 import java.time.Duration;
@@ -26,9 +28,6 @@ public class JustAuthStateCache implements AuthStateCache {
     private final StringRedisTemplate stringRedisTemplate;
     private final JsonMapper jsonMapper;
     private final VerificationProperties verificationProperties;
-
-    @Value("${app.environment}")
-    private String environment;
 
     // 当前请求发起或已消费的授权
     @Getter
@@ -55,7 +54,7 @@ public class JustAuthStateCache implements AuthStateCache {
     @Override
     public void cache(String key, String value, long timeout) {
         authorization.setState(value);
-        String stateKey = "dl:" + environment + ":oauth:state:" + key;
+        String stateKey = RedisConstants.OAUTH_STATE + key;
         stringRedisTemplate.opsForValue().set(stateKey, jsonMapper.writeValueAsString(authorization),
                 Duration.ofMillis(timeout));
     }
@@ -67,7 +66,7 @@ public class JustAuthStateCache implements AuthStateCache {
      * @return 发起时的授权信息
      */
     public Authorization consume(String state) {
-        String key = "dl:" + environment + ":oauth:state:" + state;
+        String key = RedisConstants.OAUTH_STATE + state;
         String value = stringRedisTemplate.opsForValue().getAndDelete(key);
         if (value == null) {
             throw new BusinessException(400, "授权状态无效或已过期");
@@ -107,7 +106,7 @@ public class JustAuthStateCache implements AuthStateCache {
      * @param code 平台授权码
      */
     public void consumeCode(String code) {
-        String key = "dl:" + environment + ":oauth:code:" + authorization.getSource() + ":" + DigestUtils.sha256Hex(code);
+        String key = RedisConstants.OAUTH_CODE + authorization.getSource().name() + ":" + DigestUtils.sha256Hex(code);
         Boolean firstUse = stringRedisTemplate.opsForValue().setIfAbsent(key, "1", Duration.ofMinutes(10));
         if (!Boolean.TRUE.equals(firstUse)) {
             throw new BusinessException(400, "授权码已使用");
@@ -124,10 +123,10 @@ public class JustAuthStateCache implements AuthStateCache {
         private String state;
 
         // 第三方平台
-        private String source;
+        private OauthSource source;
 
         // LOGIN 登录，BIND 绑定
-        private String action;
+        private OauthAction action;
 
         // 固定回跳地址
         private String redirectUri;

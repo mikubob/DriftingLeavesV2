@@ -12,6 +12,8 @@ import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import xyz.xuan.common.constants.AuthConstants;
+import xyz.xuan.common.constants.MessageConstants;
 import xyz.xuan.common.exception.BusinessException;
 import xyz.xuan.common.result.PageResult;
 import xyz.xuan.pojo.dto.admin.RoleDTO;
@@ -22,6 +24,7 @@ import xyz.xuan.pojo.entity.Role;
 import xyz.xuan.pojo.entity.RoleMenu;
 import xyz.xuan.pojo.entity.RolePermission;
 import xyz.xuan.pojo.entity.UserRole;
+import xyz.xuan.pojo.enums.StatusEnum;
 import xyz.xuan.pojo.vo.admin.RoleDetailVO;
 import xyz.xuan.pojo.vo.admin.RoleVO;
 import xyz.xuan.server.mapper.MenuMapper;
@@ -69,7 +72,7 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, Role> implements Ro
      */
     @Override
     public PageResult<RoleVO> getRolePage(RoleQueryDTO roleQueryDTO) {
-        String keyword = roleQueryDTO.getKeyword();
+        String keyword = roleQueryDTO.getLikeKeyword();
         Integer status = roleQueryDTO.getStatus();
         Page<Role> page = new Page<>(roleQueryDTO.getPageNum(), roleQueryDTO.getPageSize());
         lambdaQuery()
@@ -95,7 +98,7 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, Role> implements Ro
     public RoleDetailVO getRoleDetail(Long roleId) {
         Role role = getById(roleId);
         if (role == null) {
-            throw new BusinessException(404, "角色不存在");
+            throw new BusinessException(404, MessageConstants.ROLE_NOT_FOUND);
         }
 
         RoleDetailVO detail = BeanUtil.copyProperties(role, RoleDetailVO.class);
@@ -147,7 +150,7 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, Role> implements Ro
     @Override
     public Long addRole(RoleDTO roleDTO) {
         Role role = buildRole(roleDTO);
-        role.setStatus(1);
+        role.setStatus(StatusEnum.ENABLED.getCode());
         save(role);
         return role.getId();
     }
@@ -165,7 +168,7 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, Role> implements Ro
         role.setId(roleId);
         boolean updated = updateById(role);
         if (!updated) {
-            throw new BusinessException(404, "角色不存在");
+            throw new BusinessException(404, MessageConstants.ROLE_NOT_FOUND);
         }
     }
 
@@ -196,7 +199,7 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, Role> implements Ro
                 .set(Role::getStatus, status)
                 .update();
         if (!updated) {
-            throw new BusinessException(404, "角色不存在");
+            throw new BusinessException(404, MessageConstants.ROLE_NOT_FOUND);
         }
     }
 
@@ -278,7 +281,7 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, Role> implements Ro
                 .in(Menu::getId, selectedIds);
         List<Menu> menus = menuMapper.selectList(menuQuery);
         if (menus.size() != selectedIds.size()) {
-            throw new BusinessException(404, "菜单不存在");
+            throw new BusinessException(404, MessageConstants.MENU_NOT_FOUND);
         }
         for (Menu menu : menus) {
             Long parentId = menu.getParentId();
@@ -307,12 +310,12 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, Role> implements Ro
         List<Long> addedIds = CollUtil.subtractToList(selectedIds, currentIds);
         List<Long> removedIds = CollUtil.subtractToList(currentIds, selectedIds);
 
-        StpLogic admin = SaManager.getStpLogic("admin");
+        StpLogic admin = SaManager.getStpLogic(AuthConstants.ADMIN_LOGIN_TYPE);
         if (!addedIds.isEmpty()) {
-            admin.checkPermission("system:permission:role:add");
+            admin.checkPermission(AuthConstants.ROLE_PERMISSION_ADD);
         }
         if (!removedIds.isEmpty()) {
-            admin.checkPermission("system:permission:role:delete");
+            admin.checkPermission(AuthConstants.ROLE_PERMISSION_DELETE);
         }
 
         if (!addedIds.isEmpty()) {
@@ -321,7 +324,7 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, Role> implements Ro
                     .in(Permission::getId, addedIds);
             List<Permission> permissions = permissionMapper.selectList(permissionQuery);
             if (permissions.size() != addedIds.size()) {
-                throw new BusinessException(404, "权限不存在");
+                throw new BusinessException(404, MessageConstants.PERMISSION_NOT_FOUND);
             }
             List<RolePermission> grants = addedIds.stream()
                     .map(permissionId -> RolePermission.builder()
@@ -350,7 +353,7 @@ public class RoleServiceImpl extends ServiceImpl<RoleMapper, Role> implements Ro
                 .eq(Role::getId, roleId)
                 .exists();
         if (!roleExists) {
-            throw new BusinessException(404, "角色不存在");
+            throw new BusinessException(404, MessageConstants.ROLE_NOT_FOUND);
         }
     }
 }

@@ -17,6 +17,7 @@ import xyz.xuan.common.result.ResponseResult;
 import xyz.xuan.pojo.dto.blog.EmailVerificationDTO;
 import xyz.xuan.pojo.dto.blog.UserPasswordDTO;
 import xyz.xuan.pojo.dto.blog.UserProfileDTO;
+import xyz.xuan.pojo.enums.OauthSource;
 import xyz.xuan.pojo.vo.UserAvatarVO;
 import xyz.xuan.pojo.vo.UserProfileVO;
 import xyz.xuan.server.annotation.AccessLimit;
@@ -109,7 +110,7 @@ public class UserProfileController {
      * @return 解绑结果
      */
     @DeleteMapping("/oauth/{source}")
-    public ResponseResult<Void> unbindUserOauth(@PathVariable String source) {
+    public ResponseResult<Void> unbindUserOauth(@PathVariable OauthSource source) {
         userService.unbindUserOauth(source);
         return ResponseResult.ok();
     }

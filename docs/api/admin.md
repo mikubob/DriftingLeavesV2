@@ -16,6 +16,7 @@
 - 日期时间统一使用北京时间，精确到秒，格式为 `yyyy-MM-dd HH:mm:ss`。纯日期格式为 `yyyy-MM-dd`。查询参数中的空格编码为 `%20`。
 - 分页传正整数 `pageNum`、`pageSize`，默认 1、10。`pageSize` 最大为 100，超出返回 400。`data.total` 为总条数，`data.rows` 为本页数组，空页返回 `[]`。
 - 新增通常返回 ID，修改和删除成功返回 `data: null`。PUT 提交对应表单的完整内容。可空字段传 `null` 清除，允许清空的列表传 `[]`。关键字去除首尾空白，空串按未筛选处理，最多 100 个字符。
+- 用户、角色、动作权限和文件列表按关键字原文做包含匹配。百分号、下划线和反斜杠均按普通字符处理。前端只做 URL 编码，例如查找含下划线的用户名传 `keyword=_`，查找含百分号的文件名传 `keyword=%25`。
 - 响应表中的“非必须”允许值为空。嵌套行属于上一级对象或数组元素。
 
 **失败样例**
@@ -64,7 +65,7 @@
 
 **批量操作**
 
-- `ids` 和排序 `items` 每次提交 1～100 项。非法 ID、空数组、超过上限或排序 ID 重复返回 400。普通 ID 列表去重后处理，排序只更新提交的项。
+- `ids` 和排序 `items` 每次提交 1～100 项。非法 ID、空数组、超过上限或排序 ID 重复返回 400。普通 ID 列表去重后处理，排序只更新提交的项。批量显隐提交 `ids` 和 `isVisible`，0 隐藏，1 显示。
 - 全量覆盖的 `roleIds`、`menuIds`、`permissionIds`、`tagIds` 必须传数组，去重保存，允许 `[]` 清空。它们不受批量操作的 100 项上限限制。
 - 普通删除跳过不存在的记录。其他操作缺少目标或关联项返回 404，越权返回 403，状态冲突返回 409。数据库批量写入整批成功或整批回滚。[文件删除](#files-delete)按文件逐项处理，可用原列表重试。
 
@@ -459,7 +460,7 @@ POST /api/admin/auth/logout
 | --- | --- | --- | --- |
 | pageNum | number | 非必须 | 页码，默认 1 |
 | pageSize | number | 非必须 | 每页条数，默认 10，最多 100 |
-| keyword | string | 非必须 | 用户名、昵称或邮箱，最多 100 个字符 |
+| keyword | string | 非必须 | 用户名、昵称或邮箱，按原文匹配子串，最多 100 个字符 |
 | status | number | 非必须 | 1 启用，0 禁用 |
 | roleId | number | 非必须 | 角色 ID |
 
@@ -645,7 +646,7 @@ GET /api/admin/users/12
 | email | string | 非必须 | 当前绑定邮箱，最多 254 个字符 |
 | avatar | string | 非必须 | 头像对象键，最多 512 个字符 |
 | intro | string | 非必须 | 个人简介，最多 500 个字符 |
-| password | string | 必须 | 初始密码，8～20 个字符 |
+| password | string | 必须 | 初始密码，保留首尾空白，8～20 个字符 |
 
 请求参数样例：
 
@@ -975,7 +976,7 @@ PUT /api/admin/users/12/roles
 | --- | --- | --- | --- |
 | pageNum | number | 非必须 | 页码，默认 1 |
 | pageSize | number | 非必须 | 每页条数，默认 10，最多 100 |
-| keyword | string | 非必须 | 角色名或标识，最多 100 个字符 |
+| keyword | string | 非必须 | 角色名或标识，按原文匹配子串，最多 100 个字符 |
 | status | number | 非必须 | 1 启用，0 禁用 |
 
 请求参数样例：
@@ -1548,7 +1549,7 @@ PUT /api/admin/roles/2/permissions
 | --- | --- | --- | --- |
 | pageNum | number | 非必须 | 页码，默认 1 |
 | pageSize | number | 非必须 | 每页条数，默认 10，最多 100 |
-| keyword | string | 非必须 | 权限码或说明，最多 100 个字符 |
+| keyword | string | 非必须 | 权限码或说明，按原文匹配子串，最多 100 个字符 |
 | menuId | number | 非必须 | 所属菜单 ID |
 | status | number | 非必须 | 1 启用，0 禁用 |
 
@@ -4225,7 +4226,7 @@ DELETE /api/admin/articles
 >
 > 访问权限：全站用 `blog:comment:list`，本人文章用 `blog:comment:list:own`
 
-只有 `blog:comment:list:own` 时可按关键字和本人文章 ID 筛选，结果仅包含本人文章下已通过的评论和回复。查自己的待审和驳回回复用[回复进度](#comments-progress)。
+只有 `blog:comment:list:own` 时可按关键字和本人文章 ID 筛选，结果仅包含本人文章下已通过的评论和回复。查自己的待审和已通过回复用[回复进度](#comments-progress)。
 
 #### 9.1.2 请求参数
 
@@ -4238,7 +4239,7 @@ DELETE /api/admin/articles
 | pageNum | number | 非必须 | 页码，默认 1 |
 | pageSize | number | 非必须 | 每页条数，默认 10，最多 100 |
 | keyword | string | 非必须 | 正文关键字，最多 100 个字符 |
-| status | number | 非必须 | 0 待审核，1 已通过，2 已驳回。仅全站列表可按状态筛选 |
+| status | number | 非必须 | 0 待审核，1 已通过。仅全站列表可按状态筛选 |
 | articleId | number | 非必须 | 所属文章 ID |
 
 请求参数样例：
@@ -4267,7 +4268,7 @@ GET /api/admin/comments?pageNum=1&pageSize=10&articleId=101
 | \|- \|- nickname | string | 必须 | 发言人昵称 |
 | \|- \|- rootId | number | 非必须 | 所属主记录 ID，主记录为空 |
 | \|- \|- replyId | number | 非必须 | 直接回复目标 ID，主记录为空 |
-| \|- \|- status | number | 必须 | 0 待审核，1 已通过，2 已驳回 |
+| \|- \|- status | number | 必须 | 0 待审核，1 已通过 |
 | \|- \|- createTime | string | 必须 | 发表时间 |
 | \|- \|- content | string | 必须 | 评论正文 |
 
@@ -4346,7 +4347,7 @@ GET /api/admin/comments/302
 | \|- nickname | string | 必须 | 发言人昵称 |
 | \|- rootId | number | 非必须 | 所属主记录 ID，主记录为空 |
 | \|- replyId | number | 非必须 | 直接回复目标 ID，主记录为空 |
-| \|- status | number | 必须 | 0 待审核，1 已通过，2 已驳回 |
+| \|- status | number | 必须 | 0 待审核，1 已通过 |
 | \|- createTime | string | 必须 | 发表时间 |
 | \|- content | string | 必须 | 评论正文 |
 | \|- rootContent | string | 非必须 | 主记录正文，当前为主记录时为空 |
@@ -4453,7 +4454,7 @@ POST /api/admin/comments/301/replies
 >
 > 请求方式：GET
 >
-> 接口描述：只查本人文章下由自己发出的回复，可以看到待审核、已通过和已驳回状态。
+> 接口描述：只查本人文章下由自己发出的待审核和已通过回复，已删除的回复不再显示。
 >
 > 访问权限：`blog:comment:progress:own`
 
@@ -4491,7 +4492,7 @@ GET /api/admin/comments/my-replies?pageNum=1&pageSize=10&articleId=101
 | \|- \|- id | number | 必须 | 评论 ID |
 | \|- \|- articleId | number | 必须 | 文章 ID |
 | \|- \|- replyId | number | 必须 | 直接回复目标 ID |
-| \|- \|- status | number | 必须 | 0 待审核，1 已通过，2 已驳回 |
+| \|- \|- status | number | 必须 | 0 待审核，1 已通过 |
 | \|- \|- createTime | string | 必须 | 发表时间 |
 
 响应数据样例：
@@ -4526,11 +4527,13 @@ GET /api/admin/comments/my-replies?pageNum=1&pageSize=10&articleId=101
 >
 > 请求方式：PUT
 >
-> 接口描述：批量处理仍待审核的评论或回复。
+> 接口描述：批量通过待审核的评论或回复。回复通过后按通知偏好通知直接被回复人。
 >
 > 访问权限：`blog:comment:review`
 
 回复首次审核通过或免审通过后，事务提交成功才通知有阅读权的直接被回复人，跳过自回复。
+
+审核接口仅用于通过。不通过的评论或回复由具备删除权限的管理员[永久删除](#comments-delete)。审核权限与删除权限独立。
 
 #### 9.5.2 请求参数
 
@@ -4541,7 +4544,6 @@ GET /api/admin/comments/my-replies?pageNum=1&pageSize=10&articleId=101
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
 | ids | number[] | 必须 | 评论和回复 ID 列表，每次 1～100 项 |
-| decision | number | 必须 | 1 通过，2 驳回 |
 
 请求参数样例：
 
@@ -4553,8 +4555,7 @@ PUT /api/admin/comments/review
 {
   "ids": [
     302
-  ],
-  "decision": 1
+  ]
 }
 ```
 
@@ -4580,7 +4581,7 @@ PUT /api/admin/comments/review
 }
 ```
 
-**常见错误**　409 含已处理或不可审核的记录，本次不重复审核。
+**常见错误**　409 含已处理或不可审核的记录，整批不生效。
 
 <a id="comments-delete"></a>
 ### 9.6 删除评论
@@ -4674,7 +4675,7 @@ DELETE /api/admin/comments
 | pageNum | number | 非必须 | 页码，默认 1 |
 | pageSize | number | 非必须 | 每页条数，默认 10，最多 100 |
 | keyword | string | 非必须 | 正文关键字，最多 100 个字符 |
-| status | number | 非必须 | 0 待审核，1 已通过，2 已驳回 |
+| status | number | 非必须 | 0 待审核，1 已通过 |
 | isPrivate | number | 非必须 | 1 私密，0 公开 |
 
 请求参数样例：
@@ -4701,7 +4702,7 @@ GET /api/admin/messages?pageNum=1&pageSize=10&status=0
 | \|- \|- nickname | string | 必须 | 发言人昵称 |
 | \|- \|- rootId | number | 非必须 | 所属主记录 ID，主记录为空 |
 | \|- \|- replyId | number | 非必须 | 直接回复目标 ID，主记录为空 |
-| \|- \|- status | number | 必须 | 0 待审核，1 已通过，2 已驳回 |
+| \|- \|- status | number | 必须 | 0 待审核，1 已通过 |
 | \|- \|- createTime | string | 必须 | 发表时间 |
 | \|- \|- content | string | 必须 | 留言正文 |
 | \|- \|- isPrivate | number | 非必须 | 主留言 1 私密，0 公开。回复为空，继承主留言 |
@@ -4778,7 +4779,7 @@ GET /api/admin/messages/403
 | \|- nickname | string | 必须 | 发言人昵称 |
 | \|- rootId | number | 非必须 | 所属主记录 ID，主记录为空 |
 | \|- replyId | number | 非必须 | 直接回复目标 ID，主记录为空 |
-| \|- status | number | 必须 | 0 待审核，1 已通过，2 已驳回 |
+| \|- status | number | 必须 | 0 待审核，1 已通过 |
 | \|- createTime | string | 必须 | 发表时间 |
 | \|- content | string | 必须 | 留言正文 |
 | \|- isPrivate | number | 非必须 | 主留言 1 私密，0 公开。回复为空，继承主留言 |
@@ -4820,9 +4821,11 @@ GET /api/admin/messages/403
 >
 > 请求方式：PUT
 >
-> 接口描述：仅管理员可处理待审核的主留言。通过私密留言仍只对留言人和管理员可见。
+> 接口描述：批量通过待审核的主留言。私密留言通过后仍只对留言人和有查看权限的管理员可见。
 >
 > 访问权限：`blog:leave-word:review`
+
+审核接口仅用于通过。不通过的留言由具备删除权限的管理员[永久删除](#messages-delete)。审核权限与删除权限独立。
 
 #### 10.3.2 请求参数
 
@@ -4833,7 +4836,6 @@ GET /api/admin/messages/403
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
 | ids | number[] | 必须 | 主留言 ID 列表，每次 1～100 项 |
-| decision | number | 必须 | 1 通过，2 驳回 |
 
 请求参数样例：
 
@@ -4845,8 +4847,7 @@ PUT /api/admin/messages/review
 {
   "ids": [
     403
-  ],
-  "decision": 1
+  ]
 }
 ```
 
@@ -4872,7 +4873,7 @@ PUT /api/admin/messages/review
 }
 ```
 
-**常见错误**　409 含已处理或不可审核的记录，本次不重复审核。
+**常见错误**　409 含已处理或不可审核的记录，整批不生效。
 
 <a id="messages-reply"></a>
 ### 10.4 管理员回复留言
@@ -5330,7 +5331,7 @@ DELETE /api/admin/link-groups
 | pageNum | number | 非必须 | 页码，默认 1 |
 | pageSize | number | 非必须 | 每页条数，默认 10，最多 100 |
 | keyword | string | 非必须 | 网站名称或网址，最多 100 个字符 |
-| status | number | 非必须 | 0 待审核，1 已通过，2 已驳回 |
+| status | number | 非必须 | 0 待审核，1 已通过 |
 | groupId | number | 非必须 | 分组 ID |
 | isVisible | number | 非必须 | 1 显示，0 隐藏 |
 
@@ -5362,7 +5363,7 @@ GET /api/admin/links?pageNum=1&pageSize=10&groupId=9
 | \|- \|- groupId | number | 非必须 | 分组 ID，空表示未分组 |
 | \|- \|- orderNum | number | 必须 | 显示顺序，数值越小越靠前 |
 | \|- \|- isVisible | number | 必须 | 是否显示，1 是，0 否 |
-| \|- \|- status | number | 必须 | 0 待审核，1 已通过，2 已驳回 |
+| \|- \|- status | number | 必须 | 0 待审核，1 已通过 |
 | \|- \|- createTime | string | 必须 | 创建时间 |
 | \|- \|- updateTime | string | 必须 | 更新时间 |
 
@@ -5445,7 +5446,7 @@ GET /api/admin/links/501
 | \|- groupId | number | 非必须 | 分组 ID，空表示未分组 |
 | \|- orderNum | number | 必须 | 显示顺序，数值越小越靠前 |
 | \|- isVisible | number | 必须 | 是否显示，1 是，0 否 |
-| \|- status | number | 必须 | 0 待审核，1 已通过，2 已驳回 |
+| \|- status | number | 必须 | 0 待审核，1 已通过 |
 | \|- createTime | string | 必须 | 创建时间 |
 | \|- updateTime | string | 必须 | 更新时间 |
 | \|- userId | number | 非必须 | 申请人 ID，直接添加或账号删除时为空 |
@@ -5814,11 +5815,13 @@ DELETE /api/admin/links
 >
 > 请求方式：PUT
 >
-> 接口描述：只处理待审申请。通过时可同时指定分组，驳回后前台不展示。
+> 接口描述：批量通过待审友链申请，可同时指定分组。前台仅展示已通过且可见的友链。
 >
 > 访问权限：`blog:link:review`
 
 申请人联系邮箱仅在[友链详情](#links-detail)显示。
+
+审核接口仅用于通过。不通过的友链申请由具备删除权限的管理员[永久删除](#links-delete)。审核权限与删除权限独立。
 
 #### 11.13.2 请求参数
 
@@ -5829,7 +5832,6 @@ DELETE /api/admin/links
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
 | ids | number[] | 必须 | 友链申请 ID 列表，每次 1～100 项 |
-| decision | number | 必须 | 1 通过，2 驳回 |
 | groupId | number | 非必须 | 通过时分配的分组 ID，空表示未分组 |
 
 请求参数样例：
@@ -5843,7 +5845,6 @@ PUT /api/admin/links/review
   "ids": [
     501
   ],
-  "decision": 1,
   "groupId": 9
 }
 ```
@@ -5870,12 +5871,12 @@ PUT /api/admin/links/review
 }
 ```
 
-**常见错误**　409 含已处理或不可审核的记录，本次不重复审核。
+**常见错误**　409 含已处理或不可审核的记录，整批不生效。
 
 <a id="site"></a>
 ## 12. 站点设置与站长资料
 
-网站和站长各有一份资料。每张表单只更新本节列出的字段。图片字段保存业务上传返回的对象键，[Home 和 Blog](./home.md#site) 读取展示地址。
+网站和站长各有一份资料。每张表单只更新本节列出的字段。图片字段只保存[站点图片上传](#site-image)返回的对象键。新选图片未登记或用途与字段不符时，整张表单返回 400。文件已删除时可以原样提交旧键或传 `null` 清除。保存成功后，[Home 和 Blog](./home.md#site) 下次读取即可看到新资料和开放开关。
 
 [12.1 查询站点设置](#site-detail) · [12.2 编辑网站资料](#site-edit) · [12.3 编辑站长资料](#owner) · [12.4 设置开放开关](#features) · [12.5 设置审核开关](#reviews) · [12.6 设置日志保留天数](#log-retention)
 
@@ -5888,7 +5889,7 @@ PUT /api/admin/links/review
 >
 > 请求方式：GET
 >
-> 接口描述：一次读取网站资料、站长资料、开关及保留天数，供各表单回显。
+> 接口描述：读取网站资料、站长资料、开放和审核开关及两项保留天数。图片同时返回对象键和一小时有效的预览地址。
 >
 > 访问权限：`system:website:details`
 
@@ -5950,10 +5951,10 @@ GET /api/admin/site
   "data": {
     "siteName": "DriftingLeaves",
     "description": "记录沿途风景和开发笔记。",
-    "logo": "site/logo.webp",
-    "logoUrl": "https://img.example.com/site/logo.webp",
-    "favicon": "site/favicon.png",
-    "faviconUrl": "https://img.example.com/site/favicon.png",
+    "logo": "site/02b43f5fbbd54b9eb735270fb2130ad2.webp",
+    "logoUrl": "https://img.example.com/site/02b43f5fbbd54b9eb735270fb2130ad2.webp?signature=example",
+    "favicon": "site/01bbd764568a4aedbd9c5080a13a64d5.png",
+    "faviconUrl": "https://img.example.com/site/01bbd764568a4aedbd9c5080a13a64d5.png?signature=example",
     "recordInfo": null,
     "startTime": "2025-09-01 00:00:00",
     "headerNotification": "欢迎来访",
@@ -5961,11 +5962,11 @@ GET /api/admin/site
     "footerCopyright": "© 2026 DriftingLeaves",
     "owner": {
       "nickname": "青叶",
-      "avatar": "owner/avatar.webp",
-      "avatarUrl": "https://img.example.com/owner/avatar.webp",
+      "avatar": "owner/f5f6d42a2b2f46128ad64b703f7beaea.webp",
+      "avatarUrl": "https://img.example.com/owner/f5f6d42a2b2f46128ad64b703f7beaea.webp?signature=example",
       "intro": "喜欢散步和写代码。",
-      "cardBackground": "owner/river.webp",
-      "cardBackgroundUrl": "https://img.example.com/owner/river.webp"
+      "cardBackground": "owner/2bdaeefa49934a438748efa65a36546d.webp",
+      "cardBackgroundUrl": "https://img.example.com/owner/2bdaeefa49934a438748efa65a36546d.webp?signature=example"
     },
     "commentEnabled": 1,
     "guestbookEnabled": 1,
@@ -5989,7 +5990,7 @@ GET /api/admin/site
 >
 > 请求方式：PUT
 >
-> 接口描述：更新名称、简介、备案、建站时间、公告、版权和网站图片。
+> 接口描述：更新名称、简介、备案、建站时间、公告、版权和网站图片。新选 Logo 和浏览器图标须分别来自 LOGO 和 FAVICON 上传。
 >
 > 访问权限：`system:website:update`
 
@@ -6021,8 +6022,8 @@ PUT /api/admin/site/profile
 {
   "siteName": "DriftingLeaves",
   "description": "记录沿途风景和开发笔记。",
-  "logo": "site/logo.webp",
-  "favicon": "site/favicon.png",
+  "logo": "site/02b43f5fbbd54b9eb735270fb2130ad2.webp",
+  "favicon": "site/01bbd764568a4aedbd9c5080a13a64d5.png",
   "recordInfo": null,
   "startTime": "2025-09-01 00:00:00",
   "headerNotification": "欢迎来访",
@@ -6053,7 +6054,7 @@ PUT /api/admin/site/profile
 }
 ```
 
-**常见错误**　400 网站名称为空或建站时间无效。
+**常见错误**　400 网站名称为空、建站时间无效或图片引用无效。
 
 <a id="owner"></a>
 ### 12.3 编辑站长资料
@@ -6064,7 +6065,7 @@ PUT /api/admin/site/profile
 >
 > 请求方式：PUT
 >
-> 接口描述：独立维护站长昵称、头像、简介和资料卡背景图，不修改登录账号。
+> 接口描述：独立维护站长昵称、头像、简介和资料卡背景图，不修改登录账号。新选头像和背景图须分别来自 AVATAR 和 BACKGROUND 上传。
 >
 > 访问权限：`system:website:owner:update`
 
@@ -6090,9 +6091,9 @@ PUT /api/admin/site/owner
 ```json
 {
   "nickname": "青叶",
-  "avatar": "owner/avatar.webp",
+  "avatar": "owner/f5f6d42a2b2f46128ad64b703f7beaea.webp",
   "intro": "喜欢散步和写代码。",
-  "cardBackground": "owner/river.webp"
+  "cardBackground": "owner/2bdaeefa49934a438748efa65a36546d.webp"
 }
 ```
 
@@ -9479,8 +9480,8 @@ DELETE /api/admin/ip-blocks?ip=192.0.2.8
 | endTime | string | 必须 | 结束时间，不包含 |
 | userId | number | 非必须 | 用户 ID |
 | success | number | 非必须 | 1 成功，0 失败 |
-| loginEntry | string | 非必须 | 登录入口 |
-| loginMethod | string | 非必须 | 登录方式 |
+| loginEntry | string | 非必须 | 登录入口，BLOG 或 ADMIN |
+| loginMethod | string | 非必须 | 登录方式，USERNAME、EMAIL、GITHUB 或 GITEE |
 
 请求参数样例：
 
@@ -9623,6 +9624,8 @@ GET /api/admin/login-logs/801
 
 只记录进入后台写操作方法的请求，包括新增、编辑、删除、审核、授权和封禁等。业务失败时保留失败原因原文，业务回滚不撤销已独立提交的日志。鉴权或参数校验在方法执行前拒绝的请求不产生操作日志。
 
+`action` 使用中文名称。当前后台写操作包括新增、编辑、删除、启停、上传、设置、封禁、解封、设置角色、设置菜单和设置权限。例如调整角色菜单时，`action` 为“设置菜单”，`targetType` 为“角色”，`targetId` 为角色 ID 的十进制字符串。后续业务还包括审核、发布、下架、排序、显隐、回复、移入回收站、恢复、清理和永久删除。
+
 两类日志分别授权，共用[日志保留天数](#log-retention)。有对应权限的人可查看全部审计字段原值。日志不采集密码、验证码、令牌、原始异常或完整请求和响应。
 
 `targetId` 是字符串。单个业务 ID 按十进制记录。封禁和解封时，`targetId` 记录规范化后的目标 IP，`ipAddress` 记录操作人的 IP。例如封禁 `::ffff:192.0.2.8` 后，可用 `targetId=192.0.2.8` 查询记录。新增或批量操作没有单个目标参数时，以及目标解析失败时，`targetId` 为 `null`。
@@ -9654,7 +9657,7 @@ GET /api/admin/login-logs/801
 | endTime | string | 必须 | 结束时间，不包含 |
 | userId | number | 非必须 | 操作人 ID |
 | success | number | 非必须 | 1 成功，0 失败 |
-| action | string | 非必须 | 操作名称 |
+| action | string | 非必须 | 中文操作名称，如编辑、设置角色或上传 |
 | targetType | string | 非必须 | 对象类型 |
 | targetId | string | 非必须 | 十进制业务 ID 或规范化的目标 IP |
 
@@ -9795,6 +9798,8 @@ GET /api/admin/operation-logs/901
 
 每次用 `multipart/form-data` 上传一张图片，样例中 `@image.webp` 表示本地文件。后端只处理 `file` 字段中的第一张图片，忽略多余文件。整个表单仍受请求大小限制。多选正文插图时，前端为每张图片创建独立的表单并并发提交。
 
+按业务选择上传接口。只有参数表列出 `kind` 的接口才需要传它，值区分大小写。服务端根据入口和 `kind` 确定[上传用途与目录](#files)，前端无需传 `purpose`、`directory` 或 `uploaderId`，也不要自行拼接对象键。
+
 各上传接口按 IP 独立计数，文章封面与正文插图按 `kind` 分别计数。每个计数窗口从首次请求开始，持续 60 秒，超限返回 429。
 
 公开页面使用后端返回的图片地址，私有图片按访问权限生成短期地址，表单不保存临时签名。登录用户直接更换本人头像见 [Blog 2.3](./blog.md#avatar)。上传成功的图片统一登记到[文件管理](#files)。
@@ -9876,11 +9881,11 @@ file=@image.webp
 >
 > 请求方式：POST
 >
-> 接口描述：后台创建或编辑用户时选取头像，返回的对象键填入 avatar。同一 IP 每 60 秒最多请求 5 次。
+> 接口描述：只提交 file，按 USER_AVATAR 登记。创建或编辑用户时将返回的对象键填入 avatar。同一 IP 每 60 秒最多请求 5 次。
 >
 > 访问权限：`system:user:add` 或 `system:user:update`
 
-此接口不修改账号。文件用途为 `USER_AVATAR`，`businessId` 为空，`uploaderId` 取当前后台账号 ID。
+此接口不修改账号。文件用途为 `USER_AVATAR`，`businessId` 为空，`uploaderId` 取当前后台账号 ID。保存用户时，新选头像须已登记为 `USER_AVATAR`，传入站长头像等其他用途的对象键返回 404。
 
 #### 21.2.2 请求参数
 
@@ -9923,7 +9928,7 @@ file=@image.webp
   "msg": "success",
   "data": {
     "key": "avatar/32fa79141bc1400197949b0486ec89da.webp",
-    "url": "https://img.example.com/avatar/32fa79141bc1400197949b0486ec89da.webp"
+    "url": "https://img.example.com/avatar/32fa79141bc1400197949b0486ec89da.webp?signature=example"
   }
 }
 ```
@@ -10002,9 +10007,11 @@ file=@image.webp
 >
 > 请求方式：POST
 >
-> 接口描述：按用途上传网站 Logo、浏览器图标、站长头像或资料卡背景。同一 IP 每 60 秒最多请求 5 次。
+> 接口描述：提交 file 和 kind，服务端按 kind 鉴权并确定上传用途和目录。四种用途共用同一 IP 每 60 秒 5 次的限额。
 >
 > 访问权限：网站图片用 `system:website:update`，站长图片用 `system:website:owner:update`
+
+上传时按[用途对照表](#files)登记文件，`businessId` 为站点 ID `1`，`uploaderId` 为后台登录用户 ID。上传后还需提交对应表单。例如上传站长头像时传 `kind=AVATAR`，将返回的 `key` 填入[站长资料](#owner)的 `avatar`。文件列表按 `purpose=OWNER_AVATAR` 查询。
 
 #### 21.4.2 请求参数
 
@@ -10048,8 +10055,8 @@ file=@image.webp
   "code": 200,
   "msg": "success",
   "data": {
-    "key": "site/logo.webp",
-    "url": "https://img.example.com/site/logo.webp"
+    "key": "site/02b43f5fbbd54b9eb735270fb2130ad2.webp",
+    "url": "https://img.example.com/site/02b43f5fbbd54b9eb735270fb2130ad2.webp?signature=example"
   }
 }
 ```
@@ -10252,20 +10259,20 @@ file=@image.webp
 
 [业务图片上传](#images)和[本人头像上传](./blog.md#avatar)成功后，每个 OSS 对象在 [文件表](../../SQL/drifting_leaves.sql#L489) 中登记一次。外部图片链接不登记。用途由服务端根据上传入口和 `kind` 确定。
 
-| 上传入口 | kind | purpose | 列表显示 |
-| --- | --- | --- | --- |
-| 文章图片 | COVER | ARTICLE_COVER | 文章封面 |
-| 文章图片 | CONTENT | ARTICLE_CONTENT | 文章正文插图 |
-| 本人或后台用户头像 | — | USER_AVATAR | 用户头像 |
-| 友链图片 | — | LINK_LOGO | 友链 Logo |
-| 网站或站长图片 | LOGO | SITE_LOGO | 网站 Logo |
-| 网站或站长图片 | FAVICON | SITE_FAVICON | 浏览器图标 |
-| 网站或站长图片 | AVATAR | OWNER_AVATAR | 站长头像 |
-| 网站或站长图片 | BACKGROUND | OWNER_BACKGROUND | 站长资料卡背景 |
-| 社交图片 | ICON | SOCIAL_ICON | 社交图标 |
-| 社交图片 | QR | SOCIAL_QR | 社交二维码 |
-| 经历图片 | — | EXPERIENCE_LOGO | 经历 Logo |
-| 技能图片 | — | SKILL_ICON | 技能图标 |
+| 上传入口 | kind | purpose | 对象键前缀 | 列表显示 |
+| --- | --- | --- | --- | --- |
+| 文章图片 | COVER | ARTICLE_COVER | `articles/cover/` | 文章封面 |
+| 文章图片 | CONTENT | ARTICLE_CONTENT | `articles/content/` | 文章正文插图 |
+| 本人或后台用户头像 | — | USER_AVATAR | `avatar/` | 用户头像 |
+| 友链图片 | — | LINK_LOGO | `links/` | 友链 Logo |
+| 网站或站长图片 | LOGO | SITE_LOGO | `site/` | 网站 Logo |
+| 网站或站长图片 | FAVICON | SITE_FAVICON | `site/` | 浏览器图标 |
+| 网站或站长图片 | AVATAR | OWNER_AVATAR | `owner/` | 站长头像 |
+| 网站或站长图片 | BACKGROUND | OWNER_BACKGROUND | `owner/` | 站长资料卡背景 |
+| 社交图片 | ICON | SOCIAL_ICON | `social/` | 社交图标 |
+| 社交图片 | QR | SOCIAL_QR | `social/` | 社交二维码 |
+| 经历图片 | — | EXPERIENCE_LOGO | `cv/` | 经历 Logo |
+| 技能图片 | — | SKILL_ICON | `cv/` | 技能图标 |
 
 `purpose` 说明上传用途，`businessId` 说明文件是给哪条记录上传的。例如用户 12 编辑文章 101 时上传正文插图，`purpose` 为 `ARTICLE_CONTENT`，`businessId` 为 `101`，`uploaderId` 为 `12`。更换本人头像时，`businessId` 为头像所属用户 ID。上传时还没有对应记录或不知道其 ID，就留空，后续无需回填。该字段不参与删除判断。
 
@@ -10296,8 +10303,8 @@ file=@image.webp
 | --- | --- | --- | --- |
 | pageNum | number | 非必须 | 页码，默认 1 |
 | pageSize | number | 非必须 | 每页条数，默认 10，最多 100 |
-| keyword | string | 非必须 | 原文件名或存储文件名关键字，最多 100 个字符 |
-| purpose | string | 非必须 | 上传用途，取值见本节对照表 |
+| keyword | string | 非必须 | 原文件名或存储文件名，按原文匹配子串，最多 100 个字符 |
+| purpose | string | 非必须 | 上传用途，按对照表填写完整名称，如 SITE_LOGO。区分大小写，空白表示不限 |
 | startTime | string | 非必须 | 上传起始时间，包含，可单独传入 |
 | endTime | string | 非必须 | 上传结束时间，不包含，可单独传入 |
 

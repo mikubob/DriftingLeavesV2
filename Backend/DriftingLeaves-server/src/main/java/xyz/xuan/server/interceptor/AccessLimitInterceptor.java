@@ -1,18 +1,18 @@
 package xyz.xuan.server.interceptor;
 
-import xyz.xuan.server.annotation.AccessLimit;
-import xyz.xuan.common.exception.BusinessException;
-import xyz.xuan.server.utils.IpUtils;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.DefaultRedisScript;
 import org.springframework.stereotype.Component;
 import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.servlet.HandlerInterceptor;
 import org.springframework.web.servlet.HandlerMapping;
+import xyz.xuan.common.constants.RedisConstants;
+import xyz.xuan.common.exception.BusinessException;
+import xyz.xuan.server.annotation.AccessLimit;
+import xyz.xuan.server.utils.IpUtils;
 
 import java.util.List;
 
@@ -31,9 +31,6 @@ public class AccessLimitInterceptor implements HandlerInterceptor {
             """, Long.class);
 
     private final StringRedisTemplate stringRedisTemplate;
-
-    @Value("${app.environment}")
-    private String environment;
 
     /**
      * 按客户端 IP 和接口检查请求频率
@@ -55,9 +52,9 @@ public class AccessLimitInterceptor implements HandlerInterceptor {
         }
 
         // 同一接口的不同路径参数共用限额
-        Object pathPattern = request.getAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE);
-        String rateLimitKey = "dl:" + environment + ":limit:" + request.getMethod()
-                + ":" + pathPattern + ":" + IpUtils.getClientIp(request);
+        String pathPattern = (String) request.getAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE);
+        String ip = IpUtils.getClientIp(request);
+        String rateLimitKey = RedisConstants.RATE_LIMIT + request.getMethod() + ":" + pathPattern + ":" + ip;
         Long requestCount = stringRedisTemplate.execute(COUNT_REQUESTS, List.of(rateLimitKey),
                 String.valueOf(accessLimit.seconds()));
         if (requestCount == null || requestCount > accessLimit.maxCount()) {

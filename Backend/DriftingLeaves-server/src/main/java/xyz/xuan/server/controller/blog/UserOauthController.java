@@ -1,7 +1,6 @@
 package xyz.xuan.server.controller.blog;
 
 import jakarta.validation.Valid;
-import jakarta.validation.constraints.Pattern;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -12,6 +11,8 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import xyz.xuan.common.result.ResponseResult;
 import xyz.xuan.pojo.dto.blog.UserOauthCallbackDTO;
+import xyz.xuan.pojo.enums.OauthAction;
+import xyz.xuan.pojo.enums.OauthSource;
 import xyz.xuan.pojo.vo.UserOauthAuthorizeVO;
 import xyz.xuan.pojo.vo.UserOauthCallbackVO;
 import xyz.xuan.server.annotation.AccessLimit;
@@ -35,7 +36,7 @@ public class UserOauthController {
      * @return 已启用平台
      */
     @GetMapping("/providers")
-    public ResponseResult<List<String>> getProviders() {
+    public ResponseResult<List<OauthSource>> getProviders() {
         return ResponseResult.ok(userOauthService.getEnabledSources());
     }
 
@@ -48,8 +49,8 @@ public class UserOauthController {
      */
     @GetMapping("/{source}/authorize")
     @AccessLimit(seconds = 60, maxCount = 5)
-    public ResponseResult<UserOauthAuthorizeVO> authorize(@PathVariable String source,
-            @RequestParam @Pattern(regexp = "LOGIN|BIND") String action) {
+    public ResponseResult<UserOauthAuthorizeVO> authorize(@PathVariable OauthSource source,
+            @RequestParam OauthAction action) {
         return ResponseResult.ok(userOauthService.authorize(source, action));
     }
 
@@ -62,7 +63,7 @@ public class UserOauthController {
      */
     @PostMapping("/{source}/callback")
     @AccessLimit(seconds = 60, maxCount = 5)
-    public ResponseResult<UserOauthCallbackVO> completeAuthorization(@PathVariable String source,
+    public ResponseResult<UserOauthCallbackVO> completeAuthorization(@PathVariable OauthSource source,
             @Valid @RequestBody UserOauthCallbackDTO userOauthCallbackDTO) {
         return ResponseResult.ok(userOauthService.completeAuthorization(source, userOauthCallbackDTO));
     }

@@ -10,10 +10,12 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import xyz.xuan.common.constants.AuthConstants;
 import xyz.xuan.common.result.PageResult;
 import xyz.xuan.common.result.ResponseResult;
 import xyz.xuan.pojo.dto.PageQuery;
 import xyz.xuan.pojo.dto.admin.IpBlockDTO;
+import xyz.xuan.pojo.enums.OperationType;
 import xyz.xuan.pojo.vo.admin.IpBlockVO;
 import xyz.xuan.server.annotation.LogOperation;
 import xyz.xuan.server.service.IpBlockService;
@@ -35,7 +37,7 @@ public class IpBlockController {
      * @return 封禁规则分页结果
      */
     @GetMapping
-    @SaCheckPermission(type = "admin", value = "traffic:visitor:block:list")
+    @SaCheckPermission(type = AuthConstants.ADMIN_LOGIN_TYPE, value = "traffic:visitor:block:list")
     public ResponseResult<PageResult<IpBlockVO>> getIpBlockPage(@Valid PageQuery pageQuery) {
         return ResponseResult.ok(ipBlockService.getIpBlockPage(pageQuery));
     }
@@ -47,8 +49,8 @@ public class IpBlockController {
      * @return 封禁结果
      */
     @PutMapping
-    @SaCheckPermission(type = "admin", value = "traffic:visitor:block")
-    @LogOperation(action = "封禁", targetType = "IP 封禁规则", targetId = "#ipBlockDTO.ip")
+    @SaCheckPermission(type = AuthConstants.ADMIN_LOGIN_TYPE, value = "traffic:visitor:block")
+    @LogOperation(action = OperationType.BLOCK, targetType = "IP 封禁规则", targetId = "#ipBlockDTO.ip")
     public ResponseResult<Void> blockIp(@Valid @RequestBody IpBlockDTO ipBlockDTO) {
         ipBlockService.blockIp(ipBlockDTO);
         return ResponseResult.ok();
@@ -61,8 +63,8 @@ public class IpBlockController {
      * @return 解封结果
      */
     @DeleteMapping
-    @SaCheckPermission(type = "admin", value = "traffic:visitor:unblock")
-    @LogOperation(action = "解封", targetType = "IP 封禁规则", targetId = "#ip")
+    @SaCheckPermission(type = AuthConstants.ADMIN_LOGIN_TYPE, value = "traffic:visitor:unblock")
+    @LogOperation(action = OperationType.UNBLOCK, targetType = "IP 封禁规则", targetId = "#ip")
     public ResponseResult<Void> unblockIp(@RequestParam String ip) {
         ipBlockService.unblockIp(ip);
         return ResponseResult.ok();

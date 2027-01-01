@@ -13,6 +13,7 @@ import xyz.xuan.pojo.dto.PasswordLoginDTO;
 import xyz.xuan.pojo.dto.blog.EmailCodeDTO;
 import xyz.xuan.pojo.dto.blog.ResetPasswordDTO;
 import xyz.xuan.pojo.dto.blog.UserRegisterDTO;
+import xyz.xuan.pojo.enums.LoginEntryEnum;
 import xyz.xuan.pojo.vo.CaptchaVO;
 import xyz.xuan.pojo.vo.LoginTokenVO;
 import xyz.xuan.server.annotation.AccessLimit;
@@ -87,7 +88,7 @@ public class AuthController {
     @PostMapping("/login")
     @AccessLimit(seconds = 60, maxCount = 10)
     public ResponseResult<LoginTokenVO> loginWithPassword(@Valid @RequestBody PasswordLoginDTO passwordLoginDTO) {
-        LoginTokenVO loginToken = userService.loginWithPassword(passwordLoginDTO, StpUtil.getStpLogic());
+        LoginTokenVO loginToken = userService.loginWithPassword(passwordLoginDTO, LoginEntryEnum.BLOG);
         return ResponseResult.ok(loginToken);
     }
 

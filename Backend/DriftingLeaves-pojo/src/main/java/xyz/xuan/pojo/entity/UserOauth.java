@@ -7,6 +7,7 @@ import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+import xyz.xuan.pojo.enums.OauthSource;
 
 import java.time.LocalDateTime;
 
@@ -26,7 +27,7 @@ public class UserOauth {
     private Long userId;
 
     // 第三方登录平台
-    private String source;
+    private OauthSource source;
 
     // 第三方平台用户唯一标识
     private String uuid;

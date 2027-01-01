@@ -5,6 +5,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import xyz.xuan.common.constants.AuthConstants;
 import xyz.xuan.common.result.ResponseResult;
 import xyz.xuan.pojo.vo.admin.MenuRouteVO;
 import xyz.xuan.server.service.MenuService;
@@ -28,7 +29,7 @@ public class MenuRouteController {
      */
     @GetMapping
     public ResponseResult<List<MenuRouteVO>> getCurrentUserRouteTree() {
-        Long userId = SaManager.getStpLogic("admin").getLoginIdAsLong();
+        Long userId = SaManager.getStpLogic(AuthConstants.ADMIN_LOGIN_TYPE).getLoginIdAsLong();
         return ResponseResult.ok(menuService.getRouteTreeByUserId(userId));
     }
 }

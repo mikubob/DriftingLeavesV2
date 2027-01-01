@@ -4,6 +4,7 @@ import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
+import xyz.xuan.pojo.enums.SiteEnum;
 
 import java.time.LocalDateTime;
 
@@ -20,7 +21,7 @@ public class PageView {
     private Long id;
 
     // 访问站点
-    private String site;
+    private SiteEnum site;
 
     // 访客 ID
     private Long visitorId;
