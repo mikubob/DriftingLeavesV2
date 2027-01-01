@@ -203,6 +203,40 @@ public class SiteSettingServiceImpl extends ServiceImpl<SiteSettingMapper, SiteS
     }
 
     /**
+     * 仅更新两类日志共用的保留天数
+     *
+     * @param logRetentionDays 保留天数，0 关闭自动清理
+     * @throws BusinessException 站点设置未保存
+     */
+    @Override
+    public void updateLogRetention(Integer logRetentionDays) {
+        boolean updated = lambdaUpdate()
+                .eq(SiteSetting::getId, SITE_ID)
+                .set(SiteSetting::getLogRetentionDays, logRetentionDays)
+                .update();
+        if (!updated) {
+            throw new BusinessException(500, "日志保留天数保存失败");
+        }
+    }
+
+    /**
+     * 清理任务只读取保留天数，不加载站长资料和图片
+     *
+     * @return 保留天数，站点未初始化时为空
+     */
+    @Override
+    public Integer getLogRetentionDays() {
+        SiteSetting siteSetting = lambdaQuery()
+                .select(SiteSetting::getLogRetentionDays)
+                .eq(SiteSetting::getId, SITE_ID)
+                .one();
+        if (siteSetting == null) {
+            return null;
+        }
+        return siteSetting.getLogRetentionDays();
+    }
+
+    /**
      * 按站点图片用途检查对应表单的编辑权限
      *
      * @param kind 图片用途

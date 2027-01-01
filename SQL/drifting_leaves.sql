@@ -1421,26 +1421,30 @@ COMMIT;
 -- INSERT INTO operation_log (user_id, action, target_type, target_id, success, failure_reason, ip_address)
 -- VALUES (:user_id, :action, :target_type, :target_id, :success, :failure_reason, :ip);
 
--- 3. 后台按时间范围分别分页查看，两类日志使用独立权限。
+-- 3. 后台按时间范围分别分页，按需加入各项等值条件。列表和详情分别鉴权，不依赖用户记录。
 -- SELECT id, user_id, login_entry, login_method, success, failure_reason, ip_address,
 --        region, browser, device_type, login_time
 -- FROM login_log WHERE login_time >= :start_time AND login_time < :end_time
+-- AND user_id = :user_id AND success = :success AND login_entry = :login_entry AND login_method = :login_method
 -- ORDER BY login_time DESC, id DESC LIMIT :page_size OFFSET :offset;
+-- SELECT * FROM login_log WHERE id = :id;
 -- SELECT id, user_id, action, target_type, target_id, success, failure_reason, ip_address, operation_time
 -- FROM operation_log WHERE operation_time >= :start_time AND operation_time < :end_time
+-- AND user_id = :user_id AND success = :success
+-- AND action = :action AND target_type = :target_type AND target_id = :target_id
 -- ORDER BY operation_time DESC, id DESC LIMIT :page_size OFFSET :offset;
+-- SELECT * FROM operation_log WHERE id = :id;
 
 -- 4. 管理员修改统一保留天数，缩短期限会影响已存在的日志。
 -- UPDATE site_setting SET log_retention_days = :days WHERE id = 1 AND :days BETWEEN 0 AND 65535;
 
--- 5. 定时任务分批清理日志。保留天数为 0 或未配置时，两类日志均不清理。
--- 在同一连接内先计算截止时间，再分别执行删除，直至每批受影响行数不足 500。
--- SET @log_cutoff = (SELECT DATE_SUB(CURRENT_TIMESTAMP, INTERVAL log_retention_days DAY)
---                    FROM site_setting WHERE id = 1 AND log_retention_days > 0);
--- DELETE FROM login_log WHERE @log_cutoff IS NOT NULL AND login_time < (@log_cutoff)
--- ORDER BY login_time, id LIMIT 500;
--- DELETE FROM operation_log WHERE @log_cutoff IS NOT NULL AND operation_time < (@log_cutoff)
--- ORDER BY operation_time, id LIMIT 500;
+-- 5. 每天北京时间 03:00 读取保留天数，未配置或为 0 时跳过。
+-- SELECT log_retention_days FROM site_setting WHERE id = 1;
+-- 服务端用本轮执行时间减去保留天数得到 cutoff。两类日志分别循环，单批删除不足 500 条时结束。
+-- SELECT id FROM login_log WHERE login_time < :cutoff ORDER BY login_time, id LIMIT 500;
+-- DELETE FROM login_log WHERE id IN (:login_log_ids);
+-- SELECT id FROM operation_log WHERE operation_time < :cutoff ORDER BY operation_time, id LIMIT 500;
+-- DELETE FROM operation_log WHERE id IN (:operation_log_ids);
 
 -- 文件管理操作示例
 -- 上传请求按 IP 在 Redis 中独立计数。每 60 秒博客本人头像最多 3 次，后台用户头像最多 5 次。

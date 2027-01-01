@@ -6254,9 +6254,11 @@ PUT /api/admin/site/reviews
 >
 > 请求方式：PUT
 >
-> 接口描述：两类日志默认保留 90 天。0 天关闭自动清理。更改后按新期限清理已有日志，分别按事件时间每批最多清理 500 条。
+> 接口描述：登录和操作日志默认保留 90 天，0 天关闭自动清理。每天北京时间 03:00 按最新期限清理已有日志，每类每批最多 500 条。
 >
 > 访问权限：`system:website:log-retention:update`
+
+当前值见[站点设置](#site-detail)。保存时只修改日志保留天数，下一轮任务按执行时间减去保留天数计算截止时间。两类日志分别从最早的记录开始清理，只删除早于截止时间的记录，等于截止时间的记录保留。每类日志单批删除不足 500 条时结束。未初始化站点时跳过清理。
 
 #### 12.6.2 请求参数
 
@@ -9466,7 +9468,7 @@ DELETE /api/admin/ip-blocks?ip=192.0.2.8
 >
 > 请求方式：GET
 >
-> 接口描述：按登录时间、ID 倒序分页。起止时间必填，含开始、不含结束。
+> 接口描述：按登录时间、ID 倒序分页。起始时间必须早于结束时间，含开始、不含结束。其他条件按值精确匹配。
 >
 > 访问权限：`log:login:list`
 
@@ -9490,7 +9492,7 @@ DELETE /api/admin/ip-blocks?ip=192.0.2.8
 请求参数样例：
 
 ```http
-GET /api/admin/login-logs?pageNum=1&pageSize=10&startTime=2026-05-18%2000:00:00&endTime=2026-05-19%2000:00:00
+GET /api/admin/login-logs?pageNum=1&pageSize=10&startTime=2026-05-18%2000:00:00&endTime=2026-05-19%2000:00:00&userId=12&success=1&loginEntry=ADMIN&loginMethod=USERNAME
 ```
 
 #### 19.1.3 响应数据
@@ -9556,7 +9558,7 @@ GET /api/admin/login-logs?pageNum=1&pageSize=10&startTime=2026-05-18%2000:00:00&
 >
 > 请求方式：GET
 >
-> 接口描述：按 ID 读取登录日志详情。
+> 接口描述：按 ID 读取登录日志详情。账号删除后仍保留原用户 ID，登录时未识别账号则为空。
 >
 > 访问权限：`log:login:details`
 
@@ -9628,7 +9630,7 @@ GET /api/admin/login-logs/801
 
 只记录进入后台写操作方法的请求，包括新增、编辑、删除、审核、授权和封禁等。业务失败时保留失败原因原文，业务回滚不撤销已独立提交的日志。鉴权或参数校验在方法执行前拒绝的请求不产生操作日志。
 
-`action` 使用中文名称。当前后台写操作包括新增、编辑、删除、启停、上传、设置、封禁、解封、设置角色、设置菜单和设置权限。例如调整角色菜单时，`action` 为“设置菜单”，`targetType` 为“角色”，`targetId` 为角色 ID 的十进制字符串。后续业务还包括审核、发布、下架、排序、显隐、回复、移入回收站、恢复、清理和永久删除。
+`action` 使用中文名称。当前后台写操作包括新增、编辑、删除、启停、上传、设置、封禁、解封、设置角色、设置菜单、设置权限、排序和显隐。例如调整角色菜单时，`action` 为“设置菜单”，`targetType` 为“角色”，`targetId` 为角色 ID 的十进制字符串。后续业务还包括审核、发布、下架、回复、移入回收站、恢复、清理和永久删除。
 
 两类日志分别授权，共用[日志保留天数](#log-retention)。有对应权限的人可查看全部审计字段原值。日志不采集密码、验证码、令牌、原始异常或完整请求和响应。
 
@@ -9643,7 +9645,7 @@ GET /api/admin/login-logs/801
 >
 > 请求方式：GET
 >
-> 接口描述：按操作时间、ID 倒序分页。起止时间必填，含开始、不含结束。
+> 接口描述：按操作时间、ID 倒序分页。起始时间必须早于结束时间，含开始、不含结束。其他条件按值精确匹配，目标 IP 先规范化。
 >
 > 访问权限：`log:operation:list`
 
@@ -9661,14 +9663,14 @@ GET /api/admin/login-logs/801
 | endTime | string | 必须 | 结束时间，不包含 |
 | userId | number | 非必须 | 操作人 ID |
 | success | number | 非必须 | 1 成功，0 失败 |
-| action | string | 非必须 | 中文操作名称，如编辑、设置角色或上传 |
-| targetType | string | 非必须 | 对象类型 |
-| targetId | string | 非必须 | 十进制业务 ID 或规范化的目标 IP |
+| action | string | 非必须 | 中文操作名称，如编辑、设置角色或上传，最多 64 个字符 |
+| targetType | string | 非必须 | 对象类型，如用户或角色，最多 64 个字符 |
+| targetId | string | 非必须 | 正整数业务 ID 的十进制字符串或目标 IP，最多 128 个字符 |
 
 请求参数样例：
 
 ```http
-GET /api/admin/operation-logs?pageNum=1&pageSize=10&startTime=2026-05-18%2000:00:00&endTime=2026-05-19%2000:00:00
+GET /api/admin/operation-logs?pageNum=1&pageSize=10&startTime=2026-05-18%2000:00:00&endTime=2026-05-19%2000:00:00&userId=1&success=0&action=%E8%AE%BE%E7%BD%AE%E8%A7%92%E8%89%B2&targetType=%E7%94%A8%E6%88%B7&targetId=101
 ```
 
 #### 20.1.3 响应数据
@@ -9706,11 +9708,11 @@ GET /api/admin/operation-logs?pageNum=1&pageSize=10&startTime=2026-05-18%2000:00
       {
         "id": 901,
         "userId": 1,
-        "action": "审核",
-        "targetType": "文章",
+        "action": "设置角色",
+        "targetType": "用户",
         "targetId": "101",
-        "success": 1,
-        "failureReason": null,
+        "success": 0,
+        "failureReason": "角色不存在",
         "ipAddress": "192.0.2.8",
         "operationTime": "2026-05-18 10:30:00"
       }
@@ -9730,7 +9732,7 @@ GET /api/admin/operation-logs?pageNum=1&pageSize=10&startTime=2026-05-18%2000:00
 >
 > 请求方式：GET
 >
-> 接口描述：按 ID 读取操作日志详情。
+> 接口描述：按 ID 读取操作日志详情，保留操作时的用户 ID、目标标识和业务失败原因原文。
 >
 > 访问权限：`log:operation:details`
 
@@ -9780,11 +9782,11 @@ GET /api/admin/operation-logs/901
   "data": {
     "id": 901,
     "userId": 1,
-    "action": "审核",
-    "targetType": "文章",
+    "action": "设置角色",
+    "targetType": "用户",
     "targetId": "101",
-    "success": 1,
-    "failureReason": null,
+    "success": 0,
+    "failureReason": "角色不存在",
     "ipAddress": "192.0.2.8",
     "operationTime": "2026-05-18 10:30:00"
   }

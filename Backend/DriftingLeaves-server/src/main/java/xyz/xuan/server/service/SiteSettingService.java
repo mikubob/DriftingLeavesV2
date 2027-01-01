@@ -59,6 +59,20 @@ public interface SiteSettingService extends IService<SiteSetting> {
     void updateSiteReview(SiteReviewDTO siteReviewDTO);
 
     /**
+     * 设置两类日志共用的保留天数
+     *
+     * @param logRetentionDays 保留天数，0 关闭自动清理
+     */
+    void updateLogRetention(Integer logRetentionDays);
+
+    /**
+     * 读取日志自动清理期限
+     *
+     * @return 保留天数，站点未初始化时为空
+     */
+    Integer getLogRetentionDays();
+
+    /**
      * 上传网站或站长资料卡图片
      *
      * @param kind 图片用途

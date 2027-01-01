@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 import xyz.xuan.common.constants.AuthConstants;
 import xyz.xuan.common.result.ResponseResult;
+import xyz.xuan.pojo.dto.admin.LogRetentionDTO;
 import xyz.xuan.pojo.dto.admin.OwnerProfileDTO;
 import xyz.xuan.pojo.dto.admin.SiteFeatureDTO;
 import xyz.xuan.pojo.dto.admin.SiteProfileDTO;
@@ -98,6 +99,20 @@ public class SiteController {
     @LogOperation(action = OperationType.SET, targetType = "审核开关")
     public ResponseResult<Void> updateSiteReview(@Valid @RequestBody SiteReviewDTO siteReviewDTO) {
         siteSettingService.updateSiteReview(siteReviewDTO);
+        return ResponseResult.ok();
+    }
+
+    /**
+     * 设置登录和操作日志的保留天数
+     *
+     * @param logRetentionDTO 日志保留设置
+     * @return 设置结果
+     */
+    @PutMapping("/log-retention")
+    @SaCheckPermission(type = AuthConstants.ADMIN_LOGIN_TYPE, value = "system:website:log-retention:update")
+    @LogOperation(action = OperationType.SET, targetType = "日志保留天数")
+    public ResponseResult<Void> updateLogRetention(@Valid @RequestBody LogRetentionDTO logRetentionDTO) {
+        siteSettingService.updateLogRetention(logRetentionDTO.getLogRetentionDays());
         return ResponseResult.ok();
     }
 

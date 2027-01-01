@@ -1,6 +1,6 @@
 # DriftingLeaves
 
-后端使用 Java 21、Spring Boot 4.1.2、UTF-8 和 Maven。当前提供健康检查、博客邮箱注册与找回密码、GitHub 和 Gitee 登录与绑定、两端密码登录、退出、本人信息、博客资料编辑、后台路由菜单、用户管理、角色授权、菜单管理、动作权限管理、IP 封禁、站点与站长资料、社交链接、图片上传和文件管理。
+后端使用 Java 21、Spring Boot 4.1.2、UTF-8 和 Maven。当前提供健康检查、博客邮箱注册与找回密码、GitHub 和 Gitee 登录与绑定、两端密码登录、退出、本人信息、博客资料编辑、后台路由菜单、用户管理、角色授权、菜单管理、动作权限管理、IP 封禁、站点与站长资料、社交链接、登录与操作日志、图片上传和文件管理。
 
 按[接口开发分批清单](docs/api/batches.md)查看每批涉及的四端接口和验收要点。
 
@@ -75,6 +75,7 @@ curl.exe -i http://127.0.0.1:8080/api/health
 | 用户头像 | [更换本人头像](docs/api/blog.md#avatar) | [上传用户头像](docs/api/admin.md#user-image) |
 | 网站与站长 | [与首页共用 GET /api/site](docs/api/home.md#site) | [详情、网站和站长资料、开放与审核开关](docs/api/admin.md#site)、[上传图片](docs/api/admin.md#site-image) |
 | 社交链接 | [三端共用 GET /api/social-links](docs/api/home.md#social) | [查询、新增、编辑、排序、显隐和删除](docs/api/admin.md#social-links)、[上传图标或二维码](docs/api/admin.md#social-image) |
+| 日志管理 | — | [登录日志](docs/api/admin.md#login-logs)、[操作日志](docs/api/admin.md#operation-logs)、[设置保留天数](docs/api/admin.md#log-retention) |
 | 文件管理 | — | [分页筛选、预览和永久删除](docs/api/admin.md#files) |
 
 后台用户管理、博客注册、登录和第三方账号创建共用 [User.USERNAME_PATTERN](Backend/DriftingLeaves-pojo/src/main/java/xyz/xuan/pojo/entity/User.java)。长度限制由各 DTO 声明。使用用户名或已验证邮箱登录，密码为 8～20 个字符，保留首尾空白，按原值进行 BCrypt 校验。每个 IP 在每个登录入口 60 秒内最多请求 10 次。本人信息中的头像根据 OSS 对象键即时生成 1 小时有效的签名地址，未设置头像或文件记录已删除时返回 `null`，无需配置 OSS。
@@ -200,7 +201,11 @@ curl.exe -i http://127.0.0.1:8080/api/health
 
 封禁、限流和操作日志均使用 Tomcat 还原的客户端地址。反向代理部署时，边缘代理应覆盖客户端传入的转发头，由 Tomcat 按可信代理配置解析 `X-Forwarded-For`。跨域读取文章时，[WebConfig](Backend/DriftingLeaves-server/src/main/java/xyz/xuan/server/config/WebConfig.java) 允许白名单站点携带 `X-Visitor-Key` 和 `X-Referrer-Host`。
 
-## 操作日志
+## 登录与操作日志
+
+两类日志的列表和详情分别鉴权。分页查询必须指定北京时间范围，包含起始时间，不含结束时间。按事件时间、ID 倒序排列。可按用户 ID 和执行结果筛选，登录日志还可指定入口和方式，操作日志还可指定中文动作、对象类型和目标标识。日志保留事件发生时的用户 ID，删除账号不影响查询。
+
+[自动清理任务](Backend/DriftingLeaves-server/src/main/java/xyz/xuan/server/task/LogCleanupTask.java) 每天北京时间 03:00 读取一次站点设置。两类日志默认保留 90 天，设为 0 或缺少站点设置时跳过清理。修改期限后，下一轮任务按新期限处理已有日志。只删除早于截止时间的记录，每类每批最多 500 条，直到本批删除不足 500 条。
 
 [OperationType](Backend/DriftingLeaves-pojo/src/main/java/xyz/xuan/pojo/enums/OperationType.java) 定义后台动作，日志的 `action` 保存中文名称。例如 `SET_MENUS` 对应“设置菜单”。
 
@@ -221,7 +226,7 @@ curl.exe -i http://127.0.0.1:8080/api/health
 
 ## 站点和站长资料
 
-`SiteSettingServiceImpl` 使用初始化脚本中的站点 ID `1` 读取和维护网站与站长资料卡。后台分别保存网站资料、站长资料、三个开放开关和两项审核开关。站长资料独立于登录账号。后台详情同时回显回收站和日志保留天数，本批不提供这两项设置的写入接口。
+`SiteSettingServiceImpl` 使用初始化脚本中的站点 ID `1` 读取和维护网站与站长资料卡。后台分别保存网站资料、站长资料、三个开放开关、两项审核开关和日志保留天数。站长资料独立于登录账号。后台详情同时回显回收站保留天数。
 
 首页和博客匿名读取 [GET /api/site](docs/api/home.md#site)，保存后下次请求即可看到新资料和开放开关。图片字段返回一小时有效的签名地址，未设置或文件已删除时返回 `null`。审核开关、保留天数和后台表单字段仅供后台使用。
 
