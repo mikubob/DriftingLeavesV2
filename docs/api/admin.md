@@ -16,7 +16,7 @@
 - 日期时间统一使用北京时间，精确到秒，格式为 `yyyy-MM-dd HH:mm:ss`。纯日期格式为 `yyyy-MM-dd`。查询参数中的空格编码为 `%20`。
 - 分页传正整数 `pageNum`、`pageSize`，默认 1、10。`pageSize` 最大为 100，超出返回 400。`data.total` 为总条数，`data.rows` 为本页数组，空页返回 `[]`。
 - 新增通常返回 ID，修改和删除成功返回 `data: null`。PUT 提交对应表单的完整内容。可空字段传 `null` 清除，允许清空的列表传 `[]`。关键字去除首尾空白，空串按未筛选处理，最多 100 个字符。
-- 用户、角色、动作权限和文件列表按关键字原文做包含匹配。百分号、下划线和反斜杠均按普通字符处理。前端只做 URL 编码，例如查找含下划线的用户名传 `keyword=_`，查找含百分号的文件名传 `keyword=%25`。
+- 用户、角色、动作权限、社交链接和文件列表按关键字原文做包含匹配。百分号、下划线和反斜杠均按普通字符处理。前端只做 URL 编码，例如查找含下划线的用户名传 `keyword=_`，查找含百分号的文件名传 `keyword=%25`。
 - 响应表中的“非必须”允许值为空。嵌套行属于上一级对象或数组元素。
 
 **失败样例**
@@ -6307,7 +6307,11 @@ PUT /api/admin/site/log-retention
 <a id="social-links"></a>
 ## 13. 社交链接
 
-[Home、Blog、CV](./home.md#social) 共用可见项。内置图标选择前端支持的名称，自定义图标和二维码填[上传](#social-image)返回的对象键。公开邮箱单独填写。
+[Home、Blog、CV](./home.md#social) 共用可见项。内置图标选择前端支持的名称，自定义图标和二维码填[上传](#social-image)返回的对象键。公开邮箱单独填写，不读取账号绑定信息。保存后，三端下次请求即可读取新内容。
+
+- 内置图标名以英文字母或数字开头，其余字符可用英文字母、数字、下划线和短横线。自定义图标用 `ICON` 上传，二维码用 `QR` 上传，两个用途不能混用。
+- 打开网址只接受含主机名的 HTTP(S) 地址。发送邮件填写纯邮箱地址，不含 `mailto:` 前缀。复制账号填写非空文本。
+- 图片已删除时，后台保留原键，预览地址返回 `null`。编辑时只有类型和原键都未改变才能保留该引用。新选图片未登记或用途错误返回 400。
 
 [13.1 查询与搜索社交链接](#social-links-list) · [13.2 查询社交链接详情](#social-links-detail) · [13.3 新增社交链接](#social-links-add) · [13.4 编辑社交链接](#social-links-edit) · [13.5 调整社交链接顺序](#social-links-order) · [13.6 显示或隐藏社交链接](#social-links-visible) · [13.7 删除社交链接](#social-links-delete)
 
@@ -6320,7 +6324,7 @@ PUT /api/admin/site/log-retention
 >
 > 请求方式：GET
 >
-> 接口描述：分页查询社交链接。可按下列条件筛选。
+> 接口描述：按名称、动作类型和显示状态筛选社交链接，按显示顺序、ID 升序分页。
 >
 > 访问权限：`system:social-link:list`
 
@@ -6341,7 +6345,7 @@ PUT /api/admin/site/log-retention
 请求参数样例：
 
 ```http
-GET /api/admin/social-links?pageNum=1&pageSize=10&keyword=GitHub
+GET /api/admin/social-links?pageNum=1&pageSize=10&keyword=GitHub&actionType=1&isVisible=1
 ```
 
 #### 13.1.3 响应数据
@@ -6409,7 +6413,7 @@ GET /api/admin/social-links?pageNum=1&pageSize=10&keyword=GitHub
 >
 > 请求方式：GET
 >
-> 接口描述：按 ID 读取社交链接详情。
+> 接口描述：按 ID 读取社交链接详情。图片已删除时保留原对象键，预览地址为空。
 >
 > 访问权限：`system:social-link:details`
 
@@ -6487,7 +6491,7 @@ GET /api/admin/social-links/41
 >
 > 请求方式：POST
 >
-> 接口描述：按图标类型和动作类型填写对应值。默认显示，排序为 0。
+> 接口描述：按图标类型和动作类型填写对应值。新图片须已登记且用途匹配。默认显示，排序为 0。
 >
 > 访问权限：`system:social-link:add`
 
@@ -6554,7 +6558,7 @@ POST /api/admin/social-links
 >
 > 请求方式：PUT
 >
-> 接口描述：修改图标或动作时，同时替换对应的值。示例将链接改为展示二维码。
+> 接口描述：修改图标或动作时，同时替换对应的值。保留排序和显示状态。
 >
 > 访问权限：`system:social-link:update`
 
@@ -6622,7 +6626,7 @@ PUT /api/admin/social-links/41
 >
 > 请求方式：PUT
 >
-> 接口描述：只更新本次提交的排序项，同序按 ID 升序。
+> 接口描述：只更新本次提交的排序项，同序按 ID 升序。任一链接不存在时整批回滚。
 >
 > 访问权限：`system:social-link:sort`
 
@@ -6677,7 +6681,7 @@ PUT /api/admin/social-links/order
 }
 ```
 
-**常见错误**　400 排序项为空或 ID 重复。
+**常见错误**　400 排序项为空或 ID 重复。404 社交链接不存在。
 
 <a id="social-links-visible"></a>
 ### 13.6 显示或隐藏社交链接
@@ -6688,7 +6692,7 @@ PUT /api/admin/social-links/order
 >
 > 请求方式：PUT
 >
-> 接口描述：批量切换社交链接的展示状态，保留原排序。
+> 接口描述：批量切换社交链接的展示状态，保留原排序。任一链接不存在时整批回滚。
 >
 > 访问权限：`system:social-link:visible`
 
@@ -6740,7 +6744,7 @@ PUT /api/admin/social-links/visibility
 }
 ```
 
-**常见错误**　400 请选择记录并指定显示状态。
+**常见错误**　400 请选择记录并指定显示状态。404 社交链接不存在。
 
 <a id="social-links-delete"></a>
 ### 13.7 删除社交链接
@@ -6751,7 +6755,7 @@ PUT /api/admin/social-links/visibility
 >
 > 请求方式：DELETE
 >
-> 接口描述：按 ID 批量删除社交链接，已删除的记录跳过。
+> 接口描述：按 ID 批量删除社交链接，跳过不存在的记录，保留已上传图片。
 >
 > 访问权限：`system:social-link:delete`
 
@@ -10072,7 +10076,7 @@ file=@image.webp
 >
 > 请求方式：POST
 >
-> 接口描述：自定义图标填 icon，二维码填 actionValue。同一 IP 每 60 秒最多请求 5 次。
+> 接口描述：自定义图标填 icon，二维码填 actionValue。两种用途共用同一 IP 每 60 秒 5 次的限额。
 >
 > 访问权限：`system:social-link:add` 或 `system:social-link:update`
 
@@ -10109,7 +10113,7 @@ file=@image.webp
 | msg | string | 必须 | 提示信息 |
 | data | object | 必须 | 返回数据 |
 | \|- key | string | 必须 | 保存到表单的 OSS 对象键 |
-| \|- url | string | 必须 | 图片预览地址 |
+| \|- url | string | 必须 | 图片签名地址，有效期 1 小时，示例省略签名参数 |
 
 响应数据样例：
 

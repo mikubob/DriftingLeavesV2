@@ -24,5 +24,6 @@ public final class MessageConstants {
     public static final String ROLE_NOT_FOUND = "角色不存在";
     public static final String MENU_NOT_FOUND = "菜单不存在";
     public static final String PERMISSION_NOT_FOUND = "权限不存在";
+    public static final String SOCIAL_LINK_NOT_FOUND = "社交链接不存在";
     public static final String DATA_CONFLICT = "数据约束冲突";
 }

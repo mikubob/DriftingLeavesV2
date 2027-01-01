@@ -30,4 +30,8 @@ public final class AuthConstants {
     // 资料编辑和对应图片上传
     public static final String SITE_PROFILE_UPDATE = "system:website:update";
     public static final String OWNER_PROFILE_UPDATE = "system:website:owner:update";
+
+    // 新增、编辑社交链接和上传社交图片
+    public static final String SOCIAL_LINK_ADD = "system:social-link:add";
+    public static final String SOCIAL_LINK_UPDATE = "system:social-link:update";
 }

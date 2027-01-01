@@ -1198,18 +1198,28 @@ COMMIT;
 -- WHERE id = 1 AND :comment_review IN (0, 1) AND :guestbook_review IN (0, 1);
 
 -- 社交链接操作示例
--- 1. 三端共用此查询。后端将图标和二维码的 OSS 对象键转成展示地址。
+-- 1. 三端只查可见项。自定义图标和二维码按登记记录批量签名，文件已删除时地址为空。
 -- SELECT id, name, icon_type, icon, action_type, action_value FROM social_link
 -- WHERE is_visible = 1 ORDER BY order_num, id;
 
--- 2. 管理员按类型保存。网址仅允许 HTTP/HTTPS，邮箱保存纯地址，内置图标名称从前端支持的集合中选取。
+-- 2. 后台分页，按需加入筛选条件。名称关键字已转义 LIKE 特殊字符。
+-- SELECT * FROM social_link
+-- WHERE name LIKE CONCAT('%', :keyword, '%') AND action_type = :action_type AND is_visible = :is_visible
+-- ORDER BY order_num, id LIMIT :offset, :page_size;
+-- SELECT * FROM social_link WHERE id = :id;
+
+-- 3. 网址仅允许 HTTP/HTTPS，邮箱保存纯地址。内置图标从前端支持的名称中选取。
+-- 新选图标和二维码分别核对 SOCIAL_ICON 和 SOCIAL_QR。编辑不改变原排序和显隐状态。
 -- INSERT INTO social_link (name, icon_type, icon, action_type, action_value, order_num, is_visible)
--- VALUES (:name, :icon_type, :icon, :action_type, :action_value, :order_num, :is_visible);
+-- VALUES (:name, :icon_type, :icon, :action_type, :action_value, 0, 1);
 -- UPDATE social_link SET name = :name, icon_type = :icon_type, icon = :icon,
 --     action_type = :action_type, action_value = :action_value WHERE id = :id;
+
+-- 4. 排序逐项更新，显隐按去重后的 ID 集合更新。任一目标缺失时回滚整批操作。
 -- UPDATE social_link SET order_num = :order_num WHERE id = :id;
--- UPDATE social_link SET is_visible = :is_visible WHERE id = :id AND :is_visible IN (0, 1);
--- DELETE FROM social_link WHERE id = :id;
+-- UPDATE social_link SET is_visible = :is_visible WHERE id IN (:ids);
+-- 删除跳过不存在的链接，保留文件记录。
+-- DELETE FROM social_link WHERE id IN (:ids);
 
 -- CV 经历操作示例
 -- 1. 公开页面只展示可见经历，按类型分组。日期显示为 2025.09.01，结束日期为空显示“至今”。
