@@ -3,7 +3,6 @@ package xyz.xuan.server.properties;
 import lombok.Getter;
 import lombok.Setter;
 import org.springframework.boot.context.properties.ConfigurationProperties;
-import org.springframework.util.Assert;
 
 /**
  * 阿里云 OSS 配置属性
@@ -33,17 +32,4 @@ public class OssProperties {
 
     // 读取超时时间（毫秒）
     private int socketTimeout;
-
-    /**
-     * 创建客户端前校验 OSS 必填配置
-     *
-     * @throws IllegalArgumentException 缺少必填配置
-     */
-    public void validate() {
-        Assert.hasText(endpoint, "请配置 OSS 访问节点");
-        Assert.hasText(region, "请配置 OSS 地域");
-        Assert.hasText(bucket, "请配置 OSS 存储桶");
-        Assert.hasText(accessKeyId, "请配置 OSS AccessKey ID");
-        Assert.hasText(accessKeySecret, "请配置 OSS AccessKey Secret");
-    }
 }

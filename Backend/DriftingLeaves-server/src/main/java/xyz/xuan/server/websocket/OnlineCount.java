@@ -33,6 +33,7 @@ import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 import xyz.xuan.common.constants.AuthConstants;
+import xyz.xuan.common.utils.OriginUtils;
 import xyz.xuan.pojo.dto.VisitorDTO;
 import xyz.xuan.pojo.enums.SiteEnum;
 import xyz.xuan.pojo.vo.admin.OnlineVisitorVO;
@@ -41,6 +42,7 @@ import xyz.xuan.server.service.IpBlockService;
 import xyz.xuan.server.utils.IpUtils;
 
 import java.io.IOException;
+import java.net.URI;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
@@ -92,7 +94,7 @@ public class OnlineCount {
             HttpServletResponse result = (HttpServletResponse) response;
             String origin = handshake.getHeader("Origin");
             boolean visitorRequest = VISITOR.equals(handshake.getServletPath());
-            String expectedOrigin;
+            URI siteUrl;
             if (visitorRequest) {
                 VisitorDTO visitor = new VisitorDTO();
                 visitor.setSite(EnumUtil.getEnumMap(SiteEnum.class).get(request.getParameter("site")));
@@ -101,12 +103,13 @@ public class OnlineCount {
                     result.setStatus(HttpServletResponse.SC_BAD_REQUEST);
                     return;
                 }
-                expectedOrigin = websiteProperties.getSiteOrigin(visitor.getSite());
+                siteUrl = websiteProperties.getSiteUrl(visitor.getSite());
                 request.setAttribute("visitor", visitor);
             } else {
-                expectedOrigin = websiteProperties.getOrigin(websiteProperties.getAdmin());
+                siteUrl = websiteProperties.getAdmin();
             }
-            if (origin == null || !origin.equalsIgnoreCase(expectedOrigin)) {
+            boolean originMatched = OriginUtils.matches(siteUrl, origin);
+            if (!originMatched) {
                 result.setStatus(HttpServletResponse.SC_FORBIDDEN);
                 return;
             }

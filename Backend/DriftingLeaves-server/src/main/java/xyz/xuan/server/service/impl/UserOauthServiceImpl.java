@@ -11,6 +11,7 @@ import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import xyz.xuan.common.constants.MessageConstants;
 import xyz.xuan.common.exception.BusinessException;
+import xyz.xuan.common.utils.OriginUtils;
 import xyz.xuan.pojo.dto.blog.UserOauthCallbackDTO;
 import xyz.xuan.pojo.entity.LoginLog;
 import xyz.xuan.pojo.entity.UserOauth;
@@ -26,14 +27,12 @@ import xyz.xuan.server.oauth.JustAuthClient;
 import xyz.xuan.server.oauth.JustAuthClient.Identity;
 import xyz.xuan.server.oauth.JustAuthStateCache;
 import xyz.xuan.server.oauth.JustAuthStateCache.Authorization;
-import xyz.xuan.server.properties.UserOauthProperties;
 import xyz.xuan.server.properties.UserOauthProperties.Provider;
 import xyz.xuan.server.properties.WebsiteProperties;
 import xyz.xuan.server.service.LoginLogService;
 import xyz.xuan.server.service.UserOauthService;
 import xyz.xuan.server.service.UserService;
 
-import java.net.URI;
 import java.util.List;
 
 /**
@@ -43,7 +42,6 @@ import java.util.List;
 @RequiredArgsConstructor
 public class UserOauthServiceImpl extends ServiceImpl<UserOauthMapper, UserOauth> implements UserOauthService {
 
-    private final UserOauthProperties userOauthProperties;
     private final WebsiteProperties websiteProperties;
     private final HttpServletRequest request;
     private final JustAuthClient justAuthClient;
@@ -58,7 +56,7 @@ public class UserOauthServiceImpl extends ServiceImpl<UserOauthMapper, UserOauth
      */
     @Override
     public List<OauthSource> getEnabledSources() {
-        return userOauthProperties.getEnabledSources(websiteProperties.getBlog());
+        return justAuthClient.getEnabledSources();
     }
 
     /**
@@ -67,17 +65,15 @@ public class UserOauthServiceImpl extends ServiceImpl<UserOauthMapper, UserOauth
      * @param source 平台标识
      * @return 已启用的应用配置
      */
-    private Provider getEnabledProvider(OauthSource source) {
-        Provider provider = userOauthProperties.getProvider(source);
-        boolean enabled = getEnabledSources().contains(source);
-        if (!enabled) {
+    private Provider requireEnabledProvider(OauthSource source) {
+        Provider provider = justAuthClient.getEnabledProvider(source);
+        if (provider == null) {
             throw new BusinessException(404, "平台未启用");
         }
         String origin = request.getHeader("Origin");
         if (origin != null) {
-            URI blog = websiteProperties.getBlog();
-            String blogOrigin = blog.getScheme() + "://" + blog.getRawAuthority();
-            if (!blogOrigin.equals(origin)) {
+            boolean originMatched = OriginUtils.matches(websiteProperties.getBlog(), origin);
+            if (!originMatched) {
                 throw new BusinessException(403, "授权来源无效");
             }
         }
@@ -93,7 +89,7 @@ public class UserOauthServiceImpl extends ServiceImpl<UserOauthMapper, UserOauth
      */
     @Override
     public UserOauthAuthorizeVO authorize(OauthSource source, OauthAction action) {
-        Provider provider = getEnabledProvider(source);
+        Provider provider = requireEnabledProvider(source);
         Authorization authorization = stateCache.getAuthorization();
         authorization.setSource(source);
         authorization.setAction(action);
@@ -122,7 +118,7 @@ public class UserOauthServiceImpl extends ServiceImpl<UserOauthMapper, UserOauth
      */
     @Override
     public UserOauthCallbackVO completeAuthorization(OauthSource source, UserOauthCallbackDTO userOauthCallbackDTO) {
-        Provider provider = getEnabledProvider(source);
+        Provider provider = requireEnabledProvider(source);
         Authorization authorization = stateCache.consume(userOauthCallbackDTO.getState());
         if (source != authorization.getSource()) {
             throw new BusinessException(400, "授权平台不匹配");

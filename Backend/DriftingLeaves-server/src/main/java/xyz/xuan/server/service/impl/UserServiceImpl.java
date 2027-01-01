@@ -56,8 +56,7 @@ import xyz.xuan.pojo.vo.admin.UserDetailVO;
 import xyz.xuan.pojo.vo.admin.UserVO;
 import xyz.xuan.server.mapper.UserMapper;
 import xyz.xuan.server.mapper.UserOauthMapper;
-import xyz.xuan.server.properties.UserOauthProperties;
-import xyz.xuan.server.properties.WebsiteProperties;
+import xyz.xuan.server.oauth.JustAuthClient;
 import xyz.xuan.server.service.ArticleLikeService;
 import xyz.xuan.server.service.FileRecordService;
 import xyz.xuan.server.service.FriendLinkService;
@@ -86,8 +85,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
     private final BCryptPasswordEncoder passwordEncoder;
     private final LoginLogService loginLogService;
     private final UserOauthMapper userOauthMapper;
-    private final UserOauthProperties userOauthProperties;
-    private final WebsiteProperties websiteProperties;
+    private final JustAuthClient justAuthClient;
     private final Clock clock;
     private final FileRecordService fileRecordService;
     private final UserRoleService userRoleService;
@@ -578,7 +576,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements Us
      * @param source 待解绑的平台，清除密码时为空
      */
     private void requireRemainingPlatform(Long userId, OauthSource source) {
-        List<OauthSource> enabledSources = userOauthProperties.getEnabledSources(websiteProperties.getBlog());
+        List<OauthSource> enabledSources = justAuthClient.getEnabledSources();
         if (!enabledSources.isEmpty()) {
             boolean available = userOauthMapper.exists(Wrappers.<UserOauth>lambdaQuery()
                     .eq(UserOauth::getUserId, userId)

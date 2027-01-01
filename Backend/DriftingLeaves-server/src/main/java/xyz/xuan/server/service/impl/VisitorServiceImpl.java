@@ -8,6 +8,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import xyz.xuan.common.exception.BusinessException;
 import xyz.xuan.common.result.PageResult;
+import xyz.xuan.common.utils.OriginUtils;
 import xyz.xuan.pojo.dto.VisitorDTO;
 import xyz.xuan.pojo.dto.admin.VisitorQueryDTO;
 import xyz.xuan.pojo.entity.Visitor;
@@ -17,6 +18,7 @@ import xyz.xuan.server.mapper.VisitorMapper;
 import xyz.xuan.server.properties.WebsiteProperties;
 import xyz.xuan.server.service.VisitorService;
 
+import java.net.URI;
 import java.time.LocalDateTime;
 
 /**
@@ -40,8 +42,9 @@ public class VisitorServiceImpl extends ServiceImpl<VisitorMapper, Visitor> impl
      */
     @Override
     public Long recordVisit(VisitorDTO visitorDTO, String clientIp, LocalDateTime visitTime) {
-        String origin = websiteProperties.getSiteOrigin(visitorDTO.getSite());
-        if (origin == null || !origin.equalsIgnoreCase(request.getHeader("Origin"))) {
+        URI siteUrl = websiteProperties.getSiteUrl(visitorDTO.getSite());
+        boolean originMatched = OriginUtils.matches(siteUrl, request.getHeader("Origin"));
+        if (!originMatched) {
             throw new BusinessException(403, "访问来源与站点不符");
         }
         Visitor visitor = Visitor.builder()

@@ -29,9 +29,14 @@ import xyz.xuan.common.exception.BusinessException;
 import xyz.xuan.pojo.dto.blog.UserOauthCallbackDTO;
 import xyz.xuan.pojo.enums.OauthSource;
 import xyz.xuan.server.oauth.JustAuthStateCache.Authorization;
+import xyz.xuan.server.properties.UserOauthProperties;
 import xyz.xuan.server.properties.UserOauthProperties.Provider;
+import xyz.xuan.server.properties.WebsiteProperties;
 
+import java.net.URI;
+import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 
 /**
  * 通过 JustAuth 发起授权并获取第三方身份，平台凭据只在客户端内部使用
@@ -42,6 +47,42 @@ public class JustAuthClient {
 
     private final RestClient justAuthRestClient;
     private final JustAuthStateCache stateCache;
+    private final UserOauthProperties userOauthProperties;
+    private final WebsiteProperties websiteProperties;
+
+    /**
+     * 按平台枚举顺序列出当前可用的第三方登录方式
+     *
+     * @return 已启用的平台标识
+     */
+    public List<OauthSource> getEnabledSources() {
+        return Arrays.stream(OauthSource.values())
+                .filter(source -> getEnabledProvider(source) != null)
+                .toList();
+    }
+
+    /**
+     * 仅启用凭据齐全且回跳地址与博客授权完成页完全一致的平台
+     *
+     * @param source 平台标识
+     * @return 平台应用配置，未启用时为空
+     */
+    public Provider getEnabledProvider(OauthSource source) {
+        URI blog = websiteProperties.getBlog();
+        if (blog == null) {
+            return null;
+        }
+        Provider provider = userOauthProperties.getProvider(source);
+        if (StrUtil.hasBlank(provider.getClientId(), provider.getClientSecret())) {
+            return null;
+        }
+        String callback = StrUtil.removeSuffix(blog.toString(), "/") + "/oauth/callback/"
+                + source.name().toLowerCase(Locale.ROOT);
+        if (!callback.equals(provider.getRedirectUri())) {
+            return null;
+        }
+        return provider;
+    }
 
     /**
      * 生成授权地址，GitHub 仅访问公开资料并启用 S256 校验

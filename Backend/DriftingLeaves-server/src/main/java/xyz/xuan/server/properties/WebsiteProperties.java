@@ -58,37 +58,16 @@ public class WebsiteProperties {
     }
 
     /**
-     * 获取前台站点允许的浏览器来源
+     * 按站点读取前台基址
      *
-     * @param site 上报站点
-     * @return 站点来源，未配置时为空
+     * @param site 前台站点
+     * @return 站点基址，未配置时为空
      */
-    public String getSiteOrigin(SiteEnum site) {
+    public URI getSiteUrl(SiteEnum site) {
         return switch (site) {
-            case BLOG -> getOrigin(blog);
-            case HOME -> getOrigin(home);
-            case CV -> getOrigin(cv);
+            case BLOG -> blog;
+            case HOME -> home;
+            case CV -> cv;
         };
-    }
-
-    /**
-     * 按浏览器 Origin 格式去除基址路径和默认端口
-     *
-     * @param address 站点基址
-     * @return 协议、主机和非默认端口，未配置时为空
-     */
-    public String getOrigin(URI address) {
-        if (address == null) {
-            return null;
-        }
-        String origin = address.getScheme() + "://" + address.getHost();
-        int defaultPort = 80;
-        if ("https".equalsIgnoreCase(address.getScheme())) {
-            defaultPort = 443;
-        }
-        if (address.getPort() != -1 && address.getPort() != defaultPort) {
-            origin += ":" + address.getPort();
-        }
-        return origin;
     }
 }

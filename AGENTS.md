@@ -13,6 +13,7 @@
 - 变量和参数用完整的业务名称，如 `userId`、`passwordLoginDTO`、`routeById`，避免用 `uid`、`dto`、`map` 等让人猜含义的简写。保留 ID、IP、URL、DTO、VO 等通用缩写，沿用接口和框架约定的名称。
 - Java 业务代码和测试代码中的局部变量、循环变量和 try 资源均显式声明类型，集合写明元素类型，不使用 `var`。
 - Service、Mapper 等协作 Bean 统一用 `@RequiredArgsConstructor` 和 `private final` 注入。业务代码直接调用 Mapper 时使用明确的业务名称，如 `userMapper`，不直接使用 `baseMapper` 或 `getBaseMapper()`。独立配置值可用 `@Value`，成组配置优先用 `@ConfigurationProperties`。
+- Properties 类只负责配置映射、默认值、配置项读取和配置本身的合法性校验，优先使用校验注解。地址解析、跨配置的业务判断和客户端初始化分别放在工具类、业务组件和配置类中。
 - 实体、DTO、VO、公共响应和工具类返回的数据对象统一用普通 Java 类配合 Lombok，按需添加 `@Data`、构造器等注解，不使用 `record`。使用 Lombok 默认的 `toString` 输出，不单独排除字段。接口按约定返回 VO，禁止向其他用户暴露登录凭据。
 - 参考 RuYu 的写法，中文表述简洁。每级缩进 4 个空格，左大括号不换行。长链式调用按方法换行，对齐各行的点号。不同业务段落之间留一行。
 - 注释用中性、简洁的语言说明代码职责、业务规则或测试预期。脱离提交记录也应读得懂，不写修改经过、方案对比或对话式说明。

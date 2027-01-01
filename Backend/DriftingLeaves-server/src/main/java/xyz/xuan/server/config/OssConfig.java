@@ -9,6 +9,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Lazy;
+import org.springframework.util.Assert;
 import xyz.xuan.server.properties.OssProperties;
 
 /**
@@ -29,7 +30,11 @@ public class OssConfig {
     @Bean(destroyMethod = "shutdown")
     @Lazy
     public OSS ossClient() {
-        ossProperties.validate();
+        Assert.hasText(ossProperties.getEndpoint(), "请配置 OSS 访问节点");
+        Assert.hasText(ossProperties.getRegion(), "请配置 OSS 地域");
+        Assert.hasText(ossProperties.getBucket(), "请配置 OSS 存储桶");
+        Assert.hasText(ossProperties.getAccessKeyId(), "请配置 OSS AccessKey ID");
+        Assert.hasText(ossProperties.getAccessKeySecret(), "请配置 OSS AccessKey Secret");
 
         // V4 签名需要指定地域
         ClientBuilderConfiguration clientConfiguration = new ClientBuilderConfiguration();

@@ -1,15 +1,9 @@
 package xyz.xuan.server.properties;
 
-import cn.hutool.core.util.StrUtil;
 import lombok.Getter;
 import lombok.Setter;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import xyz.xuan.pojo.enums.OauthSource;
-
-import java.net.URI;
-import java.util.Arrays;
-import java.util.List;
-import java.util.Locale;
 
 /**
  * 博客第三方登录平台配置
@@ -39,26 +33,6 @@ public class UserOauthProperties {
     }
 
     /**
-     * 仅启用凭据齐全且回跳到博客对应授权完成页的平台
-     *
-     * @param blog 博客基址
-     * @return 可登录的平台
-     */
-    public List<OauthSource> getEnabledSources(URI blog) {
-        if (blog == null) {
-            return List.of();
-        }
-        String prefix = StrUtil.removeSuffix(blog.toString(), "/") + "/oauth/callback/";
-        return Arrays.stream(OauthSource.values())
-                .filter(source -> {
-                    String callback = prefix + source.name().toLowerCase(Locale.ROOT);
-                    Provider provider = getProvider(source);
-                    return provider.isEnabled(callback);
-                })
-                .toList();
-    }
-
-    /**
      * 第三方应用凭据和回跳地址
      */
     @Getter
@@ -73,19 +47,5 @@ public class UserOauthProperties {
 
         // 平台登记的博客授权完成页
         private String redirectUri;
-
-        /**
-         * 检查应用凭据及固定回跳地址
-         *
-         * @param callback 博客授权完成页
-         * @return 是否可用
-         */
-        private boolean isEnabled(String callback) {
-            boolean incomplete = StrUtil.hasBlank(clientId, clientSecret);
-            if (incomplete) {
-                return false;
-            }
-            return callback.equals(redirectUri);
-        }
     }
 }

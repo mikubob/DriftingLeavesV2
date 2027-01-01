@@ -845,7 +845,7 @@ Authorization: Bearer <确认身份后的新博客令牌>
 
 同一账号可同时绑定 GitHub 和 Gitee，每个平台最多绑定一个身份。路径中的 `source` 使用 `GITHUB` 或 `GITEE`，获取授权地址时的 `action` 使用 `LOGIN` 或 `BIND`。服务端去除这两个参数的首尾空格后区分大小写匹配，无效值返回 400。已绑定但停用的平台仍显示在本人信息中，可以解绑，不能用于登录或确认身份。
 
-平台须配齐应用 ID、密钥和回跳地址。回跳地址固定为博客基址下的 `/oauth/callback/github` 和 `/oauth/callback/gitee`。浏览器发送 `Origin` 时须与博客来源一致。
+平台须配齐应用 ID、密钥和回跳地址。回跳地址固定为博客基址下的 `/oauth/callback/github` 和 `/oauth/callback/gitee`。授权和回调请求可省略 `Origin`。提供时须与博客基址同源，比较时忽略协议和主机的大小写、基址路径及默认端口。平台回跳地址仍须完整匹配。
 
 [3.1 查询可用平台](#providers) · [3.2 获取授权地址](#authorize) · [3.3 完成授权回调](#callback) · [3.4 解绑平台](#unbind)
 

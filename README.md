@@ -148,6 +148,8 @@ curl.exe -i http://127.0.0.1:8080/api/health
 
 ## 公共工具
 
+[OriginUtils](Backend/DriftingLeaves-common/src/main/java/xyz/xuan/common/utils/OriginUtils.java) 统一匹配站点基址和浏览器 `Origin`。比较协议、主机和非默认端口时忽略大小写，基址路径和默认端口不参与匹配。访问上报和 WebSocket 握手必须提供来源，第三方授权和回调仅在请求携带来源时校验。
+
 [common 工具包](Backend/DriftingLeaves-common/src/main/java/xyz/xuan/common/utils) 提供离线归属地查询、文件名和对象键处理、Markdown 渲染与 HTML 过滤。正文图片可以使用 `articles/content/7f3a9c2e.webp` 这样的稳定对象键。
 
 [server 工具包](Backend/DriftingLeaves-server/src/main/java/xyz/xuan/server/utils) 负责客户端 IP 规范化、浏览器和设备识别、上传图片校验。注入 `ImageUtils` 后调用 `imageUtils.validateUploadedImage(file)`，按 [ImageProperties](Backend/DriftingLeaves-server/src/main/java/xyz/xuan/server/properties/ImageProperties.java) 校验文件大小、图片宽高、总像素和实际格式。单文件大小上限与 Spring 的 multipart 配置共用。
@@ -192,7 +194,7 @@ curl.exe -i http://127.0.0.1:8080/api/health
 
 [OauthSource](Backend/DriftingLeaves-pojo/src/main/java/xyz/xuan/pojo/enums/OauthSource.java) 定义支持的平台及展示顺序，[OauthAction](Backend/DriftingLeaves-pojo/src/main/java/xyz/xuan/pojo/enums/OauthAction.java) 区分登录与绑定。接口和 Redis 状态使用大写枚举名，回调只使用发起授权时保存的用途。
 
-1. 配置 `DL_BLOG_URL` 和对应平台的应用凭据，将 GitHub、Gitee 的回跳地址分别设置为博客基址下的 `/oauth/callback/github`、`/oauth/callback/gitee`。平台登记地址与 `REDIRECT_URI` 须一致。配置不完整或地址不匹配时该平台停用。示例见 [Docker 环境变量](DockerForDriftingLeaves/.env.example)。
+1. 配置 `DL_BLOG_URL` 和对应平台的应用凭据，将 GitHub、Gitee 的回跳地址分别设置为博客基址下的 `/oauth/callback/github`、`/oauth/callback/gitee`。平台登记地址与 `REDIRECT_URI` 须一致。[JustAuthClient](Backend/DriftingLeaves-server/src/main/java/xyz/xuan/server/oauth/JustAuthClient.java) 统一检查应用凭据和完整回跳地址。平台列表、授权与回调、解绑和清除密码共用这一判断。配置不完整或地址不匹配时该平台停用。示例见 [Docker 环境变量](DockerForDriftingLeaves/.env.example)。
 2. 按[授权接口](docs/api/blog.md#oauth)获取地址并跳转。前端在当前标签页保存并核对平台和 `state`，回跳后清理地址栏中的票据。服务端用 Redis 一次性消费状态，并按平台记录授权码摘要。
 3. 普通 `LOGIN` 不带令牌。首次登录只创建带 `USER` 角色的普通账号，密码和邮箱留空。已有账号须先确认身份再用 `BIND` 绑定。身份确认和绑定的授权、回调都须携带各自发起时的同一博客令牌。绑定成功不签发令牌。
 4. 解绑和清除密码按请求分别检查本站密码和已启用的绑定平台。同一账号须依次操作，即使使用同一会话，并发请求也可能导致全部登录方式被移除。后台仅支持密码登录，清除密码后须在博客重新设置密码才能再次登录后台。停用平台前请确认相关账号另有可用登录方式。
@@ -275,7 +277,7 @@ curl.exe -i http://127.0.0.1:8080/api/health
 
 [UploadEnum](Backend/DriftingLeaves-pojo/src/main/java/xyz/xuan/pojo/enums/UploadEnum.java) 统一定义[文件用途与目录](docs/api/admin.md#files)。业务入口校验权限并选择枚举值，[FileRecordService.uploadImage](Backend/DriftingLeaves-server/src/main/java/xyz/xuan/server/service/FileRecordService.java) 统一校验图片、上传、登记和签名。枚举名写入 `file.purpose`，文件列表按相同的名称筛选。例如上传站长头像时传 `kind=AVATAR`，登记为 `OWNER_AVATAR`，对象键以 `owner/` 开头。
 
-[OssProperties](Backend/DriftingLeaves-server/src/main/java/xyz/xuan/server/properties/OssProperties.java) 绑定 `app.oss` 下的参数。[OssConfig](Backend/DriftingLeaves-server/src/main/java/xyz/xuan/server/config/OssConfig.java) 在首次使用客户端时调用属性校验并创建客户端，应用关闭时释放资源。访问节点与地域需匹配。
+[OssProperties](Backend/DriftingLeaves-server/src/main/java/xyz/xuan/server/properties/OssProperties.java) 绑定 `app.oss` 下的参数。[OssConfig](Backend/DriftingLeaves-server/src/main/java/xyz/xuan/server/config/OssConfig.java) 在首次使用客户端时检查必填配置并创建客户端，应用关闭时释放资源。访问节点与地域需匹配。
 
 上传、预览和删除使用同一个私有桶。两端都以 `multipart/form-data` 提交一张图片，后端只处理 `file` 字段中的第一张图片。每个 IP 每 60 秒最多请求博客头像接口 3 次、后台用户头像接口 5 次、站点图片接口 5 次、社交图片接口 5 次。各入口独立计数，站点图片的四种用途共用一个限额，社交图标和二维码共用另一个限额，超限返回 429。
 
