@@ -1,10 +1,10 @@
 # DriftingLeaves
 
-后端使用 Java 21、Spring Boot 4.1.2、UTF-8 和 Maven。当前提供健康检查、博客邮箱注册与找回密码、GitHub 和 Gitee 登录与绑定、两端密码登录、退出、本人信息、博客资料编辑、后台路由菜单、用户管理、角色授权、菜单管理、动作权限管理、IP 封禁、站点与站长资料、社交链接、登录与操作日志、邮件订阅、图片上传和文件管理。
+后端使用 Java 21、Spring Boot 4.1.2、UTF-8 和 Maven。当前提供健康检查、博客邮箱注册与找回密码、GitHub 和 Gitee 登录与绑定、两端密码登录、退出、本人信息、博客资料编辑、后台路由菜单、用户管理、角色授权、菜单管理、动作权限管理、IP 封禁、站点与站长资料、社交链接、登录与操作日志、邮件订阅、访问记录、访客管理、在线人数、图片上传和文件管理。
 
 按[接口开发分批清单](docs/api/batches.md)查看每批涉及的四端接口和验收要点。
 
-容器部署见 [Docker 部署说明](DockerForDriftingLeaves/README.md)。四端业务接口统一返回 `Cache-Control: no-store`，私有图片的 OSS 签名也指定禁止缓存。静态文件由 Nginx 按文件名区分缓存策略。
+容器部署见 [Docker 部署说明](DockerForDriftingLeaves/README.md)。四端 HTTP 业务接口统一返回 `Cache-Control: no-store`，私有图片的 OSS 签名也指定禁止缓存。静态文件由 Nginx 按文件名区分缓存策略。
 
 ## 构建与启动
 
@@ -71,6 +71,7 @@ curl.exe -i http://127.0.0.1:8080/api/health
 | 角色与授权 | — | [分页、详情、新增、编辑、启停、批量删除、设置菜单和权限](docs/api/admin.md#roles) |
 | 菜单管理 | — | [菜单树、详情、新增、编辑、启停和删除](docs/api/admin.md#menus) |
 | 动作权限管理 | — | [分页、详情、新增、编辑、启停和批量删除](docs/api/admin.md#permissions) |
+| 访问统计 | [三端共用页面访问上报和在线登记](docs/api/home.md#traffic) | [访客分页与详情](docs/api/admin.md#visitors)、[分站在线人数](docs/api/admin.md#online) |
 | IP 封禁 | — | [生效规则分页、封禁或更新、解封](docs/api/admin.md#blocks) |
 | 用户头像 | [更换本人头像](docs/api/blog.md#avatar) | [上传用户头像](docs/api/admin.md#user-image) |
 | 网站与站长 | [与首页共用 GET /api/site](docs/api/home.md#site) | [详情、网站和站长资料、开放与审核开关](docs/api/admin.md#site)、[上传图片](docs/api/admin.md#site-image) |
@@ -81,9 +82,17 @@ curl.exe -i http://127.0.0.1:8080/api/health
 
 后台用户管理、博客注册、登录和第三方账号创建共用 [User.USERNAME_PATTERN](Backend/DriftingLeaves-pojo/src/main/java/xyz/xuan/pojo/entity/User.java)。长度限制由各 DTO 声明。使用用户名或已验证邮箱登录，密码为 8～20 个字符，保留首尾空白，按原值进行 BCrypt 校验。每个 IP 在每个登录入口 60 秒内最多请求 10 次。本人信息中的头像根据 OSS 对象键即时生成 1 小时有效的签名地址，未设置头像或文件记录已删除时返回 `null`，无需配置 OSS。
 
-`/site`、`/social-links`、`/page-views` 和 `/heartbeat` 归入 `home` 包，其他端直接复用这些路径。
+`/site`、`/social-links` 和 `/page-views` 归入 `home` 包，其他端直接复用这些路径。
 
 每个实体对应一个 [Mapper](Backend/DriftingLeaves-server/src/main/java/xyz/xuan/server/mapper)、[Service 接口](Backend/DriftingLeaves-server/src/main/java/xyz/xuan/server/service)和[实现类](Backend/DriftingLeaves-server/src/main/java/xyz/xuan/server/service/impl)，分别继承 MyBatis-Plus 的 `BaseMapper`、`IService` 和 `ServiceImpl`。
+
+## 在线人数与访问记录
+
+普通页面通过 `POST /api/page-views` 上报，校验前台来源和 IP 后，在同一事务内按 UUID 更新访客并新增访问记录，仅关联本次请求的博客登录用户。
+
+- 三个前台共用 [WS /api/ws/visitor](docs/api/home.md#heartbeat)。每个标签页在握手查询参数中携带 `site` 和 `visitorKey`，连接成功即登记。握手和访问上报按站点核对 `Origin`，握手和心跳检查 IP 封禁。
+- 后台通过 [WS /api/admin/ws/statistics](docs/api/admin.md#online) 订阅，来源须匹配 `DL_ADMIN_URL`。连接后 10 秒内用 `AUTH` 消息提交后台令牌，令牌不写入 URL。认证成功后立即收到包含 `blog`、`home`、`cv` 的 JSON 快照，推送和心跳时复核会话、`admin:access` 与 `traffic:statistics:online`。
+- 两端每 30 秒发送纯文本 `ping`，收到 `pong`。单实例内存按站点和 UUID 去重，首个标签页上线或最后一个连接关闭时立即推送。每秒清理认证超时或 90 秒未发心跳的连接。重连沿用原 UUID，后台重新认证，不补报访问记录。在线状态不写 MySQL 和 Redis。
 
 ## 分页与业务 ID
 
@@ -151,7 +160,7 @@ curl.exe -i http://127.0.0.1:8080/api/health
 
 [RedisConstants](Backend/DriftingLeaves-common/src/main/java/xyz/xuan/common/constants/RedisConstants.java) 统一定义以 `dl:` 开头的会话、限流、图形码、邮箱验证码、第三方授权状态和授权码去重键前缀。各业务拼接具体键名并设置过期时间。不同环境共用 Redis 实例时，须通过 `DL_REDIS_DATABASE` 选择不同的逻辑库。应用默认使用 DB 1，Docker 生产示例使用 DB 0。
 
-[RedisConfig](Backend/DriftingLeaves-server/src/main/java/xyz/xuan/server/config/RedisConfig.java) 为业务缓存提供 `RedisTemplate<String, Object>`。键和 Hash 字段名使用 UTF-8 字符串，值和 Hash 字段值使用 Jackson 3 JSON。限流计数沿用 `StringRedisTemplate`，Sa-Token 会话沿用插件的序列化方式和 `dl:session:` 前缀。
+[RedisConfig](Backend/DriftingLeaves-server/src/main/java/xyz/xuan/server/config/RedisConfig.java) 为业务缓存提供 `RedisTemplate<String, Object>`。键和 Hash 字段名使用 UTF-8 字符串，值和 Hash 字段值使用 Jackson 3 JSON。限流使用 `StringRedisTemplate`，Sa-Token 会话沿用插件的序列化方式和 `dl:session:` 前缀。
 
 ## 博客注册和身份确认
 
@@ -192,10 +201,10 @@ curl.exe -i http://127.0.0.1:8080/api/health
 
 ## 权限、IP 封禁与限流
 
-[SaTokenConfig](Backend/DriftingLeaves-server/src/main/java/xyz/xuan/server/config/SaTokenConfig.java) 用 Sa-Token 的 `blog`、`admin` 登录类型隔离令牌和会话。两端均使用 `Authorization: Bearer <token>`。登录入口由服务端确定。退出只注销当前端的当前令牌。
+[SaTokenConfig](Backend/DriftingLeaves-server/src/main/java/xyz/xuan/server/config/SaTokenConfig.java) 用 Sa-Token 的 `blog`、`admin` 登录类型隔离令牌和会话。两端的 HTTP 接口均使用 `Authorization: Bearer <token>`。登录入口由服务端确定。退出只注销当前端的当前令牌。
 
 - 博客使用 `StpUtil`（默认 `blog`）。第三方登录仅签发博客令牌。
-- 后台使用 `SaManager.getStpLogic("admin")`。登录入口公开，签发令牌前须校验 `admin:access`。退出只校验后台登录状态，其余后台请求还须具有 `admin:access`。动作权限用 `@SaCheckPermission(type = "admin", value = "blog:article:list")` 声明。
+- 后台使用 `SaManager.getStpLogic("admin")`。登录入口公开，签发令牌前须校验 `admin:access`。退出只校验后台登录状态，其余后台请求还须具有 `admin:access`。HTTP 接口的动作权限用 `@SaCheckPermission(type = "admin", value = "blog:article:list")` 声明。
 
 `SaTokenConfig` 在授权回调中直接使用正数 `Long`。Sa-Token 从会话读出文本标识时，只接受能原样转为正数 `Long` 的十进制文本。比如 `"7"` 可用于查询，`"07"`、`"7.5"`、`"7xyz"` 和溢出值均返回空授权列表。该规则仅用于框架回调，接口 JSON 仍要求数字 ID。
 

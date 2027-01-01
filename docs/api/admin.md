@@ -6,9 +6,9 @@
 
 **调用约定**
 
-- 请求路径已含基址 `/api`。使用请求头 `Authorization: Bearer <token>` 携带后台令牌。除登录和退出外，所有后台接口还要求 `admin:access`。缺少有效后台令牌或使用博客令牌返回 401，权限不足返回 403。
-- 统一返回 `code`、`msg`、`data`。HTTP 状态与 `code` 相同。200 成功，400 参数错误，401 未登录或凭据失效，403 无权访问，404 未找到，409 数据冲突，429 请求过于频繁，500 服务异常。
-- 业务接口响应携带 `Cache-Control: no-store`，浏览器和代理不得缓存。
+- 请求路径已含基址 `/api`。HTTP 接口使用请求头 `Authorization: Bearer <token>` 携带后台令牌。[在线人数订阅](#online)在 WebSocket 首条消息中认证。除登录和退出外，所有后台接口还要求 `admin:access`。HTTP 接口缺少有效后台令牌或使用博客令牌返回 401，权限不足返回 403。
+- HTTP 接口统一返回 `code`、`msg`、`data`。HTTP 状态与 `code` 相同。200 成功，400 参数错误，401 未登录或凭据失效，403 无权访问，404 未找到，409 数据冲突，429 请求过于频繁，500 服务异常。
+- HTTP 业务接口响应携带 `Cache-Control: no-store`，浏览器和代理不得缓存。
 - 业务 ID 为正整数，后端使用 `Long`，前端使用 `number`。JSON 中的 ID 和 ID 数组元素均不加引号，可空 ID 保留 `null`。访客记录 `visitorId` 是数字，浏览器 UUID `visitorKey` 是字符串。操作日志 `targetId` 可能保存 IP，即使内容是数字也返回字符串。
 - 数量、大小和状态使用 JSON 数字。枚举只接受表中列出的值。超过 `9007199254740991` 的整数在 JavaScript 中可能丢失精度。
 - 必填文本去除首尾空白后不能为空。密码、验证码和授权票据按原值校验。参数格式错误、超长或超出范围返回 400。
@@ -8729,11 +8729,11 @@ DELETE /api/admin/skills
 <a id="traffic"></a>
 ## 17. 分站统计与访问记录
 
-统计按 `BLOG`、`HOME`、`CV` 分开计算。时间区间含开始、不含结束。PV 每次成功打开记一次，UV 在当前站点和区间内按访客去重，跨天 UV 不能直接相加。在线人数由[心跳](./home.md#heartbeat)单独统计。
+统计按 `BLOG`、`HOME`、`CV` 分开计算。时间区间含开始、不含结束。PV 每次成功打开记一次，UV 在当前站点和区间内按访客去重，跨天 UV 不能直接相加。在线人数通过[访客连接](./home.md#heartbeat)按站点和浏览器 UUID 单独统计。
 
 例如同一浏览器读同一篇文章两次，再访问 Home 一次，Blog 的 PV / UV 为 2 / 1，Home 为 1 / 1，文章累计阅读量增加 2。后台首页按权限加载统计与待审数，只有作者授权时只显示本人文章和回复进度。
 
-[17.1 查询分站概览、趋势与排行](#stats) · [17.2 查询在线人数](#online) · [17.3 查询后台首页待审数](#pending) · [17.4 分页查询页面访问记录](#page-views) · [17.5 清理页面访问记录](#page-views-clear)
+[17.1 查询分站概览、趋势与排行](#stats) · [17.2 订阅分站在线人数](#online) · [17.3 查询后台首页待审数](#pending) · [17.4 分页查询页面访问记录](#page-views) · [17.5 清理页面访问记录](#page-views-clear)
 
 <a id="stats"></a>
 ### 17.1 查询分站概览、趋势与排行
@@ -8848,62 +8848,46 @@ GET /api/admin/statistics?site=BLOG&startTime=2026-05-18%2000:00:00&endTime=2026
 **常见错误**　400 站点无效或结束时间不晚于起始时间。
 
 <a id="online"></a>
-### 17.2 查询在线人数
+### 17.2 订阅分站在线人数
 
 #### 17.2.1 基本信息
 
-> 请求路径：/api/admin/statistics/online
+> 请求路径：/api/admin/ws/statistics
 >
-> 请求方式：GET
+> 请求方式：WS
 >
-> 接口描述：按站点统计最近 90 秒发过心跳的访客，同一访客在同一站点只计一次。
+> 接口描述：后台认证成功后立即接收博客、首页、简历的在线人数。任一站点人数变化时推送三站完整快照，后台连接不计入人数。
 >
 > 访问权限：`traffic:statistics:online`
 
-#### 17.2.2 请求参数
+生产示例为 `wss://admin.example.com/api/admin/ws/statistics`。握手的 `Origin` 须与 `DL_ADMIN_URL` 同源，来源缺失或不符时返回 HTTP 403。跨域握手还须符合 `DL_ORIGINS`。连接成功后用 JSON 文本消息认证。
 
-参数格式：查询参数
+#### 17.2.2 首条认证消息
 
-参数说明：
-
-| 参数名 | 类型 | 是否必须 | 备注 |
-| --- | --- | --- | --- |
-| site | string | 必须 | 站点，BLOG、HOME 或 CV |
-
-请求参数样例：
-
-```http
-GET /api/admin/statistics/online?site=BLOG
-```
-
-#### 17.2.3 响应数据
-
-参数格式：application/json
-
-参数说明：
-
-| 参数名 | 类型 | 是否必须 | 备注 |
-| --- | --- | --- | --- |
-| code | number | 必须 | 响应码，200 表示成功 |
-| msg | string | 必须 | 提示信息 |
-| data | object | 必须 | 返回数据 |
-| \|- site | string | 必须 | 站点，BLOG、HOME 或 CV |
-| \|- online | number | 必须 | 当前在线人数 |
-
-响应数据样例：
+连接打开后 10 秒内发送 `AUTH`。`token` 为后台登录返回的原始令牌字符串，不带 `Bearer` 前缀，不放入 URL。服务端检查后台会话、`admin:access` 和 `traffic:statistics:online`。
 
 ```json
 {
-  "code": 200,
-  "msg": "success",
-  "data": {
-    "site": "BLOG",
-    "online": 1
-  }
+  "type": "AUTH",
+  "token": "<后台登录令牌>"
 }
 ```
 
-**常见错误**　400 站点无效。
+#### 17.2.3 推送与保活
+
+认证成功后立即收到人数快照。`blog`、`home`、`cv` 分别为三个站点的非负整数人数。每次用完整快照覆盖显示值。同一 UUID 在同站点只计一人，跨站分别计数，不提供全站总人数。
+
+```json
+{
+  "blog": 12,
+  "home": 5,
+  "cv": 3
+}
+```
+
+后台每 30 秒发送纯文本 `ping`，服务端回复纯文本 `pong`。客户端先识别 `pong`，其余文本按 JSON 快照解析。心跳和每次推送前均复核会话及权限。推送不延长心跳时限。断线重连须重新认证，以首次快照为准。
+
+认证消息无法解析时关闭码为 `1007`。认证超时、令牌无效、权限不足、重复认证或 90 秒未发送心跳时为 `1008`。会话或权限失效时停止订阅。服务端仅在当前后端实例内统计，重启后由前台重新登记。
 
 <a id="pending"></a>
 ### 17.3 查询后台首页待审数
@@ -9143,7 +9127,7 @@ DELETE /api/admin/page-views?site=BLOG&cutoff=2026-04-01%2000:00:00
 >
 > 请求方式：GET
 >
-> 接口描述：按最近访问时间倒序列出访客，同一浏览器可访问多个站点。
+> 接口描述：同一 UUID 跨站共用一条访客记录。按最近访问时间倒序，同一秒按 ID 倒序。访客 ID 和 UUID 均精确匹配，同时传入时须同时满足。
 >
 > 访问权限：`traffic:visitor:list`
 
@@ -9213,7 +9197,7 @@ GET /api/admin/visitors?pageNum=1&pageSize=10&visitorId=601
 >
 > 请求方式：GET
 >
-> 接口描述：按 ID 读取访客详情。
+> 接口描述：按 ID 读取访客详情，包括浏览器 UUID 和最近一次访问的 IP。心跳不更新访客资料。
 >
 > 访问权限：`traffic:visitor:details`
 

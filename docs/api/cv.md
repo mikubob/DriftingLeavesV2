@@ -1,18 +1,18 @@
 # DriftingLeaves CV 简历接口设计
 
-简历页读取[经历](#experiences)、[技能](#skills)和[社交链接](./home.md#social)。页面展示成功后记录一次访问，切换页内标签无需重复上报。访问和心跳始终使用 `CV` 及同一浏览器 UUID。
+简历页读取[经历](#experiences)、[技能](#skills)和[社交链接](./home.md#social)。页面展示成功后记录一次访问，切换页内标签无需重复上报。访问和在线登记始终使用 `CV` 及同一浏览器 UUID。
 
 [1. 简历展示](#resume)　[共用接口](#shared)
 
 **调用约定**
 
 - 请求路径已含基址 `/api`。公开访问，无需登录。可选的 `Authorization: Bearer <token>` 只识别博客令牌，后台令牌不关联访问身份。
-- 统一返回 `code`、`msg`、`data`。HTTP 状态与 `code` 相同。200 成功，400 参数错误，401 未登录或凭据失效，403 无权访问，404 未找到，409 数据冲突，429 请求过于频繁，500 服务异常。
-- 业务接口响应携带 `Cache-Control: no-store`，浏览器和代理不得缓存。
-- IP 被封禁时返回 403 和“当前 IP 已被封禁”，不计访问或心跳。解封或到期后自动放行。
-- 业务 ID 为正整数，后端使用 `Long`，前端使用 `number`。JSON 中的 ID 和 ID 数组元素均不加引号，可空 ID 保留 `null`。访问上报和心跳使用浏览器生成的 UUID 字符串 `visitorKey`。
+- HTTP 接口统一返回 `code`、`msg`、`data`。HTTP 状态与 `code` 相同。200 成功，400 参数错误，401 未登录或凭据失效，403 无权访问，404 未找到，409 数据冲突，429 请求过于频繁，500 服务异常。
+- HTTP 业务接口响应携带 `Cache-Control: no-store`，浏览器和代理不得缓存。
+- IP 被封禁时，HTTP 业务请求返回 403 和“当前 IP 已被封禁”，在线登记和心跳也会被拒绝。解封或到期后自动放行。
+- 业务 ID 为正整数，后端使用 `Long`，前端使用 `number`。JSON 中的 ID 和 ID 数组元素均不加引号，可空 ID 保留 `null`。访问上报和在线登记使用浏览器生成的 UUID 字符串 `visitorKey`。
 - 数量、大小和状态使用 JSON 数字。枚举只接受表中列出的值。超过 `9007199254740991` 的整数在 JavaScript 中可能丢失精度。
-- 访问上报的站点、路径与 UUID 按[访问和心跳约定](./home.md#traffic)校验。格式错误或字段超长返回 400。
+- 访问上报的站点、路径与 UUID 按[访问和心跳约定](./home.md#traffic)校验。HTTP 上报格式错误或字段超长返回 400，WebSocket 握手参数错误返回 400，连接建立后使用关闭码。
 - 跨域请求须来自允许的站点。按需携带 `Authorization`、`Content-Type`、`Accept`。
 - 日期时间统一使用北京时间，精确到秒，格式为 `yyyy-MM-dd HH:mm:ss`。纯日期格式为 `yyyy-MM-dd`。
 - 展示列表一次返回全部数据，无需分页。可空项用 `null` 表示，本端没有资料编辑接口。
@@ -35,9 +35,9 @@
 | --- | --- | --- |
 | 可见社交链接和图标 | `GET /api/social-links` | [Home 1.2](./home.md#social) |
 | 页面成功打开后上报一次 | `POST /api/page-views` | [Home 2.1](./home.md#views) |
-| 打开时及每 30 秒刷新在线状态 | `POST /api/heartbeat` | [Home 2.2](./home.md#heartbeat) |
+| 登记在线访客并发送心跳 | `WS /api/ws/visitor` | [Home 2.2](./home.md#heartbeat) |
 
-站点传 `CV`。社交链接按返回顺序展示，按动作类型打开网址、发送邮件、展示二维码或复制账号。自定义图标或二维码为空时跳过对应图片，签名过期后重新请求列表。
+访问上报和 WebSocket 握手的 `Origin` 须与 `DL_CV_URL` 同源，详见[来源校验](./home.md#traffic)。站点传 `CV`。社交链接按返回顺序展示，按动作类型打开网址、发送邮件、展示二维码或复制账号。自定义图标或二维码为空时跳过对应图片，签名过期后重新请求列表。
 
 `POST /api/page-views` 请求样例
 
@@ -50,16 +50,15 @@
 }
 ```
 
-`POST /api/heartbeat` 请求样例
+WebSocket 握手示例
 
-```json
-{
-  "site": "CV",
-  "visitorKey": "4a79c217-462a-43b4-85ef-7eb97e059938"
-}
+```text
+wss://cv.example.com/api/ws/visitor?site=CV&visitorKey=4a79c217-462a-43b4-85ef-7eb97e059938
 ```
 
-两次请求各自成功时均返回以下结果。
+连接成功即登记，每 30 秒发送纯文本 `ping`，服务端回复 `pong`。同站多标签页只计一人，最后一个连接关闭时立即离线。详见[访客登记与重连](./home.md#heartbeat)。
+
+仅 `POST /api/page-views` 成功时返回以下结果。
 
 ```json
 {

@@ -37,7 +37,7 @@ public class WebConfig implements WebMvcConfigurer {
         registry.addInterceptor(cacheInterceptor).order(Ordered.HIGHEST_PRECEDENCE);
         registry.addInterceptor(ipBlockInterceptor)
                 .addPathPatterns("/auth/**", "/me/**", "/blog/**", "/cv/**",
-                        "/site", "/social-links", "/page-views", "/heartbeat")
+                        "/site", "/social-links", "/page-views")
                 .order(Ordered.HIGHEST_PRECEDENCE + 1);
         registry.addInterceptor(accessLimitInterceptor);
     }

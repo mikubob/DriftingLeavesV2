@@ -20,7 +20,9 @@ Copy-Item Backend/DriftingLeaves-server/target/DriftingLeaves-server-*.jar Docke
 | 后台 | admin.driftingleaves.xyz | html/Admin/dist | SSL/SSL-Admin |
 | 简历 | cv.driftingleaves.xyz | html/CV/dist | SSL/SSL-Cv |
 
-在服务器部署目录首次复制 `.env.example` 为 `.env`，限制文件权限并填写连接参数。更换域名时同步修改 [Nginx 配置](nginx/nginx.conf)、证书和四端地址。四端各自通过同源的 `/api` 请求后端，默认无需跨域白名单。
+在服务器部署目录首次复制 `.env.example` 为 `.env`，限制文件权限并填写连接参数。更换域名时同步修改 [Nginx 配置](nginx/nginx.conf)、证书和四端地址。四端各自通过同源的 `/api` 请求后端，默认无需跨域白名单。页面访问与访客连接按浏览器 `Origin` 核对 `DL_HOME_URL`、`DL_BLOG_URL`、`DL_CV_URL`，后台订阅核对 `DL_ADMIN_URL`，请填写对应的外部访问基址。
+
+在线人数采用单后端实例内存统计。三个前台通过 `wss://各自域名/api/ws/visitor?site=站点&visitorKey=浏览器UUID` 登记，后台通过 `wss://后台域名/api/admin/ws/statistics` 订阅。Nginx 已配置 HTTP/1.1 升级和 120 秒读取超时。如有上游代理，须保留查询参数、避免在访问日志中记录 UUID，透传 `Origin`、`Upgrade` 和 `Connection`，并允许持续的 WebSocket 连接。客户端每 30 秒发送纯文本 `ping`，服务重启后前台重连、后台重新认证。
 
 - 外部 Docker 网络 `driftingleaves` 须已存在，后端通过它访问 MySQL 和 Redis。示例主机名为 `mysql_8` 和 `redis_7`，不同环境使用独立的 MySQL 数据库。新环境仅在确认目标为空库后手动执行 [初始化脚本](../SQL/drifting_leaves.sql)，脚本不含账号。
 - Redis 键统一以 `dl:` 开头。开发和生产共用 Redis 实例时，须将 `DL_REDIS_DATABASE` 设为不同的逻辑库编号。应用默认使用 DB 1，生产示例指定 DB 0。切换键前缀或逻辑库后，用户需要重新登录、重新获取验证码或重新发起未完成的第三方授权。

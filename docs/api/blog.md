@@ -7,8 +7,8 @@
 **调用约定**
 
 - 请求路径已含基址 `/api`。使用请求头 `Authorization: Bearer <token>` 携带博客令牌。需登录的接口收到后台令牌时返回 401。可匿名浏览的接口仅用有效博客令牌识别当前用户。
-- 统一返回 `code`、`msg`、`data`。HTTP 状态与 `code` 相同。200 成功，400 参数错误，401 未登录或凭据失效，403 无权访问，404 未找到，409 数据冲突，429 请求过于频繁，500 服务异常。
-- 业务接口响应携带 `Cache-Control: no-store`，浏览器和代理不得缓存。
+- HTTP 接口统一返回 `code`、`msg`、`data`。HTTP 状态与 `code` 相同。200 成功，400 参数错误，401 未登录或凭据失效，403 无权访问，404 未找到，409 数据冲突，429 请求过于频繁，500 服务异常。
+- HTTP 业务接口响应携带 `Cache-Control: no-store`，浏览器和代理不得缓存。
 - IP 封禁检查先于鉴权和限流。命中时返回 403 和“当前 IP 已被封禁”，解封或到期后自动放行。
 - 业务 ID 为正整数，后端使用 `Long`，前端使用 `number`。JSON 中的 ID 和 ID 数组元素均不加引号，可空 ID 保留 `null`。图形验证码标识 `captchaId` 和浏览器 UUID `visitorKey` 使用字符串。
 - 数量、大小和状态使用 JSON 数字。枚举只接受表中列出的值。超过 `9007199254740991` 的整数在 JavaScript 中可能丢失精度。
@@ -37,13 +37,13 @@
 | 网站和站长资料、开放开关 | `GET /api/site` | [Home 1.1](./home.md#site) |
 | 可见社交链接和图标 | `GET /api/social-links` | [Home 1.2](./home.md#social) |
 | 页面成功打开后上报一次 | `POST /api/page-views` | [Home 2.1](./home.md#views) |
-| 打开时及每 30 秒刷新在线状态 | `POST /api/heartbeat` | [Home 2.2](./home.md#heartbeat) |
+| 登记在线访客并发送心跳 | `WS /api/ws/visitor` | [Home 2.2](./home.md#heartbeat) |
 
 `GET /api/site` 无需登录，直接使用返回的图片地址。未设置或已删除的图片跳过展示，地址过期后重新获取。三个开放开关分别控制评论、留言和友链申请入口。
 
 社交链接按返回顺序展示，邮箱直接使用站长填写的地址。自定义图标或二维码为空时跳过对应图片，签名过期后重新请求列表。
 
-站点传 `BLOG`，普通访问、文章详情和心跳使用同一浏览器 UUID。[文章阅读页](#read)由详情接口记一次访问，只发心跳。首页、归档等普通页面按下例上报。
+访问上报和 WebSocket 握手的 `Origin` 须与 `DL_BLOG_URL` 同源，详见[来源校验](./home.md#traffic)。站点传 `BLOG`，普通访问、文章详情和在线登记使用同一浏览器 UUID。[文章阅读页](#read)由详情接口记一次访问，只发心跳。首页、归档等普通页面按下例上报。
 
 `POST /api/page-views` 请求样例
 
@@ -56,16 +56,15 @@
 }
 ```
 
-`POST /api/heartbeat` 请求样例
+WebSocket 握手示例
 
-```json
-{
-  "site": "BLOG",
-  "visitorKey": "4a79c217-462a-43b4-85ef-7eb97e059938"
-}
+```text
+wss://blog.example.com/api/ws/visitor?site=BLOG&visitorKey=4a79c217-462a-43b4-85ef-7eb97e059938
 ```
 
-两次请求各自成功时均返回以下结果。
+连接成功即登记，每 30 秒发送纯文本 `ping`，服务端回复 `pong`。同站多标签页只计一人，最后一个连接关闭时立即离线。详见[访客登记与重连](./home.md#heartbeat)。
+
+仅 `POST /api/page-views` 成功时返回以下结果。
 
 ```json
 {
@@ -1265,7 +1264,7 @@ GET /api/blog/articles?pageNum=1&pageSize=10&categorySlug=notes&tagSlug=walk
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
 | slug | string | 必须 | 路径，文章别名，最多 191 个字符，使用小写英文字母和数字，可用单个短横线连接各段 |
-| X-Visitor-Key | string | 必须 | 请求头，与心跳相同的浏览器 UUID，36 位小写标准格式，包含短横线 |
+| X-Visitor-Key | string | 必须 | 请求头，与在线登记相同的浏览器 UUID，36 位小写标准格式，包含短横线 |
 | X-Referrer-Host | string | 非必须 | 请求头，原始来源域名，直接访问省略，仅主机名，最多 253 个字符 |
 
 请求参数样例：

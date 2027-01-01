@@ -407,7 +407,7 @@ CREATE TABLE subscription (
     KEY idx_subscription_article (is_subscribed, is_disabled, notify_article, user_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_ci COMMENT='邮件订阅及通知偏好';
 
--- 浏览器随机标识只用于统计，登录身份取自服务端会话。在线人数由 Redis 心跳维护。
+-- 浏览器随机标识只用于统计，登录身份取自服务端会话。在线人数在单实例内存中按站点和浏览器标识去重。
 CREATE TABLE visitor (
     id               BIGINT      NOT NULL AUTO_INCREMENT COMMENT '访客 ID',
     visitor_key      CHAR(36)    CHARACTER SET ascii COLLATE ascii_bin NOT NULL COMMENT '浏览器持久化的随机 UUID',
@@ -1373,7 +1373,8 @@ COMMIT;
 --   AND `user`.status = 1 AND `user`.email IS NOT NULL AND `user`.email_verified_time IS NOT NULL;
 
 -- 访问统计操作示例
--- 1. 服务端核验来源站点、访问 IP 和文章阅读权限。只保留路径与来源域名，不保存完整 URL、查询串或原始 UA。
+-- 1. 普通页面上报和访客连接均核对 Origin 与站点基址，并检查 IP 封禁。在线状态保存在单实例内存，登记和心跳不写访问数据。
+-- 文章详情另需核验阅读权限。只保留路径与来源域名，不保存完整 URL、查询串或原始 UA。
 -- 每次成功打开页面只上报一次，文章详情由详情入口记录，前端不再重复上报。刷新或再次打开另计一次。
 -- 在同一连接和事务内执行。:user_id 取自当前会话，未登录传 NULL，非文章页面的 :article_id 传 NULL。
 -- START TRANSACTION;
@@ -1390,6 +1391,12 @@ COMMIT;
 -- UPDATE article SET visit_count = visit_count + 1
 -- WHERE id = :article_id AND status = 2 AND trash_time IS NULL;
 -- COMMIT;
+
+-- 后台访客列表只返回 ID 和访问时间，按需添加 ID、UUID 精确筛选条件。详情另需查看详情权限。
+-- SELECT id, first_visit_time, last_visit_time FROM visitor
+-- WHERE id = :visitor_id AND visitor_key = :visitor_key
+-- ORDER BY last_visit_time DESC, id DESC LIMIT :offset, :page_size;
+-- SELECT id, first_visit_time, last_visit_time, visitor_key, last_ip FROM visitor WHERE id = :visitor_id;
 
 -- 2. 分站统计时间段内的浏览次数和独立访客数。同一访客在每个访问过的站点各计一次。
 -- SELECT site, COUNT(*) AS pv, COUNT(DISTINCT visitor_id) AS uv

@@ -16,6 +16,9 @@ import java.time.LocalDateTime;
 @AllArgsConstructor
 public class Visitor {
 
+    // 浏览器标识采用带短横线的小写 UUID
+    public static final String VISITOR_KEY_PATTERN = "[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}";
+
     // 访客 ID
     private Long id;
 

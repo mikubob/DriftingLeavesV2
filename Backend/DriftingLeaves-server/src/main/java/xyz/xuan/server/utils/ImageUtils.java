@@ -1,5 +1,6 @@
 package xyz.xuan.server.utils;
 
+import lombok.experimental.UtilityClass;
 import xyz.xuan.common.exception.BusinessException;
 import xyz.xuan.common.utils.FileUtils;
 import xyz.xuan.server.properties.ImageProperties;
