@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="xyz.xuan.server.mapper.TagMapper">
+
+    <!-- 标签列表和详情共用字段，统计所有关联文章，包含回收站中的文章。 -->
+    <sql id="tagColumns">
+        tag.id, tag.tag_name AS name, tag.slug, tag.order_num, tag.is_visible,
+        (SELECT COUNT(*)
+         FROM article_tag
+         JOIN article ON article.id = article_tag.article_id
+         WHERE article_tag.tag_id = tag.id) AS article_count,
+        tag.create_time, tag.update_time
+    </sql>
+
+    <!-- 按名称或别名字面匹配，可筛选显示状态，按显示顺序和 ID 升序分页。 -->
+    <select id="selectTagPage" resultType="xyz.xuan.pojo.vo.admin.CategoryTagVO">
+        SELECT <include refid="tagColumns"/>
+        FROM tag
+        <where>
+            <if test="query.keyword != null and query.keyword != ''">
+                <bind name="keyword" value="'%' + query.likeKeyword + '%'"/>
+                AND (tag.tag_name LIKE #{keyword} OR tag.slug LIKE #{keyword})
+            </if>
+            <if test="query.isVisible != null">
+                AND tag.is_visible = #{query.isVisible}
+            </if>
+        </where>
+        ORDER BY tag.order_num, tag.id
+    </select>
+
+    <!-- 按 ID 查询标签详情，包含隐藏项。 -->
+    <select id="selectTagDetail" resultType="xyz.xuan.pojo.vo.admin.CategoryTagVO">
+        SELECT <include refid="tagColumns"/>
+        FROM tag
+        WHERE tag.id = #{tagId}
+    </select>
+</mapper>

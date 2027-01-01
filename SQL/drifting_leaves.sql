@@ -881,12 +881,18 @@ COMMIT;
 -- INSERT INTO role_permission (role_id, permission_id) VALUES (:role_id, :permission_id);
 -- DELETE FROM role_permission WHERE role_id = :role_id AND permission_id IN (:removed_ids);
 
--- 分类和标签删除示例（包括回收站文章的关联）
--- 1. 删除分类，原分类下的文章变为未分类。
+-- 后台分类和标签管理示例
+-- 1. 列表和详情统计所有关联文章，包括草稿和回收站中的文章。列表按 order_num、id 升序。
+-- SELECT COUNT(*) FROM article WHERE category_id = :category_id;
+-- SELECT COUNT(*) FROM article_tag JOIN article ON article.id = article_tag.article_id WHERE tag_id = :tag_id;
+-- 2. 排序和显隐分别提交。以下以分类为例，显隐更新行数须与去重后的 ID 数量相同，否则整批回滚。
+-- UPDATE category SET order_num = :order_num, update_time = :now WHERE id = :id;
+-- UPDATE category SET is_visible = :is_visible, update_time = :now WHERE id IN (:ids);
+-- 3. 在同一事务内解除全部文章关联并删除分类，原分类下的文章变为未分类。
 -- UPDATE article SET category_id = NULL WHERE category_id IN (:ids);
 -- DELETE FROM category WHERE id IN (:ids);
 
--- 2. 删除标签，保留文章和其他标签。
+-- 4. 在同一事务内解除关联并删除标签，保留文章和其他标签。
 -- DELETE FROM article_tag WHERE tag_id IN (:ids);
 -- DELETE FROM tag WHERE id IN (:ids);
 
