@@ -12,7 +12,7 @@ import xyz.xuan.common.exception.BusinessException;
 import xyz.xuan.pojo.dto.admin.OrderItemDTO;
 import xyz.xuan.pojo.entity.Experience;
 import xyz.xuan.pojo.entity.ExperienceType;
-import xyz.xuan.pojo.vo.admin.ExperienceTypeVO;
+import xyz.xuan.pojo.vo.admin.CvGroupVO;
 import xyz.xuan.server.mapper.ExperienceMapper;
 import xyz.xuan.server.mapper.ExperienceTypeMapper;
 import xyz.xuan.server.service.ExperienceTypeService;
@@ -36,11 +36,11 @@ public class ExperienceTypeServiceImpl extends ServiceImpl<ExperienceTypeMapper,
      * @return 经历类型列表
      */
     @Override
-    public List<ExperienceTypeVO> getExperienceTypes() {
+    public List<CvGroupVO> getExperienceTypes() {
         List<ExperienceType> experienceTypes = lambdaQuery()
                 .orderByAsc(ExperienceType::getOrderNum, ExperienceType::getId)
                 .list();
-        return BeanUtil.copyToList(experienceTypes, ExperienceTypeVO.class);
+        return BeanUtil.copyToList(experienceTypes, CvGroupVO.class);
     }
 
     /**

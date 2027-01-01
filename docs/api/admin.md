@@ -16,7 +16,7 @@
 - 日期时间统一使用北京时间，精确到秒，格式为 `yyyy-MM-dd HH:mm:ss`。纯日期格式为 `yyyy-MM-dd`。查询参数中的空格编码为 `%20`。
 - 分页传正整数 `pageNum`、`pageSize`，默认 1、10。`pageSize` 最大为 100，超出返回 400。`data.total` 为总条数，`data.rows` 为本页数组，空页返回 `[]`。
 - 新增通常返回 ID，修改和删除成功返回 `data: null`。PUT 提交对应表单的完整内容。可空字段传 `null` 清除，允许清空的列表传 `[]`。关键字去除首尾空白，空串按未筛选处理，最多 100 个字符。
-- 用户、角色、动作权限、分类、标签、文章、评论、留言、友链、经历、社交链接、订阅和文件列表按关键字原文做包含匹配。百分号、下划线和反斜杠均按普通字符处理。前端只做 URL 编码，例如查找含下划线的用户名传 `keyword=_`，查找含百分号的文件名传 `keyword=%25`。
+- 用户、角色、动作权限、分类、标签、文章、评论、留言、友链、经历、技能、社交链接、订阅和文件列表按关键字原文做包含匹配。百分号、下划线和反斜杠均按普通字符处理。前端只做 URL 编码，例如查找含下划线的用户名传 `keyword=_`，查找含百分号的文件名传 `keyword=%25`。
 - 响应表中的“非必须”允许值为空。嵌套行属于上一级对象或数组元素。
 
 **失败样例**
@@ -7943,7 +7943,11 @@ DELETE /api/admin/experiences
 <a id="skills"></a>
 ## 16. CV 技能分组与技能
 
-技能分组与经历类型分开维护。图标使用前端内置名称或自定义图片对象键。展示结果见 [CV 技能](./cv.md#skills)。
+技能分组与经历类型分开维护。分组和组内技能分别按 `orderNum`、ID 升序排列。[简历](./cv.md#skills)不展示隐藏技能和没有可见技能的分组。
+
+- `iconType=1` 时，`icon` 填前端支持的图标名，如 `java-21`。首字符为英文字母或数字，其余字符可用英文字母、数字、下划线和短横线。
+- `iconType=2` 时，`icon` 填[上传技能图标](#skill-image)返回的 `key`。新选图片必须登记为 `SKILL_ICON`，经历 Logo 等其他用途的图片不能混用。预览地址只读，示例省略签名参数。
+- 文件删除后，编辑时可保留原对象键。更换图标时按新类型校验。技能删除后，已上传的图片仍可在[文件管理](#files)中查看和删除。
 
 [16.1 查询技能分组](#skill-groups-list) · [16.2 新增技能分组](#skill-groups-add) · [16.3 修改技能分组](#skill-groups-edit) · [16.4 调整技能分组顺序](#skill-groups-order) · [16.5 删除技能分组](#skill-groups-delete) · [16.6 查询与搜索技能](#skills-list) · [16.7 查询技能详情](#skills-detail) · [16.8 新增技能](#skills-add) · [16.9 编辑技能](#skills-edit) · [16.10 调整技能顺序](#skills-order) · [16.11 显示或隐藏技能](#skills-visible) · [16.12 删除技能](#skills-delete)
 
@@ -7956,7 +7960,7 @@ DELETE /api/admin/experiences
 >
 > 请求方式：GET
 >
-> 接口描述：列出全部技能分组，供后台选择。
+> 接口描述：按显示顺序、ID 升序列出全部技能分组，包括空组。
 >
 > 访问权限：`cv:skill:group:list`
 
@@ -8186,7 +8190,7 @@ PUT /api/admin/skill-groups/order
 }
 ```
 
-**常见错误**　400 排序项为空或 ID 重复。
+**常见错误**　400 排序项为空或 ID 重复，404 排序目标不存在，整批回滚。
 
 <a id="skill-groups-delete"></a>
 ### 16.5 删除技能分组
@@ -8197,7 +8201,7 @@ PUT /api/admin/skill-groups/order
 >
 > 请求方式：DELETE
 >
-> 接口描述：移走组内全部技能后删除该分组。
+> 接口描述：批量删除空分组。任一分组仍有技能时整批拒绝删除。
 >
 > 访问权限：`cv:skill:group:delete`
 
@@ -8258,7 +8262,7 @@ DELETE /api/admin/skill-groups
 >
 > 请求方式：GET
 >
-> 接口描述：分页查询技能。可按下列条件筛选。
+> 接口描述：按显示顺序、ID 升序分页查询技能，支持按分组、名称和显隐状态筛选。
 >
 > 访问权限：`cv:skill:list`
 
@@ -8302,7 +8306,7 @@ GET /api/admin/skills?pageNum=1&pageSize=10&groupId=21
 | \|- \|- proficiency | number | 必须 | 熟练度，0 到 100 的整数 |
 | \|- \|- iconType | number | 必须 | 1 内置图标，2 自定义图片 |
 | \|- \|- icon | string | 必须 | 内置图标名或图片对象键 |
-| \|- \|- iconUrl | string | 非必须 | 自定义图标预览地址，内置图标为空 |
+| \|- \|- iconUrl | string | 非必须 | 自定义图标签名地址，有效期 1 小时，内置图标或文件删除后为空 |
 | \|- \|- orderNum | number | 必须 | 显示顺序，数值越小越靠前 |
 | \|- \|- isVisible | number | 必须 | 是否显示，1 是，0 否 |
 | \|- \|- createTime | string | 必须 | 创建时间 |
@@ -8385,7 +8389,7 @@ GET /api/admin/skills/201
 | \|- proficiency | number | 必须 | 熟练度，0 到 100 的整数 |
 | \|- iconType | number | 必须 | 1 内置图标，2 自定义图片 |
 | \|- icon | string | 必须 | 内置图标名或图片对象键 |
-| \|- iconUrl | string | 非必须 | 自定义图标预览地址，内置图标为空 |
+| \|- iconUrl | string | 非必须 | 自定义图标签名地址，有效期 1 小时，内置图标或文件删除后为空 |
 | \|- orderNum | number | 必须 | 显示顺序，数值越小越靠前 |
 | \|- isVisible | number | 必须 | 是否显示，1 是，0 否 |
 | \|- createTime | string | 必须 | 创建时间 |
@@ -8494,9 +8498,11 @@ POST /api/admin/skills
 >
 > 请求方式：PUT
 >
-> 接口描述：完整修改技能，可同时移到其他分组。
+> 接口描述：完整修改技能，可换组或清空说明，保留排序和显隐状态。
 >
 > 访问权限：`cv:skill:update`
+
+示例将技能移到已有分组 22，清空说明并切换为内置图标。
 
 #### 16.9.2 请求参数
 
@@ -8522,12 +8528,12 @@ PUT /api/admin/skills/201
 
 ```json
 {
-  "groupId": 21,
+  "groupId": 22,
   "name": "Java",
-  "description": "编写 Web 接口",
+  "description": null,
   "proficiency": 90,
-  "iconType": 2,
-  "icon": "cv/java.webp"
+  "iconType": 1,
+  "icon": "java-21"
 }
 ```
 
@@ -8619,7 +8625,7 @@ PUT /api/admin/skills/order
 }
 ```
 
-**常见错误**　400 排序项为空或 ID 重复。
+**常见错误**　400 排序项为空或 ID 重复，404 排序目标不存在，整批回滚。
 
 <a id="skills-visible"></a>
 ### 16.11 显示或隐藏技能
@@ -8682,7 +8688,7 @@ PUT /api/admin/skills/visibility
 }
 ```
 
-**常见错误**　400 请选择记录并指定显示状态。
+**常见错误**　400 请选择记录并指定显示状态，404 技能不存在，整批回滚。
 
 <a id="skills-delete"></a>
 ### 16.12 删除技能
@@ -10225,6 +10231,8 @@ file=@image.webp
 > 接口描述：选择自定义图标时上传，设置 iconType 为 2，并将对象键填入 icon。同一 IP 每 60 秒最多请求 5 次。
 >
 > 访问权限：`cv:skill:add` 或 `cv:skill:update`
+
+上传用途为 `SKILL_ICON`，对象键以 `cv/` 开头。与经历 Logo 独立限流。预览地址有效期 1 小时，示例省略签名参数。
 
 #### 21.7.2 请求参数
 

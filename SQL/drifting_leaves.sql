@@ -376,7 +376,7 @@ CREATE TABLE skill_group (
     UNIQUE KEY uk_skill_group_name (name)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_as_ci COMMENT='简历技能分组';
 
--- 保存时校验熟练度为 0 到 100 的整数，图标规则与 social_link 一致。
+-- 熟练度为 0 到 100 的整数。内置图标保存名称，自定义图片只接受登记为 SKILL_ICON 的对象键。
 CREATE TABLE skill (
     id          BIGINT           NOT NULL AUTO_INCREMENT COMMENT '技能 ID',
     group_id    BIGINT           NOT NULL COMMENT '所属技能分组 ID',
@@ -1342,20 +1342,22 @@ COMMIT;
 
 -- 2. 管理员维护分组。删除分组前先移走组内技能，包括隐藏的技能。
 -- SELECT id, name, order_num FROM skill_group ORDER BY order_num, id;
--- INSERT INTO skill_group (name, order_num) VALUES (:name, :order_num);
+-- INSERT INTO skill_group (name) VALUES (:name);
 -- UPDATE skill_group SET name = :name WHERE id = :group_id;
 -- UPDATE skill_group SET order_num = :order_num WHERE id = :group_id;
--- DELETE FROM skill_group WHERE id = :group_id
---   AND NOT EXISTS (SELECT 1 FROM skill WHERE group_id = :group_id);
+-- 任一选中分组仍有关联时整批返回 409。
+-- SELECT EXISTS (SELECT 1 FROM skill WHERE group_id IN (:group_ids));
+-- DELETE FROM skill_group WHERE id IN (:group_ids);
 
--- 3. 管理员维护技能。自定义图标保存 OSS 对象键，展示时由后端转换成访问地址。
--- INSERT INTO skill (group_id, name, description, proficiency, icon_type, icon, order_num, is_visible)
--- VALUES (:group_id, :name, :description, :proficiency, :icon_type, :icon, :order_num, :is_visible);
+-- 3. 保存前检查分组存在。新选图片按对象键和 SKILL_ICON 用途核对，公开展示时批量签名。
+-- 新增默认显示，组内顺序为 0。换组保留原顺序和显隐。
+-- INSERT INTO skill (group_id, name, description, proficiency, icon_type, icon)
+-- VALUES (:group_id, :name, :description, :proficiency, :icon_type, :icon);
 -- UPDATE skill SET group_id = :group_id, name = :name, description = :description,
 --     proficiency = :proficiency, icon_type = :icon_type, icon = :icon WHERE id = :id;
 -- UPDATE skill SET order_num = :order_num WHERE id = :id;
--- UPDATE skill SET is_visible = :is_visible WHERE id = :id AND :is_visible IN (0, 1);
--- DELETE FROM skill WHERE id = :id;
+-- UPDATE skill SET is_visible = :is_visible WHERE id IN (:ids) AND :is_visible IN (0, 1);
+-- DELETE FROM skill WHERE id IN (:ids);
 
 -- 邮件订阅操作示例
 -- 1. 用户操作的 :user_id 来自登录会话。首次订阅前先绑定并验证邮箱，三个偏好由用户分别选择。

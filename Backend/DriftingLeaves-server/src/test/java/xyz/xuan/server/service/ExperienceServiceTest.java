@@ -12,9 +12,9 @@ import xyz.xuan.pojo.dto.admin.ExperienceDTO;
 import xyz.xuan.pojo.dto.admin.ExperienceQueryDTO;
 import xyz.xuan.pojo.dto.admin.OrderItemDTO;
 import xyz.xuan.pojo.enums.UploadEnum;
+import xyz.xuan.pojo.vo.admin.CvGroupVO;
 import xyz.xuan.pojo.vo.admin.ExperienceDetailVO;
 import xyz.xuan.pojo.vo.admin.ExperienceListVO;
-import xyz.xuan.pojo.vo.admin.ExperienceTypeVO;
 import xyz.xuan.pojo.vo.cv.PublicExperienceTypeVO;
 import xyz.xuan.pojo.vo.cv.PublicExperienceVO;
 
@@ -142,8 +142,8 @@ class ExperienceServiceTest {
         form.setContentMd("**详情**");
         experienceService.updateExperience(5L, form);
         experienceTypeService.deleteExperienceTypes(List.of(3L));
-        List<ExperienceTypeVO> types = experienceTypeService.getExperienceTypes();
-        assertThat(types).extracting(ExperienceTypeVO::getId).containsExactly(4L, 2L, 1L);
+        List<CvGroupVO> types = experienceTypeService.getExperienceTypes();
+        assertThat(types).extracting(CvGroupVO::getId).containsExactly(4L, 2L, 1L);
 
         form.setContentMd(null);
         form.setEndDate(null);

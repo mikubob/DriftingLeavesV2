@@ -177,7 +177,9 @@ GET /api/cv/experiences
 >
 > 访问权限：公开
 
-样例的熟练度显示为 85%。0 和 100 都是有效值。
+熟练度按百分比展示，0 和 100 都是有效值。没有可见技能时返回 `[]`。
+
+内置图标按名称加载。自定义图片地址有效期 1 小时，过期后重新请求列表。文件删除后保留技能，`icon` 返回 `null`，前端跳过图片。示例省略签名参数。
 
 #### 1.2.2 请求参数
 
@@ -208,7 +210,7 @@ GET /api/cv/skills
 | \|- \|- description | string | 非必须 | 技能说明 |
 | \|- \|- proficiency | number | 必须 | 熟练度，0 到 100 的整数 |
 | \|- \|- iconType | number | 必须 | 1 内置图标，2 自定义图片 |
-| \|- \|- icon | string | 必须 | 内置图标名或图片地址 |
+| \|- \|- icon | string | 非必须 | 内置图标名或图片签名地址，文件删除后为空 |
 
 响应数据样例：
 
@@ -228,6 +230,14 @@ GET /api/cv/skills
           "proficiency": 85,
           "iconType": 2,
           "icon": "https://img.example.com/cv/java.webp"
+        },
+        {
+          "id": 202,
+          "name": "MySQL",
+          "description": null,
+          "proficiency": 80,
+          "iconType": 1,
+          "icon": "mysql"
         }
       ]
     }

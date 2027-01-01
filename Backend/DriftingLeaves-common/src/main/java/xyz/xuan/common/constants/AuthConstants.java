@@ -31,6 +31,10 @@ public final class AuthConstants {
     public static final String EXPERIENCE_ADD = "cv:experience:add";
     public static final String EXPERIENCE_UPDATE = "cv:experience:update";
 
+    // 新增、编辑技能和上传图标
+    public static final String SKILL_ADD = "cv:skill:add";
+    public static final String SKILL_UPDATE = "cv:skill:update";
+
     // 全站评论管理范围
     public static final String COMMENT_LIST = "blog:comment:list";
     public static final String COMMENT_REPLY = "blog:comment:reply";

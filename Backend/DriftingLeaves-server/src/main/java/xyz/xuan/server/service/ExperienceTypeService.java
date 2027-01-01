@@ -3,7 +3,7 @@ package xyz.xuan.server.service;
 import com.baomidou.mybatisplus.spring.service.IService;
 import xyz.xuan.pojo.dto.admin.OrderItemDTO;
 import xyz.xuan.pojo.entity.ExperienceType;
-import xyz.xuan.pojo.vo.admin.ExperienceTypeVO;
+import xyz.xuan.pojo.vo.admin.CvGroupVO;
 
 import java.util.List;
 
@@ -17,7 +17,7 @@ public interface ExperienceTypeService extends IService<ExperienceType> {
      *
      * @return 按显示顺序排列的类型列表
      */
-    List<ExperienceTypeVO> getExperienceTypes();
+    List<CvGroupVO> getExperienceTypes();
 
     /**
      * 新增经历类型

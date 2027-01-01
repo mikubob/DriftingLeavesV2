@@ -5,12 +5,12 @@ import jakarta.validation.constraints.Size;
 import lombok.Data;
 
 /**
- * 经历类型新增和编辑表单
+ * 经历类型和技能分组的新增与编辑表单
  */
 @Data
-public class ExperienceTypeDTO {
+public class CvGroupDTO {
 
-    // 类型名称
+    // 分组名称
     @NotBlank
     @Size(max = 64)
     private String name;

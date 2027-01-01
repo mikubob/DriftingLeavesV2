@@ -16,9 +16,9 @@ import xyz.xuan.common.constants.AuthConstants;
 import xyz.xuan.common.result.ResponseResult;
 import xyz.xuan.pojo.dto.admin.BatchIdDTO;
 import xyz.xuan.pojo.dto.admin.BatchOrderDTO;
-import xyz.xuan.pojo.dto.admin.ExperienceTypeDTO;
+import xyz.xuan.pojo.dto.admin.CvGroupDTO;
 import xyz.xuan.pojo.enums.OperationType;
-import xyz.xuan.pojo.vo.admin.ExperienceTypeVO;
+import xyz.xuan.pojo.vo.admin.CvGroupVO;
 import xyz.xuan.server.annotation.LogOperation;
 import xyz.xuan.server.service.ExperienceTypeService;
 
@@ -41,7 +41,7 @@ public class ExperienceTypeController {
      */
     @GetMapping
     @SaCheckPermission(type = AuthConstants.ADMIN_LOGIN_TYPE, value = "cv:experience:type:list")
-    public ResponseResult<List<ExperienceTypeVO>> getExperienceTypes() {
+    public ResponseResult<List<CvGroupVO>> getExperienceTypes() {
         return ResponseResult.ok(experienceTypeService.getExperienceTypes());
     }
 
@@ -54,7 +54,7 @@ public class ExperienceTypeController {
     @PostMapping
     @SaCheckPermission(type = AuthConstants.ADMIN_LOGIN_TYPE, value = "cv:experience:type:add")
     @LogOperation(action = OperationType.ADD, targetType = "经历类型")
-    public ResponseResult<Long> addExperienceType(@Valid @RequestBody ExperienceTypeDTO experienceTypeDTO) {
+    public ResponseResult<Long> addExperienceType(@Valid @RequestBody CvGroupDTO experienceTypeDTO) {
         Long experienceTypeId = experienceTypeService.addExperienceType(experienceTypeDTO.getName());
         return ResponseResult.ok(experienceTypeId);
     }
@@ -70,7 +70,7 @@ public class ExperienceTypeController {
     @SaCheckPermission(type = AuthConstants.ADMIN_LOGIN_TYPE, value = "cv:experience:type:update")
     @LogOperation(action = OperationType.UPDATE, targetType = "经历类型")
     public ResponseResult<Void> updateExperienceType(@PathVariable @Positive Long id,
-                                                     @Valid @RequestBody ExperienceTypeDTO experienceTypeDTO) {
+                                                     @Valid @RequestBody CvGroupDTO experienceTypeDTO) {
         experienceTypeService.updateExperienceType(id, experienceTypeDTO.getName());
         return ResponseResult.ok();
     }

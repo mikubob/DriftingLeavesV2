@@ -34,6 +34,9 @@ public final class MessageConstants {
     public static final String EXPERIENCE_NOT_FOUND = "经历不存在";
     public static final String EXPERIENCE_TYPE_NOT_FOUND = "经历类型不存在";
     public static final String EXPERIENCE_TYPE_NAME_CONFLICT = "经历类型名称已存在";
+    public static final String SKILL_NOT_FOUND = "技能不存在";
+    public static final String SKILL_GROUP_NOT_FOUND = "技能分组不存在";
+    public static final String SKILL_GROUP_NAME_CONFLICT = "技能分组名称已存在";
     public static final String SOCIAL_LINK_NOT_FOUND = "社交链接不存在";
     public static final String SUBSCRIPTION_NOT_FOUND = "暂无订阅记录";
     public static final String DATA_CONFLICT = "数据约束冲突";
