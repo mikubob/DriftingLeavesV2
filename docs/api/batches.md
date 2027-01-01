@@ -27,7 +27,7 @@
 | --- | --- | --- | --- |
 | ✅ 09 | 站点与站长资料 | [后台 12.1–12.5](admin.md#site)、[21.4](admin.md#site-image)、[首页 1.1](home.md#site) | 后台修改后，前台能读到新资料和开放开关。修改站长资料不改变登录账号。 |
 | ✅ 10 | 社交链接 | [后台 13](admin.md#social-links)、[21.5](admin.md#social-image)、[首页 1.2](home.md#social) | 首页、博客和简历按顺序展示可见项，能区分跳转、邮件、二维码和复制账号。 |
-| ✅ 11 | 登录与操作日志 | [后台 19](admin.md#login-logs)、[20](admin.md#operation-logs)、[12.6](admin.md#log-retention) | 可按时间查询成功和失败记录。按保留天数清理两类日志，设为 0 时停止自动清理。 |
+| ✅ 11 | 登录与操作日志 | [后台 19](admin.md#login-logs)、[20](admin.md#operation-logs)、[12.6](admin.md#log-retention) | 可按时间查询成功和失败记录。两类日志按各自的保留天数定时清理，设为 0 只停用对应任务。 |
 | 12 | 邮件订阅 | [博客 8](blog.md#subscription)、[后台 14](admin.md#subscriptions) | 退订保留偏好，重新订阅不解除后台暂停。发送前检查账号、已验证邮箱、订阅状态和偏好。第 16、18、19 批接入通知。 |
 | 13 | 访问、访客与在线人数 | [首页 2](home.md#traffic)、[后台 18.1–18.2](admin.md#visitors)、[17.2](admin.md#online) | 普通页面每次打开记一次访问。同站多标签页只算一人，90 秒无心跳即离线。心跳不增加访问量。 |
 

@@ -2,6 +2,7 @@ package xyz.xuan.server.service;
 
 import com.baomidou.mybatisplus.spring.service.IService;
 import org.springframework.web.multipart.MultipartFile;
+import xyz.xuan.pojo.dto.admin.LogRetentionDTO;
 import xyz.xuan.pojo.dto.admin.OwnerProfileDTO;
 import xyz.xuan.pojo.dto.admin.SiteFeatureDTO;
 import xyz.xuan.pojo.dto.admin.SiteProfileDTO;
@@ -59,18 +60,25 @@ public interface SiteSettingService extends IService<SiteSetting> {
     void updateSiteReview(SiteReviewDTO siteReviewDTO);
 
     /**
-     * 设置两类日志共用的保留天数
+     * 设置登录日志和操作日志各自的保留天数
      *
-     * @param logRetentionDays 保留天数，0 关闭自动清理
+     * @param logRetentionDTO 两类日志的保留设置
      */
-    void updateLogRetention(Integer logRetentionDays);
+    void updateLogRetention(LogRetentionDTO logRetentionDTO);
 
     /**
-     * 读取日志自动清理期限
+     * 读取登录日志保留天数
      *
      * @return 保留天数，站点未初始化时为空
      */
-    Integer getLogRetentionDays();
+    Integer getLoginLogRetentionDays();
+
+    /**
+     * 读取操作日志保留天数
+     *
+     * @return 保留天数，站点未初始化时为空
+     */
+    Integer getOperationLogRetentionDays();
 
     /**
      * 上传网站或站长资料卡图片

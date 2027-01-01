@@ -295,7 +295,8 @@ CREATE TABLE site_setting (
     comment_review      TINYINT           NOT NULL DEFAULT 1 COMMENT '文章评论和回复审核，1 开启，0 关闭，管理员回复免审',
     guestbook_review    TINYINT           NOT NULL DEFAULT 1 COMMENT '主留言审核，1 开启，0 关闭，管理员回复免审',
     article_trash_days  SMALLINT UNSIGNED NOT NULL DEFAULT 7 COMMENT '新移入回收站的文章保留天数，0 关闭自动清理',
-    log_retention_days  SMALLINT UNSIGNED NOT NULL DEFAULT 90 COMMENT '登录和操作日志保留天数，0 关闭自动清理',
+    login_log_retention_days     SMALLINT UNSIGNED NOT NULL DEFAULT 90 COMMENT '登录日志保留天数，0 关闭自动清理',
+    operation_log_retention_days SMALLINT UNSIGNED NOT NULL DEFAULT 90 COMMENT '操作日志保留天数，0 关闭自动清理',
     create_time         DATETIME          NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
     update_time         DATETIME          NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
     PRIMARY KEY (id)
@@ -1174,7 +1175,8 @@ COMMIT;
 -- WHERE site_setting.id = 1;
 
 -- 2. 后台详情另含审核开关、回收站和日志保留天数。两端只对仍有登记的图片签名。
--- SELECT comment_review, guestbook_review, article_trash_days, log_retention_days FROM site_setting WHERE id = 1;
+-- SELECT comment_review, guestbook_review, article_trash_days, login_log_retention_days, operation_log_retention_days
+-- FROM site_setting WHERE id = 1;
 -- SELECT object_key FROM `file` WHERE object_key IN (:logo, :favicon, :avatar, :card_background);
 
 -- 3. 保存时批量核对新选对象键与上传用途。原键可保留，传 NULL 清除。
@@ -1435,14 +1437,19 @@ COMMIT;
 -- ORDER BY operation_time DESC, id DESC LIMIT :page_size OFFSET :offset;
 -- SELECT * FROM operation_log WHERE id = :id;
 
--- 4. 管理员修改统一保留天数，缩短期限会影响已存在的日志。
--- UPDATE site_setting SET log_retention_days = :days WHERE id = 1 AND :days BETWEEN 0 AND 65535;
+-- 4. 管理员同时保存两项保留天数，调整期限会影响对应的已有日志。
+-- UPDATE site_setting SET login_log_retention_days = :login_days, operation_log_retention_days = :operation_days
+-- WHERE id = 1 AND :login_days BETWEEN 0 AND 65535 AND :operation_days BETWEEN 0 AND 65535;
 
--- 5. 每天北京时间 03:00 读取保留天数，未配置或为 0 时跳过。
--- SELECT log_retention_days FROM site_setting WHERE id = 1;
--- 服务端用本轮执行时间减去保留天数得到 cutoff。两类日志分别循环，单批删除不足 500 条时结束。
+-- 两个任务各自读取保留天数，未配置或为 0 时跳过该任务。
+-- 各自用执行时间减去保留天数得到 cutoff，循环到单批删除不足 500 条。
+-- 5. 每天北京时间 03:00 清理登录日志。
+-- SELECT login_log_retention_days FROM site_setting WHERE id = 1;
 -- SELECT id FROM login_log WHERE login_time < :cutoff ORDER BY login_time, id LIMIT 500;
 -- DELETE FROM login_log WHERE id IN (:login_log_ids);
+
+-- 6. 每天北京时间 03:10 清理操作日志。
+-- SELECT operation_log_retention_days FROM site_setting WHERE id = 1;
 -- SELECT id FROM operation_log WHERE operation_time < :cutoff ORDER BY operation_time, id LIMIT 500;
 -- DELETE FROM operation_log WHERE id IN (:operation_log_ids);
 

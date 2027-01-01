@@ -9,6 +9,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 import xyz.xuan.common.constants.AuthConstants;
 import xyz.xuan.common.exception.BusinessException;
+import xyz.xuan.pojo.dto.admin.LogRetentionDTO;
 import xyz.xuan.pojo.dto.admin.OwnerProfileDTO;
 import xyz.xuan.pojo.dto.admin.SiteFeatureDTO;
 import xyz.xuan.pojo.dto.admin.SiteProfileDTO;
@@ -203,16 +204,17 @@ public class SiteSettingServiceImpl extends ServiceImpl<SiteSettingMapper, SiteS
     }
 
     /**
-     * 仅更新两类日志共用的保留天数
+     * 仅更新登录日志和操作日志各自的保留天数
      *
-     * @param logRetentionDays 保留天数，0 关闭自动清理
+     * @param logRetentionDTO 两类日志的保留设置
      * @throws BusinessException 站点设置未保存
      */
     @Override
-    public void updateLogRetention(Integer logRetentionDays) {
+    public void updateLogRetention(LogRetentionDTO logRetentionDTO) {
         boolean updated = lambdaUpdate()
                 .eq(SiteSetting::getId, SITE_ID)
-                .set(SiteSetting::getLogRetentionDays, logRetentionDays)
+                .set(SiteSetting::getLoginLogRetentionDays, logRetentionDTO.getLoginLogRetentionDays())
+                .set(SiteSetting::getOperationLogRetentionDays, logRetentionDTO.getOperationLogRetentionDays())
                 .update();
         if (!updated) {
             throw new BusinessException(500, "日志保留天数保存失败");
@@ -220,20 +222,33 @@ public class SiteSettingServiceImpl extends ServiceImpl<SiteSettingMapper, SiteS
     }
 
     /**
-     * 清理任务只读取保留天数，不加载站长资料和图片
+     * 读取登录日志保留天数
      *
      * @return 保留天数，站点未初始化时为空
      */
     @Override
-    public Integer getLogRetentionDays() {
-        SiteSetting siteSetting = lambdaQuery()
-                .select(SiteSetting::getLogRetentionDays)
+    public Integer getLoginLogRetentionDays() {
+        return lambdaQuery()
+                .select(SiteSetting::getLoginLogRetentionDays)
                 .eq(SiteSetting::getId, SITE_ID)
-                .one();
-        if (siteSetting == null) {
-            return null;
-        }
-        return siteSetting.getLogRetentionDays();
+                .oneOpt()
+                .map(SiteSetting::getLoginLogRetentionDays)
+                .orElse(null);
+    }
+
+    /**
+     * 读取操作日志保留天数
+     *
+     * @return 保留天数，站点未初始化时为空
+     */
+    @Override
+    public Integer getOperationLogRetentionDays() {
+        return lambdaQuery()
+                .select(SiteSetting::getOperationLogRetentionDays)
+                .eq(SiteSetting::getId, SITE_ID)
+                .oneOpt()
+                .map(SiteSetting::getOperationLogRetentionDays)
+                .orElse(null);
     }
 
     /**

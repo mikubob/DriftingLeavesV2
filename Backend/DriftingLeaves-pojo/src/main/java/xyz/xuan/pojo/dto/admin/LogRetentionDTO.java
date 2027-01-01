@@ -11,9 +11,15 @@ import lombok.Data;
 @Data
 public class LogRetentionDTO {
 
-    // 保留天数，0 关闭自动清理
+    // 登录日志保留天数，0 关闭自动清理
     @NotNull
     @Min(0)
     @Max(65535)
-    private Integer logRetentionDays;
+    private Integer loginLogRetentionDays;
+
+    // 操作日志保留天数，0 关闭自动清理
+    @NotNull
+    @Min(0)
+    @Max(65535)
+    private Integer operationLogRetentionDays;
 }

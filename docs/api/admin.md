@@ -5889,11 +5889,11 @@ PUT /api/admin/links/review
 >
 > 请求方式：GET
 >
-> 接口描述：读取网站资料、站长资料、开放和审核开关及两项保留天数。图片同时返回对象键和一小时有效的预览地址。
+> 接口描述：读取网站资料、站长资料、开放和审核开关，以及回收站、登录日志和操作日志的保留天数。图片同时返回对象键和一小时有效的预览地址。
 >
 > 访问权限：`system:website:details`
 
-[回收站保留天数](#article-retention)由文章管理设置。[日志保留天数](#log-retention)同时用于两类日志。
+[回收站保留天数](#article-retention)由文章管理设置。登录日志与操作日志的[保留天数](#log-retention)分别设置。
 
 #### 12.1.2 请求参数
 
@@ -5940,7 +5940,8 @@ GET /api/admin/site
 | \|- commentReview | number | 必须 | 评论和作者回复审核，1 开启，0 关闭 |
 | \|- guestbookReview | number | 必须 | 主留言审核，1 开启，0 关闭 |
 | \|- articleTrashDays | number | 必须 | 回收站保留天数，0 不自动清理 |
-| \|- logRetentionDays | number | 必须 | 两类日志的保留天数，0 不自动清理 |
+| \|- loginLogRetentionDays | number | 必须 | 登录日志保留天数，0 不自动清理 |
+| \|- operationLogRetentionDays | number | 必须 | 操作日志保留天数，0 不自动清理 |
 
 响应数据样例：
 
@@ -5974,7 +5975,8 @@ GET /api/admin/site
     "commentReview": 1,
     "guestbookReview": 1,
     "articleTrashDays": 7,
-    "logRetentionDays": 90
+    "loginLogRetentionDays": 90,
+    "operationLogRetentionDays": 180
   }
 }
 ```
@@ -6254,11 +6256,13 @@ PUT /api/admin/site/reviews
 >
 > 请求方式：PUT
 >
-> 接口描述：登录和操作日志默认保留 90 天，0 天关闭自动清理。每天北京时间 03:00 按最新期限清理已有日志，每类每批最多 500 条。
+> 接口描述：同时保存登录日志和操作日志各自的保留天数，默认均为 90 天。设为 0 只关闭对应日志的自动清理。每天北京时间 03:00 清理登录日志，03:10 清理操作日志。
 >
 > 访问权限：`system:website:log-retention:update`
 
-当前值见[站点设置](#site-detail)。保存时只修改日志保留天数，下一轮任务按执行时间减去保留天数计算截止时间。两类日志分别从最早的记录开始清理，只删除早于截止时间的记录，等于截止时间的记录保留。每类日志单批删除不足 500 条时结束。未初始化站点时跳过清理。
+当前值见[站点设置](#site-detail)。两项均必填，保存时不修改回收站保留天数。每个任务执行时读取对应的最新保留天数，用执行时间减去保留天数得到截止时间，已有日志也按新期限处理。未初始化站点时跳过清理。
+
+登录日志按登录时间判断，操作日志按操作时间判断。只删除早于截止时间的记录，等于截止时间的记录保留。从最早的记录开始，每批最多删除 500 条，单批删除不足 500 条时结束，单次任务没有总条数上限。
 
 #### 12.6.2 请求参数
 
@@ -6268,7 +6272,8 @@ PUT /api/admin/site/reviews
 
 | 参数名 | 类型 | 是否必须 | 备注 |
 | --- | --- | --- | --- |
-| logRetentionDays | number | 必须 | 两类日志的保留天数，0 不自动清理，允许 0～65535 的整数 |
+| loginLogRetentionDays | number | 必须 | 登录日志保留天数，0 不自动清理，允许 0～65535 的整数 |
+| operationLogRetentionDays | number | 必须 | 操作日志保留天数，0 不自动清理，允许 0～65535 的整数 |
 
 请求参数样例：
 
@@ -6278,7 +6283,8 @@ PUT /api/admin/site/log-retention
 
 ```json
 {
-  "logRetentionDays": 90
+  "loginLogRetentionDays": 90,
+  "operationLogRetentionDays": 180
 }
 ```
 
@@ -9457,7 +9463,7 @@ DELETE /api/admin/ip-blocks?ip=192.0.2.8
 <a id="login-logs"></a>
 ## 19. 登录日志
 
-记录登录成功和失败。失败时记录业务失败原因原文。两类日志分别授权，共用[日志保留天数](#log-retention)。有对应权限的人可查看全部审计字段原值。日志不采集密码、验证码、令牌、原始异常或完整请求和响应。
+记录登录成功和失败。失败时记录业务失败原因原文。两类日志分别授权，各自设置[保留天数](#log-retention)。有对应权限的人可查看全部审计字段原值。日志不采集密码、验证码、令牌、原始异常或完整请求和响应。
 
 <a id="login-logs-list"></a>
 ### 19.1 查询与搜索登录日志
@@ -9632,7 +9638,7 @@ GET /api/admin/login-logs/801
 
 `action` 使用中文名称。当前后台写操作包括新增、编辑、删除、启停、上传、设置、封禁、解封、设置角色、设置菜单、设置权限、排序和显隐。例如调整角色菜单时，`action` 为“设置菜单”，`targetType` 为“角色”，`targetId` 为角色 ID 的十进制字符串。后续业务还包括审核、发布、下架、回复、移入回收站、恢复、清理和永久删除。
 
-两类日志分别授权，共用[日志保留天数](#log-retention)。有对应权限的人可查看全部审计字段原值。日志不采集密码、验证码、令牌、原始异常或完整请求和响应。
+两类日志分别授权，各自设置[保留天数](#log-retention)。有对应权限的人可查看全部审计字段原值。日志不采集密码、验证码、令牌、原始异常或完整请求和响应。
 
 `targetId` 是字符串。单个业务 ID 按十进制记录。封禁和解封时，`targetId` 记录规范化后的目标 IP，`ipAddress` 记录操作人的 IP。例如封禁 `::ffff:192.0.2.8` 后，可用 `targetId=192.0.2.8` 查询记录。新增或批量操作没有单个目标参数时，以及目标解析失败时，`targetId` 为 `null`。
 

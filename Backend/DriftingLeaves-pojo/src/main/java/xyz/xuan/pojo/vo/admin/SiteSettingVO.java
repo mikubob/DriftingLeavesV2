@@ -61,8 +61,11 @@ public class SiteSettingVO {
     // 回收站保留天数，0 不自动清理
     private Integer articleTrashDays;
 
-    // 登录和操作日志保留天数，0 不自动清理
-    private Integer logRetentionDays;
+    // 登录日志保留天数，0 关闭自动清理
+    private Integer loginLogRetentionDays;
+
+    // 操作日志保留天数，0 关闭自动清理
+    private Integer operationLogRetentionDays;
 
     // 站长资料卡
     private OwnerProfileVO owner;

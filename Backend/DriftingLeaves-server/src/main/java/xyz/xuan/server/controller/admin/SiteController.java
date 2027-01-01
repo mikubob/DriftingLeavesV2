@@ -112,7 +112,7 @@ public class SiteController {
     @SaCheckPermission(type = AuthConstants.ADMIN_LOGIN_TYPE, value = "system:website:log-retention:update")
     @LogOperation(action = OperationType.SET, targetType = "日志保留天数")
     public ResponseResult<Void> updateLogRetention(@Valid @RequestBody LogRetentionDTO logRetentionDTO) {
-        siteSettingService.updateLogRetention(logRetentionDTO.getLogRetentionDays());
+        siteSettingService.updateLogRetention(logRetentionDTO);
         return ResponseResult.ok();
     }
 
